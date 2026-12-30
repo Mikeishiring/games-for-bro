@@ -14,7 +14,8 @@ Everything is in `index.html`.
 
 - **Match:** free for all (first to 15 pops) or Pink team vs Blue team (first to 25), 5 minutes at most.
   In teams, the people playing are together on Pink; with no computer rivals they are split up.
-- **Level by level, no story.** Seven numbered levels in the order of `LADDER` (see Levels). In the code and here a "round" is one match on one level.
+  The race and the digging level have rules and a clock of their own, see Levels (`matchEnd`).
+- **Level by level, no story.** Eight numbered levels in the order of `LADDER` (see Levels). In the code and here a "round" is one match on one level.
   Matches never stop by default: after each one comes a break of at most 16 seconds (`drawResults`, `BREAK_TIME`; nobody can be hurt) with a scoreboard (places, pops,
   times popped, wins, accessories, the next level) and three accessories to pick one from. Once everybody has picked, the next level starts within 5 seconds
   (`takeBreak`). After the last level comes the first. Winners earn crowns, kept until someone goes back to the menu.
@@ -80,7 +81,7 @@ Pick with a click or tap, with 1 2 3, or with left and right and fly. Whoever do
 - **Rare:** Heart glasses (15% harder while a rival is above 80 health), Cloud scarf (15% less fuel), Lucky brooch (two more hearts from a pop), Candy fangs (slashes heal 10),
   Marzipan halo (back a second sooner).
 - **Dazzling:** Encore earrings (a pop fills your weapon and heals 15), Pocket star (zaps rivals close by), Icing badge (blocks one heavy hit every 12 seconds).
-- In the race only collar, laces and scarf do something. A collection is one number with a bit for each (`trin`), so new ones go at the END.
+- In the race and the dig only collar, laces and scarf do something. A collection is one number with a bit for each (`trin`), so new ones go at the END.
 
 ## Talents
 
@@ -121,7 +122,7 @@ Few and special on purpose: two poles, two rings and one pinata per arena (none 
 
 ## Fluffle the seal
 
-One cute, shy seal pup lives in every arena except the race, starting each round at a random spot away from everybody. She cannot be hurt and never scores for anybody.
+One cute, shy seal pup lives in every arena except the race and the dig, starting each round at a random spot away from everybody. She cannot be hurt and never scores for anybody.
 Keep it that way. Our own design. Rebuilt from scratch when Tactic-Al said the first one was no good, so the bar is high: cute, detailed, smooth and clever.
 
 - **Look** (`drawSeal`): plump and fluffy, cream fur with heart-shaped spots, a heart for a nose, huge wet eyes with lashes, worried brows, whiskers, a bow with ribbon tails.
@@ -243,7 +244,7 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
 
 ## Levels (arenas)
 
-Order of play (`LADDER`): 1 Macaron Hills, 2 Teacup Towers, 3 Moonbow Valley, 4 Biscuit Lane, 5 Gingerdread Cage, 6 Taffy Tunnels, 7 Sprinkle Dash.
+Order of play (`LADDER`): 1 Macaron Hills, 2 Teacup Towers, 3 Moonbow Valley, 4 Biscuit Lane, 5 Gingerdread Cage, 6 Taffy Tunnels, 7 Sprinkle Dash, 8 Sweetie Dig.
 A new one goes at the END of `MAPS` (saves and rooms name them by number) and anywhere in `LADDER`. Each level has a look and one thing of its own that it does.
 Three have a "beat" (`beat`, `beatNow`, `moveLevel`): something that happens every so often, with a warning first.
 
@@ -275,6 +276,19 @@ The layouts are our own; do not copy another game's maps.
   - Starts after a 3.4 second countdown, closes 25 seconds after the first finisher, 170 seconds at most. First over the line wins; in teams, the team of that person.
   - Code: "The race" (`COURSE`, `runRacer`, `thinkRace`, `drawRace`, `drawRaceHud`). Fighters use `z` for the way along the course and `-y` for height. All obstacles hang
     on `clock` alone, so every device sees them in the same place. No items, seal, gadgets or loot.
+- **Sweetie Dig** (Big City Egg): the incremental one. Everybody digs in one big pit of square tiles, 36 wide and 56 deep, with a spade instead of a gun. Nobody is popped.
+  - *The loop:* sweeties go into your bag, the bag buys upgrades, upgrades get you deeper, where sweeties are worth far more. Seven layers of eight rows (`LAYERS`): Sponge Cake,
+    Strawberry Cream, Mint Fudge, Chewy Toffee, Nut Nougat, Dark Chocolate, Rock Candy. Each is about 3 times as hard and its sweeties about 3.4 times as good as the one above.
+  - *Digging:* push into a tile (sideways, down, or up with the boots), or point and hold the shoot button. Tiles hold crumbs, one sweetie, three, a jar worth ten, or popping
+    candy that blows a hole. Three Sugar Hearts lie at the very bottom. You can see what is in a tile, so choosing a way down is part of the game.
+  - *Four upgrades* (`UPGRADES`), bought at any moment, no shop and no pause: Spade (half as strong again, and a new look and name every three, `SPADES`), Elbows (15% faster, 10 at
+    most), Scoop (wider, 4 at most), Mole (gummy moles that bring sweeties in by themselves). A card turns yellow when you can pay for it.
+  - *Winning:* the most sweeties found in 4.5 minutes (`DIG_TIME`); spending costs no points. In teams both teams add theirs up.
+  - *Bonk* (the melee button): knocks a rival close by over and moves 8% of their bag into yours, from their score to yours as well. Then they are safe for 5 seconds. Not for teammates.
+  - *Golden spoons:* the part you keep. After every dig 1 to 7 of them, by how deep you got. Saved on the device for each player; each makes sweeties worth 1% more, 50 at most.
+  - Rolling-pin arm digs 15% harder, Quick Hands digs 10% faster, and what is about running, jumping and flying counts too.
+  - Code: "The dig" (`runDigger`, `stab`, `wearOut`, `thinkDig`, `drawDig`, `drawDigHud`), the pit itself above `MAPS` (`pit`, `freshPit`). What lies where follows from one number, the
+    seed, so every device builds the same pit. No items, seal, gadgets, guns or loot.
 
 Pieces: solid ground, solid "isles" (floating masses with slopes, also cave roofs) and waffle blocks, cream
 clouds (fly up through, press down to drop), jelly pads (big bounce with a somersault), bubble lifts (carry
@@ -317,6 +331,8 @@ short text (`fitText`, `readFit`), and friends in a room see it. New things go a
   Each has a picture and a word (`thumbFace`); a shadow goes round the gadget button until it is ready again.
 - **In the race:** WASD or the left thumb runs, Space or the right thumb jumps and hovers when held, C dives, V shoves, F shoots. Player 2: arrows, Enter, L, K, Period.
   Controller: left stick, A, left bumper, right bumper, right trigger. Touch has Dive, Shove and Shoot buttons (`steerRace`).
+- **In the dig:** move and fly as always, pushing digs. Upgrades: 1 to 4, a click or a tap on the cards; player 2 comma, slash, M, L; controller Y, B, X, left bumper
+  (`DIG_KEYS`). Bonk is the melee button. Touch has only Bonk as a button.
 - **Melee:** V, player 2 K, controller right bumper, touch Melee. **Slide:** down while running fast.
 - **Silly loot:** down beside it, or X (player 2: B, controller: left stick click, touch: the Wear it button).
 - **Keyboard and mouse:** A D move, hold W or Space to fly, S drop, duck or use a cannon, mouse aims and shoots, right click
@@ -349,6 +365,9 @@ someone chooses to play online or opens such a link.
 - `d` is a gadget at work (who, what, where) and `m` something in the race (what, who, which). In the state `j` holds the jelly pop-ups and `d` the broken race
   doors. `packFighter` has gadget, bottle and slam values from place 38 on, and only in the race its own eight from 42 on. In `sendKeys` `z` is forwards and bit 16 is
   jump, both for the race. The clock is nudged, not jerked, because the race obstacles hang on it.
+- The dig: the seed goes along as `sd` in `sendWorld`, which tiles are gone as `u` in the state (six tiles a letter, `pitText`), and each fighter has seven values of their own from
+  place 42 on (bag, four upgrades, the tile they dig at, how cracked it is). Event `G` is a tile that breaks (who, which, how much), `B` a bonk. Golden spoons are `sp` in the
+  hello, and a short message `k: 'sp'` after a dig.
 - The host's menu settings count. Each friend who joins replaces a rival. Rounds never stop online. In team
   matches newcomers join the smaller team.
 - When the host leaves, the next one carries on from the last state (`becomeHost`). The game does not stop for the
@@ -439,7 +458,7 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
 - Tactic-Al, later: the ribbon's length is fixed when the hook lands and only holding jump shortens it (letting out with down is gone), no jet boots
   while the ribbon is out, and a 0.8 second wind-up before the slam.
 - Tactic-Al and Preg-B, the speed pass: as close to a steady 60 frames a second as each device allows, at low cost and with the quality kept (see Speed).
-- Big City Egg: super pink and girly, kawaii.
+- Big City Egg: super pink and girly, kawaii. Later: an incremental level where you dig up sweeties and upgrade your spade to dig more easily (Sweetie Dig).
 - chum bucket pikky: jet boots, side view, loads of real-life weapon types, but clearly its own thing.
   A reload bar with the time left next to your fighter. A global narrator for multi pops and streaks, in the spirit of arena shooters.
 - Cool Piss Guy小便: a cartoon sitcom dad emote (built as Sofa Dad).
@@ -447,3 +466,4 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
 ## Ideas for later
 
 - More levels, a second race course. A capture mode. Balance of weapons, tiers, talents, body parts, accessories, gadgets, the race and the speed of the slide after playing.
+- The dig has never been played by the builder: prices, how hard the layers are and how far a good player gets in 4.5 minutes (meant: just about the bottom) need a look after playing.

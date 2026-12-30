@@ -807,10 +807,11 @@ function isleAt(x, y) {
   }
   return null;
 }
-const solidAt = (x, y) => x < 0 || x > WW || y > groundY(x) || !!isleAt(x, y);
+const solidAt = (x, y) => map.dig ? digTile(Math.floor(x / DT), digRow(y)) : x < 0 || x > WW || y > groundY(x) || !!isleAt(x, y);
 const poolAt = (x, y) => map.pools.find((p) => x > p.x && x < p.x + p.w && y > p.y) || null;
 // The first thing to stand on at or below y.
 function floorBelow(x, y) {
+  if (map.dig) { const c = clamp(Math.floor(x / DT), 0, DCOLS - 1); let r = Math.max(0, digRow(y)); while (!digTile(c, r)) r++; return DTOP + r * DT; }
   let best = groundY(x);
   for (const p of islesNear(x)) {
     if (x < p.x || x > p.x + p.w) continue;
@@ -841,7 +842,7 @@ function makeMap(o) {
     pools: [], lifts: [], pads: [], turrets: [], spots: [], poles: [], rings: [], pinatas: [], props: [], fronts: [], nav: null,
     // slick: how fast the syrup carries everybody along. boosts, bumps and warp only exist on a slide, see "The slide".
     // beat: the thing that happens every so often. float: how heavy everybody is. lamps: candles on the wall that light up when somebody comes near.
-    race: !!o.race, beat: o.beat || null, float: o.float || 1, lamps: (o.lamps || []).flatMap((p) => (p[0] === W / 2 ? [p] : [p, [W - p[0], p[1]]])).map((p) => ({ x: p[0], y: p[1], lit: 0 })),
+    race: !!o.race, dig: !!o.dig, beat: o.beat || null, float: o.float || 1, lamps: (o.lamps || []).flatMap((p) => (p[0] === W / 2 ? [p] : [p, [W - p[0], p[1]]])).map((p) => ({ x: p[0], y: p[1], lit: 0 })),
     slick: o.slick || 0, tough: o.tough || 1, room: o.room || 'air', boosts: [], bumps: (o.bumps || []).map((b) => ({ x: b[0], y: b[1], r: b[2], at: -1e9 })), warp: o.warp || null };
   const line = whole(o.ground);
   for (let i = 0; i < m.G.length; i++) m.G[i] = sample(line, i * 8);
@@ -893,11 +894,11 @@ function makeMap(o) {
 // back later; the ground sinks in dents. m.base, m.sky and m.G0 keep the arena as it was built. m.isles, m.clouds and
 // m.G are what is left of it, and m.show is what is painted (a loose piece is drawn shaking instead).
 // state: 0 in place, 1 loose and about to fall, 2 gone. firm: never wears (under pools, lifts, pads and towers).
-// On top of that every hit carves real shapes: craters in the ground and bites out of isles and blocks (carve). m.dig is how
+// On top of that every hit carves real shapes: craters in the ground and bites out of isles and blocks (carve). m.dug is how
 // deep the ground is dug away, m.soft how much of that is allowed there, m.pits the list of all of them, for a room.
 function addSections(m) {
   m.secs = []; m.soil = []; m.chunks = []; m.worn = false; m.hush = false; m.wearText = '';
-  m.pits = []; m.fresh = []; m.redo = false; m.redoT = 0; m.dig = new Float32Array(m.G.length); m.soft = new Float32Array(m.G.length);
+  m.pits = []; m.fresh = []; m.redo = false; m.redoT = 0; m.dug = new Float32Array(m.G.length); m.soft = new Float32Array(m.G.length);
   const add = (s) => { m.secs.push(Object.assign(s, { id: m.secs.length, dmg: 0, state: 0, was: 0, seen: 0, dent: 0, painted: 0, t: 0, by: null, art: null, pic: null })); return s; };
   const busy = (s) => [m.turrets, m.spots, m.pads].some((l) => l.some((p) => p.x > s.x && p.x < s.x + s.w && p.y > s.y - 6 && p.y < s.y + s.h));
   m.isles.forEach((b, k) => {
@@ -976,7 +977,7 @@ function reshape(light) {
   const last = m.soil.length - 1;
   for (let i = 0; i < m.G.length; i++) {
     const u = i * 8 / GSEC - 0.5, a = Math.floor(u), d0 = m.soil[clamp(a, 0, last)].dent, d1 = m.soil[clamp(a + 1, 0, last)].dent;
-    m.G[i] = m.G0[i] + d0 + (d1 - d0) * ease(u - a) + m.dig[i];
+    m.G[i] = m.G0[i] + d0 + (d1 - d0) * ease(u - a) + m.dug[i];
   }
   for (const p of m.props.concat(m.fronts)) { if (p.ground) p.y = groundY(p.x); else if (p.sec) p.y = topAt(p.sec.b, p.x); }
   for (const r of m.fresh) spoil(r[0], r[1], r[2], r[3]);
@@ -1006,7 +1007,7 @@ function reshape(light) {
 function mend() {
   for (const s of map.secs) Object.assign(s, { dmg: 0, state: 0, was: 0, seen: 0, dent: 0, t: 0, by: null, art: null, pic: null, hx: undefined, blast: false, inked: 0, inkArt: null });
   for (const b of map.base) { b.T = b.T0.slice(); b.B = b.B0.slice(); b.bit = false; }
-  map.dig.fill(0); map.pits = []; map.fresh = []; map.redo = false;
+  map.dug.fill(0); map.pits = []; map.fresh = []; map.redo = false;
   map.chunks = []; map.wearText = ''; map.hush = false;
   reshape();
   map.worn = false; tileKey = '';
@@ -1040,7 +1041,7 @@ function carve(x, y, rad, deep) {
   if (Math.abs(y - groundY(clamp(x, 0, WW))) < rad * 1.1) {
     for (let i = Math.max(0, Math.ceil((x - rad) / 8)); i < m.G.length && i * 8 < x + rad; i++) {
       const d = bowl(i * 8) * m.soft[i];
-      if (d > 0.2) { m.dig[i] = Math.min(70, m.dig[i] + d); any = true; }
+      if (d > 0.2) { m.dug[i] = Math.min(70, m.dug[i] + d); any = true; }
     }
   }
   for (const b of m.base) {
@@ -1194,7 +1195,39 @@ const TH = {
   // The obstacle course. Only its sky and colours are used, see "The race".
   dash: { sky: ['#7fc4ff', '#c5e4ff', '#ffe6f2'], sun: '#fff1b8', puff: '#ffffff', layers: [['#d6d9ff', 'macaron'], ['#ffc6e0', 'lolly'], ['#ffaed2', 'hills']], fog: '#ffe3f0',
     cake: ['#ffb3d2', '#c25a93'], band: '#ffffff', chip: ['#ffffff', '#ffd36b', '#8fd9c8', '#c9a7ff', '#ff5fa2'], frost: '#ff8fc0', dark: '#e8659f', hi: '#ffffff', tuft: '#ff5fa2', waffle: ['#ffd9a0', '#c98a4a'], cave: '110,45,70' },
+  // The pit of sweeties. The cake itself has colours of its own, see LAYERS.
+  dig: { sky: ['#ff9fcb', '#ffd3e4', '#fff1cf'], sun: '#ffe9a0', puff: '#ffffff', layers: [['#ffcfe2', 'hills'], ['#ffbcd8', 'lolly'], ['#fda6cb', 'macaron']], fog: '#ffe9f1',
+    cake: ['#f7cf9a', '#b9784a'], band: '#fff1dc', chip: ['#ff7fb2', '#ffffff', '#8fd9c8', '#ffd36b', '#b994f0'], frost: '#ff8fc0', dark: '#e8659f', hi: '#ffd6e8', tuft: '#ff5fa2', waffle: ['#f6c48d', '#d08a5a'], cave: '110,45,70' },
 };
+// ----- The pit of the digging level. How it is played is under "The dig". -----
+// DT: how wide and high one tile is, DCOLS and DROWS how many there are, DTOP where the surface lies, DIG_TIME seconds a match takes.
+const DT = 56, DCOLS = 36, DROWS = 56, DTOP = 560, DIG_TIME = 270, DEEP = 8; // DEEP: rows in one layer
+// From the top down. hp: how much digging one tile takes, v: what one sweetie in it is worth, c and d: light and dark, hole: the wall behind it, ice: the icing on its edges.
+const LAYERS = [
+  { name: 'Sponge Cake', hp: 2, v: 5, c: '#f9d3a0', d: '#d59a5e', hole: '#8f5a3e', ice: '#ff8fc0' },
+  { name: 'Strawberry Cream', hp: 6, v: 17, c: '#ffb0cb', d: '#e0719c', hole: '#8c3a5e', ice: '#fff0f6' },
+  { name: 'Mint Fudge', hp: 19, v: 58, c: '#a4e6cd', d: '#55ad90', hole: '#275e52', ice: '#f2fffa' },
+  { name: 'Chewy Toffee', hp: 60, v: 200, c: '#efb45a', d: '#b0712a', hole: '#6a3c18', ice: '#ffe6a8' },
+  { name: 'Nut Nougat', hp: 190, v: 670, c: '#f3e4da', d: '#b89a9a', hole: '#6b4c58', ice: '#ffc4dd' },
+  { name: 'Dark Chocolate', hp: 590, v: 2300, c: '#8f5a48', d: '#54302a', hole: '#2c1418', ice: '#ff9cc6' },
+  { name: 'Rock Candy', hp: 1850, v: 7700, c: '#b9a0f8', d: '#6c4cc0', hole: '#31206a', ice: '#bff4ff' },
+];
+// What is in a tile: 0 only crumbs, 1 a sweetie, 2 three of them, 3 a jar, 4 popping candy that blows up, 5 a Sugar Heart right at the bottom.
+const FIND_HP = [1, 1, 1.3, 1.6, 0.6, 20], FIND_V = [0.2, 1, 3, 10, 1, 20];
+// hurt: how far each tile is cracked, 0 to 1. text: what is gone, as a room hears it. paid: the golden spoons of this match are handed out.
+const pit = { seed: 1, kind: new Uint8Array(DCOLS * DROWS), gone: new Uint8Array(DCOLS * DROWS), hurt: new Float32Array(DCOLS * DROWS), text: '', paid: false };
+const digRow = (y) => Math.floor((y - DTOP) / DT), layerOf = (r) => clamp(Math.floor(r / DEEP), 0, LAYERS.length - 1);
+// Is this place solid? The sides and the bottom of the pit always are.
+function digTile(c, r) { return c < 0 || c >= DCOLS || r >= DROWS || (r >= 0 && !pit.gone[r * DCOLS + c]); }
+// A number from 0 to 1 that is exactly the same on every device in a room.
+function digRnd(n) { let h = Math.imul(n + 1, 374761393) ^ Math.imul(pit.seed, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function freshPit(seed) {
+  Object.assign(pit, { seed, text: '', paid: false });
+  pit.gone.fill(0); pit.hurt.fill(0);
+  for (let i = 0; i < pit.kind.length; i++) { const q = digRnd(i), r = Math.floor(i / DCOLS); pit.kind[i] = q < 0.02 ? (r > 2 ? 3 : 2) : q < 0.1 ? 2 : q < 0.4 ? 1 : q < 0.42 && r > 1 ? 4 : 0; }
+  for (const c of [6, 18, 29]) pit.kind[(DROWS - 1) * DCOLS + c] = 5;
+}
+freshPit(1);
 const MAPS = [
   // Rolling hills, a tunnel with a cocoa pool under the middle hill, a cannon on top of it.
   makeMap({ name: 'Macaron Hills', th: TH.hills, beat: { kind: 'wind', first: 14, every: 26, warn: 2, len: 6 }, W: 4000, H: 1700, props: ['lolly', 'stack', 'cane', 'flags', 'lolly', 'cupcake'],
@@ -1281,10 +1314,12 @@ const MAPS = [
     spots: [[330, 1150, 'cake'], [1900, 1130, 'gift'], [1030, 1190, 'gift'], [450, 560, 'bombs'], [1680, 1340, 'cake']] }),
   // The race: a run through a candy obstacle course, seen from behind. Its real shape is COURSE; this entry only gives it a name and a sky.
   makeMap({ name: 'Sprinkle Dash', th: TH.dash, race: true, W: 1200, H: 900, props: ['lolly'], ground: [[0, 700], [600, 700]], isles: [], clouds: [], pools: [], lifts: [], pads: [], turrets: [], poles: [], rings: [], pinatas: [], spots: [] }),
+  // The dig: a deep pit made of square tiles. They are kept in pit; this entry gives it a name, a sky, a size and some scenery on top.
+  makeMap({ name: 'Sweetie Dig', th: TH.dig, dig: true, W: DCOLS * DT, H: DTOP + DROWS * DT + 60, props: ['lolly', 'cane', 'cupcake', 'flags'], ground: [[0, DTOP], [DCOLS * DT / 2, DTOP]], isles: [], clouds: [], pools: [], lifts: [], pads: [], turrets: [], poles: [], rings: [], pinatas: [], spots: [] }),
 ];
 // The order people play them in: level 1 first, then up. New arenas go at the END of MAPS (saves and rooms name them by number)
 // and anywhere in here.
-const LADDER = [0, 1, 2, 5, 3, 4, 6];
+const LADDER = [0, 1, 2, 5, 3, 4, 6, 7];
 const levelNo = (i) => LADDER.indexOf(i) + 1;
 const levelName = (i) => 'Level ' + levelNo(i) + ': ' + MAPS[i].name;
 const FAR_SIGHT = 640; // how far the light on a gun reaches in the dark
@@ -2002,6 +2037,9 @@ const sfx = {
   lamp(x, y) { const v = near(x, y); hiss(0.3, 1600, 0.09 * v, { type: 'bandpass', q: 1, to: 500 }); [784, 1175].forEach((f, i) => tone(f, f, 0.3, 'sine', 0.04 * v, 0.05 + i * 0.08, true)); },
   jelly(x, y) { const v = near(x, y); tone(130, 520, 0.24, 'sine', 0.22 * v); tone(520, 360, 0.2, 'sine', 0.09 * v, 0.14); tone(360, 440, 0.16, 'sine', 0.05 * v, 0.3); },
   fizz(x, y) { const v = near(x, y); hiss(0.02, 3000, 0.24 * v, { type: 'highpass' }); thump(200, 100, 60, 0.18, 0.28 * v); hiss(0.7, 5200, 0.16 * v, { type: 'bandpass', q: 0.7, to: 2400 }); tone(500, 1500, 0.2, 'sine', 0.07 * v); },
+  // The dig: one stab of a spade, harder and brighter the deeper it is, and sweeties dropping into your bag, higher every time
+  dig(x, y, L) { const v = near(x, y), q = v * v; if (q < 0.12) return; hiss(0.05, 520 + L * 330, 0.12 * q, { type: 'bandpass', q: 1.2 }); thump(200 + L * 12, 115, 72, 0.07, 0.15 * q); if (L > 3) tone(1000 + L * 170, 800 + L * 120, 0.04, 'triangle', 0.03 * q); },
+  sweetie(k) { const f = 659 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][Math.min(10, k)] / 12); tone(f, f * 1.01, 0.08, 'triangle', 0.07); tone(f * 2, f * 2, 0.05, 'sine', 0.025, 0.02); },
   // The race: beeps before the start, a checkpoint, the finish
   beep(last) { tone(last ? 1047 : 523, last ? 1047 : 523, last ? 0.5 : 0.16, 'triangle', 0.13, 0, true); },
   gate() { [659, 880, 1319].forEach((f, i) => tone(f, f * 1.01, 0.18, 'triangle', 0.09, i * 0.06, true)); },
@@ -2019,7 +2057,7 @@ const sfx = {
 };
 // Everything that happens somewhere is heard from there, a hair off its usual pitch every time. The same sound twice in the
 // same instant would only be louder, so it is made once.
-for (const name of ['shot', 'boom', 'step', 'crack', 'creak', 'crash', 'poof', 'chip', 'tick', 'toss', 'hop', 'honk', 'zing', 'plop', 'bonk', 'boost', 'warp', 'suck', 'whoosh', 'slam', 'paper', 'party', 'halo', 'slice', 'chop', 'yelp', 'arf', 'coo', 'whip', 'blaze', 'pop', 'boing', 'bell', 'lamp', 'jelly', 'fizz']) {
+for (const name of ['shot', 'boom', 'step', 'crack', 'creak', 'crash', 'poof', 'chip', 'tick', 'toss', 'hop', 'honk', 'zing', 'plop', 'bonk', 'boost', 'warp', 'suck', 'whoosh', 'slam', 'paper', 'party', 'halo', 'slice', 'chop', 'yelp', 'arf', 'coo', 'whip', 'blaze', 'pop', 'boing', 'bell', 'lamp', 'jelly', 'fizz', 'dig']) {
   const make = sfx[name], n = name === 'shot' ? 1 : 0;
   let last = -1;
   sfx[name] = (...a) => {
@@ -2308,7 +2346,7 @@ function music() {
   const weak = mode !== 'menu' && fighters.some((f) => f.human >= 0 && !(f.dead > 0) && f.hp < 30);
   veil.frequency.setTargetAtTime(mode === 'menu' ? 12000 : weak ? 1100 : 3400 + thrill * 9500, t, 0.25);
   // The last half minute of a round goes a little faster.
-  const step = 15 / song.st.bpm * (mode !== 'menu' && clock > MATCH_TIME - 30 && ending < 0 ? 0.9 : 1);
+  const step = 15 / song.st.bpm * (mode !== 'menu' && clock > (map.dig ? DIG_TIME : MATCH_TIME) - 30 && ending < 0 ? 0.9 : 1);
   for (let i = 0; i < 4 && nextBeat < ac.currentTime + 0.1; i++) {
     playStep(song, beat, Math.max(ac.currentTime, nextBeat + (beat % 2 ? song.st.swing * step : 0)), step);
     beat++; nextBeat += step;
@@ -2355,8 +2393,16 @@ let roundNo = 1, breakT = 0, roundTitle = '';
 const BREAK_TIME = 16; // long enough to read the scoreboard and pick an accessory; shorter once everybody has picked, see takeBreak
 // The level after this one: one step up the ladder, and from the last back to the first.
 const nextMap = () => (setup.stay ? map : MAPS[LADDER[levelNo(MAPS.indexOf(map)) % LADDER.length]]);
-const goal = () => (rules.mode === 'team' ? 25 : 15);
+const goal = () => (map.dig ? Infinity : rules.mode === 'team' ? 25 : 15); // the dig has no goal but the clock
 const MATCH_TIME = 300;
+const matchEnd = () => (map.race ? raceClose() : map.dig ? DIG_TIME : MATCH_TIME);
+// Large numbers the short way: 950, 12.4k, 3.1M. A score is a number of pops, or in the dig a heap of sweeties.
+function bigNum(n) {
+  if (n < 1000) return String(Math.floor(n));
+  const [d, u] = n < 1e6 ? [1e3, 'k'] : n < 1e9 ? [1e6, 'M'] : [1e9, 'B'], v = n / d;
+  return (v < 100 ? (Math.floor(v * 10) / 10).toFixed(1) : String(Math.floor(v))) + u;
+}
+const tally = (n) => (map.dig ? bigNum(n) : String(n));
 const ally = (a, b) => rules.mode === 'team' && a.team === b.team;
 
 const newBot = () => ({ t: 0, foe: null, err: 0, side: 0, see: false, seeT: 0, react: 0, rest: 0, hop: 0, stuckT: 0.7, sx: 0, flip: 0, flipDir: 1, item: null, way: null, wayT: 0, sit: 0, hang: 0 });
@@ -2394,7 +2440,8 @@ function makeFighter(skin, human, team, main, side) {
     tal: 0, quiet: 0, saved: false, hotT: 0, pushT: 0, burnHow: '',
     // trin: the accessories they own. offer: the ones to pick from after a level (null outside the break), pick: which they took (-1 none
     // yet), sel and selWas: where the keys are and what was held. starT and badgeT: until the star or the badge works again.
-    trin: 0, offer: null, pick: -1, sel: 0, selOn: false, selWas: null, starT: 0, badgeT: 0, hpLag: 0, hudAt: 0,
+    // dg: only in the dig, their sweeties and spade, see newDig.
+    dg: null, trin: 0, offer: null, pick: -1, sel: 0, selOn: false, selWas: null, starT: 0, badgeT: 0, hpLag: 0, hudAt: 0,
     line: null, got: null, card: null, flashV: 0, bare: false, pic: null, picW: 0, picH: 0,
     in: { mx: 0, mz: 0, jump: false, up: false, down: false, // mz and jump: only in the race, where up is forwards
  fire: false, swap: false, nade: false, reload: false, tool: false, gear: false, slam: false, melee: false },
@@ -2430,6 +2477,7 @@ function spawn(f) {
   if (f.bot) { f.bot.way = null; f.bot.wayT = 0; }
   f.aim = f.face > 0 ? 0 : Math.PI;
   if (map.race) Object.assign(f, { x: RC + rand(-120, 120), y: -60, z: 60, vz: 0, safe: false, shield: 0 }); // somebody who comes in late starts at the start
+  if (map.dig) digIn(f);
   chime(f, 'wake');
 }
 // Hand somebody the weapon they picked, or its little sister while the round is too young for it. due: what is still to come.
@@ -2510,6 +2558,7 @@ function beginRound() {
   for (const f of fighters) { Object.assign(f, { score: 0, falls: 0, hearts: 0, dead: 1, streak: 0, multiT: 0, call: null, offer: null, pick: -1 }); if (f.bot) f.bot.foe = null; }
   for (const f of fighters) spawn(f);
   if (map.race) startRace();
+  if (map.dig) startDig();
   freshSeal();
   for (const v of views) aimCamera(v, 0);
   if (net.on) { net.ev = net.ev.filter((e) => e[0] !== 'x'); sendWorld(); } // hollows of the last round do not belong in this one
@@ -2540,12 +2589,12 @@ function setMode(m) {
   roomNote();
   if (m === 'pause' && !net.on) chips($('joinRow'), [[1, '1'], [2, '2'], [3, '3'], [4, '4']], rules.n, setPlayers);
   if (m === 'pause') fillPause();
-  if (m === 'menu') { breakT = 0; hushAll(true); fighters = []; shots = []; items = []; bits = []; feed = []; nums = []; jellies = []; raceShots = []; seal = null; setMap(MAPS[setup.map]); for (const t of map.turrets) t.user = null; freshToys(); hushHerald(); playTheme(); titleAt = 0; }
+  if (m === 'menu') { breakT = 0; hushAll(true); fighters = []; shots = []; items = []; bits = []; feed = []; nums = []; jellies = []; raceShots = []; seal = null; freshPit(1); setMap(MAPS[setup.map]); for (const t of map.turrets) t.user = null; freshToys(); hushHerald(); playTheme(); titleAt = 0; }
 }
 // The top of the pause card: where you are and how it is going, and every accessory you picked with what it does.
 function fillPause() {
   const list = standings(), people = fighters.filter((f) => f.human >= 0), bag = $('bagList');
-  $('pauseNow').textContent = map.name + '. ' + people.map((f) => (rules.n > 1 ? 'P' + (f.human + 1) : 'You') + ': ' + nth(list.indexOf(f) + 1) + ' of ' + list.length + (map.race ? '' : ', ' + f.score + (f.score === 1 ? ' pop' : ' pops'))).join('. ');
+  $('pauseNow').textContent = map.name + '. ' + people.map((f) => (rules.n > 1 ? 'P' + (f.human + 1) : 'You') + ': ' + nth(list.indexOf(f) + 1) + ' of ' + list.length + (map.race ? '' : map.dig ? ', ' + bigNum(f.score) + ' sweeties, ' + spoons[f.human] + ' golden spoons' : ', ' + f.score + (f.score === 1 ? ' pop' : ' pops'))).join('. ');
   bag.textContent = '';
   let n = 0;
   for (const f of people) for (const e of bagOf(f)) {
@@ -2560,7 +2609,7 @@ function fillPause() {
 // The touch buttons. Slam and Wear are only there when they can do something, see toolLabel.
 function thumbs() {
   document.body.classList.toggle('bigthumbs', setup.thumb);
-  $('swapBtn').hidden = $('toolBtn').hidden = !(touchMode && mode === 'play') || map.race; $('bombBtn').hidden = $('meleeBtn').hidden = !(touchMode && mode === 'play'); $('slamBtn').hidden = $('gearBtn').hidden = true;
+  $('swapBtn').hidden = $('toolBtn').hidden = !(touchMode && mode === 'play') || map.race || map.dig; $('meleeBtn').hidden = !(touchMode && mode === 'play'); $('bombBtn').hidden = !(touchMode && mode === 'play') || map.dig; $('slamBtn').hidden = $('gearBtn').hidden = true;
   document.body.classList.toggle('touch', touchMode);
 }
 function soundLabel() { $('soundBtn').textContent = $('menuSound').textContent = 'Sound: ' + (muted ? 'off' : 'on'); }
@@ -2588,7 +2637,7 @@ function finish() {
     return;
   }
   $('overTitle').textContent = title;
-  $('overSay').textContent = levelName(MAPS.indexOf(map)) + (rules.mode === 'team' && !map.race ? '. Pink ' + teamScore[0] + ', Blue ' + teamScore[1] : '');
+  $('overSay').textContent = levelName(MAPS.indexOf(map)) + (rules.mode === 'team' && !map.race ? '. Pink ' + tally(teamScore[0]) + ', Blue ' + tally(teamScore[1]) : '');
   const board = $('board');
   board.textContent = '';
   const row = (cells, tag, mine) => {
@@ -2597,8 +2646,8 @@ function finish() {
     for (const c of cells) { const td = document.createElement(tag); td.textContent = c; tr.appendChild(td); }
     board.appendChild(tr);
   };
-  row(['', 'Name', map.race ? 'Time' : 'Pops', map.race ? 'Way' : 'Popped'], 'th');
-  list.forEach((f, i) => row([i + 1, f.name + (f.human >= 0 ? (rules.n > 1 ? ' (P' + (f.human + 1) + ')' : ' (you)') : ''), map.race ? (f.place ? timeText(f.time) : '-') : f.score, map.race ? Math.round(wayOf(f) * 100) + '%' : f.falls], 'td', f.human >= 0));
+  row(['', 'Name', map.race ? 'Time' : map.dig ? 'Sweeties' : 'Pops', map.race ? 'Way' : map.dig ? 'Depth' : 'Popped'], 'th');
+  list.forEach((f, i) => row([i + 1, f.name + (f.human >= 0 ? (rules.n > 1 ? ' (P' + (f.human + 1) + ')' : ' (you)') : ''), map.race ? (f.place ? timeText(f.time) : '-') : tally(f.score), map.race ? Math.round(wayOf(f) * 100) + '%' : map.dig ? digDepth(f) : f.falls], 'td', f.human >= 0));
   setMode('over');
 }
 // ----- The break after a level: everybody gets three accessories to pick one from -----
@@ -3465,7 +3514,7 @@ let seal = null;
 const SHY = 200, SEAL_G = 1150;
 const sealScared = (mood) => mood === 2 || mood === 3;
 function freshSeal() {
-  if (map.race) { seal = null; return; } // no place for a shy seal
+  if (map.race || map.dig) { seal = null; return; } // no place for a shy seal
   let s = goodSpot();
   for (let i = 0; i < 12 && fighters.some((f) => Math.hypot(f.x - s.x, f.y - s.y) < 420); i++) s = goodSpot();
   seal = newSeal(s.x, s.y);
@@ -4656,6 +4705,7 @@ function autoTarget(f) {
   return bestFoe;
 }
 function assist(f, angle) {
+  if (map.dig) return angle; // a spade goes exactly where it is pointed
   let out = angle, low = 0.17;
   for (const o of fighters) {
     if (o === f || o.dead > 0 || ally(o, f) || Math.hypot(o.x - f.x, o.y - f.y) > 950) continue;
@@ -4712,6 +4762,7 @@ function steer(f, now) {
   if (i.mx) f.face = Math.sign(i.mx);
   if (map.race) { steerRace(f, p, pad); return; }
   f.free = aim === null;
+  if (map.dig) { f.aim = aim === null ? (f.face > 0 ? 0 : Math.PI) : aim; f.look = look || { x: 0, y: 0 }; return; }
   if (aim === null && f.dead <= 0) {
     const foe = autoTarget(f);
     aim = foe ? leadAngle(f, foe, unit(f).w, 0.7) : f.face > 0 ? 0 : Math.PI;
@@ -4731,11 +4782,15 @@ stage.addEventListener('pointerdown', (e) => {
     const c = draftCards.find((q) => e.clientX >= q.x && e.clientX <= q.x + q.w && e.clientY >= q.y && e.clientY <= q.y + q.h);
     if (c && mayPick()) { takeExtra(c.f, c.n); return; }
     if (fighters.some((f) => f.human >= 0 && stillPicks(f))) return;
+  } else if (map.dig) {
+    // The upgrades are painted on the canvas too
+    const c = digCards.find((q) => e.clientX >= q.x && e.clientX <= q.x + q.w && e.clientY >= q.y && e.clientY <= q.y + q.h);
+    if (c) { c.f.in[DIG_KEYS[c.n]] = true; return; }
   }
   if (e.pointerType === 'mouse') {
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = performance.now();
     if (e.button === 0) mouse.fire = true;
-    else if (e.button === 2) pulse(0, 'nade');
+    else if (e.button === 2 && !map.dig) pulse(0, 'nade');
     return;
   }
   if (!touchMode) { touchMode = true; thumbs(); }
@@ -4748,7 +4803,7 @@ stage.addEventListener('pointermove', (e) => {
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = performance.now();
     // A second mouse button pressed while another is held only shows up here.
     mouse.fire = mode === 'play' && (e.buttons & 1) === 1;
-    if (mode === 'play' && e.button === 2 && (e.buttons & 2)) pulse(0, 'nade');
+    if (mode === 'play' && !map.dig && e.button === 2 && (e.buttons & 2)) pulse(0, 'nade');
     return;
   }
   for (const s of [stickL, stickR]) {
@@ -4769,7 +4824,7 @@ let wheelAt = 0;
 stage.addEventListener('wheel', (e) => {
   if (mode !== 'play') return;
   e.preventDefault();
-  if (performance.now() - wheelAt > 180) { wheelAt = performance.now(); pulse(0, 'swap'); }
+  if (!map.dig && performance.now() - wheelAt > 180) { wheelAt = performance.now(); pulse(0, 'swap'); }
 }, { passive: false });
 addEventListener('contextmenu', (e) => { if (mode === 'play') e.preventDefault(); });
 function pulse(p, what) { const f = fighters.find((o) => o.human === p); if (f && mode === 'play') f.in[what] = true; }
@@ -4792,11 +4847,11 @@ function toolLabel() {
   // This button is only there when there is something to put on or take off.
   const me = fighters[0], word = !touchMode || mode !== 'play' || !me || me.dead > 0 ? '' : gearNear(me) ? 'Wear it' : me.wear ? 'Take off' : '';
   if (word !== gearShown || $('gearBtn').hidden !== !word) { gearShown = word; $('gearBtn').hidden = !word; if (word) $('gearBtn').textContent = word; }
-  const grounded = !touchMode || mode !== 'play' || !me || me.dead > 0 || (me.on && !map.race) || !!me.mount;
+  const grounded = !touchMode || mode !== 'play' || !me || me.dead > 0 || (me.on && !map.race) || !!me.mount || map.dig;
   if ($('slamBtn').hidden !== grounded) $('slamBtn').hidden = grounded;
   // In the race the same buttons do what makes sense there.
   if (!touchMode) return;
-  const n = me && me.gad > 0 ? me.gad : 0, bombs = me ? me.nades : 0, race = !!map.race, shown = race ? 'Shoot' : n ? TOOLS[n].short : bombs + (bombs === 1 ? ' bomb' : ' bombs');
+  const n = me && me.gad > 0 ? me.gad : 0, bombs = me ? me.nades : 0, race = !!map.race, shown = race ? 'Shoot' : map.dig ? 'Dig' : n ? TOOLS[n].short : bombs + (bombs === 1 ? ' bomb' : ' bombs');
   // A shadow goes round the gadget button until it works again
   const wait = race || !me ? 0 : n ? (TOOLS[n].rest ? Math.ceil(clamp(me.gadT / TOOLS[n].rest, 0, 1) * 24) / 24 : 0) : bombs ? 0 : 1;
   if (wait !== waitShown) { waitShown = wait; $('bombBtn').style.setProperty('--wait', String(wait)); }
@@ -4805,7 +4860,7 @@ function toolLabel() {
   toolShown = key;
   thumbFace('bombBtn', shown, () => { if (race) { g.scale(0.8, 0.8); g.translate(-8, 2); drawGun(MAINS[0]); } else toolPic(n); });
   thumbFace('slamBtn', race ? 'Dive' : 'Slam', () => { if (race) { g.rotate(-1.1); } causePic('Slam'); });
-  thumbFace('meleeBtn', race ? 'Shove' : 'Melee', () => { if (race) mitten(-2, 1, 0.9); else { g.rotate(-0.7); showBlade(me ? me.blade : 0, 28); } });
+  thumbFace('meleeBtn', race ? 'Shove' : map.dig ? 'Bonk' : 'Melee', () => { if (race || map.dig) mitten(-2, 1, 0.9); else { g.rotate(-0.7); showBlade(me ? me.blade : 0, 28); } });
   const turn = (color) => { for (const k of [0, 1]) { g.save(); g.rotate(k * Math.PI); g.beginPath(); g.moveTo(-10, -4); g.lineTo(6, -4); tube(4.4, color); poly([[4, -10], [13, -4], [4, 2]], color); g.restore(); } };
   thumbFace('swapBtn', 'Swap', () => turn('#ffc93d'));
   thumbFace('toolBtn', 'Next', () => turn('#6fd3a8'));
@@ -4863,6 +4918,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat && !e.ctrlKey) pause(); return; }
     if (e.code === 'KeyH' && !e.ctrlKey) { if (!e.repeat) { const on = !helpOpen; showHelp(on); helpPin = on; } return; }
     if (breakT > 0 && rules.n === 1 && /^(Digit|Numpad)[123]$/.test(e.code)) { if (!e.repeat && mayPick()) takeExtra(fighters[0], Number(e.code.slice(-1)) - 1); return; }
+    if (map.dig && breakT <= 0 && /^(Digit|Numpad)[1-4]$/.test(e.code)) { if (!e.repeat && !helpOpen) { audio(); pulse(0, DIG_KEYS[Number(e.code.slice(-1)) - 1]); } return; }
     if (!GAME_KEYS.has(e.code)) return;
     e.preventDefault();
     if (e.repeat) return;
@@ -5416,7 +5472,7 @@ function drawFlash(f) {
 }
 
 function drawFighter(f, now) {
-  const a = f.an, face2 = Math.cos(f.aim) >= 0 ? 1 : -1, w = unit(f).w, team = rules.mode === 'team', trim = team ? f.color : HOT, fit = f.fit, cloth = team || !fit.c ? f.color : PAINTS[fit.c], O2 = OUTFITS[fit.b];
+  const digs = !!map.dig && mode !== 'menu', a = f.an, face2 = Math.cos(f.aim) >= 0 ? 1 : -1, w = digs ? MAINS[0] : unit(f).w, team = rules.mode === 'team', trim = team ? f.color : HOT, fit = f.fit, cloth = team || !fit.c ? f.color : PAINTS[fit.c], O2 = OUTFITS[fit.b];
   const bob = Math.sin(a.t * 2.6) * 0.7 * (1 - a.run) * (1 - a.air) - Math.abs(Math.sin(a.ph * TAU)) * (2.6 + 1.8 * a.sprint) * a.run - (a.cheer > 0 && f.on ? Math.abs(Math.sin(a.cheer * 14)) * 4 : 0);
   const hipY = -19 + 8 * f.low + bob * (1 - a.slide) + (a.land * 6 + a.skid * 3) * (1 - a.air) * (1 - a.slide);
   // How far the whole body is rolled: somersaults, swinging round the hook, tumbling in a bubble
@@ -5519,6 +5575,7 @@ function drawFighter(f, now) {
   const gunAt = (dx, dy, body) => { g.save(); g.translate(0, lift); g.rotate(tilt); g.scale(1, face2); g.translate(11 - f.kick + dx, dy); body(); g.restore(); };
   if (w.art.two) gunAt(6, -5, () => drawGun(w));
   gunAt(0, 0, () => {
+    if (digs) { g.rotate(f.kick * -0.035); drawSpade(f.dg ? f.dg.lv[0] : 0, f.dg ? f.dg.lv[2] : 0); return; } // in the dig everybody holds a spade
     drawGun(w, f.spin, p > 0.18 && p < 0.7);
     if (carry) part(far[0] - 3, far[1] - 9, 6, 10, w.art.a);
     if (map.th.dim && mode !== 'menu') { const l = Math.max(4, gunLength(w) - 13); part(l, 3.4, 10, 4.6, '#54405c', 1.6); disc(l + 10.5, 5.7, 2.6, '#fff6c9'); } // the little lamp under the barrel
@@ -6936,6 +6993,7 @@ function watchers(f, now) {
 
 function drawScene(w, h, cam, now, v) {
   if (map.race) { drawRace(w, h, v, now); return; }
+  if (map.dig) { drawDig(w, h, cam, now, v); return; }
   candySky(w, h, cam, now, cam.x * (cam.b || cam.s), v);
   g.save(); g.scale(cam.s, cam.s); g.translate(-cam.x, -cam.y);
   const x0 = cam.x - 40, x1 = cam.x + w / cam.s + 40, y0 = cam.y - 10, y1 = cam.y + h / cam.s + 10;
@@ -7391,6 +7449,541 @@ function drawRaceHud(v, f, now) {
   g.restore();
 }
 
+// ---------- The dig ----------
+// One level is about getting richer and richer. Everybody digs in one big pit of square tiles (pit, LAYERS), and everything they find lands
+// in their own bag. The bag pays for upgrades, and only a better spade gets through the harder cake further down, where a sweetie is worth far
+// more. The score is everything somebody ever found, so spending costs no points. Most sweeties when the time is up wins, nobody gets popped.
+// price: what the next one costs when somebody has n of them already.
+const UPGRADES = [
+  { name: 'Spade', max: 60, price: (n) => 20 * Math.pow(1.75, n) },   // half as strong again
+  { name: 'Elbows', max: 10, price: (n) => 40 * Math.pow(1.7, n) },   // 15% faster
+  { name: 'Scoop', max: 4, price: (n) => 150 * Math.pow(6, n) },      // the tiles beside it too, see stab
+  { name: 'Mole', max: 30, price: (n) => 60 * Math.pow(1.8, n) },     // sweeties that come in by themselves
+];
+const DIG_KEYS = ['swap', 'nade', 'reload', 'slam']; // the buttons that buy them, see PULSES
+const priceOf = (n, lv) => { const p = UPGRADES[n].price(lv), m = Math.pow(10, Math.max(0, Math.floor(Math.log10(p)) - 1)); return Math.round(p / m) * m; };
+// A spade looks different after every three upgrades: its name, the handle and the blade.
+const SPADES = [['Plastic Spoon', '#ff8fc0', '#ffd0e4'], ['Tin Spade', '#c98a4b', '#dfe6f5'], ['Biscuit Shovel', '#ffffff', '#e0a25c'], ['Candy Cane Spade', '#ff4d6d', '#ffffff'],
+  ['Minty Digger', '#3fae8c', '#a5f0d8'], ['Golden Scoop', '#d92c7a', '#ffd23f'], ['Crystal Spade', '#7a55d8', '#a9f0ff'], ['Royal Rainbow Spade', '#ffc93d', '#ff7ac0']];
+const spadeOf = (lv) => Math.min(SPADES.length - 1, Math.floor(lv / 3));
+// Golden spoons: handed out after every dig, more the deeper you were, and kept on this device for each of the four players.
+const MOST_SPOONS = 50, readSpoons = (n) => clamp(Math.floor(Number(n) || 0), 0, MOST_SPOONS);
+const spoons = (() => { const was = load('spoons', []); return [0, 1, 2, 3].map((i) => readSpoons(Array.isArray(was) ? was[i] : 0)); })();
+const spoonsOf = (f) => (f.human >= 0 ? spoons[f.human] : ((net.peers.get(f.peer) || {}).hi || {}).sp || 0);
+// coin: what is in the bag, lv: how many of each upgrade, t: the tile they are digging at (-1 none), gap: until the next stab, part: bits of a
+// sweetie the moles have so far, safeT: cannot be bonked. The rest is only looks: deep and layer: how far down they got, newT: a new layer
+// was just reached, k and kT: sweeties in a row, show: the number that runs after coin, seen and pop: a card that was just bought, won: spoons.
+const newDig = () => ({ coin: 0, lv: [0, 0, 0, 0], t: -1, gap: 0, part: 0, safeT: 0, deep: 0, layer: 0, newT: 0, k: 0, kT: 0, show: 0, seen: [0, 0, 0, 0], pop: [0, 0, 0, 0], won: 0, path: [] });
+const digDepth = (f) => (f.dg ? f.dg.deep : 0) + ' m';
+const realTile = (c, r) => c >= 0 && c < DCOLS && r >= 0 && r < DROWS && !pit.gone[r * DCOLS + c];
+const tileHp = (t) => LAYERS[layerOf(Math.floor(t / DCOLS))].hp * FIND_HP[pit.kind[t]];
+const digPower = (f) => Math.pow(1.5, f.dg.lv[0]) * (hasPart(f, 'pin') ? 1.15 : 1);
+const digRate = (f) => 3.2 * Math.pow(1.15, f.dg.lv[1]) * (knows(f, 'hands') ? 1.1 : 1) * (f.bot ? [0.55, 0.75, 0.95][rules.skill] : 1); // stabs a second
+const moleRate = (lv) => (lv ? 1.5 * (Math.pow(1.7, lv) - 1) / 0.7 : 0);
+const stabsLeft = (f, t) => tileHp(t) * (1 - pit.hurt[t]) / digPower(f);
+const TOO_TOUGH = 25;
+// Does somebody standing at x, y touch a tile?
+function inCake(x, y) {
+  for (let c = Math.floor((x - HW) / DT); c * DT < x + HW - 0.01; c++) for (let r = digRow(y - FH); DTOP + r * DT < y - 0.01; r++) if (digTile(c, r)) return true;
+  return false;
+}
+
+function startDig() {
+  freshPit(1 + Math.floor(Math.random() * 1e9));
+  shuffle(fighters.slice()).forEach((f, i) => {
+    f.dg = newDig(); digIn(f); f.x = WW * (i + 0.5) / fighters.length;
+    if (f.bot) f.bot.goal = -1;
+  });
+}
+// Everybody starts on top of the cake.
+function digIn(f) {
+  if (!f.dg) f.dg = newDig();
+  Object.assign(f, { x: clamp(f.x, 60, WW - 60), y: DTOP, vx: 0, vy: 0, safe: false, shield: 0, hp: 100 });
+}
+function earn(f, n) {
+  f.dg.coin += n; f.score += n;
+  if (rules.mode === 'team') teamScore[f.team] += n;
+}
+function buyUpgrade(f, n) {
+  const d = f.dg, lv = d.lv[n], cost = priceOf(n, lv);
+  if (lv >= UPGRADES[n].max) return;
+  if (d.coin < cost) { chime(f, 'empty'); return; }
+  d.coin -= cost; d.lv[n]++; chime(f, 'item');
+  if (n === 0 && spadeOf(lv + 1) !== spadeOf(lv)) shout(f, SPADES[spadeOf(lv + 1)][0] + '!', 17);
+  if (n === 3 && [0, 3, 7].includes(lv)) shout(f, 'A new mole!', 15);
+}
+// One stab of the spade. dx is 0 when digging up or down. With a wider scoop the tiles beside it get it too, or the ones above it when
+// digging sideways, so the floor you walk on stays.
+function stab(f, t, dx) {
+  const p = digPower(f), c = t % DCOLS, r = Math.floor(t / DCOLS), n = f.dg.lv[2];
+  stabFx(f, t); wearOut(t, p, f);
+  for (let k = 1; k <= 2; k++) {
+    const share = clamp((n - (k - 1) * 2) * 0.5, 0, 1);
+    if (share > 0) for (const s of dx ? [-1] : [-1, 1]) { const c2 = dx ? c : c + s * k, r2 = dx ? r + s * k : r; if (realTile(c2, r2)) wearOut(r2 * DCOLS + c2, p * share, f); }
+  }
+}
+function wearOut(t, p, f) {
+  if (pit.gone[t]) return;
+  pit.hurt[t] += p / tileHp(t);
+  if (pit.hurt[t] < 0.999) return;
+  const kind = pit.kind[t], c = t % DCOLS, r = Math.floor(t / DCOLS), got = Math.max(1, Math.round(LAYERS[layerOf(r)].v * FIND_V[kind] * (1 + 0.01 * spoonsOf(f))));
+  pit.gone[t] = 1; pit.hurt[t] = 0; pit.text = '';
+  earn(f, got); digFx(f, t, got); tell('G', f.nid, t, got);
+  if (kind === 5) shout(f, 'A Sugar Heart!', 20);
+  // Popping candy digs a hole of its own, and sets off any other it reaches
+  if (kind === 4) for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (x * x + y * y < 5 && realTile(c + x, r + y)) wearOut((r + y) * DCOLS + c + x, digPower(f) * 8, f);
+}
+// Knock the nearest rival over, and a part of their bag jumps into yours.
+function bonk(f) {
+  f.cut = 0.8;
+  const far = (o) => Math.hypot(o.x - f.x, o.y - f.y), o = fighters.filter((q) => q !== f && q.dg && q.dead <= 0 && q.dg.safeT <= 0 && !ally(q, f) && far(q) < 74).sort((a, b) => far(a) - far(b))[0];
+  let take = 0;
+  if (o) {
+    take = Math.floor(o.dg.coin * 0.08); earn(o, -take); earn(f, take);
+    o.stun = hasPart(o, 'mallow') ? 0.5 : 0.9; o.dg.safeT = 5; o.vx = (Math.sign(o.x - f.x) || f.face) * 420; o.vy = -260; o.on = false;
+  }
+  bonkFx(f, o || null, take); tell('B', f.nid, o ? o.nid : 0, take);
+}
+
+// ----- What everybody sees and hears of it -----
+const tileMid = (t) => [(t % DCOLS + 0.5) * DT, DTOP + (Math.floor(t / DCOLS) + 0.5) * DT];
+function stabFx(f, t) {
+  const [x, y] = tileMid(t), L = layerOf(Math.floor(t / DCOLS));
+  f.kick = 8;
+  if (f.human >= 0 || Math.random() < 0.35) sfx.dig(x, y, L);
+  if (bits.length < 260) for (let i = 0; i < (f.human >= 0 && !lite ? 3 : 1); i++) puff(x + clamp(f.x - x, -22, 22), y + clamp(f.y - 26 - y, -22, 22), i % 2 ? LAYERS[L].d : LAYERS[L].c, 150, 6, 'crumb');
+}
+function digFx(f, t, got) {
+  const [x, y] = tileMid(t), L = LAYERS[layerOf(Math.floor(t / DCOLS))], kind = pit.kind[t], d = f.dg, mine = f.human >= 0;
+  if (bits.length < 300) { for (let i = 0; i < (lite ? 3 : 7); i++) puff(x + rand(-18, 18), y + rand(-18, 18), i % 2 ? L.d : L.c, 210, 10, 'crumb'); if (kind) for (let i = 0; i < 3 + kind * 2; i++) puff(x, y, pick(CANDY), 260, 9, i % 2 ? 'heart' : 'confetti'); }
+  if (mine && kind) {
+    d.k = d.kT > 0 ? d.k + 1 : 0; d.kT = 1.3; sfx.sweetie(d.k);
+    bits.push({ x, y: y - 8, vx: 0, vy: -52, t: 0, life: 0.95, size: [0, 13, 15, 19, 13, 26][kind], text: '+' + bigNum(got), kind: 'text' });
+  }
+  if (kind === 3 || kind === 5) sfx.party(x, y);
+  if (kind === 5) bits.push({ x, y, vx: 0, vy: 0, t: 0, life: 0.7, size: 190, color: '#ff8fc0', kind: 'ring' });
+  if (kind === 4) {
+    sfx.crash(x, y); bits.push({ x, y, vx: 0, vy: 0, t: 0, life: 0.45, size: 120, color: '#ffd23f', kind: 'ring' });
+    const near2 = fighters.find((o) => o.human >= 0 && Math.hypot(o.x - x, o.y - y) < 330); if (near2) shake = Math.max(shake, 7);
+  }
+}
+function bonkFx(f, o, take) {
+  f.an.throwT = 0.32; f.an.sqv -= 4;
+  if (!o) { sfx.whoosh(f.x, f.y); return; }
+  sfx.bonk(o.x, o.y); o.an.sqv += 6; o.an.flip = 1; o.an.flipDir = o.x > f.x ? 1 : -1;
+  for (let i = 0; i < 10; i++) puff(o.x, o.y - 30, pick(CANDY), 260, 9, i % 3 ? 'heart' : 'confetti');
+  if (o.human >= 0) { shake = Math.max(shake, 6); o.sting = 0.4; speak(o, 'ow', 0.5); }
+  if (take && (o.human >= 0 || f.human >= 0)) { note(f, '+' + bigNum(take), 16); note(o, '-' + bigNum(take), 14); }
+}
+// Every device looks after these itself: the depth, the cards, the moles' trail, and your golden spoons at the end.
+function digLooks(dt) {
+  for (const f of fighters) {
+    const d = f.dg;
+    if (!d) continue;
+    d.kT = Math.max(0, d.kT - dt); d.newT = Math.max(0, d.newT - dt);
+    d.show = Math.abs(d.coin - d.show) < 1 ? d.coin : d.show + (d.coin - d.show) * Math.min(1, dt * 12);
+    d.lv.forEach((lv, n) => { d.pop[n] = Math.max(0, d.pop[n] - dt * 3); if (d.seen[n] !== lv) { d.seen[n] = lv; d.pop[n] = 1; } });
+    const m = Math.min(DROWS, digRow(f.y - 1) + 1);
+    if (breakT <= 0 && m > d.deep) {
+      d.deep = m;
+      if (layerOf(m - 1) > d.layer) { d.layer = layerOf(m - 1); d.newT = 2.8; if (f.human >= 0) sfx.gate(); }
+    }
+    if (d.lv[3]) { const p = d.path, z = p[p.length - 1]; if (!z || Math.hypot(z.x - f.x, z.y - f.y) > 14) { p.push({ x: f.x, y: f.y, face: f.face }); if (p.length > 12) p.shift(); } }
+  }
+  if (ending < 0 || pit.paid) return;
+  pit.paid = true;
+  for (const f of fighters) {
+    if (f.human < 0 || !f.dg || f.score <= 0) continue;
+    const was = spoons[f.human]; spoons[f.human] = readSpoons(was + 1 + layerOf(f.dg.deep - 1)); f.dg.won = spoons[f.human] - was;
+    if (f.human === 0 && net.on) roomSendTo({ k: 'sp', n: spoons[0] });
+  }
+  save('spoons', spoons);
+}
+// The body, with the spade pointing at whatever it is digging. The others in a room work out the stabs for themselves.
+function digAnim(f, dt) {
+  const d = f.dg;
+  if (d && d.t >= 0) {
+    if (!hosting()) { d.gap -= dt; if (d.gap <= 0) { d.gap = 1 / digRate(f); stabFx(f, d.t); } }
+    if (!f.in.fire) {
+      const [x, y] = tileMid(d.t), dx = x - f.x, dy = y - f.y + 27;
+      if (Math.abs(dy) > Math.abs(dx)) f.aim = Math.sign(dy) * (Math.PI / 2 - f.face * 0.4); else { f.face = dx > 0 ? 1 : -1; f.aim = dx > 0 ? 0.1 : Math.PI - 0.1; }
+    }
+  }
+  animate(f, dt); glitter(f, dt);
+  if (f.an.stepped) { dust(f.x, f.y, 1, 25, 6); sfx.step(f.x, f.y, 0); }
+}
+
+// ----- Moving and digging, only on the device that decides -----
+function runDigger(f, dt) {
+  const i = f.in, d = f.dg || (f.dg = newDig()), a = f.an;
+  cool(f, dt);
+  f.cut = Math.max(0, f.cut - dt); f.stun = Math.max(0, f.stun - dt); d.safeT = Math.max(0, d.safeT - dt); d.gap = Math.max(0, d.gap - dt);
+  f.dead = 0; f.hp = 100; f.shield = 0; f.safe = false;
+  const on = ending < 0 && breakT <= 0, go = on && f.stun <= 0; // while the scoreboard is up everybody may still run about
+  if (on) {
+    DIG_KEYS.forEach((k, n) => { if (i[k]) buyUpgrade(f, n); });
+    d.part += moleRate(d.lv[3]) * (1 + 0.01 * spoonsOf(f)) * dt;
+    if (d.part >= 1) { const n = Math.floor(d.part); d.part -= n; earn(f, n); }
+  }
+  if (i.melee && go && f.cut <= 0) bonk(f);
+  for (const k of PULSES) i[k] = false;
+
+  const free = f.stun <= 0, down = free && i.down, up = free && i.up && !down;
+  let mx = free ? i.mx : 0;
+  if (down && Math.abs(mx) < 0.6) mx = 0;
+  if (Math.abs(mx) > 0.3) f.face = Math.sign(mx);
+  const quick = 300 * (knows(f, 'boots') ? 1.06 : 1) * (owns(f, 'bell') ? 1.04 : 1) * (hasPart(f, 'skates') ? 1.08 : 1) * (hasPart(f, 'mallow') ? 0.95 : 1);
+  let want = mx * quick;
+  // Going straight up or down pulls you to the middle of your column, so you fit through holes one tile wide
+  if (!mx && f.y > DTOP - 1 && (down || up)) want = clamp(((Math.floor(f.x / DT) + 0.5) * DT - f.x) * 9, -190, 190);
+  const grip = f.stun > 0 ? 500 : f.on ? 2800 : 1900;
+  f.vx += clamp(want - f.vx, -grip * dt, grip * dt);
+  // Jump, then fly on for as long as the boots last
+  if (up && f.on) { f.vy = -390 * (hasPart(f, 'bunny') ? 1.2 : 1) * (owns(f, 'laces') ? 1.1 : 1); a.sqv -= 3; }
+  f.jet = up && !f.dry && f.fuel > 0;
+  if (f.jet) {
+    f.vy = Math.max(Math.min(f.vy, -330), f.vy - 2700 * dt);
+    f.fuel = Math.max(0, f.fuel - dt * (d.t >= 0 ? 0.35 : 1) / (3 * (knows(f, 'tank') ? 1.35 : 1) * (owns(f, 'scarf') ? 1.18 : 1)));
+    if (f.fuel <= 0) { f.dry = true; chime(f, 'sputter'); }
+  } else f.fuel = Math.min(1, f.fuel + dt * (f.on ? 1.8 : 0.25) * (hasPart(f, 'soda') ? 1.35 : 1));
+  if (f.dry && f.fuel > 0.3) f.dry = false;
+  f.vy = Math.min(900, f.vy + 1500 * dt);
+
+  // Against the tiles, sideways first and then up and down
+  for (let n = 0; n < 40 && inCake(f.x, f.y); n++) f.y -= DT / 4; // never stuck inside the cake
+  const nx = f.x + f.vx * dt;
+  if (inCake(nx, f.y)) { f.x = f.vx > 0 ? Math.floor((nx + HW) / DT) * DT - HW : Math.ceil((nx - HW) / DT) * DT + HW; f.vx = 0; } else f.x = nx;
+  const ny = f.y + f.vy * dt, wasOn = f.on, fall = f.vy;
+  f.on = false;
+  if (inCake(f.x, ny)) {
+    if (f.vy > 0) { f.y = DTOP + digRow(ny) * DT; f.on = true; } else f.y = DTOP + (digRow(ny - FH) + 1) * DT + FH;
+    f.vy = 0;
+  } else f.y = ny;
+  if (f.y < 130) { f.y = 130; f.vy = Math.max(0, f.vy); }
+  if (f.on && !wasOn && fall > 380) { a.sqv += Math.min(7, fall * 0.01); a.land = 0.6; dust(f.x, f.y, 4, 90, 9); if (f.human >= 0) sfx.thud(0.4); }
+  f.low += ((down && f.on ? 0.5 : 0) - f.low) * (1 - Math.exp(-14 * dt));
+
+  // Which tile: the one they point at with the button held, otherwise the one they push against
+  let t = -1, dx = 0;
+  const c = Math.floor(f.x / DT), at = (cc, r, side) => { if (t < 0 && realTile(cc, r)) { t = r * DCOLS + cc; dx = side; } };
+  if (go && i.fire) {
+    const way = !f.free ? f.aim : i.down ? Math.PI / 2 : i.up ? -Math.PI / 2 : f.face > 0 ? 0 : Math.PI, wx = Math.cos(way), wy = Math.sin(way), side = Math.abs(wx) > Math.abs(wy) ? Math.sign(wx) : 0;
+    for (let q = 10; q < 88 && t < 0; q += 6) { const x = f.x + wx * q, y = f.y - 27 + wy * q; at(Math.floor(x / DT), digRow(y), side); if (t < 0 && solidAt(x, y)) break; }
+  }
+  if (go && t < 0) {
+    if (down) { if (f.on) at(c, digRow(f.y + 2), 0); }
+    else {
+      if (Math.abs(mx) > 0.3) { const s = Math.sign(mx), cc = Math.floor((f.x + s * (HW + 7)) / DT); for (const h of [FH / 2, 1, FH - 1]) at(cc, digRow(f.y - h), s); }
+      if (up) at(c, digRow(f.y - FH - 7), 0);
+    }
+  }
+  d.t = t;
+  if (t >= 0 && d.gap <= 0) { d.gap = 1 / digRate(f); stab(f, t, dx); }
+  digAnim(f, dt);
+}
+function moveDig(dt) {
+  for (const f of fighters) runDigger(f, dt);
+  if (breakT > 0) { takeBreak(dt); return; }
+  if (ending >= 0) { ending -= dt; if (ending < 0) { ending = 0; finish(); } return; }
+  clock += dt;
+  if (clock >= DIG_TIME) { ending = 1.8; sfx.end(); tell('e'); }
+}
+// A rival picks a tile nearby that is worth the trouble, digs its way there, and spends what it finds. goal: that tile, t: until it looks again.
+function thinkDig(f, dt) {
+  const b = f.bot, i = f.in, d = f.dg, sk = rules.skill;
+  i.mx = 0; i.up = i.down = i.fire = false; f.free = true;
+  if (!d || ending >= 0 || breakT > 0 || f.stun > 0) return;
+  b.rest -= dt; b.t -= dt; b.hop -= dt;
+  if (b.rest <= 0) {
+    const can = [0, 1, 2, 3].filter((n) => d.lv[n] < UPGRADES[n].max && priceOf(n, d.lv[n]) <= d.coin);
+    if (can.length) i[DIG_KEYS[can.includes(0) && Math.random() < 0.65 ? 0 : pick(can)]] = true;
+    b.rest = rand(0.4, 1.8) * [2, 1.3, 1][sk];
+  }
+  if (Math.random() < dt * (0.1 + 0.2 * sk) && fighters.some((o) => o !== f && !ally(o, f) && Math.hypot(o.x - f.x, o.y - f.y) < 64)) i.melee = true;
+  // Going nowhere, or stuck on something far too hard: hop to one side and look for something else
+  b.stuckT = (d.t < 0 && Math.hypot(f.vx, f.vy) < 25) || (d.t >= 0 && stabsLeft(f, d.t) > 45) ? b.stuckT + dt : 0;
+  if (b.stuckT > 0.5) { b.stuckT = 0; b.hop = rand(0.3, 0.8); b.side = Math.random() < 0.5 ? -1 : 1; b.goal = -1; }
+  if (b.hop > 0) { i.up = true; i.mx = b.side; return; }
+  if (!(b.goal >= 0) || pit.gone[b.goal] || b.t <= 0) { b.goal = goodTile(f); b.t = rand(1.5, 3); }
+  if (b.goal < 0) { b.hop = 0.6; b.side = Math.random() < 0.5 ? -1 : 1; return; }
+  const c = b.goal % DCOLS, r = Math.floor(b.goal / DCOLS), mine = digRow(f.y - 1), dx = (c + 0.5) * DT - f.x;
+  if (r === mine || Math.abs(dx) > 14) i.mx = Math.sign(dx); else if (r > mine) i.down = true; else i.up = true;
+}
+function goodTile(f) {
+  const c0 = Math.floor(f.x / DT), r0 = digRow(f.y - 1), rate = digRate(f);
+  let best = -1, top = 0, soft = -1, least = Infinity;
+  for (let r = r0 - 3; r <= r0 + 4; r++) for (let c = c0 - 7; c <= c0 + 7; c++) {
+    if (!realTile(c, r)) continue;
+    const t = r * DCOLS + c, n = stabsLeft(f, t), way = Math.abs(c - c0) + Math.abs(r - r0);
+    if (n * (1 + way * 0.2) < least) { least = n * (1 + way * 0.2); soft = t; }
+    if (n > TOO_TOUGH) continue;
+    const s = LAYERS[layerOf(r)].v * FIND_V[pit.kind[t]] / (0.4 + n / rate + way * (0.12 + n / rate * 0.6)) * rand(0.7, 1.3) * (r < r0 ? 0.4 : 1);
+    if (s > top) { top = s; best = t; }
+  }
+  return best < 0 ? soft : best;
+}
+
+// ----- In a room -----
+// Which tiles are gone, as text: six tiles in every letter.
+const PIT_ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+function pitText() {
+  if (!pit.text) for (let i = 0; i < pit.gone.length; i += 6) { let v = 0; for (let k = 0; k < 6; k++) if (pit.gone[i + k]) v |= 1 << k; pit.text += PIT_ABC[v]; }
+  return pit.text;
+}
+function readPit(text) {
+  if (text === pit.text || text.length !== Math.ceil(pit.gone.length / 6)) return;
+  pit.text = text;
+  for (let n = 0; n < text.length; n++) { const v = Math.max(0, PIT_ABC.indexOf(text[n])); for (let k = 0; k < 6 && n * 6 + k < pit.gone.length; k++) pit.gone[n * 6 + k] = v >> k & 1; }
+}
+// Between two messages everybody goes on at their last speed, as far as the cake lets them.
+function glideDig(f, dt) {
+  const x = f.tx, y = f.ty, k = 1 - Math.exp(-14 * dt), nx = x + f.vx * dt, ny = y + f.vy * dt;
+  if (!inCake(nx, y)) f.tx = nx;
+  if (!f.on && !inCake(f.tx, ny)) f.ty = ny;
+  f.x += f.tx - x; f.y += f.ty - y;
+  f.x += (f.tx - f.x) * k; f.y += (f.ty - f.y) * k;
+}
+
+// ----- Drawing it -----
+const CANDY = ['#ff5fa2', '#ffd23f', '#7fd8ff', '#8ff0c8', '#c9a7ff', '#ff8a5c', '#ff5f7a'];
+function aimDig(v, f, dt) {
+  const c = v.cam, k = (r) => (dt ? 1 - Math.exp(-r * dt) : 1);
+  c.z = 1; c.s = c.b;
+  const w = v.w / c.s, h = v.h / c.s, far = Math.hypot(f.x - v.fx, f.y - 27 - v.fy) > 900;
+  v.fx += (f.x - v.fx) * (far ? 1 : k(12)); v.fy += (f.y - 27 - v.fy) * (far ? 1 : k(10));
+  v.lx += (f.look.x * w * 0.5 + clamp(f.vx * 0.14, -50, 50) - v.lx) * k(5); v.ly += (f.look.y * h * 0.5 + clamp(f.vy * 0.08, -40, 60) - v.ly) * k(5);
+  v.px -= v.px * k(13); v.py -= v.py * k(13); v.flash = 0;
+  c.x = hold(v.fx + v.lx - w / 2, w, WW); c.y = Math.min(v.fy + v.ly - h * (touchMode ? 0.46 : 0.5), GH - h);
+}
+// A picture of one tile, painted once and stamped after that. A hair larger than the tile, so no seams show.
+function pitPic(key, x, y, body) {
+  let c = sprites.get(key);
+  if (!c) {
+    const old = g;
+    c = blank(DT * 2); g = c.getContext('2d'); g.scale(2, 2); g.lineJoin = 'round'; g.lineCap = 'round';
+    try { body(); } finally { g = old; }
+    sprites.set(key, c);
+  }
+  g.drawImage(c, x, y, DT + 0.6, DT + 0.6);
+}
+function paintCake(L, kind, n) {
+  const A = LAYERS[L], no = (k) => noise1(k * 3.1 + n * 17 + L * 5);
+  g.fillStyle = A.c; g.fillRect(0, 0, DT, DT);
+  roundBox(1.5, 1.5, DT - 3, DT - 3, 9); g.fillStyle = mix(A.c, '#ffffff', 0.16); g.fill(); g.strokeStyle = fade(A.d, 0.45); g.lineWidth = 1.6; g.stroke();
+  // Every layer has a crumb of its own
+  if (L === 0) for (let k = 0; k < 9; k++) { g.beginPath(); g.ellipse(6 + no(k) * 44, 6 + no(k + 20) * 44, 1.6 + no(k + 40) * 2.4, 1.4 + no(k + 60) * 1.4, no(k) * 3, 0, TAU); g.fillStyle = fade(A.d, 0.45); g.fill(); }
+  else if (L === 1) { g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 3; for (let k = 0; k < 3; k++) { const y = 10 + k * 17 + no(k) * 5; g.beginPath(); g.moveTo(5, y); g.quadraticCurveTo(18, y - 8, 29, y); g.quadraticCurveTo(40, y + 8, 51, y); g.stroke(); } for (let k = 0; k < 4; k++) disc(6 + no(k + 9) * 44, 6 + no(k + 30) * 44, 1.4, '#e0486f'); }
+  else if (L === 2) for (let k = 0; k < 7; k++) { g.save(); g.translate(7 + no(k) * 42, 7 + no(k + 20) * 42); g.rotate(no(k + 5) * 3); g.fillStyle = k % 2 ? '#5b3a30' : fade(A.d, 0.6); g.fillRect(-3.4, -1.4, 6.8, 2.8); g.restore(); }
+  else if (L === 3) { g.fillStyle = 'rgba(255,250,220,0.5)'; for (const [x, wide] of [[8, 9], [24, 4]]) { g.beginPath(); g.moveTo(x + 20, 4); g.lineTo(x + 20 + wide, 4); g.lineTo(x + wide - 6, 52); g.lineTo(x - 6, 52); g.fill(); } for (let k = 0; k < 4; k++) disc(6 + no(k) * 44, 6 + no(k + 20) * 44, 2, fade(A.d, 0.5)); }
+  else if (L === 4) for (let k = 0; k < 5; k++) { g.beginPath(); g.ellipse(9 + no(k) * 38, 9 + no(k + 20) * 38, 5.5, 3.6, no(k + 5) * 3, 0, TAU); g.fillStyle = k % 2 ? '#c98f5a' : '#a9cf7a'; g.fill(); g.strokeStyle = 'rgba(90,50,40,0.45)'; g.lineWidth = 1; g.stroke(); }
+  else if (L === 5) { roundBox(8, 8, 40, 40, 5); g.fillStyle = mix(A.c, '#ffffff', 0.1); g.fill(); g.strokeStyle = 'rgba(255,215,190,0.4)'; g.lineWidth = 2; g.beginPath(); g.moveTo(9, 46); g.lineTo(9, 9); g.lineTo(46, 9); g.stroke(); g.strokeStyle = 'rgba(30,8,10,0.45)'; g.beginPath(); g.moveTo(47, 10); g.lineTo(47, 47); g.lineTo(10, 47); g.stroke(); }
+  else for (let k = 0; k < 4; k++) { const x = 12 + no(k) * 32, y = 12 + no(k + 20) * 32, s = 6 + no(k + 40) * 7; g.beginPath(); g.moveTo(x, y - s); g.lineTo(x + s * 0.7, y); g.lineTo(x, y + s); g.lineTo(x - s * 0.7, y); g.closePath(); g.fillStyle = k % 2 ? 'rgba(255,255,255,0.4)' : 'rgba(191,244,255,0.5)'; g.fill(); g.strokeStyle = fade(A.d, 0.6); g.lineWidth = 1.2; g.stroke(); }
+  if (!kind) return;
+  stamp(28, 30, 27, 25, A.d, 0.75); g.translate(28, 28); findArt(kind, L, n);
+}
+// One sweetie. how: 0 in a wrapper, 1 a gumdrop, 2 a heart.
+function sweet(x, y, s, c, how) {
+  g.save(); g.translate(x, y); g.scale(s, s); g.rotate(-0.22);
+  if (how === 1) { g.beginPath(); g.moveTo(-10, 8); g.quadraticCurveTo(-10, -11, 0, -11); g.quadraticCurveTo(10, -11, 10, 8); g.closePath(); ink(c, -11, 8); for (const [px, py] of [[-5, 3], [1, 5], [5, -1], [-1, -4]]) disc(px, py, 1, '#ffffff'); }
+  else if (how === 2) { heartPath(0, 0, 10); ink(c, -10, 10); disc(-4, -3, 2, '#ffffff'); }
+  else { for (const k of [-1, 1]) poly([[k * 6, 0], [k * 16, -7], [k * 13, 0], [k * 16, 7]], c); dot(0, 0, 9, c); swirl(0, 0, 7.6); }
+  g.restore();
+}
+// What lies in a tile, round 0,0 and about 40 wide. kind: see FIND_V, L: which layer, n: which of a few looks.
+function findArt(kind, L, n) {
+  const hue = (k) => CANDY[(L * 2 + (n || 0) + k) % CANDY.length];
+  if (kind === 1) sweet(0, 0, 1.15, hue(0), ((n || 0) + L) % 3);
+  else if (kind === 2) { sweet(-11, 7, 0.78, hue(1), 1); sweet(11, 8, 0.78, hue(2), 2); sweet(0, -9, 0.82, hue(0), 0); }
+  else if (kind === 3) {
+    part(-14, -11, 28, 30, '#d9f3ff', 7);
+    for (const [x, y, k] of [[-7, 13, 0], [1, 14, 1], [8, 12, 2], [-4, 6, 3], [5, 5, 4], [-8, 1, 5], [1, -1, 6], [8, -2, 1]]) dot(x, y, 4, CANDY[(k + L) % 7]);
+    part(-12, -17, 24, 8, HOT, 3); bow(0, -17, 6, '#ffd23f'); g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillRect(-10.5, -6, 3, 18);
+  } else if (kind === 4) {
+    g.beginPath(); g.moveTo(5, -9); g.quadraticCurveTo(8, -20, 15, -17); tube(4, '#fff3d0'); star(16, -17, 6.5, '#ffd23f');
+    dot(0, 3, 15, '#ff4d5e'); g.save(); g.beginPath(); g.arc(0, 3, 14, 0, TAU); g.clip(); g.rotate(0.5); g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(-16, -2, 32, 5); g.fillRect(-16, 8, 32, 4); g.restore(); disc(-6, -4, 3, '#ffffff');
+  } else if (kind === 5) { heartPath(0, 1, 20); ink('#ff3f90', -20, 21); heartPath(0, 0, 11); g.fillStyle = 'rgba(255,220,240,0.75)'; g.fill(); disc(-9, -7, 3.4, '#ffffff'); for (const [x, y] of [[-20, -15], [21, -12], [0, 23]]) star(x, y, 4.4, '#ffd23f'); }
+}
+// The gummy mole that helps you: feet at 0,0, facing right.
+function mole() {
+  oval(-6, -1.5, 5, 2.6, '#ff9cc6'); oval(6, -1.5, 5, 2.6, '#ff9cc6'); oval(0, -10, 13, 10, '#a98bf0'); oval(3, -7, 7, 5.5, '#dccfff');
+  oval(12, -4, 4, 3, '#ff9cc6', 0.5); dot(14, -12, 3.2, '#ff6fa8'); disc(7, -13.5, 1.7, INK); disc(7.6, -14.1, 0.6, '#ffffff');
+  g.beginPath(); g.arc(-1, -17, 8.5, Math.PI, 0); g.closePath(); ink('#ffd23f', -26, -17); part(-11, -18.5, 21, 3.2, '#ffd23f', 1.5); disc(4, -21, 2, '#ffffff');
+}
+// A spade with the hand at 0,0, pointing right. lv: how good it is, scoop: how wide.
+function drawSpade(lv, scoop) {
+  const n = spadeOf(lv), [, stick, blade] = SPADES[n];
+  g.beginPath(); g.moveTo(-14, 3); g.lineTo(20, 3); tube(5.4, stick);
+  if (n === 3) { g.save(); g.lineCap = 'butt'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(-12, 3); g.lineTo(18, 3); g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.stroke(); g.restore(); }
+  g.beginPath(); g.moveTo(-15, -2.5); g.lineTo(-15, 8.5); tube(5, stick);
+  g.save(); g.translate(17, 3); g.scale(1, 1 + scoop * 0.17);
+  if (n === 0) { oval(9, 0, 11, 7.5, blade); g.beginPath(); g.ellipse(9.5, 0.5, 7, 4.4, 0, 0, TAU); g.fillStyle = 'rgba(217,44,122,0.22)'; g.fill(); }
+  else {
+    g.beginPath(); g.moveTo(0, -8.5); g.lineTo(9, -8.5); g.quadraticCurveTo(19, -7, 24, 0); g.quadraticCurveTo(19, 7, 9, 8.5); g.lineTo(0, 8.5); g.closePath(); ink(blade, -8.5, 8.5);
+    g.beginPath(); g.moveTo(3, 0); g.lineTo(17, 0); g.strokeStyle = 'rgba(90,31,69,0.35)'; g.lineWidth = 1.8; g.stroke();
+    if (n === 2) for (const [x, y] of [[4, -4.5], [10, -4], [4, 4.5], [10, 4]]) disc(x, y, 1.1, '#8f5a32');
+    if (n === 7) ['#ffd23f', '#8ff0c8', '#7fd8ff'].forEach((c, k) => { g.beginPath(); g.moveTo(5 + k * 5, -7); g.lineTo(5 + k * 5, 7); g.strokeStyle = c; g.lineWidth = 3; g.stroke(); });
+  }
+  g.restore();
+  if (n >= 5) bow(15, 3, 5, HOT);
+  if (n >= 6) star(31, -7, 4, '#ffffff');
+}
+function drawDig(w, h, cam, now, v) {
+  if (v === undefined) cam = { x: cam.x, y: DTOP - h / cam.s * 0.52, s: cam.s }; // behind the menu: the top of the cake
+  const s = cam.s, x0 = cam.x, y0 = cam.y, x1 = x0 + w / s, y1 = y0 + h / s;
+  if (y0 < DTOP) {
+    const hh = h * 0.72;
+    g.fillStyle = map.th.fog; g.fillRect(0, 0, w, h);
+    candySky(w, hh, { x: x0, y: y0 + GH + 60 - DTOP + (h * 0.5 - hh) / s, s, b: cam.b }, now, x0 * (cam.b || s), v || undefined);
+  }
+  g.save(); g.scale(s, s); g.translate(-x0, -y0);
+  if (y0 < DTOP) for (const p of map.props) if (p.x > x0 - 90 && p.x < x1 + 90) drawProp(p);
+  // The dish the cake stands in, then the back wall of every hole, then what is still there
+  g.fillStyle = '#6a2f52'; g.fillRect(x0 - 2, Math.max(y0 - 2, DTOP - 6), x1 - x0 + 4, y1 - Math.max(y0 - 2, DTOP - 6) + 4);
+  const c0 = clamp(Math.floor(x0 / DT), 0, DCOLS - 1), c1 = clamp(Math.floor(x1 / DT), 0, DCOLS - 1), r0 = clamp(digRow(y0), 0, DROWS - 1), r1 = clamp(digRow(y1), 0, DROWS - 1);
+  // In the pictures for the menu a little tunnel shows what it is about
+  const open = v ? (c, r) => r < 0 || (c >= 0 && c < DCOLS && r < DROWS && !!pit.gone[r * DCOLS + c]) : (c, r) => r < 0 || (c >= 0 && c < DCOLS && ((c % 12 === 10 && r < 3) || (r === 2 && c % 12 > 9)));
+  if (y1 > DTOP) for (let r = r0; r <= r1; r++) {
+    const L = layerOf(r), A = LAYERS[L], y = DTOP + r * DT;
+    g.fillStyle = A.hole; g.fillRect(c0 * DT, y, (c1 - c0 + 1) * DT, DT + 0.6);
+    for (let c = c0; c <= c1; c++) {
+      const x = c * DT, i = r * DCOLS + c;
+      if (open(c, r)) {
+        // Shade under and beside whatever still stands
+        g.fillStyle = 'rgba(25,0,20,0.26)';
+        if (!open(c, r - 1)) g.fillRect(x, y, DT, 10);
+        if (!open(c - 1, r)) g.fillRect(x, y, 6, DT);
+        if (!open(c + 1, r)) g.fillRect(x + DT - 6, y, 6, DT);
+        continue;
+      }
+      const kind = pit.kind[i], n = Math.floor(noise1(i * 1.3) * 3);
+      pitPic('cake' + L + kind + n, x, y, () => paintCake(L, kind, n));
+    }
+  }
+  // Icing along every open edge, cracks where somebody is digging
+  if (y1 > DTOP) for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    if (open(c, r)) continue;
+    const L = layerOf(r), A = LAYERS[L], x = c * DT, y = DTOP + r * DT, hurt = v ? pit.hurt[r * DCOLS + c] : 0;
+    g.fillStyle = A.d;
+    if (open(c - 1, r)) g.fillRect(x, y, 3, DT);
+    if (open(c + 1, r)) g.fillRect(x + DT - 3, y, 3, DT);
+    if (open(c, r + 1)) g.fillRect(x, y + DT - 4, DT, 4);
+    if (open(c, r - 1)) pitPic('icing' + L, x, y - 7, () => { g.beginPath(); g.moveTo(-1, 3); g.lineTo(DT + 1, 3); g.lineTo(DT + 1, 13); frill(DT + 1, -1, 13, 4, 11); g.closePath(); g.fillStyle = A.ice; g.fill(); g.strokeStyle = fade(A.d, 0.6); g.lineWidth = 1.4; g.stroke(); g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(0, 5, DT, 2.4); });
+    if (hurt > 0.03) { const n = Math.min(3, Math.floor(hurt * 4)); pitPic('split' + n, x, y, () => paintSplit(n)); }
+  }
+  if (v && mode !== 'menu') {
+    const me = fighters[views.indexOf(v)], inView = fighters.filter((f) => f.dead <= 0 && f.x > x0 - 60 && f.x < x1 + 60 && f.y > y0 - 60 && f.y < y1 + 90);
+    crowded = inView.length;
+    if (me && me.dg && me.dg.t >= 0 && !pit.gone[me.dg.t]) { const [tx, ty] = tileMid(me.dg.t); roundBox(tx - 26, ty - 26, 52, 52, 9); g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.stroke(); }
+    for (const f of inView) {
+      const fl = floorBelow(f.x, f.y - 2), d = f.dg;
+      if (fl - f.y < 260) stamp(f.x, fl + 1, 25, 7, '#24041f', 0.7 * (1 - (fl - f.y) / 280));
+      // The gummy moles trot along in the same tunnel
+      if (d && d.lv[3]) for (let k = 0; k < (d.lv[3] >= 8 ? 3 : d.lv[3] >= 4 ? 2 : 1); k++) {
+        const p = d.path[Math.max(0, d.path.length - 1 - (k + 1) * 3)];
+        if (p) { g.save(); g.translate(p.x, p.y - (calm ? 0 : Math.abs(Math.sin(now / 130 + k * 1.4)) * 4)); g.scale(p.face * 0.85, 0.85); cached('mole', -16, -29, 36, 33, 4, mole); g.restore(); }
+      }
+    }
+    if (me && !lite && me.y > DTOP) stamp(me.x, me.y - 28, 190, 190, '#fff0c8', 0.3, true); // the lamp on your own cap
+    for (const f of inView) { drawAura(f, now, false); drawLit(f, now, s * dpr); drawAura(f, now, true); }
+    for (const b of bits) { const far = 60 + (b.size || 0); if (b.x > x0 - far && b.x < x1 + far && b.y > y0 - far && b.y < y1 + far) drawBit(b); }
+  }
+  g.restore();
+  if (lite) return;
+  const deep = clamp(((y0 + y1) / 2 - DTOP) / (DROWS * DT), 0, 1);
+  g.save(); g.globalAlpha = 0.45 + 0.55 * deep;
+  drape('pitlens', w, h, () => { const q = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.38, w / 2, h / 2, Math.hypot(w, h) * 0.56); q.addColorStop(0, 'rgba(50,5,60,0)'); q.addColorStop(1, 'rgba(50,5,60,0.5)'); g.fillStyle = q; g.fillRect(0, 0, w, h); });
+  g.restore();
+}
+// Cracks in a tile, n from 0 to 3.
+function paintSplit(n) {
+  const go = (list) => { g.beginPath(); list.forEach((p, i) => { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 4.4; g.stroke(); g.strokeStyle = 'rgba(60,15,40,0.8)'; g.lineWidth = 2.4; g.stroke(); };
+  go([[28, 24], [22, 33], [27, 40]]); go([[28, 24], [37, 20]]);
+  if (n > 0) { go([[27, 40], [18, 48]]); go([[37, 20], [46, 26]]); }
+  if (n > 1) { go([[28, 24], [20, 13], [23, 4]]); go([[46, 26], [53, 40]]); go([[22, 33], [8, 29]]); }
+  if (n > 2) { go([[37, 20], [42, 6]]); go([[27, 40], [39, 47], [41, 54]]); go([[8, 29], [3, 17]]); go([[8, 29], [6, 44]]); }
+}
+
+// ----- The bag and the upgrades on the screen -----
+let digCards = []; // where the upgrades are, so a click or a tap can find them: { x, y, w, h, n, f }
+function upgradePic(n, f) {
+  if (n === 0) { g.rotate(-0.7); g.scale(0.62, 0.62); g.translate(-8, -3); drawSpade(f.dg.lv[0], 0); }
+  else if (n === 1) poly([[3, -13], [-8, 2], [-1, 2], [-4, 13], [8, -3], [1, -3]], '#ffc93d');
+  else if (n === 2) { g.rotate(-0.7); g.scale(0.62, 0.62); g.translate(-10, -3); drawSpade(4, 4); }
+  else { g.translate(-1, 10); g.scale(0.85, 0.85); mole(); }
+}
+function drawDigHud(v, f, now) {
+  if (v === views[0]) digCards = [];
+  const d = f.dg, sx = (x) => v.x + (x - v.cam.x) * v.cam.s, sy = (y) => v.y + (y - v.cam.y) * v.cam.s;
+  if (!d) return;
+  g.save(); g.beginPath(); g.rect(v.x, v.y, v.w, v.h); g.clip();
+  drawSting(v, f, now);
+  for (const o of fighters) {
+    if (o.dead > 0) continue;
+    const x = sx(o.x), y = sy(o.y - 72);
+    if (x < v.x - 60 || x > v.x + v.w + 60 || y < v.y - 20 || y > v.y + v.h + 60) continue;
+    label((o === f && rules.n > 1 ? 'P' + (f.human + 1) + ' ' : '') + o.name, x, y - 2, o === f ? 13 : 11, 'center', rules.mode === 'team' ? (o.team ? '#2f6fd0' : '#d92c7a') : o === f ? '#d92c7a' : undefined);
+  }
+  for (const b of bits) if (b.kind === 'text') { g.globalAlpha = clamp((1 - b.t / b.life) * 2, 0, 1); label(b.text, sx(b.x), sy(b.y), b.size, 'center'); g.globalAlpha = 1; }
+  drawStamina(f, sx, sy, v.cam.s);
+  const slim = v.w < 480, bw = slim ? Math.min(148, v.w * 0.385) : 216, bh = slim ? 72 : 80, x = v.x + 10 + (v.x < 1 ? inset.l : 0), y = v.y + 10 + (v.y < 1 ? inset.t : 0), mx = v.x + v.w / 2, solo = touchMode && rules.n === 1;
+  // The bag: what you can spend, what the moles bring in, where you are, and your golden spoons
+  panel(x, y, bw, bh, 16);
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.translate(x + 22, y + 21); sweet(0, 0, slim ? 0.85 : 1, HOT, 0); g.restore();
+  const big = slim ? 17 : 25, wide = plain(bigNum(d.show), x + 43, y + 21, big, 'left', '#d92c7a'), rate = moleRate(d.lv[3]) * (1 + 0.01 * spoons[Math.max(0, f.human)]);
+  if (rate && wide < bw - 98) plain('+' + (rate < 10 ? rate.toFixed(1) : bigNum(rate)) + '/s', x + bw - 10, y + 22, slim ? 9.5 : 11, 'right', '#7a55c0');
+  const row = digRow(f.y - 1) + 1, where = row > 0 ? LAYERS[layerOf(row - 1)].name + ', ' + Math.min(DROWS, row) + ' m' : 'On top of the cake', fine = slim ? 10.5 : 12;
+  plain(cutTo(where, bw - 20, fine), x + 12, y + (slim ? 43 : 48), fine, 'left');
+  g.save(); g.translate(x + 20, y + bh - 13); g.rotate(-0.6); g.lineJoin = 'round'; g.lineCap = 'round'; g.beginPath(); g.moveTo(-9, 0); g.lineTo(3, 0); tube(3.6, '#ffc93d'); oval(6, 0, 5, 3.6, '#ffd23f'); g.restore();
+  plain(cutTo(spoons[Math.max(0, f.human)] + (slim ? ' spoons' : ' golden spoons'), bw - 44, fine), x + 33, y + bh - 13, fine, 'left', '#a86a00');
+
+  // The four upgrades: under the bag on a phone held sideways, below the scoreboard on an upright one, otherwise along the bottom
+  if (breakT <= 0) {
+    let cw, ch, at;
+    if (solo && W > H) { cw = (bw - 6) / 2; ch = 46; at = (n) => [x + (n % 2) * (cw + 6), y + bh + 6 + (n >> 1) * (ch + 5)]; }
+    else if (solo) {
+      const rh = slim ? 19 : 23, rows = Math.min(5, fighters.length), top = 10 + inset.t + rows * rh + (slim ? 18 : 21) + (rules.mode === 'team' ? rh : 0) + 16;
+      cw = Math.min(140, (v.w - 38) / 4); ch = 52; const left = mx - (cw * 4 + 18) / 2; at = (n) => [left + n * (cw + 6), Math.max(top, y + bh + 8)];
+    } else { cw = Math.min(140, (v.w - 38) / 4); ch = v.h < 330 ? 42 : 54; const left = mx - (cw * 4 + 18) / 2; at = (n) => [left + n * (cw + 6), v.y + v.h - ch - 10]; }
+    const pad = !solo && f.human > 0 && padFor(f.human), names = pad || f.human > 1 ? ['Y', 'B', 'X', 'LB'] : f.human === 1 ? [',', '/', 'M', 'L'] : ['1', '2', '3', '4'];
+    UPGRADES.forEach((U, n) => {
+      const [cx, cy] = at(n), lv = d.lv[n], full = lv >= U.max, cost = priceOf(n, lv), can = !full && d.coin >= cost, up = d.pop[n], tight = cw < 84, ix = cx + (tight ? 15 : 22), tx = cx + (tight ? 29 : 42), size = tight ? 9.5 : 11.5;
+      digCards.push({ x: cx - 2, y: cy - 2, w: cw + 4, h: ch + 4, n, f });
+      g.save();
+      if (up > 0 && !calm) { const z = 1 + 0.1 * Math.sin(up * Math.PI); g.translate(cx + cw / 2, cy + ch / 2); g.scale(z, z); g.translate(-cx - cw / 2, -cy - ch / 2); }
+      roundBox(cx, cy, cw, ch, 13); g.fillStyle = can ? '#ffe27a' : 'rgba(255,245,250,0.88)'; g.fill();
+      // How close you are to the next one
+      if (!can && !full) { g.save(); g.clip(); g.fillStyle = 'rgba(255,143,192,0.4)'; g.fillRect(cx, cy + ch - 5, cw * clamp(d.coin / cost, 0, 1), 5); g.restore(); roundBox(cx, cy, cw, ch, 13); }
+      g.strokeStyle = can ? '#d92c7a' : 'rgba(255,255,255,0.95)'; g.lineWidth = can ? 3 : 1.6; g.stroke();
+      g.save(); g.translate(ix, cy + ch / 2); if (tight) g.scale(0.72, 0.72); g.lineJoin = 'round'; g.lineCap = 'round'; upgradePic(n, f); g.restore();
+      plain(cutTo(U.name + (lv ? ' ' + lv : ''), cx + cw - tx - 4, size), tx, cy + ch * 0.32, size, 'left');
+      plain(full ? 'Full' : bigNum(cost), tx, cy + ch * 0.68, tight ? 12 : 14, 'left', full ? '#1f8a63' : can ? '#d92c7a' : '#8a5a7a');
+      if (!touchMode && !tight) { const kw = Math.max(16, wideOf(names[n], 10) + 9); roundBox(cx + cw - kw - 5, cy + ch - 21, kw, 16, 5); g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = 'rgba(90,31,69,0.35)'; g.lineWidth = 1.2; g.stroke(); plain(names[n], cx + cw - 5 - kw / 2, cy + ch - 12.5, 10, 'center'); }
+      g.restore();
+    });
+  }
+
+  const say = clamp(v.w / 32, 11, 15), hy = v.y + v.h * (solo && W <= H ? 0.36 : 0.24);
+  if (breakT > 0) { /* the scoreboard says it all, see drawResults */ }
+  else if (ending >= 0) {
+    label('Time is up!', mx, v.y + v.h * 0.4, clamp(v.w * 0.08, 22, 44), 'center');
+    if (d.won) pill('+' + d.won + (d.won === 1 ? ' golden spoon' : ' golden spoons') + ' to keep', mx, v.y + v.h * 0.4 + 42, say, '#a86a00');
+  } else {
+    if (d.newT > 0) {
+      const L = LAYERS[d.layer], z = clamp(v.w * 0.07, 21, 42) * (calm ? 1 : 1 + 0.5 * Math.max(0, d.newT - 2.6) * 5);
+      g.globalAlpha = clamp(d.newT * 2, 0, 1); label(L.name + '!', mx, hy, Math.round(z), 'center', '#d92c7a', '#fff'); pill('Harder to dig, sweeties worth ' + bigNum(L.v), mx, hy + 34, say); g.globalAlpha = 1;
+    } else if (clock < 9) {
+      const two = f.human === 1 && rules.n > 1, pads = f.human > 1 || (f.human === 1 && !!padFor(1));
+      label('Dig up the most sweeties!', mx, hy, clamp(v.w * 0.05, 17, 32), 'center', '#d92c7a', '#fff');
+      pill(solo ? 'Push into the cake to dig, tap a card to upgrade' : pads ? 'Push into the cake to dig, Y B X and LB buy upgrades' : two ? 'Push into the cake with the arrows to dig' : 'Push into the cake to dig, or hold the mouse on it', mx, hy + 32, Math.min(say, v.w / 27));
+    } else if (d.t >= 0 && !pit.gone[d.t] && stabsLeft(f, d.t) > TOO_TOUGH) pill('Too tough! You need a better spade', mx, hy, say, '#ffffff', '#7a3fd0');
+    else if (f.stun > 0) pill('Bonked!', mx, hy, say, '#ffffff', '#d6213c');
+  }
+  if (net.on && !hosting() && performance.now() - net.heard > 2000) label('Waiting for the host...', mx, v.y + v.h * 0.18, 16, 'center');
+  const lost = f.human > 1 && !padFor(f.human);
+  if (lost && ending < 0) pill('Player ' + (f.human + 1) + ': plug in a controller', mx, v.y + v.h * 0.6, say);
+  g.restore();
+}
+
 // ---------- Cameras and split screen ----------
 const CAM_SIZES = [1.18, 1, 0.86]; // close, normal, wide: picked on the pause card
 function layout() {
@@ -7437,6 +8030,7 @@ function aimCamera(v, dt) {
   const f = fighters[views.indexOf(v)], c = v.cam;
   if (!f) return;
   if (map.race) { aimRace(v, f, dt); return; }
+  if (map.dig) { aimDig(v, f, dt); return; }
   const k = (rate) => (dt ? 1 - Math.exp(-rate * dt) : 1), alive = f.dead <= 0;
   const watch = !alive && f.slayer && f.slayer.dead <= 0 && fighters.includes(f.slayer) ? f.slayer : f;
   // A rival near the edge of the picture makes it open up a little, but never gives away somebody in the dark
@@ -7585,7 +8179,7 @@ function drawCross() {
   const f = fighters[0], show = !touchMode && mode === 'play' && mouse.t > 0 && !!f && f.human === 0 && !map.race && breakT <= 0, cursor = show ? 'none' : breakT > 0 ? (overCard ? 'pointer' : 'default') : '';
   if (stage.style.cursor !== cursor) stage.style.cursor = cursor;
   if (!show) return;
-  const u = unit(f), x = mouse.x, y = mouse.y, gap = 6 + Math.min(22, aimWide(f, u.w) * 110) + f.kick * 1.5, left = f.load > 0 ? 1 - f.load / loadOf(f, u.w) : u.ammo / u.w.mag;
+  const u = unit(f), x = mouse.x, y = mouse.y, gap = map.dig ? 6 + f.kick * 0.4 : 6 + Math.min(22, aimWide(f, u.w) * 110) + f.kick * 1.5, left = map.dig ? 0 : f.load > 0 ? 1 - f.load / loadOf(f, u.w) : u.ammo / u.w.mag;
   g.globalAlpha = usingMouse() ? 1 : 0.4; g.lineCap = 'round'; g.beginPath();
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(x + dx * gap, y + dy * gap); g.lineTo(x + dx * (gap + 8), y + dy * (gap + 8)); }
   g.strokeStyle = '#fff'; g.lineWidth = 6; g.stroke(); g.strokeStyle = INK; g.lineWidth = 2.6; g.stroke();
@@ -7600,31 +8194,31 @@ function drawCross() {
 function drawBoard() {
   // The bar on top says everything about the round: time left, which round, and how many pops win. Teams get a line below it.
   const slim = W < 480, bw = slim ? 150 : 204, x = W - 10 - inset.r - bw, y = 10 + inset.t, rh = slim ? 19 : 23, most = H < 480 ? 3 : 5, team = rules.mode === 'team', bar2 = slim ? 18 : 21, head = bar2 + (team ? rh : 0);
-  const left = Math.max(0, Math.ceil((map.race ? raceClose() : MATCH_TIME) - clock)), time = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), late = left <= 30;
+  const left = Math.max(0, Math.ceil(matchEnd() - clock)), time = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), late = left <= 30;
   const list = standings(), rows = list.slice(0, most), me = rules.n === 1 ? fighters[0] : null;
   if (me && !rows.includes(me)) rows[rows.length - 1] = me;
   const h = rows.length * rh + head + 8;
   panel(x, y, bw, h, 12);
   g.save(); roundBox(x, y, bw, h, 12); g.clip(); g.fillStyle = late && !calm && left % 2 ? '#e0243f' : '#8f2560'; g.fillRect(x, y, bw, bar2); g.restore();
   const by = y + bar2 / 2 + 0.5, fine = slim ? 10 : 11;
-  plain(time, x + 10, by, slim ? 11 : 13, 'left', '#ffffff'); plain(map.race ? (slim ? 'race' : 'To the finish') : (slim ? 'to ' : 'First to ') + goal(), x + bw - 10, by, fine, 'right', '#ffd9ea');
+  plain(time, x + 10, by, slim ? 11 : 13, 'left', '#ffffff'); plain(map.race ? (slim ? 'race' : 'To the finish') : map.dig ? (slim ? 'dig' : 'Dig!') : (slim ? 'to ' : 'First to ') + goal(), x + bw - 10, by, fine, 'right', '#ffd9ea');
   if (rules.party) plain('Level ' + levelNo(MAPS.indexOf(map)), x + bw / 2 - (slim ? 0 : 6), by, fine, 'center', '#ffd9ea');
   if (team) {
     // Both teams as one bar that is pushed to and fro
     const all = teamScore[0] + teamScore[1], k = all ? clamp(teamScore[0] / all, 0.18, 0.82) : 0.5, ty = y + bar2 + 3, th = rh - 4;
     g.fillStyle = '#2f6fd0'; g.fillRect(x + 4, ty, bw - 8, th); g.fillStyle = '#d92c7a'; g.fillRect(x + 4, ty, (bw - 8) * k, th);
-    plain('Pink ' + teamScore[0], x + 10, ty + th / 2, fine, 'left', '#ffffff'); plain(teamScore[1] + ' Blue', x + bw - 10, ty + th / 2, fine, 'right', '#ffffff');
+    plain('Pink ' + tally(teamScore[0]), x + 10, ty + th / 2, fine, 'left', '#ffffff'); plain(tally(teamScore[1]) + ' Blue', x + bw - 10, ty + th / 2, fine, 'right', '#ffffff');
   }
   rows.forEach((f, i) => {
     const cy = y + 4 + head + (i + 0.5) * rh, place = list.indexOf(f) + 1, mine = f.human >= 0, ink2 = mine ? '#ffffff' : INK;
     // Your own row is a solid bar with white letters and a tag, so it cannot be missed. The others show how far they are.
     if (mine) { roundBox(x + 4, cy - rh / 2 + 1, bw - 8, rh - 2, 7); g.fillStyle = '#d92c7a'; g.fill(); }
-    else if (!team && (map.race || f.score > 0)) { roundBox(x + 4, cy - rh / 2 + 1, Math.max(16, (bw - 8) * (map.race ? wayOf(f) : Math.min(1, f.score / goal()))), rh - 2, 7); g.fillStyle = 'rgba(255,143,192,0.26)'; g.fill(); }
+    else if (!team && (map.race || f.score > 0)) { roundBox(x + 4, cy - rh / 2 + 1, Math.max(16, (bw - 8) * (map.race ? wayOf(f) : map.dig ? f.score / Math.max(1, list[0].score) : Math.min(1, f.score / goal()))), rh - 2, 7); g.fillStyle = 'rgba(255,143,192,0.26)'; g.fill(); }
     plain(String(place), x + 14, cy, fine, 'center', mine ? '#ffd9ea' : '#a0708f');
     g.drawImage(f.skin.img, x + 23, cy - 9, 18, 18);
     if (place === 1 && f.score > 0) bow(x + 32, cy - 9, 4.5, HOT);
-    plain(map.race ? (f.place ? '✓' : Math.floor(wayOf(f) * 100) + '%') : String(f.score), x + bw - (map.race ? 8 : 12), cy, map.race ? 11 : slim ? 13 : 15, 'right', mine ? '#ffffff' : '#d92c7a');
-    let edge2 = x + bw - 34;
+    plain(map.race ? (f.place ? '✓' : Math.floor(wayOf(f) * 100) + '%') : tally(f.score), x + bw - (map.race ? 8 : 12), cy, map.race ? 11 : map.dig ? 12 : slim ? 13 : 15, 'right', mine ? '#ffffff' : '#d92c7a');
+    let edge2 = x + bw - (map.dig ? 55 : 34);
     if (mine) { const wide = slim ? 24 : 27; roundBox(edge2 - wide, cy - 7, wide, 14, 7); g.fillStyle = '#ffe27a'; g.fill(); plain(rules.n > 1 ? 'P' + (f.human + 1) : 'YOU', edge2 - wide / 2, cy + 0.5, 9.5, 'center'); edge2 -= wide + 4; }
     if (f.crowns > 0) {
       // Rounds won
@@ -7637,6 +8231,7 @@ function drawBoard() {
 }
 function drawHud(v, f, now) {
   if (map.race) { drawRaceHud(v, f, now); return; }
+  if (map.dig) { drawDigHud(v, f, now); return; }
   const sx = (x) => v.x + (x - v.cam.x) * v.cam.s, sy = (y) => v.y + (y - v.cam.y) * v.cam.s;
   g.save(); g.beginPath(); g.rect(v.x, v.y, v.w, v.h); g.clip();
   if (v.flash > 0) { g.fillStyle = 'rgba(255,240,250,' + Math.min(calm ? 0.35 : 0.85, v.flash * 3).toFixed(3) + ')'; g.fillRect(v.x, v.y, v.w, v.h); } // through the portal
@@ -7878,9 +8473,9 @@ function drawResults(now) {
   panel(x, y, w, h, 22, '#ffb3d4'); g.save(); roundBox(x, y, w, h, 22); g.clip(); g.fillStyle = '#d92c7a'; g.fillRect(x, y, w, 52); g.fillStyle = 'rgba(255,255,255,0.14)'; for (let k = -2; k < w / 34; k++) { g.beginPath(); g.moveTo(x + k * 34, y + 52); g.lineTo(x + k * 34 + 52, y); g.lineTo(x + k * 34 + 69, y); g.lineTo(x + k * 34 + 17, y + 52); g.fill(); } g.restore();
   g.lineJoin = 'round'; for (const k of [-1, 1]) bow(mid + k * (w / 2 - 6), y + 6, 15, HOT);
   { const ts = Math.round(clamp(w / 18, 17, 25)); plain(cutTo(roundTitle || 'Match over!', w - 40, ts), mid, y + 20, ts, 'center', '#ffffff'); }
-  plain(cutTo(levelName(MAPS.indexOf(map)) + (team && !map.race ? '   Pink ' + teamScore[0] + ' : ' + teamScore[1] + ' Blue' : ''), w - 24, 12), mid, y + 40, 12, 'center', '#ffd9ea');
+  plain(cutTo(levelName(MAPS.indexOf(map)) + (team && !map.race ? '   Pink ' + tally(teamScore[0]) + ' : ' + tally(teamScore[1]) + ' Blue' : ''), w - 24, 12), mid, y + 40, 12, 'center', '#ffd9ea');
   const c1 = x + w - (slim ? 92 : 134), c2 = x + w - (slim ? 48 : 72), c3 = x + w - 20, cy0 = y + 64;
-  plain(map.race ? 'Time' : 'Pops', c1, cy0, 10.5, 'center', '#a0708f'); plain(map.race ? 'Way' : slim ? 'Out' : 'Popped', c2, cy0, 10.5, 'center', '#a0708f'); plain(slim ? 'Won' : 'Wins', c3, cy0, 10.5, 'center', '#a0708f');
+  plain(map.race ? 'Time' : map.dig ? 'Sweeties' : 'Pops', c1, cy0, 10.5, 'center', '#a0708f'); plain(map.race ? 'Way' : map.dig ? 'Depth' : slim ? 'Out' : 'Popped', c2, cy0, 10.5, 'center', '#a0708f'); plain(slim ? 'Won' : 'Wins', c3, cy0, 10.5, 'center', '#a0708f');
   rows.forEach((f, i) => {
     const u = calm ? 1 : ease(clamp((t - 0.25 - i * 0.07) / 0.28, 0, 1)), cy = y + 74 + (i + 0.5) * rh, mine = f.human >= 0, place = list.indexOf(f) + 1, col = mine ? '#ffffff' : INK, dx = (1 - u) * 50;
     if (u <= 0) return;
@@ -7893,8 +8488,8 @@ function drawResults(now) {
     shown.forEach((e, k) => { g.save(); g.translate(c1 - 24 - (shown.length - k - 0.5) * is, cy); g.scale(is / 38, is / 38); extraPic(e); g.restore(); });
     if (bag.length > 5) plain('+' + (bag.length - 5), c1 - 27 - shown.length * is, cy, 10.5, 'right', col);
     plain(cutTo((rules.n > 1 && mine ? 'P' + (f.human + 1) + ' ' : '') + f.name, c1 - x - 66 - s - wide2, big), x + 48 + s, cy, big, 'left', !mine && team ? (f.team ? '#2f6fd0' : '#d92c7a') : col);
-    plain(map.race ? (f.place ? timeText(f.time) : '-') : String(f.score), c1, cy, big, 'center', mine ? '#ffffff' : '#d92c7a');
-    plain(map.race ? Math.floor(wayOf(f) * 100) + '%' : String(f.falls), c2, cy, fine, 'center', col); plain(f.crowns ? String(f.crowns) : '-', c3, cy, fine, 'center', mine ? '#ffe27a' : '#a86a00');
+    plain(map.race ? (f.place ? timeText(f.time) : '-') : tally(f.score), c1, cy, big, 'center', mine ? '#ffffff' : '#d92c7a');
+    plain(map.race ? Math.floor(wayOf(f) * 100) + '%' : map.dig ? digDepth(f) : String(f.falls), c2, cy, fine, 'center', col); plain(f.crowns ? String(f.crowns) : '-', c3, cy, fine, 'center', mine ? '#ffe27a' : '#a86a00');
     g.restore();
   });
   const next = (!hosting() && net.next) || nextMap(), by = y + h - 24;
@@ -7987,13 +8582,13 @@ function drawOverlay() {
   if (rules.n === 2) { if (W >= H) g.fillRect(W / 2 - 2, 0, 4, H); else g.fillRect(0, H / 2 - 2, W, 4); }
   if (rules.n > 2) { g.fillRect(W / 2 - 2, 0, 4, H); g.fillRect(0, H / 2 - 2, W, 4); }
   if (rules.n === 3) {
-    plain(timeText(Math.max(0, Math.ceil((map.race ? raceClose() : MATCH_TIME) - clock))) + '   Level ' + levelNo(MAPS.indexOf(map)) + (map.race ? '   To the finish' : '   First to ' + goal()), W * 0.75, H / 2 + 16, 13, 'center', '#8f2560');
+    plain(timeText(Math.max(0, Math.ceil(matchEnd() - clock))) + '   Level ' + levelNo(MAPS.indexOf(map)) + (map.race ? '   To the finish' : map.dig ? '   Most sweeties wins' : '   First to ' + goal()), W * 0.75, H / 2 + 16, 13, 'center', '#8f2560');
     standings().forEach((f, i) => {
       const y = H / 2 + 42 + i * 26;
       if (y > H - 14) return;
       if (f.human >= 0) { roundBox(W / 2 + 16, y - 13, W / 2 - 40, 26, 10); g.fillStyle = '#ff9cc6'; g.fill(); }
       g.drawImage(f.skin.img, W / 2 + 26, y - 11, 22, 22);
-      label((f.human >= 0 ? 'P' + (f.human + 1) + ' ' : '') + f.name, W / 2 + 56, y, 15, 'left', INK, '#fff'); label(map.race ? Math.floor(wayOf(f) * 100) + '%' : String(f.score), W - 40, y, 15, 'right', INK, '#fff');
+      label((f.human >= 0 ? 'P' + (f.human + 1) + ' ' : '') + f.name, W / 2 + 56, y, 15, 'left', INK, '#fff'); label(map.race ? Math.floor(wayOf(f) * 100) + '%' : tally(f.score), W - 40, y, 15, 'right', INK, '#fff');
     });
   }
   for (const s of [stickL, stickR]) {
@@ -8366,7 +8961,8 @@ const BUTTONS = [['Move', 'A D', 'Arrows', 'Left stick', 'Left thumb'], ['Fly', 
   ['Aim and shoot', 'Mouse. F aims by itself', 'Period', 'Right stick, right trigger', 'Right thumb'], ['Slash', 'V', 'K', 'Right bumper', 'Melee'], ['Slam down', 'Ctrl or C, in the air', 'Right Ctrl or L', 'Left bumper', 'Slam, in the air'],
   ['Use your gadget', 'Right click or G', 'Slash', 'B', 'The button with its name'], ['Next gadget', 'T', 'N', 'Back', 'Next gadget'], ['Swap weapon', 'Q or wheel', 'Comma', 'Y', 'Swap'], ['Reload', 'R', 'M', 'X', 'By itself'],
   ['Silly loot', 'S or X', 'Down or B', 'Stick click', 'Wear it'], ['Pick an accessory', '1, 2 or 3', 'Arrows, then Up', 'Left stick, then A', 'Tap it'], ['Pause', 'P or Esc', 'P or Esc', 'Start', 'The two bars on top'],
-  ['Race: run', 'W A S D', 'Arrows', 'Left stick', 'Left thumb'], ['Race: jump, hold to hover', 'Space', 'Enter', 'A', 'Right thumb'], ['Race: dive, shove, shoot', 'C, V, F', 'L, K, Period', 'Left bumper, right bumper, right trigger', 'Dive, Shove, Shoot']];
+  ['Race: run', 'W A S D', 'Arrows', 'Left stick', 'Left thumb'], ['Race: jump, hold to hover', 'Space', 'Enter', 'A', 'Right thumb'], ['Race: dive, shove, shoot', 'C, V, F', 'L, K, Period', 'Left bumper, right bumper, right trigger', 'Dive, Shove, Shoot'],
+  ['Dig: dig', 'Push into it, or hold the mouse on it', 'Push into it', 'Push into it', 'Push into it, or right thumb'], ['Dig: spade, elbows, scoop, mole', '1, 2, 3, 4', 'Comma, Slash, M, L', 'Y, B, X, Left bumper', 'Tap the card'], ['Dig: bonk a rival', 'V', 'K', 'Right bumper', 'Bonk']];
 let helpWay = 0; // 0: whatever fits this device
 function helpKeys() {
   const way = helpWay || (touchMode ? 4 : 1), table = $('helpKeys');
@@ -8401,7 +8997,7 @@ function buildHelp() {
   rows('Accessories, one after every level', EXTRAS.map((e) => [e.name, RARE[e.rare].name + '. ' + e.tip + '.', small(1.2, () => extraPic(e))]));
   rows('Body parts', PARTS.map((p) => [p.name, WHERE[p.slot] + '. ' + p.tip + '.', () => { if (p.foot) { g.translate(-3, 0); g.scale(1.7, 1.7); p.foot(); } else if (p.hand) { g.scale(1.6, 1.6); p.hand(1); } else { g.translate(p.id === 'wings' ? 2 : p.id === 'mallow' ? -2 : 14, p.id === 'wings' ? 8 : 6); p.draw({ fc: 1, sw: 0, wide: 14, hem: 6, c: '#ff5fa2', trim: HOT, a: { t: 0, air: 0, sq: 0, fl: 0 } }); } }]));
   rows('Did I hit?', [['Four thin ticks', 'A hit.', marker('light')], ['Four thick wedges', 'A heavy hit.', marker('heavy')], ['Blue shield', 'Blocked. They are safe or have a shield.', marker('blocked')], ['Red with a heart', 'Popped!', marker('pop')]]);
-  rows('Levels', LADDER.map((i) => [levelName(i), ABOUT[i] + '.', () => { dot(0, 0, 19, ['#ff8fc0', '#b98cff', '#7f6fe0', '#ffb35c', '#4fc9c0', '#e0954f', '#5fb4f5'][i]); label(String(levelNo(i)), 0, 1, 20, 'center', '#d92c7a', '#fff'); }]));
+  rows('Levels', LADDER.map((i) => [levelName(i), ABOUT[i] + '.', () => { dot(0, 0, 19, ['#ff8fc0', '#b98cff', '#7f6fe0', '#ffb35c', '#4fc9c0', '#e0954f', '#5fb4f5', '#d59a5e'][i]); label(String(levelNo(i)), 0, 1, 20, 'center', '#d92c7a', '#fff'); }]));
   rows('Reading a level', [
     ['Dark edge', 'Solid. Stand on it or hide behind it.', lump],
     ['Golden glow', 'Use it! Pads, lifts, poles, rings and cannons all glow.', () => { stamp(0, 0, 26, 26, '#ffc21f', 1); golden(0, 0, 11); }],
@@ -8412,7 +9008,7 @@ function buildHelp() {
     ['Warning sign', 'This piece is about to fall. Get out from under it.', () => warnSign(0, 2, 1.3)],
     ['Bites and craters', 'Every bang digs a hole. Hide in one, or keep digging until the whole piece comes down.', () => { g.beginPath(); g.moveTo(-23, -8); g.lineTo(-14, -8); g.quadraticCurveTo(-9, 9, 0, 8); g.quadraticCurveTo(10, 9, 13, -8); g.lineTo(23, -8); g.lineTo(23, 20); g.lineTo(-23, 20); g.closePath(); g.fillStyle = sheen('#d9925f', -8, 20); g.fill(); g.strokeStyle = SOLID; g.lineWidth = 3.4; g.lineJoin = 'round'; g.stroke(); }],
     ['In the dark cage', 'You see by your candle, and further where you aim. Wall lanterns light up when somebody comes near. Shots and fire give everybody away.', () => { g.beginPath(); g.moveTo(-16, 4); g.lineTo(24, -14); g.lineTo(24, 20); g.closePath(); g.fillStyle = 'rgba(255,201,61,0.55)'; g.fill(); stamp(-16, -8, 16, 16, '#ff9a3d', 0.9); part(-20, -4, 8, 20, '#ffffff', 2); oval(-16, -10, 3, 6, '#ffb02e'); }],
-    ['Fluffle the seal', 'Hops, swims, naps and plays in every level but the race. Gets a terrible fright when you come near, so duck if you want a closer look. Cannot be hurt.', () => { const s = newSeal(0, 0); s.face = s.a.turn = 1; s.a.lx = 0.4; g.translate(-1, 21); g.scale(0.68, 0.68); drawSeal(s, 0); }],
+    ['Fluffle the seal', 'Hops, swims, naps and plays in every level but the race and the dig. Gets a terrible fright when you come near, so duck if you want a closer look. Cannot be hurt.', () => { const s = newSeal(0, 0); s.face = s.a.turn = 1; s.a.lx = 0.4; g.translate(-1, 21); g.scale(0.68, 0.68); drawSeal(s, 0); }],
   ]);
   rows('Tricks', [
     ['Loop the loop', 'Hook on, hold left or right and go right over the top.', () => { g.beginPath(); g.arc(0, 0, 17, 0.6, 5.6); tube(6, '#ffd0e4'); bow(0, 0, 8, HOT); }],
@@ -8442,6 +9038,14 @@ function buildHelp() {
     ['Dive, shove, shoot', 'A dive leaps far and bowls people over. Shots make them stumble, and a shot behind you kicks you forwards.', () => { poly([[-20, -6], [2, -6], [2, -14], [20, 0], [2, 14], [2, 6], [-20, 6]], '#ff5fa2'); }],
     ['Checkpoints', 'Fall in the cocoa and you are back at the last arch.', () => { for (const x of [-15, 15]) { g.beginPath(); g.moveTo(x, 20); g.lineTo(x, -10); tube(6, '#ffffff'); } part(-19, -18, 38, 11, '#ffd0e4', 4); bow(0, -12, 7, HOT); }],
   ]);
+  rows('Sweetie Dig, the pit', [
+    ['Dig', 'Push into the cake: sideways, down, or up with your boots. Deeper cake is much harder, but its sweeties are worth far more.', () => { g.rotate(0.7); g.translate(-15, 0); drawSpade(4, 0); }],
+    ['Upgrades', 'Spade digs harder, Elbows faster, Scoop wider, and a gummy Mole digs for you all the time. A better one costs more every time.', () => { g.scale(1.4, 1.4); g.translate(0, 10); mole(); }],
+    ['Clusters and jars', 'Three sweeties, or a whole jar worth ten. Right at the bottom lie three Sugar Hearts, worth a fortune.', () => { g.scale(0.9, 0.9); findArt(3, 0); }],
+    ['Popping candy', 'Blows up and digs a big hole for you.', () => { g.scale(0.9, 0.9); findArt(4, 0); }],
+    ['Bonk', 'Knock a rival over and some of their sweeties jump into your bag.', () => mitten(-3, 1, 1.6)],
+    ['Golden spoons', 'You get some after every dig, more the deeper you were, and keep them for good. Each makes sweeties worth 1% more.', () => { g.rotate(-0.8); g.beginPath(); g.moveTo(-18, 0); g.lineTo(6, 0); tube(6, '#ffc93d'); oval(12, 0, 10, 7, '#ffd23f'); }],
+  ]);
   rows('Silly loot', GEAR.map((G, n) => [G.name, G.tip + '.', () => { g.translate(0, 2); drawGear(n, 1, { t: 0, on: false }); }]));
   rows('Talents', TALENTS.map((t, i) => [t.name, t.tip + '.', TAL_ART[i]]));
   rows('Things to pick up', [
@@ -8467,7 +9071,7 @@ function buildWho() {
 }
 // ----- The Level page. Play and Make a room both start on what is picked here. -----
 // In the order of MAPS
-const ABOUT = ['Wide hills and a tunnel. Ride the sugar breeze', 'Rooms, roofs and a moat. The bubble lifts boil over', 'Caves and a moonlit arch, where everybody jumps higher', 'Tiny, locked and lit by candles. Wake the wall lanterns', 'One long slide through crossing tunnels', 'A gingerbread street that heats up like an oven', 'A 3D race over a candy obstacle course'];
+const ABOUT = ['Wide hills and a tunnel. Ride the sugar breeze', 'Rooms, roofs and a moat. The bubble lifts boil over', 'Caves and a moonlit arch, where everybody jumps higher', 'Tiny, locked and lit by candles. Wake the wall lanterns', 'One long slide through crossing tunnels', 'A gingerbread street that heats up like an oven', 'A 3D race over a candy obstacle course', 'Dig up sweeties, spend them on your spade, dig deeper'];
 function pickLevel(i) { setup.map = i; keep(); if (mode === 'menu') { for (const t of map.turrets) t.user = null; setMap(MAPS[i]); freshToys(); } markArenas(); markMatch(); sayLook(); }
 function buildArenas() {
   for (const i of LADDER) {
@@ -8486,6 +9090,7 @@ function arenaPic(m) {
   try {
     paint(c.getContext('2d'), 0, 0, 448, 252, () => {
       if (m.race) { drawRace(448, 252, null, 5200); return; }
+      if (m.dig) { drawDig(448, 252, { x: 420, y: DTOP - 210, s: 0.4 }, 5200, null); return; }
       candySky(448, 252, cam, 0, cam.x * s);
       g.save(); g.scale(s, s); g.translate(-cam.x, -cam.y); drawMap(cam.x, cam.x + w, cam.y, cam.y + h); drawMoving(cam.x, cam.x + w, 0); if (m.slick) drawSlide(cam.x, cam.x + w, 0); g.restore();
       if (!m.th.dim) return;
@@ -8511,7 +9116,7 @@ function markMatch() {
   const now = MOODS.find((m) => m[2] === setup.bots && m[3] === setup.skill && m[4] === setup.mode), bots = setup.bots || (setup.n === 1 ? 1 : 0), race = MAPS[setup.map].race;
   chips($('o-mood'), MOODS.map((m) => [m[0], m[1]]), now ? now[0] : '', (id) => { const m = MOODS.find((q) => q[0] === id); Object.assign(setup, { bots: m[2], skill: m[3], mode: m[4] }); keep(); buildMatch(); });
   $('matchSay').textContent = (setup.mode === 'team' ? 'Pink team against Blue team' : 'Everybody for themselves') + (bots ? ', with ' + bots + ' ' + SKILLS[setup.skill].name.toLowerCase() + (bots === 1 ? ' rival' : ' rivals') : ', no computer rivals')
-    + '. ' + (race ? 'First over the line wins' : 'First to ' + (setup.mode === 'team' ? 25 : 15) + ' pops wins') + (setup.party ? ', then everybody picks an accessory.' : '.');
+    + '. ' + (race ? 'First over the line wins' : MAPS[setup.map].dig ? 'Whoever digs up the most sweeties in four and a half minutes wins' : 'First to ' + (setup.mode === 'team' ? 25 : 15) + ' pops wins') + (setup.party ? ', then everybody picks an accessory.' : '.');
 }
 function buildMatch() {
   const help = () => {
@@ -8708,9 +9313,10 @@ function drawTitle(now) {
 function step(dt, now, muse) {
   if (!hosting()) { followHost(dt, now); return; }
   for (const f of fighters) {
-    if (f.human >= 0) { steer(f, now); if (mode !== 'play' && !net.on) return; } else if (f.bot) { if (map.race) thinkRace(f, dt); else if (muse) think(f, muse); }
+    if (f.human >= 0) { steer(f, now); if (mode !== 'play' && !net.on) return; } else if (f.bot) { if (map.race) thinkRace(f, dt); else if (map.dig) thinkDig(f, dt); else if (muse) think(f, muse); }
   }
   if (map.race) { moveRace(dt); return; }
+  if (map.dig) { moveDig(dt); return; }
   for (const f of fighters) updateFighter(f, dt);
   for (const t of map.turrets) {
     if (t.user && (t.user.mount !== t || t.user.dead > 0 || !fighters.includes(t.user))) t.user = null;
@@ -8728,7 +9334,7 @@ function ageBits(dt) {
   bits = bits.filter((b) => b.t < b.life);
   for (const p of map.pinatas) p.sway = Math.max(0, p.sway - dt * 1.6);
   wobbleSeal(dt);
-  if (map.race) { moveRaceShots(dt); raceClock(); } else { moveTools(dt); moveLevel(dt); }
+  if (map.race) { moveRaceShots(dt); raceClock(); } else if (map.dig) digLooks(dt); else { moveTools(dt); moveLevel(dt); }
   runHerald(dt);
   for (const f of feed) f.t += dt;
   feed = feed.filter((f) => f.t < 6);
@@ -8926,7 +9532,7 @@ function addPeer(id, name) {
 }
 // Introduce yourself: emote, weapons, gadget and clothes. An emote made from a picture goes along as a small copy.
 function sayHi(to) {
-  const p = setup.players[0], s = skinOf(0), hi = { k: 'hi', skin: s.custom ? '' : s.id, main: p.main, side: p.side, tool: p.tool, fit: p.fit, tal: p.tal };
+  const p = setup.players[0], s = skinOf(0), hi = { k: 'hi', skin: s.custom ? '' : s.id, main: p.main, side: p.side, tool: p.tool, fit: p.fit, tal: p.tal, sp: spoons[0] };
   if (s.custom) hi.pic = smallPicture(s);
   roomSendTo(hi, to);
 }
@@ -8946,7 +9552,7 @@ function hearPeer(from, d) {
   const p = net.peers.get(from);
   if (!d || typeof d !== 'object' || !p) return;
   if (d.k === 'hi') {
-    p.hi = { main: gunById(d.main, MAINS).id, side: gunById(d.side, SIDES).id, tool: readTool(d.tool), fit: fitText(readFit(d.fit)), tal: readTal(d.tal) };
+    p.hi = { main: gunById(d.main, MAINS).id, side: gunById(d.side, SIDES).id, tool: readTool(d.tool), fit: fitText(readFit(d.fit)), tal: readTal(d.tal), sp: readSpoons(d.sp) };
     const built = BUILT_IN.find((s) => s.id === d.skin);
     if (built) p.skin = built;
     else if (typeof d.pic === 'string' && d.pic.startsWith('data:image/') && d.pic.length < 16000) {
@@ -8956,6 +9562,7 @@ function hearPeer(from, d) {
     for (const f of fighters) if (f.peer === from) f.skin = p.skin;
     roomNote();
     if (hosting() && net.ready) refreshRoom();
+  } else if (d.k === 'sp') { if (p.hi) p.hi.sp = readSpoons(d.n); // golden spoons they won in the dig
   } else if (hosting()) {
     if (d.k === 'i') hearKeys(from, p, d);
     else if (d.k === 'a') takeExtra(fighters.find((f) => f.peer === from), d.n); // the accessory they picked
@@ -8996,7 +9603,7 @@ function becomeHost() {
 function refreshRoom() { for (const f of roster()) spawn(f); if (breakT > 0) dealAll(); sendWorld(); }
 function sendWorld() {
   if (!hosting()) return;
-  roomSendTo({ k: 'w', m: MAPS.indexOf(map), md: net.mode, nb: net.bots, sk: net.skill, rn: roundNo, c: map.pits,
+  roomSendTo({ k: 'w', m: MAPS.indexOf(map), md: net.mode, nb: net.bots, sk: net.skill, rn: roundNo, c: map.pits, sd: pit.seed,
     f: fighters.map((f) => [f.nid, f.peer, f.name, f.skin.custom ? '' : f.skin.id, f.color, f.team, fitText(f.fit), f.trin]) });
 }
 function packFighter(f) {
@@ -9008,13 +9615,13 @@ function packFighter(f) {
     f.mount ? map.turrets.indexOf(f.mount) : -1, q(f.low * 10), Math.ceil(f.burn * 10), q(f.spin * 10), h ? (h.on ? 2 : 1) : 0, h ? q(h.x) : 0, h ? q(h.y) : 0,
     f.wear ? f.wear.g : -1, f.wear ? f.wear.dir : 0, f.wear ? q(f.wear.t * 10) : 0,
     f.cur, f.guns[2] ? SPECIALS.indexOf(f.guns[2].w) : -1, Math.ceil(f.stun * 10), Math.ceil(f.trap * 10), f.pole ? map.poles.indexOf(f.pole) : -1, f.slam > 0 ? 1 : 0, f.blade,
-    f.gad, Math.ceil(f.gadT * 10), Math.ceil(f.fizz * 10), f.slamW > 0 ? 1 : 0].concat(map.race ? [q(f.z), q(f.vz), f.gate, f.place, q(f.time * 100), Math.ceil(f.tumble * 10), Math.ceil(f.diveT * 10), Math.ceil(f.singe * 10)] : []); // from 38 on; the race adds its own at the end
+    f.gad, Math.ceil(f.gadT * 10), Math.ceil(f.fizz * 10), f.slamW > 0 ? 1 : 0].concat(map.race ? [q(f.z), q(f.vz), f.gate, f.place, q(f.time * 100), Math.ceil(f.tumble * 10), Math.ceil(f.diveT * 10), Math.ceil(f.singe * 10)] : map.dig && f.dg ? [q(f.dg.coin), ...f.dg.lv, f.dg.t, f.dg.t < 0 ? 0 : q(pit.hurt[f.dg.t] * 100)] : []); // from 38 on; the race and the dig add their own at the end
 }
 function roomState() {
   const q = Math.round, d = { k: 's', t: [q(clock * 100) / 100, q(ending * 100) / 100, q(breakT * 100) / 100, teamScore[0], teamScore[1]], r: breakT > 0 ? roundTitle : '',
     f: fighters.map(packFighter), i: items.map((o) => [o.id || (o.id = ++itemId), KINDS.indexOf(o.kind), q(o.x), q(o.y), o.spot ? 1 : 0, q(o.t)].concat(o.kind === 'gear' ? [o.g, o.dir, q(o.left)] : o.w === undefined ? [] : [o.w])), e: net.ev, w: wearText(),
     p: breakT > 0 ? fighters.map((f) => [f.nid, f.trin, f.pick].concat(f.offer || [])) : 0, // the accessories, only in the break
-    j: jellies.map((o) => [q(o.x), q(o.y), q(o.t * 10), o.by ? o.by.nid : 0]), d: doorsOut,
+    j: jellies.map((o) => [q(o.x), q(o.y), q(o.t * 10), o.by ? o.by.nid : 0]), d: doorsOut, u: map.dig ? pitText() : 0,
     x: [map.pinatas.map((p) => Math.max(0, Math.ceil(p.hp))), map.rings.map((o) => Math.ceil(o.t * 10))],
     n: MAPS.indexOf(nextMap()), z: seal ? [q(seal.x), q(seal.y), q(seal.vx), q(seal.vy), seal.face, seal.mood, seal.on ? 1 : 0, seal.act] : 0, g: ball ? [q(ball.x), q(ball.y), q(ball.v), q(ball.vy), q(ball.t * 10) / 10] : 0 };
   net.ev = [];
@@ -9059,6 +9666,7 @@ function enterWorld(d) {
     jellies = []; raceShots = []; doorsOut = 0; raceBeep = 0; beatWas = 0; beatSay = null;
     for (const l of map.lamps) l.lit = 0;
     for (const v of views) v.race = null;
+    if (m.dig) freshPit(Number.isInteger(d.sd) ? d.sd : 1);
     thumbs(); clock = 0; loot = 0; ending = -1; breakT = 0; teamScore = [0, 0];
     shots = []; items = []; bits = []; nums = []; feed = [];
     for (const t of map.turrets) t.user = null;
@@ -9073,7 +9681,7 @@ function enterWorld(d) {
     f.skin = me ? skinOf(0) : (p && p.skin) || BUILT_IN.find((s) => s.id === skin) || BUILT_IN[0];
     f.name = cleanName(name) || 'Guest'; f.color = /^#[0-9a-f]{6}$/i.test(color) ? color : HOT; f.team = team ? 1 : 0;
     f.fit = readFit(me ? setup.players[0].fit : fit); f.pole = null;
-    if (fresh) { f.offer = null; f.pick = -1; }
+    if (fresh) { f.offer = null; f.pick = -1; f.dg = null; }
     f.trin = readTrin(trin) | (f.offer && f.pick >= 0 ? 1 << f.offer[f.pick] : 0); // a pick of a moment ago may not have reached the host yet
     f.tal = me ? setup.players[0].tal : (p && p.hi && p.hi.tal) || 0;
     nextNid = Math.max(nextNid, nid + 1);
@@ -9099,6 +9707,7 @@ function hearState(d) {
     if (!waiting) { f.trin = readTrin(a[1]); f.pick = f.offer[a[2]] === undefined ? -1 : a[2]; }
   }
   if (typeof d.w === 'string') readWear(d.w);
+  if (map.dig && typeof d.u === 'string') readPit(d.u);
   for (const t of map.turrets) t.user = null;
   for (const a of d.f) { const f = byNid(a[0]); if (f) unpackFighter(f, a); }
   const old = new Map(items.map((o) => [o.id, o]));
@@ -9163,6 +9772,12 @@ function unpackFighter(f, a) {
     Object.assign(f, { vz: n(43), gate: n(44), place: n(45), time: n(46) / 100, tumble: n(47) / 10, diveT: n(48) / 10, singe: n(49) / 10 });
     f.aim = a[5] / 1000; f.face = Math.cos(f.aim) >= 0 ? 1 : -1;
   }
+  if (map.dig && a.length > 48) {
+    const d = f.dg || (f.dg = newDig()), n = (i) => Math.max(0, Number(a[i]) || 0);
+    d.coin = n(42); d.lv = [43, 44, 45, 46].map((i, k) => Math.min(UPGRADES[k].max, Math.floor(n(i)))); d.t = Number.isInteger(a[47]) && a[47] < pit.hurt.length ? a[47] : -1;
+    if (d.t >= 0) pit.hurt[d.t] = Math.min(1, n(48) / 100);
+    if (f.human !== 0) f.face = Math.cos(f.aim) >= 0 ? 1 : -1;
+  }
   f.hook = a[25] ? { on: a[25] === 2, at: f.hook && f.hook.on ? f.hook.at : 0, x: a[26], y: a[27], vx: 0, vy: 0, len: Math.max(50, Math.hypot(a[26] - f.tx, a[27] - f.ty + 30)) } : null;
 }
 function hearEvent(e) {
@@ -9182,6 +9797,8 @@ function hearEvent(e) {
   else if (!f) return;
   else if (e[0] === 'd') toolFx(f, clamp(Number(e[2]) || 0, 0, 3), Number(e[3]) || 0, Number(e[4]) || 0);
   else if (e[0] === 'm') { if (map.race && (e[1] !== 1 || COURSE.doors[e[3]])) raceFx(e[1], f, Number(e[3]) || 0); }
+  else if (e[0] === 'G') { if (map.dig && f.dg && Number.isInteger(e[2]) && e[2] >= 0 && e[2] < pit.gone.length) digFx(f, e[2], Number(e[3]) || 0); }
+  else if (e[0] === 'B') { if (map.dig) bonkFx(f, byNid(e[2]), Number(e[3]) || 0); }
   else if (e[0] === 'f') { if (f.human !== 0) f.aim = e[2] / 1000; shoot(f, ARMS[e[3]] || unit(f).w); }
   else if (e[0] === 'c') slashFx(f, (Number(e[2]) || 0) / 1000, BLADES[e[3]] ? e[3] : 0);
   else if (e[0] === 'a') narrate(f, e[2]);
@@ -9240,6 +9857,7 @@ function followHost(dt, now) {
     if (!fresh) continue;
     for (const k of ['shield', 'rush', 'burn', 'stun', 'trap', 'gadT', 'fizz', 'tumble', 'diveT']) f[k] = Math.max(0, f[k] - dt);
     if (map.race) { glideRace(f, dt); raceAnim(f, dt); continue; }
+    if (map.dig) { glideDig(f, dt); digAnim(f, dt); continue; }
     if (f.wear) f.wear.t = Math.max(0.1, f.wear.t - dt);
     if (f.load > 0) f.load = Math.max(0.01, f.load - dt);
     glide(f, dt); animate(f, dt); glitter(f, dt);
