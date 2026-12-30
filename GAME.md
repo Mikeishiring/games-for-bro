@@ -23,10 +23,28 @@ Everything is in `index.html`.
   sidearm, 3 cupcake bombs. Popped fighters come back after 2.6 seconds with a short shield.
 - **Sugar Rush (our own twist):** popped fighters drop 3 hearts. Each heals a little; 6 hearts give
   7 seconds of endless flying, more speed and 1.5x damage. Hearts are lost when popped.
-- **Pickups:** cake heals, gift gives a random main weapon, cupcakes give bombs.
-- **Rivals:** 0, 1, 3, 5 or 7 computer rivals; Sweet, Spicy or Savage. They change weapons each life.
-- **Arenas:** Macaron Hills, Teacup Towers, Moonbow Valley. White clouds can be flown up through and
-  dropped through (down); blocks are solid.
+- **Ducking:** hold down on solid ground: smaller, slower, steadier aim.
+- **Reloading:** a bar with the seconds left sits right above your own fighter ("Cooling" on a cannon).
+- **Pickups:** cake heals, gift gives a random main weapon, cupcakes give bombs. White doilies on the map
+  always bring back the same treat 12 to 17 seconds after it is taken; a few extras appear at random.
+- **Rivals:** 0, 1, 3, 5 or 7 computer rivals; Sweet, Spicy or Savage. They change weapons each life, find
+  their way through caves and towers, and sometimes use the cannons.
+
+## Arenas
+
+Sized like a classic 2D jetpack shooter: about 3 to 4 screens wide and 2 to 3 tall (4000 x 1700, 3600 x 1900,
+4400 x 1920), with the camera pulled back and leaning towards where you aim. All mirrored left to right.
+The layouts are our own; do not copy another game's maps.
+
+- **Macaron Hills:** rolling hills, a tunnel under the middle hill, floating hills above. Cannon on the hill.
+- **Teacup Towers:** two hollow towers with floors, windows and roof holes, a bridge over a moat. Cannon on it.
+- **Moonbow Valley:** caves under both cliffs with a shaft each, a great arch over a wide pool. Cannon on top.
+
+Pieces: solid ground, solid "isles" (floating masses with slopes, also cave roofs) and waffle blocks, white
+clouds (fly up through, press down to drop), jelly pads (big bounce with a somersault), bubble lifts (carry
+you up and refill the boots, hold down to sink), hot cocoa pools (hurt while you are in them) and Sprinkle
+Cannons (press down beside one to hold it; moving, flying or swapping lets go; it cools instead of running out).
+In the code only the left half of an arena is written down in `MAPS`; `makeMap` mirrors it and adds scenery.
 
 ## Weapons (28: 20 main, 8 sidearms)
 
@@ -37,9 +55,9 @@ derringer, machine pistol, sawn-off, hand crossbow, flare gun. All in the `GUNS`
 
 ## Controls
 
-- **Touch:** left thumb moves (push up to fly, down to drop), right thumb aims and shoots (just holding
+- **Touch:** left thumb moves (push up to fly, down to drop, duck or use a cannon), right thumb aims and shoots (just holding
   aims by itself), Bomb and Swap buttons.
-- **Keyboard and mouse:** A D move, hold W or Space to fly, S drop, mouse aims and shoots, right click
+- **Keyboard and mouse:** A D move, hold W or Space to fly, S drop, duck or use a cannon, mouse aims and shoots, right click
   or G bomb, Q / E / wheel swap, R reload. F shoots with automatic aim, so no mouse is needed. Alone,
   the arrows with period, slash and comma also work. P or Esc pauses.
 - **Player 2:** arrows, period or Enter shoots, slash bomb, comma swap, M reload.
@@ -58,6 +76,13 @@ drop-in players on one screen were built instead.
 
 Three very different looks, picked in the menu or the pause screen: Sticker Book (default), Pocket
 Pixel, Neon Dream. All are pink. The group has not chosen a favourite yet; ask which one to keep growing.
+Sticker Book has the most detail: each arena has its own colours (`TH`), layered cake ground with dripping
+icing, moving skies with three layers of scenery. The still parts of an arena are painted once into square
+pictures (`drawTiles`) so phones keep up; anything that moves is drawn in `drawMoving`.
+
+Fighters are not drawn from a list of frames. Legs, arms, skirt, ribbons, leaning and squashing are worked
+out from how they really move (`animate`, `footPose`, `drawFighter`), so running, backing away, ducking,
+jumping, falling, flying, landing, throwing and reloading all look different and flow into each other.
 
 ## Skins
 
@@ -76,9 +101,11 @@ Pixel, Neon Dream. All are pink. The group has not chosen a favourite yet; ask w
 - Zap Zap Zac: the server's emotes as character skins (via the + tile).
 - Preg-B: a jetpack shooter with twice as many weapons as usual, multiplayer, big idea first and
   details later; also three distinct art styles to choose from. Rounds that never stop but can be
-  restarted. Still wants real online play (not possible on this page).
+  restarted. Arenas with the size, spacing and interaction of a classic 2D jetpack shooter, themed and
+  polished; fluid movement. Still wants real online play (not possible on this page).
 - Big City Egg: super pink and girly, kawaii.
 - chum bucket pikky: jet boots, side view, loads of real-life weapon types, but clearly its own thing.
+  A reload bar with the time left next to your fighter.
 - Cool Piss Guy小便: a cartoon sitcom dad emote (built as Sofa Dad).
 
 ## Ideas for later
