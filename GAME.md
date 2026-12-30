@@ -54,8 +54,10 @@ Pixel, Neon Dream. All are pink. The group has not chosen a favourite yet; ask w
 
 ## Skins
 
-- 12 original built-in emotes drawn in code: Giggles, Grumps, Shades, Smitten, Waterworks, Snoozy,
-  Gasp, Bonehead, Mochi, Ribbit, Boo, Honk.
+- 13 original built-in emotes drawn in code: Giggles, Grumps, Shades, Smitten, Waterworks, Snoozy,
+  Gasp, Bonehead, Mochi, Ribbit, Boo, Honk, Sofa Dad.
+- Sofa Dad (ginger moustache, comb-over, sleepy eyes, big laugh) is our own goofy cartoon dad, made when
+  the group asked for a famous TV one. Keep him looking like himself, not like an existing character.
 - Players add their own pictures with the + tile or by pasting on the menu. Up to 24, kept on that
   device only, and used first as rivals. Moving pictures show as still ones.
 - The builder cannot see the Discord server (emotes, polls or members), so its real emotes are NOT
@@ -69,6 +71,7 @@ Pixel, Neon Dream. All are pink. The group has not chosen a favourite yet; ask w
   details later; also three distinct art styles to choose from.
 - Big City Egg: super pink and girly, kawaii.
 - chum bucket pikky: jet boots, side view, loads of real-life weapon types, but clearly its own thing.
+- Cool Piss Guy小便: a cartoon sitcom dad emote (built as Sofa Dad).
 
 ## Ideas for later
 
