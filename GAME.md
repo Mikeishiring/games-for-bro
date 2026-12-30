@@ -20,7 +20,8 @@ Everything is in `index.html`.
 - **Pause screen:** Restart round (scores reset, crowns stay) and a player count, so people on the same
   screen can join or leave in the middle of a round.
 - **Fighter:** 100 health, jet boots with fuel that refills (faster on the ground), a main weapon, a
-  sidearm, and one gadget at a time. Popped fighters come back after 2.6 seconds with a short shield.
+  sidearm, and one gadget at a time. Popped fighters come back after 2.6 seconds and cannot be hurt until they move,
+  shoot or throw (`safe`, a pink bubble with hearts); after that the bubble lasts one more second.
   Everybody runs and flies 25% faster than in the first versions (`SWIFT`).
 - **Gadget:** cupcake bombs (3) or the ribbon hook, switched at any moment with one press. The hook grabs isles,
   waffle blocks and clouds, never the ground. While it holds: left and right swing, up pulls in (which speeds
@@ -36,6 +37,44 @@ Everything is in `index.html`.
 - **Rivals:** 0, 1, 3, 5 or 7 computer rivals; Sweet, Spicy or Savage. They change weapons each life, find
   their way through caves and towers, and sometimes use the cannons.
 
+## Breakable arenas
+
+- Every isle, block and cloud is split into sections, and the ground into strips, that slowly wear down from shots (a
+  little) and explosions (more). `addSections`, `bruise`, `crumble`, `reshape`. Each round starts with a whole arena.
+- **Stages:** cracks, then deeper cracks with holes and falling crumbs, then a red flashing glow and a warning sign, then
+  1.6 seconds of shaking with the danger zone marked in red below ("Look out above!"). Then it falls.
+- **Falling pieces** pop whoever is underneath ("Falling Cliff"); the pop goes to whoever damaged it last. They shatter on
+  the first hard floor and damage that too. People standing on top just drop.
+- Clouds burst and drift back after 28 seconds. The ground sinks in dents, at most 48 deep, except under pools, lifts,
+  jelly pads and the towers. Cannons and doilies drop to the next floor when theirs is gone. Hooks let go.
+- Rivals run out from under loose pieces. Speed of wear: `hp` in `addSections`, and the 0.45 in `chipAt`.
+
+## Silly loot (things to wear)
+
+Eight funny wearables lie about in starry circles. Always optional: press down beside one (or X, B for player 2, left stick
+click, or the Wear it button) to put it on; the same button takes it off. One at a time. Each is drawn on the fighter, gets
+plasters, cracks and flickering as it wears out, and falls apart after 60 seconds. A popped wearer drops it with the time
+that is left. The Silly loot page in the menu explains them; in play there is a name and tip, a ring with seconds, and a
+badge beside rivals who wear one. All in `GEAR`, `GEAR_ART` and `useGear`. Our own jokes: do not copy items from a book or game.
+
+- **Lonely Moon Boot:** holding fly rockets you left or right (the arrow on the boot), very fast, and no other way.
+- **Trampoline Trousers:** every landing bounces; landing on heads hurts.
+- **Grumpy Goose Hat:** honks close rivals away. **Magnet Tiara:** pulls in hearts and treats, and rivals' bombs.
+- **Bathtub Armour:** slow, takes under half damage, safe from cocoa and falling cliffs.
+- **Two-Way Cape:** shots also fire out behind, a bit weaker. **Beanie Copter:** slow flying that never runs out.
+- **Rental Snail Shell:** ducking hides you from shots (not while shooting) and rolls you away fast.
+- Rivals wear them too, except the boot and the shell.
+
+## Sound and music
+
+- All sound is made in code and goes through one limiter. Weapons sound by family (`VOICES`) with a pitch of their own;
+  far ones are duller. Steps differ on cake, waffle and cloud. Jet boots and fast swings have a running sound.
+- **Realistic moments:** about every 15 to 30 seconds, for a second or two, shots, explosions, steps, eating, reloading and
+  pops sound startlingly real (`real`). Just for fun, asked for by Preg-B.
+- **Music:** ten bands in `TUNES`, each with its own speed, scale, chords, beat and instruments. A new melody is made up for
+  every round and the band always changes, so two rounds in a row never sound alike. Its name shows as the round starts.
+  Everyone in a room hears the same tune. The last 30 seconds go a little faster.
+
 ## Combat feedback and camera
 
 - **Landing hits:** hit marker (on the crosshair, or on the target without a mouse; bigger with a heart for a pop),
@@ -45,7 +84,10 @@ Everything is in `index.html`.
 - **Pops:** "You popped ...", double / triple / quad pops and streaks. Your own pops are pink in the pop messages.
 - **Aiming:** the crosshair opens with spread and recoil; its ring shows ammo or reloading. "Low ammo" under you.
   Cupcake bombs close to you get a ring and an exclamation mark. Pickups say what they gave.
-- **Scoreboard:** top right corner, above the pop messages: top 5 (3 on low screens), always including you.
+- **Scoreboard:** top right corner, above the pop messages: top 5 (3 on low screens), always including you. Your own row
+  is a solid hot pink bar with white letters and a YOU tag (P1 to P4 on a shared screen).
+- **Your name:** always in your top left corner with your emote, and above your fighter. Typed on the Emote page or in the
+  Online card (the same name); when empty it is the name of your emote.
 - **Camera:** hugs the fighter, leans far towards the crosshair (or stick, or auto-aimed rival), runs ahead of
   movement, gets a shove from recoil, and zooms out at speed and with snipers. See `aimCamera`.
 
@@ -76,6 +118,7 @@ derringer, machine pistol, sawn-off, hand crossbow, flare gun. All in the `GUNS`
 
 - **Touch:** left thumb moves (push up to fly, down to drop, duck or use a cannon), right thumb aims and shoots (just holding
   aims by itself), Bomb / Hook, Swap and gadget switch buttons.
+- **Silly loot:** down beside it, or X (player 2: B, controller: left stick click, touch: the Wear it button).
 - **Keyboard and mouse:** A D move, hold W or Space to fly, S drop, duck or use a cannon, mouse aims and shoots, right click
   or G bomb or hook, T switches between them, Q / E / wheel swap, R reload. F shoots with automatic aim, so no mouse is needed. Alone,
   the arrows with period, slash and comma also work. P or Esc pauses.
@@ -94,7 +137,7 @@ someone chooses to play online or opens such a link.
 
 - All devices talk through one relay (`RELAY`), which only passes messages on. The host's device runs the whole
   game and sends it about 15 times a second (`roomState`); one-time things such as shots, hits and sounds go along as
-  events (`tell` on the host, `hearEvent` on the others). The others send only what they press (`sendKeys`) and draw
+  events (`tell` on the host, `hearEvent` on the others). Damage to the arena is one letter per section (`wearText`). The others send only what they press (`sendKeys`) and draw
   what they hear, gliding between messages (`glide`). Anything new that happens in the game needs both sides.
 - The host's menu settings count. Each friend who joins replaces a rival. Rounds never stop online. In team
   matches newcomers join the smaller team.
@@ -133,9 +176,11 @@ jumping, falling, flying, landing, throwing and reloading all look different and
   details later. One art style, Sticker Book. Rounds that never stop but can be
   restarted. Arenas with the size, spacing and interaction of a classic 2D jetpack shooter, themed and
   polished; fluid movement. Combat indicators, hit markers and a camera in the spirit of that genre, 25% more speed.
-  Real online play (now built).
+  Real online play (now built). Arenas that slowly break, with cliffs that fall on people. More and finer sounds with
+  the odd hyper realistic one. Funny optional wearables that change how you play and last 60 seconds.
 - Tactic-Al: a gadget switch between bombs and a swinging hook that cannot hold the ground, fireball mode from
-  swing speed, and the scoreboard above the pop messages.
+  swing speed, and the scoreboard above the pop messages. Your own name always clear and highlighted, different music
+  every round, and no harm after coming back until you move.
 - Big City Egg: super pink and girly, kawaii.
 - chum bucket pikky: jet boots, side view, loads of real-life weapon types, but clearly its own thing.
   A reload bar with the time left next to your fighter.
