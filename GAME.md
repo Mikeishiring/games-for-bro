@@ -20,7 +20,7 @@ Everything is in `index.html`.
   game itself (`arenaPic`). Below it: what comes after each round (next arena, same arena again, or stop after one match; a room never stops), players on
   this screen, and folded away: rivals, their toughness and teams. For a room its Start button opens the room.
 - **Pause screen:** Keep playing, Restart round (scores reset, crowns stay), sound and menu. Folded away: a player count, so people on the same
-  screen can join or leave in the middle of a round, and the camera settings (how close, screen shake on or off).
+  screen can join or leave in the middle of a round, three sound levels (effects, voices, music) and the camera settings (how close, screen shake on or off).
 - **Fighter:** 100 health, jet boots with fuel that refills (faster on the ground), a main weapon, a
   sidearm, and one gadget at a time. Popped fighters come back after 2.6 seconds and cannot be hurt until they move,
   shoot, throw or slam (`safe`, a pink bubble with hearts); after that the bubble lasts one more second.
@@ -55,9 +55,20 @@ Everything is in `index.html`.
 - **Rivals:** 0, 1, 3, 5 or 7 computer rivals; Sweet, Spicy or Savage. They change weapons and clothes, find
   their way through caves and towers, use the cannons, slam now and then and use one-off weapons.
 
+## Talents
+
+A small talent tree on the Talents page of the menu, for each player on the screen, remembered on the device and sent along to a room. Five points, three
+branches of four talents (`BRANCHES`, `TALENTS`, `buildTal`). The first of a branch opens the two in the middle, one of those opens the last. A tree is one
+number with a bit per talent (`readTal` refuses impossible ones), so new branches go at the END. Keep every talent small: skill decides, not the tree.
+
+- **Zoom:** Quick Boots (6% faster), Big Tank (fly a third longer), Buttered Soles (longer slides, quicker sprint), Comet Tail (very fast flying sets you alight).
+- **Boom:** Quick Hands (reload 20% faster), Steady Paws (30% tighter shots), Bomb Baker (5 bombs, they reach further), Last Crumbs (last quarter of a magazine hits 35% harder).
+- **Bloom:** Thick Icing (8% less damage), Sweet Tooth (food heals half as much again), Cotton Stitching (mends up to 60 health), Encore (once a life, survive the hit that should pop you).
+- Ready-made trees for whoever does not want to think: All-rounder (the default), Speedster, Sharpshooter, Marshmallow. Rivals get 2, 4 or 5 random points by toughness.
+
 ## Toys in the arenas
 
-Few and special on purpose: two poles, two rings and one pinata per arena. Do not add lots of them.
+Few and special on purpose: two poles, two rings and one pinata per arena (none of the poles in the tunnels). Do not add lots of them.
 
 - **Candy pole:** hold up to climb (costs no fuel, refills it), down slides, left or right leaps off, the top flings you up with a somersault.
 - **Sky ring:** flying through gives a full tank and a push; then it rests 5 seconds. The hook can hold it.
@@ -110,6 +121,14 @@ burst, battle rifle, carbine, pump / automatic / double-barrel shotguns, lever-a
 machine gun, minigun, grenade launcher, rocket launcher, flamethrower; pistol, revolver, twin pistols,
 derringer, machine pistol, sawn-off, hand crossbow, flare gun. All in the `GUNS` table.
 
+- **Tiers:** 1 Snack, 2 Treat, 3 Feast, 4 Showstopper (`TIERS`, `BOOK`), shown as stars in a colour everywhere: menu, presents, cards, weapon name. Tiers 3 and 4
+  stand in a beam of light. Every weapon has a job of its own in `BOOK`; a new one needs a job no other has.
+- **Loot grows during a round** (`lootLevel`, `growLoot`): with the clock or the best score, whichever is quicker, at 20%, 45% and 72%. The narrator announces it.
+  `ODDS` has the chances per tier; even at the start there is about an 8% chance of something from the top two tiers. One-off weapons also turn up more often later on.
+- **Picking a strong weapon in the menu:** until the loot has grown far enough you carry its little sister (`SISTER`), then yours arrives by itself (`equip`).
+- A present weaker than your own weapon is left alone unless you press down beside it.
+- **Traits:** Ribbon PDW shots curl after rivals, Jazz Drum Gun and Giggle Gun bounce, Duchess and both Swans go through people, Cocoa Rifle and Party Popper shove,
+  Triple Kiss heals you, Rodeo Rose hits flyers harder, Layer Cake gets steadier while you hold on, S'more Maker sets alight.
 - Every weapon looks like its name: decorations in `CHARM`, and in `LOOKS` its own shots (swirls, petals, carrots, notes, candles and
   so on, with four pictures each), its own muzzle flash and its own mark where it hits (`HEADS`, `drawFlash`, `splat`).
 - **Bloom:** holding the trigger opens up the aim, short bursts and ducking keep it sharp (`aimWide`).
@@ -134,8 +153,13 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
 - **Narrator:** one deep arena voice for the whole match, heard and seen by everybody (rivals' feats too). A small voice machine in code (`proclaim`, `PHON`), our own
   lines in `CALLS`: first pop, 2 to 6 pops in quick succession, 3 / 5 / 7 / 10 / 13 pops in a row, and ending a run of 5 or more. One line at a time, the
   biggest first, with a large banner (`drawHerald`), and the music steps back. The host decides (`judge`). Do not use another game's lines.
-- All sound is made in code and goes through one limiter. Weapons sound by family (`VOICES`) with a pitch of their own;
-  far ones are duller. Steps differ on cake, waffle and cloud. Jet boots and fast swings have a running sound.
+- **Mixing desk** (`audio`, `applyMix`): effects, voices and music each have a fader (Off, Low, Normal, Loud on the pause card) and meet in one glue stage and limiter.
+  The music ducks under its own kick drum, steps back for voices and big bangs (`stepBack`), opens up in a fight and goes far away when you are nearly popped.
+- **Places:** every sound comes from where it happens: left or right, duller with distance or behind a wall (`strip`). Each arena has a room of its own (`ROOMS`):
+  open air, castle hall or tunnel with echoes.
+- **Weapons** are layered (snap, crack, body, deep punch, tail) by family (`VOICES`), plus one signature sound per weapon (`SPICE`). Higher tiers hit harder.
+  Steps differ on cake, waffle and cloud. Jet boots, fast swings, syrup and the jawbreaker have running sounds.
+- One voice machine (`utter`) speaks for the narrator and the emotes, which now really say their lines, spelled out by `spellOut`.
 - **Voices:** every emote babbles in its own made-up voice with its own lines (`VOICE`) when hit, popping, picking up, popped or slamming. Quiet,
   one line at a time with a pause between, and only for the person who plays that fighter, in a little bubble beside the head. Never for others.
 - **Realistic moments:** about every 15 to 30 seconds, for a second or two, shots, explosions, steps, eating, reloading and
@@ -178,7 +202,7 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
 ## Arenas
 
 Sized like a classic 2D jetpack shooter: about 3 to 4 screens wide and 2 to 3 tall (4000 x 1700, 3600 x 1900,
-4400 x 1920; only the cage is small), with the camera pulled back and leaning towards where you aim. All mirrored left to right.
+4400 x 1920; only the cage is small and only the tunnels are longer), with the camera pulled back and leaning towards where you aim. All mirrored left to right, except the tunnels.
 The layouts are our own; do not copy another game's maps.
 
 - **Macaron Hills:** rolling hills, a tunnel under the middle hill, floating hills above. Cannon on the hill.
@@ -188,6 +212,10 @@ The layouts are our own; do not copy another game's maps.
   which lights a small circle, and has a lamp on the gun, which lights a cone where they aim. Walls stop the light; shots, fire and bangs light things up for a
   moment (`drawGloom`). Nothing gives away somebody you cannot see: no names, arrows or automatic aim, and rivals need their light too (`spotted`). Far-off
   candles are tiny sparks. Harmless spooks: eyes in the dark (`watchers`), chains, creaks, gingerbread graves, the two creepy bands. Spooky and cute, never gory.
+- **Taffy Tunnels:** one endless slide (6600 x 2460). Three tunnels run downhill, split and meet again, and syrup carries everybody to the right (`slick`, `flowFor`).
+  Steering left brakes, right races, flying is the way into another tunnel. Pink boost strips throw forwards, purple ones up; giant gumballs bounce people away;
+  the doughnut portal at the bottom end leads back to the top at the same speed. Every 14 to 22 seconds a siren sounds and a giant jawbreaker rolls down one
+  tunnel and flattens whoever is in its way. Shots push it, and the pop goes to whoever shot it last. All under "The slide" in the code (`rideSlide`, `rollBall`, `moveSlide`, `drawSlide`).
 
 Pieces: solid ground, solid "isles" (floating masses with slopes, also cave roofs) and waffle blocks, cream
 clouds (fly up through, press down to drop), jelly pads (big bounce with a somersault), bubble lifts (carry
@@ -233,6 +261,8 @@ someone chooses to play online or opens such a link.
   is an `x` event; newcomers get the whole list (`c` in `sendWorld`). The seal goes along as `z`, the next arena as `n`. The others send only what they press (`sendKeys`) and draw
   what they hear, gliding between messages (`glide`). Anything new that happens in the game needs both sides: `packFighter` with `unpackFighter`,
   `roomState` with `hearState`, `tell` with `hearEvent`.
+- Newer events: `l` slide (0 boost, 1 gumball, 2 portal, 3 jawbreaker warning), `w` better loot, `r` encore. The jawbreaker goes along as `g` in the state, the
+  talent tree as `tal` in the hello. Letters in use: h j b e q y o x v p f c a g i n k u t z l w r.
 - The host's menu settings count. Each friend who joins replaces a rival. Rounds never stop online. In team
   matches newcomers join the smaller team.
 - When the host leaves, the next one carries on from the last state (`becomeHost`). The game does not stop for the
@@ -287,6 +317,8 @@ them. Below it the fighter shows off on a little stage. Over the top on purpose.
   knife and game-meme weapons (a hero sword that shoots you forwards), and more to play with in flying, falling, sliding and running.
 - Preg-B, the tidy-up: an arena picker when setting up a match, a small dark medieval brawl cage with candle and gun light and a horror mood, a better camera
   with less ground in view, consolidated and tidier screens with the controls behind an i bubble (score feed and scoreboard stay where they are), and more and finer destruction.
+- Preg-B, the audio and power update: all sound reworked like a game audio engineer would, a slide arena with crossing tunnels, diverse weapons that get stronger
+  as time goes on with a rare chance of early loot, and a talent tree when choosing a character.
 - Tactic-Al: a cute seal that roams every arena and gets scared when you come near.
 - Tactic-Al: a gadget switch between bombs and a swinging hook that cannot hold the ground, fireball mode from
   swing speed, and the scoreboard above the pop messages. Your own name always clear and highlighted, different music
@@ -299,4 +331,4 @@ them. Below it the fighter shows off on a little stage. Over the top on purpose.
 
 ## Ideas for later
 
-- More arenas. A capture mode. Weapon balance after playing.
+- More arenas. A capture mode. Balance of weapons, tiers, talents and the speed of the slide after playing.

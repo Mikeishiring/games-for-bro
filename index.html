@@ -164,6 +164,33 @@
   .guns button small { display: block; font-size: 12px; font-weight: 600; }
   .guns button canvas { display: block; width: 100%; height: auto; pointer-events: none; }
   .guns button[aria-pressed="true"] { background: #ff9cc6; }
+  .guns h4 { grid-column: 1 / -1; margin: 10px 2px 0; font-size: 15px; font-weight: 800; }
+  .guns h4:first-child { margin-top: 0; }
+  .guns h4 span { margin-right: 6px; letter-spacing: 0.05em; }
+  .guns h4 small { font-size: 12px; font-weight: 600; }
+  .guns button small.role { margin-top: 2px; }
+  /* The talent tree: three branches beside each other, or below each other on a phone. */
+  .tree { display: grid; grid-template-columns: repeat(auto-fit, minmax(186px, 1fr)); gap: 10px; }
+  .branch { padding: 10px; border-radius: 20px; background: #fff; border-top: 6px solid var(--b); }
+  .branch h3 { margin: 0 2px 8px; font-size: 18px; line-height: 1.15; color: var(--b); }
+  .branch h3 small { display: block; font-size: 13px; font-weight: 600; color: var(--ink); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .fork { display: block; width: 100%; height: 14px; }
+  .fork path { fill: none; stroke: var(--b); stroke-width: 4; opacity: 0.25; vector-effect: non-scaling-stroke; }
+  .fork path.on { opacity: 1; }
+  .node { display: flex; flex-direction: column; align-items: center; width: 100%; min-height: 60px; padding: 6px 6px 8px; border: 2px solid var(--b); border-radius: 16px; background: #fff; font-size: 14px; font-weight: 800; line-height: 1.15; text-align: center; transition: transform 0.12s; }
+  .node.one { flex-direction: row; gap: 8px; padding: 6px 10px 6px 6px; text-align: left; }
+  .pair .node { padding: 6px 2px 8px; font-size: 13px; }
+  .node:hover { transform: translateY(-2px); }
+  .node canvas { flex: none; width: 46px; height: 46px; pointer-events: none; }
+  .node small { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; line-height: 1.2; }
+  .node[aria-disabled="true"] { border-style: dashed; background: #f6ecf2; }
+  .node[aria-disabled="true"] canvas { opacity: 0.45; }
+  .node[aria-pressed="true"] { background: var(--b); color: #fff; box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.45), 0 3px 10px rgba(90, 20, 80, 0.3); }
+  .taltop { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 4px 10px; }
+  #talPips { width: 150px; height: 30px; }
+  #talSay { flex: 1 1 200px; margin: 0; font-size: 14px; line-height: 1.3; min-height: 2.6em; display: flex; align-items: center; }
+  #talQuick { margin-top: 4px; }
   .loot { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
   .loot > div { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: #efe4ff; font-size: 15px; line-height: 1.2; }
   .loot small { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; }
@@ -200,7 +227,7 @@
   <div class="sheet">
     <div class="top">
       <canvas id="preview" width="320" height="320" aria-hidden="true"></canvas>
-      <p>Jet boots, 33 weapons and a butter knife. Pop your friends!</p>
+      <p>Jet boots, 33 weapons, a talent tree and a butter knife. Pop your friends!</p>
     </div>
     <div id="who" class="row" role="group" aria-label="Which player to dress up"></div>
     <div id="tabs" role="group" aria-label="Menu pages"></div>
@@ -223,6 +250,11 @@
       <h3>Gadget (you can switch while playing)</h3><div id="o-tool" class="row"></div>
       <h3>Main weapon</h3><div id="mains" class="guns"></div>
       <h3>Sidearm</h3><div id="sides" class="guns"></div>
+    </div>
+    <div id="p-tal" class="panel" hidden>
+      <div class="taltop"><canvas id="talPips" width="300" height="60" aria-hidden="true"></canvas><p id="talSay" aria-live="polite"></p></div>
+      <div id="tree" class="tree"></div>
+      <h3>Ready-made trees</h3><div id="talQuick" class="row"></div>
     </div>
     <div id="p-loot" class="panel" hidden>
       <p class="note">Silly things to wear turn up in the arena. Press down beside one to put it on, or leave it. Each falls apart after 60 seconds.</p>
@@ -279,6 +311,11 @@
     <details id="localBox" class="more"><summary>Players on this screen</summary>
       <div id="joinRow" class="row" role="group" aria-label="Players on this screen"></div>
       <p id="joinHelp" class="note">Players 1 and 2 can share a keyboard. Players 3 and 4 need controllers.</p>
+    </details>
+    <details class="more"><summary>Sound levels</summary>
+      <h3>Weapons and effects</h3><div id="o-fx" class="row"></div>
+      <h3>Voices and narrator</h3><div id="o-talk" class="row"></div>
+      <h3>Music</h3><div id="o-band" class="row"></div>
     </details>
     <details class="more"><summary>Camera</summary>
       <h3>How close?</h3><div id="o-cam" class="row"></div>
@@ -489,6 +526,9 @@ for (const s of BUILT_IN) {
 // ---------- Weapons ----------
 // dmg per hit, gap = seconds between shots, load = reload seconds, pref = distance rivals like to keep.
 // recoil: how hard one shot pushes the shooter the other way. 10 to 30 is a nudge, 100 a shove, 200 and up lifts you off the floor.
+// What makes some of them special: seek (shots curl after rivals, in turns a second), bounce (times off a wall), pierce (goes
+// through that many people), shove (pushes harder), leech (part of the damage heals the shooter), skeet (more against people in
+// the air), settle (holding the trigger makes it steadier instead of wilder), burn (seconds on fire). Tiers are in BOOK below.
 // art: c colour, a accent, L/H body, B/T barrel, n barrels, s stock, m magazine, x extras.
 function gun(slot, id, name, type, dmg, gap, mag, loadT, speed, spread, opt, art) {
   const w = Object.assign({ slot, id, name, type, dmg, gap, mag, load: loadT, speed, spread, pellets: 1, grav: 0, boom: 0,
@@ -499,33 +539,33 @@ function gun(slot, id, name, type, dmg, gap, mag, loadT, speed, spread, opt, art
 }
 const PK = '#ff8fc0', HOT = '#ff5fa2', LIL = '#c9a7ff', CRM = '#fff0d9', MNT = '#a5ecd7', PCH = '#ffb59e', SKY = '#a9d8ff', CHO = '#b57a6a';
 const GUNS = [
-  gun('main', 'lolly', 'Lollipop SMG', 'Submachine gun', 9, 0.075, 30, 1.35, 1250, 0.055, { pref: 200, recoil: 15 }, { c: HOT, a: CRM, L: 20, H: 9, B: 7, T: 3, s: 2, m: 's' }),
-  gun('main', 'ribbon', 'Ribbon PDW', 'Compact 50-round gun', 8, 0.063, 50, 2.1, 1350, 0.06, { pref: 210, recoil: 12, bloom: 0.045 }, { c: LIL, a: HOT, L: 24, H: 11, B: 6, T: 3, s: 2, m: 'r' }),
-  gun('main', 'jazz', 'Jazz Drum Gun', 'Drum submachine gun', 12, 0.1, 50, 2.6, 1150, 0.08, { pref: 230, recoil: 26 }, { c: PCH, a: CHO, L: 21, H: 8, B: 13, T: 3, s: 1, m: 'd' }),
-  gun('main', 'blossom', 'Blossom Rifle', 'Assault rifle', 13, 0.1, 30, 1.7, 1550, 0.026, {}, { c: PK, a: HOT, L: 24, H: 9, B: 14, T: 3, s: 1, m: 's', x: 'sight' }),
-  gun('main', 'cocoa', 'Cocoa Rifle', 'Heavy assault rifle', 18, 0.135, 30, 2.1, 1450, 0.035, { recoil: 38, bloom: 0.15 }, { c: CHO, a: PCH, L: 23, H: 8, B: 16, T: 3, s: 1, m: 'c' }),
-  gun('main', 'bunny', 'Bunny Bullpup', 'Bullpup rifle', 12, 0.088, 25, 1.75, 1550, 0.028, { recoil: 14 }, { c: CRM, a: PK, L: 30, H: 10, B: 8, T: 3, s: 0, m: 'r', x: 'sight' }),
-  gun('main', 'triple', 'Triple Kiss', 'Three-shot burst rifle', 17, 0.36, 24, 1.7, 1650, 0.012, { bloom: 0.1, burst: 3, pref: 360 }, { c: HOT, a: LIL, L: 25, H: 9, B: 13, T: 3, s: 2, m: 's', x: 'scope' }),
-  gun('main', 'duchess', 'Duchess', 'Battle rifle', 31, 0.27, 12, 1.9, 1850, 0.008, { pref: 420, far: 880, recoil: 50, bloom: 0.2 }, { c: LIL, a: CRM, L: 26, H: 8, B: 19, T: 3, s: 1, m: 's', x: 'scope' }),
-  gun('main', 'cotton', 'Cotton Carbine', 'Light carbine', 22, 0.18, 15, 1.5, 1650, 0.012, { bloom: 0.09, pref: 330 }, { c: SKY, a: PK, L: 21, H: 7, B: 15, T: 3, s: 1, m: 's' }),
-  gun('main', 'petal', 'Petal Pump', 'Pump shotgun', 12, 0.8, 7, 2.3, 1250, 0.12, { pellets: 8, life: 0.38, pref: 130, far: 380, recoil: 170 }, { c: PK, a: CRM, L: 19, H: 8, B: 20, T: 4, s: 1, m: '', x: 'pump' }),
-  gun('main', 'party', 'Party Popper', 'Automatic shotgun', 7, 0.34, 8, 2.4, 1100, 0.18, { pellets: 7, life: 0.36, pref: 130, far: 360, recoil: 85 }, { c: MNT, a: HOT, L: 24, H: 10, B: 13, T: 5, s: 1, m: 'd' }),
-  gun('main', 'scoop', 'Double Scoop', 'Double-barrel shotgun', 11, 0.28, 2, 1.5, 1150, 0.165, { pellets: 9, life: 0.35, pref: 110, far: 340, recoil: 250 }, { c: PCH, a: PK, L: 14, H: 9, B: 26, T: 4, n: 2, s: 1, m: '' }),
-  gun('main', 'rodeo', 'Rodeo Rose', 'Lever-action rifle', 52, 0.56, 8, 2.1, 1900, 0.006, { pref: 420, far: 880, recoil: 70 }, { c: CRM, a: CHO, L: 18, H: 8, B: 25, T: 3, s: 1, m: '', x: 'lever' }),
-  gun('main', 'swan', 'Swan Song', 'Bolt-action sniper', 86, 1.18, 5, 2.3, 2700, 0.002, { pref: 560, far: 1100, recoil: 160 }, { c: '#ffffff', a: PK, L: 24, H: 8, B: 27, T: 3, s: 1, m: 's', x: 'scope' }),
-  gun('main', 'bigswan', 'Big Swan .50', 'Giant one-pop sniper', 130, 1.7, 3, 3.2, 2800, 0.001, { pref: 600, far: 1200, recoil: 320, slow: 0.86 }, { c: LIL, a: HOT, L: 29, H: 11, B: 30, T: 4, s: 1, m: 'b', x: 'scope bipod' }),
-  gun('main', 'cake', 'Layer Cake', 'Light machine gun', 12, 0.085, 80, 3.4, 1450, 0.045, { slow: 0.85, recoil: 26, bloom: 0.05 }, { c: CRM, a: HOT, L: 29, H: 11, B: 18, T: 4, s: 1, m: 'b', x: 'bipod' }),
-  gun('main', 'merry', 'Merry-Go-Minigun', 'Minigun, spins up first', 9, 0.05, 150, 4.3, 1450, 0.08, { slow: 0.74, spin: 0.6, recoil: 15, bloom: 0.02 }, { c: HOT, a: CRM, L: 22, H: 14, B: 24, T: 4, n: 3, s: 0, m: 'd' }),
-  gun('main', 'bonbon', 'Bonbon Launcher', 'Grenade launcher', 66, 0.72, 6, 2.7, 820, 0.015, { kind: 'bonbon', grav: 700, boom: 95, life: 3, pref: 330, far: 560, recoil: 110 }, { c: MNT, a: LIL, L: 21, H: 9, B: 13, T: 9, s: 1, m: 'd' }),
-  gun('main', 'letter', 'Love Letter', 'Rocket launcher', 98, 1, 1, 2.1, 780, 0.005, { kind: 'rocket', boom: 125, life: 3, pref: 400, far: 760, recoil: 170, slow: 0.88 }, { c: PK, a: HOT, L: 32, H: 13, B: 12, T: 10, s: 0, m: '', x: 'flare sight' }),
-  gun('main', 'smores', "S'more Maker", 'Flamethrower', 4.8, 0.04, 100, 2.7, 680, 0.13, { kind: 'flame', life: 0.55, pref: 90, far: 210, recoil: 10, slow: 0.92 }, { c: PCH, a: HOT, L: 22, H: 8, B: 16, T: 5, s: 0, m: '', x: 'tank flare' }),
+  gun('main', 'lolly', 'Lollipop SMG', 'Submachine gun', 8, 0.075, 30, 1.35, 1250, 0.055, { pref: 200, recoil: 15 }, { c: HOT, a: CRM, L: 20, H: 9, B: 7, T: 3, s: 2, m: 's' }),
+  gun('main', 'ribbon', 'Ribbon PDW', 'Compact 50-round gun', 8, 0.063, 50, 2.1, 1350, 0.06, { pref: 210, recoil: 12, bloom: 0.045, seek: 3.4 }, { c: LIL, a: HOT, L: 24, H: 11, B: 6, T: 3, s: 2, m: 'r' }),
+  gun('main', 'jazz', 'Jazz Drum Gun', 'Drum submachine gun', 12, 0.1, 50, 2.6, 1150, 0.08, { pref: 230, recoil: 26, bounce: 2 }, { c: PCH, a: CHO, L: 21, H: 8, B: 13, T: 3, s: 1, m: 'd' }),
+  gun('main', 'blossom', 'Blossom Rifle', 'Assault rifle', 11, 0.1, 30, 1.7, 1550, 0.026, {}, { c: PK, a: HOT, L: 24, H: 9, B: 14, T: 3, s: 1, m: 's', x: 'sight' }),
+  gun('main', 'cocoa', 'Cocoa Rifle', 'Heavy assault rifle', 18, 0.135, 30, 2.1, 1450, 0.035, { recoil: 38, bloom: 0.15, shove: 2.4 }, { c: CHO, a: PCH, L: 23, H: 8, B: 16, T: 3, s: 1, m: 'c' }),
+  gun('main', 'bunny', 'Bunny Bullpup', 'Bullpup rifle', 12, 0.088, 25, 1.75, 1550, 0.028, { recoil: 14, slow: 1.12 }, { c: CRM, a: PK, L: 30, H: 10, B: 8, T: 3, s: 0, m: 'r', x: 'sight' }),
+  gun('main', 'triple', 'Triple Kiss', 'Three-shot burst rifle', 17, 0.36, 24, 1.7, 1650, 0.012, { bloom: 0.1, burst: 3, pref: 360, leech: 0.25 }, { c: HOT, a: LIL, L: 25, H: 9, B: 13, T: 3, s: 2, m: 's', x: 'scope' }),
+  gun('main', 'duchess', 'Duchess', 'Battle rifle', 37, 0.27, 12, 1.9, 1850, 0.008, { pref: 420, far: 880, recoil: 50, bloom: 0.2, pierce: 1 }, { c: LIL, a: CRM, L: 26, H: 8, B: 19, T: 3, s: 1, m: 's', x: 'scope' }),
+  gun('main', 'cotton', 'Cotton Carbine', 'Light carbine', 19, 0.18, 15, 1.5, 1650, 0.012, { bloom: 0.09, pref: 330 }, { c: SKY, a: PK, L: 21, H: 7, B: 15, T: 3, s: 1, m: 's' }),
+  gun('main', 'petal', 'Petal Pump', 'Pump shotgun', 11, 0.85, 7, 2.3, 1250, 0.12, { pellets: 8, life: 0.38, pref: 130, far: 380, recoil: 170 }, { c: PK, a: CRM, L: 19, H: 8, B: 20, T: 4, s: 1, m: '', x: 'pump' }),
+  gun('main', 'party', 'Party Popper', 'Automatic shotgun', 7, 0.34, 8, 2.4, 1100, 0.18, { pellets: 7, life: 0.36, pref: 130, far: 360, recoil: 85, shove: 1.8 }, { c: MNT, a: HOT, L: 24, H: 10, B: 13, T: 5, s: 1, m: 'd' }),
+  gun('main', 'scoop', 'Double Scoop', 'Double-barrel shotgun', 12.5, 0.28, 2, 1.5, 1150, 0.165, { pellets: 9, life: 0.35, pref: 110, far: 340, recoil: 250 }, { c: PCH, a: PK, L: 14, H: 9, B: 26, T: 4, n: 2, s: 1, m: '' }),
+  gun('main', 'rodeo', 'Rodeo Rose', 'Lever-action rifle', 52, 0.56, 8, 2.1, 1900, 0.006, { pref: 420, far: 880, recoil: 70, skeet: 1.35 }, { c: CRM, a: CHO, L: 18, H: 8, B: 25, T: 3, s: 1, m: '', x: 'lever' }),
+  gun('main', 'swan', 'Swan Song', 'Bolt-action sniper', 92, 1.18, 5, 2.3, 2700, 0.002, { pref: 560, far: 1100, recoil: 160, pierce: 1 }, { c: '#ffffff', a: PK, L: 24, H: 8, B: 27, T: 3, s: 1, m: 's', x: 'scope' }),
+  gun('main', 'bigswan', 'Big Swan .50', 'Giant one-pop sniper', 145, 1.6, 3, 3.1, 2800, 0.001, { pref: 600, far: 1200, recoil: 320, slow: 0.86, pierce: 3 }, { c: LIL, a: HOT, L: 29, H: 11, B: 30, T: 4, s: 1, m: 'b', x: 'scope bipod' }),
+  gun('main', 'cake', 'Layer Cake', 'Light machine gun', 14, 0.085, 80, 3.4, 1450, 0.045, { slow: 0.85, recoil: 26, bloom: 0.09, settle: true }, { c: CRM, a: HOT, L: 29, H: 11, B: 18, T: 4, s: 1, m: 'b', x: 'bipod' }),
+  gun('main', 'merry', 'Merry-Go-Minigun', 'Minigun, spins up first', 11, 0.05, 150, 4.3, 1450, 0.08, { slow: 0.74, spin: 0.6, recoil: 15, bloom: 0.02 }, { c: HOT, a: CRM, L: 22, H: 14, B: 24, T: 4, n: 3, s: 0, m: 'd' }),
+  gun('main', 'bonbon', 'Bonbon Launcher', 'Grenade launcher', 72, 0.72, 6, 2.7, 820, 0.015, { kind: 'bonbon', grav: 700, boom: 95, life: 3, pref: 330, far: 560, recoil: 110 }, { c: MNT, a: LIL, L: 21, H: 9, B: 13, T: 9, s: 1, m: 'd' }),
+  gun('main', 'letter', 'Love Letter', 'Rocket launcher', 112, 1, 1, 1.9, 820, 0.005, { kind: 'rocket', boom: 140, life: 3, pref: 400, far: 760, recoil: 170, slow: 0.88 }, { c: PK, a: HOT, L: 32, H: 13, B: 12, T: 10, s: 0, m: '', x: 'flare sight' }),
+  gun('main', 'smores', "S'more Maker", 'Flamethrower', 5, 0.04, 100, 2.7, 680, 0.13, { kind: 'flame', burn: 1.4, life: 0.55, pref: 90, far: 210, recoil: 10, slow: 0.92 }, { c: PCH, a: HOT, L: 22, H: 8, B: 16, T: 5, s: 0, m: '', x: 'tank flare' }),
   gun('side', 'peach', 'Peach Pistol', '9mm pistol', 18, 0.17, 15, 1, 1400, 0.016, { pref: 240 }, { c: PCH, a: HOT, L: 13, H: 7, B: 5, T: 3, s: 0, m: '' }),
   gun('side', 'rosy', 'Rosy Revolver', 'Six-shot revolver', 44, 0.42, 6, 1.6, 1700, 0.007, { pref: 300, recoil: 60 }, { c: PK, a: CHO, L: 11, H: 7, B: 13, T: 4, s: 0, m: 'k' }),
   gun('side', 'cherries', 'Twin Cherries', 'Two pistols at once', 13, 0.115, 24, 1.8, 1300, 0.042, { pref: 220 }, { c: HOT, a: MNT, L: 12, H: 6, B: 5, T: 3, s: 0, m: '', two: true }),
   gun('side', 'teacup', 'Teacup Derringer', 'Tiny two-shot pistol', 58, 0.32, 2, 1.2, 1500, 0.022, { pref: 200, recoil: 70 }, { c: CRM, a: PK, L: 9, H: 7, B: 5, T: 3, n: 2, s: 0, m: '' }),
-  gun('side', 'giggle', 'Giggle Gun', 'Machine pistol', 8, 0.062, 22, 1.3, 1200, 0.075, { pref: 170, recoil: 12, bloom: 0.1 }, { c: LIL, a: PK, L: 15, H: 8, B: 5, T: 3, s: 0, m: 's' }),
+  gun('side', 'giggle', 'Giggle Gun', 'Machine pistol', 8, 0.062, 22, 1.3, 1200, 0.075, { pref: 170, recoil: 12, bloom: 0.1, bounce: 1 }, { c: LIL, a: PK, L: 15, H: 8, B: 5, T: 3, s: 0, m: 's' }),
   gun('side', 'stubby', 'Stubby', 'Sawn-off shotgun', 9, 0.3, 2, 1.4, 1000, 0.24, { pellets: 8, life: 0.28, pref: 90, far: 250, recoil: 190 }, { c: CHO, a: PK, L: 11, H: 8, B: 11, T: 4, n: 2, s: 0, m: '' }),
-  gun('side', 'cupid', 'Cupid Crossbow', 'Hand crossbow', 62, 0.2, 1, 0.85, 1250, 0.004, { kind: 'bolt', grav: 250, life: 2, pref: 330 }, { c: PK, a: HOT, L: 24, H: 5, B: 3, T: 2, s: 0, m: '', x: 'bow' }),
+  gun('side', 'cupid', 'Cupid Crossbow', 'Hand crossbow', 68, 0.2, 1, 0.85, 1250, 0.004, { kind: 'bolt', grav: 250, life: 2, pref: 330 }, { c: PK, a: HOT, L: 24, H: 5, B: 3, T: 2, s: 0, m: '', x: 'bow' }),
   gun('side', 'flare', 'Sparkle Flare', 'Flare gun, burns a while', 28, 0.2, 1, 1.2, 980, 0.008, { kind: 'flare', grav: 200, life: 2, burn: 3, pref: 280, recoil: 55 }, { c: '#ff8a5c', a: CRM, L: 11, H: 8, B: 8, T: 7, s: 0, m: '' }),
 ];
 const MAINS = GUNS.filter((w) => w.slot === 'main'), SIDES = GUNS.filter((w) => w.slot === 'side');
@@ -539,6 +579,33 @@ const SPECIALS = [
   gun('special', 'boop', 'Big Boop', 'Spring-loaded mitten', 32, 0.55, 6, 1, 1300, 0, { kind: 'boop', life: 0.26, pref: 60, far: 95, recoil: 0, tip: 'Punches them far away. Punch a wall to launch yourself' }, { c: '#5fbf8f', a: '#ff3d5e', L: 17, H: 11, B: 12, T: 5, s: 0, m: '' }),
 ];
 const gunById = (id, list) => list.find((w) => w.id === id) || list[0];
+// Power tiers, and what every weapon is for. Better ones turn up as a round goes on, see lootLevel.
+const TIERS = [null, { name: 'Snack', color: '#1f8a63' }, { name: 'Treat', color: '#2f7fd0' }, { name: 'Feast', color: '#9440d6' }, { name: 'Showstopper', color: '#b87400' }];
+const BOOK = {
+  lolly: [1, 'Close: quick, light spray'], blossom: [1, 'Middle: good at everything'], cotton: [1, 'Middle to far: soft and exact'], petal: [1, 'Close: one big bloom'],
+  ribbon: [2, 'Close: shots curl after rivals'], jazz: [2, 'Corners: notes bounce off walls'], cocoa: [2, 'Middle: every hit shoves'], bunny: [2, 'On the move: you run faster'],
+  triple: [2, 'Middle: kisses heal you'], party: [2, 'Close: pushes crowds away'], rodeo: [2, 'Far: extra hard on flyers'],
+  duchess: [3, 'Far: goes through one rival'], scoop: [3, 'Very close: two huge blasts'], swan: [3, 'Very far: goes through one rival'], cake: [3, 'Hold on: gets steadier'], bonbon: [3, 'Over walls: bouncing blasts'], smores: [3, 'Very close: sets them alight'],
+  bigswan: [4, 'Very far: one pop, straight through'], merry: [4, 'Middle: a storm, once it spins'], letter: [4, 'Anywhere: a giant blast'],
+  peach: [1, 'Middle: always reliable'], giggle: [1, 'Close: giggles off walls'], cherries: [2, 'Close: twice the cherries'], rosy: [2, 'Middle: slow and heavy'], teacup: [2, 'Close: two strong sips'], stubby: [2, 'Very close: shoves you too'],
+  cupid: [3, 'Far: one strong arrow'], flare: [3, 'Middle: burns for a while'],
+};
+for (const w of GUNS) [w.tier, w.role] = BOOK[w.id];
+for (const w of SPECIALS) { w.tier = 4; w.role = w.type; }
+// Who picks something strong starts with its little sister, and gets the real one as soon as the round is ready for it.
+const SISTER = { duchess: 'cotton', scoop: 'petal', swan: 'rodeo', cake: 'blossom', bonbon: 'cocoa', smores: 'lolly', bigswan: 'rodeo', merry: 'jazz', letter: 'cocoa', cupid: 'peach', flare: 'peach' };
+let loot = 0; // how far the loot of this round has grown, 0 to 3
+const allowed = (w) => w.tier <= 2 || loot >= w.tier - 2;
+// Chances for each tier at every loot level. Even right at the start there is a small chance of something wonderful.
+const ODDS = [[0.6, 0.32, 0.055, 0.025], [0.25, 0.48, 0.21, 0.06], [0.07, 0.33, 0.43, 0.17], [0, 0.17, 0.45, 0.38]];
+function rollFrom(list) {
+  let r = Math.random(), tier = 1;
+  for (const p of ODDS[loot]) { if (r < p) break; r -= p; tier++; }
+  // Nothing of that tier? Then the nearest one below, or above.
+  for (const t of [tier, tier - 1, tier - 2, tier - 3, tier + 1, tier + 2, tier + 3]) { const some = list.filter((w) => w.tier === t); if (some.length) return pick(some); }
+  return list[0];
+}
+const stars = (n) => '★'.repeat(n);
 const gunLength = (w) => w.art.L + w.art.B - 7;
 // How the shots of every weapon look: shape, main colour, second colour, muzzle flash, what a hit leaves behind.
 const LOOKS = {
@@ -571,6 +638,7 @@ const BLADES = [
   { id: 'shovel', name: 'Respect Shovel', dmg: 38, reach: 62, arc: 1.9, gap: 0.5, dur: 0.22, dash: 160, push: 240, len: 48, hz: 1000, hop: 800, blunt: true, color: '#d6e2ff', tip: 'Aim down to bounce off floors and heads. Pays respects' },
   { id: 'sus', name: 'Sus Spatula', dmg: 26, reach: 52, arc: 1.7, gap: 0.42, dur: 0.18, dash: 400, push: 70, len: 36, hz: 2100, back: 105, color: '#ff9db0', tip: 'Nobody suspects it. Huge damage from behind' },
 ];
+[1, 3, 2, 4, 2, 3].forEach((t, n) => { BLADES[n].tier = t; });
 // The wave of the sword is a shot like any other, only without a gun.
 const BEAM = gun('fixed', 'beam', 'Go-Alone Sword', 'Wave', 22, 0, 1, 1, 900, 0, { life: 0.5, recoil: 0, bloom: 0 }, { c: LIL, a: HOT, L: 10, H: 6, B: 4, T: 3, s: 0, m: '' });
 
@@ -644,20 +712,23 @@ function sample(pts, x) {
 }
 function makeMap(o) {
   const W = o.W, turn = (pts) => pts.slice().reverse().map((p) => [W - p[0], p[1]]);
-  const central = (pts) => pts[pts.length - 1][0] === W / 2, whole = (pts) => (central(pts) ? pts.concat(turn(pts).slice(1)) : pts);
-  const rects = (list) => list.flatMap((r) => (Math.abs(2 * r[0] + r[2] - W) < 2 ? [r] : [r, [W - r[0] - r[2], r[1], r[2], r[3]]])).map((r) => ({ x: r[0], y: r[1], w: r[2], h: r[3] || 0 }));
-  const dots = (list) => list.flatMap((p) => (p[0] === W / 2 ? [p] : [p, [W - p[0], p[1], p[2]]]));
+  // A slide only runs one way, so it is written down in full and never mirrored.
+  const central = (pts) => !!o.slick || pts[pts.length - 1][0] === W / 2, whole = (pts) => (central(pts) && !o.slick ? pts.concat(turn(pts).slice(1)) : pts);
+  const rects = (list) => list.flatMap((r) => (o.slick || Math.abs(2 * r[0] + r[2] - W) < 2 ? [r] : [r, [W - r[0] - r[2], r[1], r[2], r[3]]])).map((r) => ({ x: r[0], y: r[1], w: r[2], h: r[3] || 0 }));
+  const dots = (list) => list.flatMap((p) => (o.slick || p[0] === W / 2 ? [p] : [p, [W - p[0], p[1], p[2]]]));
   const m = { name: o.name, th: o.th, W, H: o.H, G: new Float32Array(W / 8 + 1), isles: [], clouds: rects(o.clouds), walls: rects(o.walls || []),
-    pools: [], lifts: [], pads: [], turrets: [], spots: [], poles: [], rings: [], pinatas: [], props: [], fronts: [], nav: null };
+    pools: [], lifts: [], pads: [], turrets: [], spots: [], poles: [], rings: [], pinatas: [], props: [], fronts: [], nav: null,
+    // slick: how fast the syrup carries everybody along. boosts, bumps and warp only exist on a slide, see "The slide".
+    slick: o.slick || 0, tough: o.tough || 1, room: o.room || 'air', boosts: [], bumps: (o.bumps || []).map((b) => ({ x: b[0], y: b[1], r: b[2], at: -1e9 })), warp: o.warp || null };
   const line = whole(o.ground);
   for (let i = 0; i < m.G.length; i++) m.G[i] = sample(line, i * 8);
-  const isle = (t, b, cave) => {
+  const isle = (t, b, cave, firm) => {
     const x = t[0][0], w = t[t.length - 1][0] - x, n = Math.ceil(w / 8), st = w / n, T = [], B = [];
     for (let i = 0; i <= n; i++) { T.push(sample(t, x + i * st)); B.push(Math.max(T[i] + 2, sample(b, x + i * st))); }
     const y = Math.min(...T);
-    m.isles.push({ x, y, w, h: Math.max(...B) - y, n, st, T, B, cave: !!cave, block: false });
+    m.isles.push({ x, y, w, h: Math.max(...B) - y, n, st, T, B, cave: !!cave, block: false, firm: !!firm });
   };
-  for (const s of o.isles) { isle(whole(s.t), whole(s.b), s.cave); if (!central(s.t)) isle(turn(s.t), turn(s.b), s.cave); }
+  for (const s of o.isles) { isle(whole(s.t), whole(s.b), s.cave, s.firm); if (!central(s.t)) isle(turn(s.t), turn(s.b), s.cave); }
   for (const r of rects(o.blocks || [])) m.isles.push(Object.assign(r, { block: true, cave: false }));
   setMap(m);
   for (const p of rects(o.pools)) {
@@ -668,6 +739,7 @@ function makeMap(o) {
   }
   for (const l of rects(o.lifts)) { l.h = groundY(l.x + l.w / 2) - l.y; m.lifts.push(l); }
   for (const p of dots(o.pads)) m.pads.push({ x: p[0], y: floorBelow(p[0], p[1]), w: 64, at: -1e9 });
+  for (const p of o.boosts || []) m.boosts.push({ x: p[0], y: floorBelow(p[0], p[1]), up: !!p[2], at: -1e9 });
   for (const p of dots(o.turrets)) m.turrets.push({ x: p[0], y: floorBelow(p[0], p[1]), a: -0.25, user: null, u: { w: TURRET, ammo: TURRET.mag } });
   for (const p of dots(o.spots)) m.spots.push({ x: p[0], y: floorBelow(p[0], p[1]), kind: p[2], t: 1, item: null });
   // Toys: candy poles (x, top), sky rings and pinatas high up in the air. Only a few in every arena, so they stay special.
@@ -675,7 +747,7 @@ function makeMap(o) {
   for (const p of dots(o.rings)) m.rings.push({ x: p[0], y: p[1], t: 0, at: -1e9 });
   for (const p of dots(o.pinatas)) m.pinatas.push({ x: p[0], y: p[1], hp: PINATA_HP, t: 0, sway: 0 });
   // Scenery: big things behind the fighters, low bushes in front of them.
-  const busy = (x, y, r) => [m.pads, m.turrets, m.spots, m.poles].some((l) => l.some((p) => Math.abs(p.x - x) < r && Math.abs(p.y - y) < 60)) ||
+  const busy = (x, y, r) => [m.pads, m.turrets, m.spots, m.poles, m.boosts].some((l) => l.some((p) => Math.abs(p.x - x) < r && Math.abs(p.y - y) < 60)) ||
     m.lifts.some((l) => x > l.x - r && x < l.x + l.w + r) || m.pools.some((p) => x > p.x - 30 && x < p.x + p.w + 30);
   const airy = (x, y, h) => !isleAt(x, y - h) && !isleAt(x - 24, y - h * 0.6) && !isleAt(x + 24, y - h * 0.6) && !isleAt(x, y - 30);
   const plant = (x, y, tilt, i) => {
@@ -685,6 +757,7 @@ function makeMap(o) {
   for (let i = 0; i * 145 < W - 150; i++) { const x = 60 + i * 145 + noise1(i + 3) * 80; plant(x, groundY(x), Math.abs(groundY(x - 14) - groundY(x + 14)), i); }
   for (let i = 0; i * 310 < W - 150; i++) { const x = 130 + i * 310 + noise1(i + 77) * 120, y = groundY(x); if (!busy(x, y, 60) && !isleAt(x, y - 20)) m.fronts.push({ x, y, i }); }
   m.isles.forEach((p, k) => {
+    if (p.y < 0) return; // a roof: nobody ever sees the top of it
     const n = Math.floor(p.w / 190);
     for (let j = 0; j < n; j++) { const x = p.x + (j + 0.25 + noise1(k * 9 + j) * 0.5) * p.w / n; plant(x, topAt(p, x), Math.abs(topAt(p, x - 14) - topAt(p, x + 14)), k * 7 + j + 200); }
   });
@@ -710,9 +783,9 @@ function addSections(m) {
     Object.assign(b, { seed: k, gy: b.y, gh: b.h, secs: [], cutL: false, cutR: false, bit: false, T0: b.T.slice(), B0: b.B.slice() });
     const c = b.block && b.h > b.w ? 1 : Math.max(1, Math.round(b.w / SEC_W));
     for (let q = 0; q < c; q++) {
-      const s = { kind: 'isle', b, firm: false }, i = Math.round(b.n * q / c), j = Math.round(b.n * (q + 1) / c), y = Math.min(...b.T.slice(i, j + 1));
+      const s = { kind: 'isle', b, firm: !!b.firm }, i = Math.round(b.n * q / c), j = Math.round(b.n * (q + 1) / c), y = Math.min(...b.T.slice(i, j + 1));
       Object.assign(s, { i, j, x: b.x + i * b.st, w: (j - i) * b.st, y, h: Math.max(...b.B.slice(i, j + 1)) - y });
-      s.hp = (640 + Math.min(s.h, 300) * 1.5) * (busy(s) ? 1.5 : 1);
+      s.hp = (640 + Math.min(s.h, 300) * 1.5) * (busy(s) ? 1.5 : 1) * m.tough;
       b.secs.push(add(s));
     }
   });
@@ -726,7 +799,7 @@ function addSections(m) {
   for (let x = 0; x < m.W; x += GSEC) {
     const over = (l, r) => x + GSEC > l && x < r;
     const firm = m.pools.some((p) => over(p.x - 50, p.x + p.w + 50)) || m.lifts.some((l) => over(l.x - 50, l.x + l.w + 50)) || m.pads.some((p) => over(p.x - 70, p.x + 70)) || m.walls.some((b) => over(b.x - 20, b.x + b.w + 20));
-    m.soil.push(add({ kind: 'ground', firm, x, w: GSEC, y: groundY(x + GSEC / 2), h: 60, hp: 1900 }));
+    m.soil.push(add({ kind: 'ground', firm, x, w: GSEC, y: groundY(x + GSEC / 2), h: 60, hp: 1900 * m.tough }));
   }
   // Craters fade out towards ground that has to stay whole, so there is never a sudden step.
   for (let i = 0; i < m.G.length; i++) {
@@ -735,7 +808,7 @@ function addSections(m) {
     m.soft[i] = near2 / 90;
   }
   m.base = m.show = m.isles; m.sky = m.clouds; m.G0 = m.G.slice();
-  for (const l of [m.pads, m.turrets, m.spots, m.poles]) for (const p of l) p.y0 = p.y;
+  for (const l of [m.pads, m.turrets, m.spots, m.poles, m.boosts]) for (const p of l) p.y0 = p.y;
   // Scenery remembers what it stands on, so it goes along with it.
   for (const p of m.props.concat(m.fronts)) {
     p.ground = Math.abs(groundY(p.x) - p.y) < 1;
@@ -785,7 +858,7 @@ function reshape(light) {
   for (const p of m.props.concat(m.fronts)) { if (p.ground) p.y = groundY(p.x); else if (p.sec) p.y = topAt(p.sec.b, p.x); }
   for (const r of m.fresh) spoil(r[0], r[1], r[2], r[3]);
   m.fresh = [];
-  for (const l of [m.pads, m.turrets, m.spots, m.poles]) for (const p of l) {
+  for (const l of [m.pads, m.turrets, m.spots, m.poles, m.boosts]) for (const p of l) {
     let y = p.top === undefined ? floorBelow(p.x, p.y0 - 1) : hardBelow(p.x, p.y0 - 1); // a pole goes right through clouds
     const pool = poolAt(p.x, y - 1);
     if (pool) y = pool.y;
@@ -848,7 +921,7 @@ function carve(x, y, rad, deep) {
     }
   }
   for (const b of m.base) {
-    if (x + rad < b.x || x - rad > b.x + b.w) continue;
+    if (b.firm || x + rad < b.x || x - rad > b.x + b.w) continue;
     const cx = clamp(x, b.x, b.x + b.w), t = topAt(b, cx), low = botAt(b, cx), up = Math.abs(y - t) <= Math.abs(y - low);
     if (Math.min(Math.abs(y - t), Math.abs(y - low)) > rad) continue;
     for (let i = Math.max(0, Math.ceil((x - rad - b.x) / b.st)); i <= b.n && b.x + i * b.st < x + rad; i++) {
@@ -989,6 +1062,9 @@ const TH = {
   // dim: pitch dark. Everybody only sees by the light they carry, see "In the dark".
   cage: { sky: ['#1d0f2b', '#2c1636', '#3b1d3f'], sun: '#ffb35c', puff: '#8a6f9a', layers: [['#2c1636', 'tower'], ['#26122f', 'tower'], ['#1d0f2b', 'hills']], fog: '#4a2f55', dim: true,
     cake: ['#a86f4a', '#47202a'], band: '#d9b9c6', chip: ['#e0608f', '#f1dfe8', '#8a6fb0', '#e0a040', '#b04a70'], frost: '#d9588f', dark: '#7f1f50', hi: '#ffb9d6', tuft: '#ff5fa2', waffle: ['#94809f', '#463453'], cave: '20,5,30' },
+  // A slide full of mint syrup. hoop and glow: the stripes of the tunnel behind everybody.
+  slide: { sky: ['#5fb9dc', '#a8dff0', '#ffe3f0'], sun: '#fff3c0', puff: '#ffffff', layers: [['#bfe4f2', 'lolly'], ['#a5d3ec', 'macaron'], ['#c9b6ee', 'hills']], fog: '#e6f5ff', hoop: '#ff8fc0', glow: '#fff3fa',
+    cake: ['#ff9cc4', '#a93a7e'], band: '#fff1f8', chip: ['#ffffff', '#7fe3d8', '#ffe27a', '#c9a7ff', '#ff5fa2'], frost: '#7fe8dc', dark: '#2fa9a6', hi: '#eafffb', tuft: '#4fd0c4', waffle: ['#ffd36b', '#c97a3a'], cave: '90,20,90' },
 };
 const MAPS = [
   // Rolling hills, a tunnel with a cocoa pool under the middle hill, a cannon on top of it.
@@ -1030,7 +1106,7 @@ const MAPS = [
     poles: [[1635, 960]], rings: [[1000, 640]], pinatas: [[2200, 330]],
     spots: [[130, 1440, 'cake'], [2200, 560, 'gift'], [1400, 980, 'bombs'], [2200, 1540, 'cake'], [250, 840, 'gift']] }),
   // A small, locked fighting cage in a castle cellar. No light but your own. Less than half as wide as the others on purpose.
-  makeMap({ name: 'Gingerdread Cage', th: TH.cage, W: 1680, H: 980, props: ['candles', 'grave', 'candles', 'chain'],
+  makeMap({ name: 'Gingerdread Cage', th: TH.cage, room: 'hall', W: 1680, H: 980, props: ['candles', 'grave', 'candles', 'chain'],
     ground: [[0, 820], [300, 820], [560, 850], [840, 862]],
     isles: [],
     blocks: [[0, 610, 220, 40], [400, 480, 220, 40], [690, 650, 300, 44], [700, 300, 280, 38]],
@@ -1038,6 +1114,27 @@ const MAPS = [
     pools: [], lifts: [], pads: [[655, 760]], turrets: [],
     poles: [[315, 420]], rings: [[290, 190]], pinatas: [[840, 175]],
     spots: [[510, 440, 'cake'], [840, 600, 'gift'], [60, 570, 'bombs']] }),
+  // One endless slide. Two long dividers make three tunnels that split and meet again, and the portal at the bottom leads back
+  // to the top. The first isle is the roof. Everything flows to the right, see "The slide". New arenas go at the END.
+  makeMap({ name: 'Taffy Tunnels', th: TH.slide, room: 'tube', slick: 430, tough: 1.6, W: 6600, H: 2460, props: ['lolly', 'cane', 'cupcake', 'flags'],
+    warp: { x: 95, out: 110, low: 1500, high: 2380, top: 330, bottom: 1130 },
+    ground: [[0, 1190], [300, 1200], [620, 1330], [1150, 1490], [1500, 1530], [1900, 1660], [2250, 1700], [2600, 1830], [3000, 1850], [3450, 1960], [3900, 2000], [4100, 2060], [4500, 2090], [4900, 2210], [5120, 2225], [5200, 2290], [5330, 2290], [5420, 2235], [5700, 2340], [6100, 2380], [6600, 2380]],
+    isles: [
+      { t: [[0, -80], [6600, -80]], b: [[0, 170], [430, 330], [800, 385], [1150, 500], [1500, 525], [1900, 640], [2300, 700], [2700, 825], [3000, 930], [3350, 900], [3650, 820], [3950, 1040], [4300, 1105], [4700, 1215], [5100, 1245], [5450, 1330], [5750, 1385], [6050, 1450], [6600, 1500]], firm: true },
+      { t: [[430, 610], [800, 640], [1150, 760], [1500, 780], [1900, 930]], b: [[430, 630], [640, 735], [1150, 885], [1500, 915], [1900, 950]] },
+      { t: [[2300, 1060], [2700, 1080], [3000, 1190], [3350, 1230]], b: [[2300, 1082], [2480, 1165], [2700, 1215], [3000, 1250], [3350, 1250]] },
+      { t: [[3950, 1330], [4300, 1360], [4700, 1470], [5100, 1500]], b: [[3950, 1350], [4150, 1450], [4500, 1500], [4900, 1585], [5100, 1520]] },
+      { t: [[5450, 1600], [5750, 1640], [6050, 1730]], b: [[5450, 1620], [5650, 1715], [5850, 1740], [6050, 1750]] },
+      { t: [[620, 970], [1150, 1120], [1500, 1150], [1900, 1300], [2250, 1330], [2600, 1440], [3000, 1470], [3450, 1600]], b: [[620, 990], [850, 1110], [1150, 1250], [1500, 1290], [1900, 1420], [2250, 1460], [2600, 1590], [3000, 1610], [3450, 1620]] },
+      { t: [[4100, 1720], [4500, 1740], [4900, 1870], [5300, 1890], [5700, 1990]], b: [[4100, 1740], [4300, 1820], [4500, 1850], [4900, 1975], [5300, 1995], [5700, 2010]] }],
+    blocks: [[3620, 1400, 220, 40]],
+    clouds: [[6090, 2060, 150], [3560, 1760, 170]],
+    pools: [[5130, 2238, 280]], lifts: [], pads: [], turrets: [[3730, 1390]],
+    poles: [], rings: [[3480, 1080], [1960, 790]], pinatas: [[3730, 1020]],
+    // x, a height above the floor it lies on, and 1 for the ones that kick you up into the tunnel above
+    boosts: [[1700, 700, 0], [4900, 1350, 0], [1400, 1400, 0], [5500, 1900, 0], [1960, 1200, 1], [3480, 1850, 1], [5030, 2100, 1]],
+    bumps: [[250, 820, 34], [2120, 800, 30], [3900, 1150, 30], [3620, 1800, 34], [6200, 1800, 34], [6260, 2080, 34]],
+    spots: [[1000, 600, 'cake'], [1300, 650, 'gift'], [1500, 1000, 'bombs'], [900, 1300, 'cake'], [2800, 950, 'cake'], [2700, 1700, 'gift'], [4450, 1250, 'gift'], [4700, 1650, 'cake'], [4950, 2100, 'bombs']] }),
 ];
 const FAR_SIGHT = 640; // how far the light on a gun reaches in the dark
 setMap(MAPS[0]);
@@ -1047,10 +1144,10 @@ function clearLine(x1, y1, x2, y2) {
   return true;
 }
 function goodSpot() {
-  const ledges = map.clouds.concat(map.isles.filter((m) => m.w > 100));
+  const ledges = map.clouds.concat(map.isles.filter((m) => m.w > 100 && !m.firm)), end = map.slick ? 260 : 60;
   for (let i = 0; i < 40; i++) {
     let x, y;
-    if (!ledges.length || Math.random() < 0.4) { x = rand(60, WW - 60); y = groundY(x); }
+    if (!ledges.length || Math.random() < 0.4) { x = rand(60, WW - end); y = groundY(x); }
     else {
       const p = pick(ledges);
       x = clamp(rand(p.x + 24, p.x + p.w - 24), 40, WW - 40); y = topAt(p, x);
@@ -1199,6 +1296,41 @@ function readFit(v) {
 }
 const randomFit = () => ({ h: Math.floor(Math.random() * HATS.length), b: Math.floor(Math.random() * OUTFITS.length), c: Math.floor(Math.random() * PAINTS.length), a: shuffle(ACCS.map((_, i) => i)).slice(0, 1 + Math.floor(Math.random() * 3)) });
 
+// ---------- The talent tree ----------
+// Three branches of four. The first of a branch opens the two in the middle, and one of those opens the last one.
+// A tree is saved and sent as one number with a bit for every talent. New branches go at the END.
+const POINTS = 5;
+const BRANCHES = [{ name: 'Zoom', about: 'speed and flying', color: '#2f6fd0' }, { name: 'Boom', about: 'guns and bombs', color: '#d92c7a' }, { name: 'Bloom', about: 'staying alive', color: '#1b7f5c' }];
+const TALENTS = [
+  { id: 'boots', name: 'Quick Boots', tip: 'Run 6% faster' },
+  { id: 'tank', name: 'Big Tank', tip: 'Fly a third longer' },
+  { id: 'soles', name: 'Buttered Soles', tip: 'Slides go further, sprinting builds twice as fast' },
+  { id: 'comet', name: 'Comet Tail', tip: 'Very fast flying sets you alight, and burns whoever you touch' },
+  { id: 'hands', name: 'Quick Hands', tip: 'Reload 20% faster' },
+  { id: 'paws', name: 'Steady Paws', tip: 'Shots stay 30% closer together' },
+  { id: 'baker', name: 'Bomb Baker', tip: 'Start with 5 cupcake bombs, and they reach further' },
+  { id: 'crumbs', name: 'Last Crumbs', tip: 'The last quarter of every magazine hits 35% harder' },
+  { id: 'icing', name: 'Thick Icing', tip: 'Take 8% less damage' },
+  { id: 'tooth', name: 'Sweet Tooth', tip: 'Cakes and hearts heal half as much again' },
+  { id: 'stitch', name: 'Cotton Stitching', tip: 'Slowly mend up to 60 health when nobody hits you' },
+  { id: 'encore', name: 'Encore', tip: 'Once a life: survive the hit that should have popped you' },
+];
+const TAL = {};
+TALENTS.forEach((t, i) => { TAL[t.id] = i; });
+const spent = (v) => { let n = 0; for (; v; v >>= 1) n += v & 1; return n; };
+// Is every talent in it opened by the ones before it, and not too many of them?
+function readTal(v) {
+  if (!Number.isInteger(v) || v < 0 || v >= 1 << TALENTS.length || spent(v) > POINTS) return 0;
+  for (let b = 0; b < 3; b++) { const q = v >> b * 4 & 15; if ((q > 1 && !(q & 1)) || (q & 8 && !(q & 6))) return 0; }
+  return v;
+}
+function randomTal(points) {
+  let v = 0;
+  for (let i = 0; i < 60 && spent(v) < points; i++) v = readTal(v | 1 << Math.floor(Math.random() * TALENTS.length)) || v;
+  return v;
+}
+const knows = (f, id) => (f.tal >> TAL[id] & 1) === 1;
+
 // ---------- Setup chosen in the menu ----------
 // The one look of the game: candy toys lit like real ones, with thin dark outlines so everybody stays easy to see.
 const ST = { out: 1.8, ink: '#4a1a3c', text: INK, halo: '#fff' };
@@ -1243,6 +1375,7 @@ const rules = {
       side: gunById(p.side || 'peach', SIDES).id,
       tool: p.tool === 1 ? 1 : 0, // 0 cupcake bombs, 1 ribbon hook
       fit: fitText(readFit(p.fit)), // head, outfit, colour and accessories
+      tal: readTal(p.tal === undefined ? 787 : p.tal), // the talent tree, a bit of everything to begin with
     });
   }
 })();
@@ -1309,8 +1442,43 @@ async function loadCustoms() {
 }
 
 // ---------- Sound ----------
-// Everything goes through one gentle limiter (out). echo adds a big open-air tail, band carries the music.
-let ac = null, muted = load('mute', false) === true, noiseBuf = null, recent = [], out = null, echo = null, band = null, hum = null, pulseAt = 0;
+// The mixing desk. Effects (fx), voices (talk) and music (band) each have a fader of their own and meet in out, which cuts the
+// rumble, adds some warmth and sparkle, glues it all together and never lets it get too loud. echo and talkWet lead into the
+// room everybody stands in (setRoom). bus: where the sound being made right now goes, see strip. drift: how far off pitch.
+let ac = null, muted = load('mute', false) === true, noiseBuf = null, recent = [], out = null, fx = null, talk = null, band = null, echo = null, talkWet = null, hum = null, pulseAt = 0;
+let bus = null, drift = 1, hall = null, dip = null, dipEnd = 0, drums = null, sides = null, veil = null, pump = null, lead = null, tape = null, thrill = 0, strips = {};
+const LEVELS = [0, 0.45, 1, 1.5], LEVEL_NAMES = ['Off', 'Low', 'Normal', 'Loud'], halls = {};
+const mixer = { fx: 2, talk: 2, band: 2 };
+{ const m = load('mix', {}); if (m && typeof m === 'object') for (const k in mixer) if ([0, 1, 2, 3].includes(m[k])) mixer[k] = m[k]; }
+// How long each room rings, how fast that fades, how much of the voices and of everything else goes into it.
+const ROOMS = { air: [1.2, 3.8, 0.4, 0.035], hall: [2.6, 2.4, 0.75, 0.14], tube: [1.5, 3, 0.65, 0.17] };
+let roomNow = 'air', send = null;
+function setRoom(kind) {
+  roomNow = ROOMS[kind] ? kind : 'air';
+  if (!ac) return;
+  if (!halls[roomNow]) {
+    const [secs, fade] = ROOMS[roomNow], n = Math.floor(ac.sampleRate * secs), tail = halls[roomNow] = ac.createBuffer(2, n, ac.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const e = tail.getChannelData(c);
+      let soft = 0;
+      // The longer it rings the duller it gets, as in a real room
+      for (let i = 0; i < n; i++) { const u = i / n; soft += ((Math.random() * 2 - 1) - soft) * (0.75 - 0.62 * Math.sqrt(u)); e[i] = soft * Math.pow(1 - u, fade); }
+      // A tunnel answers a few times before it blurs
+      if (roomNow === 'tube') [0.027, 0.049, 0.083, 0.121, 0.17].forEach((t, k) => { const at = Math.floor((t + c * 0.006) * ac.sampleRate); for (let i = 0; i < 60; i++) e[at + i] += (1 - i / 60) * (k % 2 ? -1.6 : 1.8) / (1 + k * 0.6); });
+    }
+  }
+  if (hall.buffer !== halls[roomNow]) hall.buffer = halls[roomNow];
+  applyMix();
+}
+function applyMix() {
+  if (!ac) return;
+  const [, , wet, all] = ROOMS[roomNow], a = LEVELS[mixer.fx], b = LEVELS[mixer.talk];
+  fx.gain.value = a; talk.gain.value = b; band.gain.value = 0.4 * LEVELS[mixer.band];
+  echo.gain.value = wet * a; talkWet.gain.value = wet * b; send.gain.value = all; // send comes after the fader already
+}
+function panner(v) { if (!ac.createStereoPanner) return ac.createGain(); const p = ac.createStereoPanner(); p.pan.value = v; return p; }
+function filter(type, hz, q, gain) { const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = hz; if (q) f.Q.value = q; if (gain) f.gain.value = gain; return f; }
+function gainOf(v) { const n = ac.createGain(); n.gain.value = v; return n; }
 function audio() {
   if (!ac) {
     const A = window.AudioContext || window.webkitAudioContext;
@@ -1320,21 +1488,31 @@ function audio() {
         noiseBuf = ac.createBuffer(1, Math.floor(ac.sampleRate * 2), ac.sampleRate);
         const d = noiseBuf.getChannelData(0);
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-        const limit = ac.createDynamicsCompressor();
-        limit.threshold.value = -13; limit.ratio.value = 7; limit.attack.value = 0.003; limit.release.value = 0.16;
-        out = ac.createGain(); out.connect(limit).connect(ac.destination);
-        const room = ac.createConvolver(), n = Math.floor(ac.sampleRate * 1.3), tail = ac.createBuffer(2, n, ac.sampleRate);
-        for (let c = 0; c < 2; c++) { const e = tail.getChannelData(c); for (let i = 0; i < n; i++) e[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.4); }
-        room.buffer = tail; echo = ac.createGain(); echo.gain.value = 0.55; echo.connect(room).connect(out);
-        band = ac.createGain(); band.gain.value = 0.36; band.connect(out);
-        // Two sounds that never stop and are only turned up and down: the jet boots, and the wind of a fast swing.
-        const loop = (hz, q) => {
-          const s = ac.createBufferSource(), f = ac.createBiquadFilter(), v = ac.createGain();
-          s.buffer = noiseBuf; s.loop = true; f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = q; v.gain.value = 0;
-          s.connect(f).connect(v).connect(out); s.start();
-          return { f, v };
+        const squash = (limit, ratio, attack, release) => { const c = ac.createDynamicsCompressor(); c.threshold.value = limit; c.ratio.value = ratio; c.attack.value = attack; c.release.value = release; return c; };
+        out = gainOf(0.72);
+        out.connect(filter('highpass', 30)).connect(filter('lowshelf', 120, 0, 2)).connect(filter('highshelf', 7000, 0, 1.5))
+          .connect(squash(-18, 2.6, 0.012, 0.2)).connect(squash(-5, 20, 0.001, 0.09)).connect(ac.destination);
+        fx = gainOf(1); talk = gainOf(1); band = gainOf(0.4); echo = gainOf(0.4); talkWet = gainOf(0.4); send = gainOf(0);
+        hall = ac.createConvolver();
+        for (const n of [fx, talk, band]) n.connect(out);
+        echo.connect(hall); talkWet.connect(hall); fx.connect(send).connect(hall); hall.connect(out);
+        // The band: drums go straight in, everything with a tune first through veil (opens up when it gets exciting) and
+        // pump (ducks under every kick). dip makes all of it step back for a voice or a big bang. tape repeats the melody.
+        dip = gainOf(1); drums = gainOf(1); veil = filter('lowpass', 6000, 0.6); pump = gainOf(1); lead = gainOf(1); tape = ac.createDelay(1.5);
+        drums.connect(dip); veil.connect(pump).connect(dip).connect(band); lead.connect(veil);
+        sides = [panner(-0.45), panner(0.45)]; for (const s of sides) s.connect(drums);
+        const again = gainOf(0.32), quiet = gainOf(0.26);
+        tape.delayTime.value = 0.3; lead.connect(tape); tape.connect(again).connect(tape); tape.connect(filter('lowpass', 2600)).connect(quiet).connect(panner(0.3)).connect(veil);
+        // Sounds that never stop and are only turned up and down: jet boots, the wind of a fast swing, sliding on syrup, a
+        // giant jawbreaker rolling by, and the air of the arena itself.
+        const loop = (hz, q, type) => {
+          const s = ac.createBufferSource(), f = filter(type || 'bandpass', hz, q), v = gainOf(0), p = panner(0);
+          s.buffer = noiseBuf; s.loop = true; s.connect(f).connect(v).connect(p).connect(fx); s.start(0, Math.random());
+          return { f, v, p };
         };
-        hum = { boots: loop(420, 0.9), wind: loop(1000, 0.7) };
+        hum = { boots: loop(420, 0.9), wind: loop(1000, 0.7), syrup: loop(1500, 1.6), roll: loop(130, 1.2, 'lowpass'), air: loop(260, 0.5) };
+        strips = {};
+        setRoom(roomNow);
       } catch (e) { ac = null; hum = null; }
     }
   }
@@ -1342,11 +1520,41 @@ function audio() {
 }
 // One note, gliding from one pitch to another. at: when, on the audio clock. to: where it is sent.
 function ring(from, to, dur, type, vol, at, dest, wet) {
-  const o = ac.createOscillator(), v = ac.createGain();
+  const o = ac.createOscillator(), v = ac.createGain(), soft = Math.min(0.004, dur * 0.2); // a soft start, so nothing clicks
   o.type = type; o.frequency.setValueAtTime(from, at); o.frequency.exponentialRampToValueAtTime(to, at + dur);
-  v.gain.setValueAtTime(vol, at); v.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  o.connect(v).connect(dest); if (wet) v.connect(echo);
+  v.gain.setValueAtTime(0.0001, at); v.gain.linearRampToValueAtTime(vol, at + soft); v.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  // The harsh waves lose their buzz at the top
+  if (type === 'square' || type === 'sawtooth') o.connect(filter('lowpass', Math.min(9000, Math.max(from, to) * 5 + 500))).connect(v); else o.connect(v);
+  v.connect(dest); if (wet) v.connect(echo);
   o.start(at); o.stop(at + dur + 0.02);
+}
+// The deep punch under everything heavy: a low note that drops fast and then lingers.
+function thump(from, mid, end, dur, vol, delay, wet) {
+  if (!ac || muted || !(vol >= 0.004)) return;
+  const at = ac.currentTime + (delay || 0), o = ac.createOscillator(), v = ac.createGain();
+  o.frequency.setValueAtTime(from * drift, at); o.frequency.exponentialRampToValueAtTime(mid * drift, at + Math.min(0.035, dur * 0.3)); o.frequency.exponentialRampToValueAtTime(end * drift, at + dur);
+  v.gain.setValueAtTime(0.0001, at); v.gain.linearRampToValueAtTime(vol, at + 0.003); v.gain.setTargetAtTime(0.0001, at + dur * 0.2, dur * 0.22);
+  o.connect(v).connect(bus || fx); if (wet) v.connect(echo);
+  o.start(at); o.stop(at + dur * 1.3);
+}
+// The band steps back for a moment, so a voice or a big bang has the room to itself.
+function stepBack(k, secs) {
+  if (!ac || ac.currentTime + secs < dipEnd) return;
+  const t = ac.currentTime;
+  dipEnd = t + secs;
+  dip.gain.cancelScheduledValues(t); dip.gain.setTargetAtTime(k, t, 0.02); dip.gain.setTargetAtTime(1, t + secs, 0.22);
+}
+// Where a sound is: a place between left and right, and duller the further away it is or when a wall is in between.
+function strip(x, y) {
+  let ear = null, low = Infinity;
+  for (const f of fighters) if (f.human >= 0) { const d = Math.hypot(f.x - x, f.y - 26 - y); if (d < low) { low = d; ear = f; } }
+  if (!ear) return fx;
+  const side = rules.n > 1 ? 0 : clamp(Math.round((x - ear.x) / 190), -3, 3);
+  const dull = low < 110 ? 0 : clamp(Math.round(low / 520) + (clearLine(ear.x, ear.y - 30, x, y - 8) ? 0 : 1), 0, 3);
+  if (!side && !dull) return fx;
+  const key = side * 10 + dull;
+  if (!strips[key]) { const f = filter('lowpass', [16000, 5600, 2900, 1500][dull], 0.5), p = panner(side * 0.24); f.connect(p).connect(fx); strips[key] = f; }
+  return strips[key];
 }
 // One puff of noise. o: type of filter, q how narrow, to where the filter slides, wet with echo.
 function gust(dur, freq, vol, at, dest, o) {
@@ -1359,15 +1567,15 @@ function gust(dur, freq, vol, at, dest, o) {
 }
 function tone(from, to, dur, type, vol, delay, wet) {
   if (!ac || muted || !(vol >= 0.002)) return;
-  ring(from, to, dur, type, vol, ac.currentTime + (delay || 0), out, wet);
+  ring(from * drift, to * drift, dur, type, vol, ac.currentTime + (delay || 0), bus || fx, wet);
 }
 function hiss(dur, freq, vol, o) {
   if (!ac || muted || !(vol >= 0.003)) return;
   const now = ac.currentTime;
   recent = recent.filter((t) => now - t < 0.06);
-  if (recent.length > 13) return;
+  if (recent.length > (vol > 0.1 ? 30 : 20)) return; // when it gets crowded the faint ones go first
   recent.push(now);
-  gust(dur, Math.min(freq, 16000), vol, now + ((o && o.delay) || 0), out, o || {});
+  gust(dur, Math.min(freq * drift, 16000), vol, now + ((o && o.delay) || 0), bus || fx, o || {});
 }
 // Two little metal clicks: bolts, magazines, pumps.
 function clack(delay, freq, vol) { hiss(0.022, freq, vol, { type: 'bandpass', q: 3, delay }); hiss(0.03, freq * 0.62, vol * 1.2, { type: 'bandpass', q: 3, delay: delay + 0.075 }); }
@@ -1385,16 +1593,46 @@ function near(x, y) {
   for (const f of fighters) if (f.human >= 0) d = Math.min(d, Math.hypot(f.x - x, f.y - y));
   return clamp(1 - d / 1100, 0, 1);
 }
-// Every family of weapons has its own recipe. crack: bright noise. body: a falling note. tail: soft noise after it.
-// click: seconds until the pump or bolt is worked. Each weapon in a family also has its own pitch.
+// Every family of weapons has its own recipe, in layers. snap: the first sharp instant. crack: bright noise. body: a falling
+// note. sub: the punch in the chest. tail: soft noise after it. click: seconds until the pump or bolt is worked. Each weapon
+// also has its own pitch, a little signature sound of its own (SPICE), and stronger tiers hit harder.
 const VOICES = {
-  smg: { crack: [0.045, 5200, 0.1], body: [430, 130, 0.05, 'triangle', 0.08], tail: [0.07, 1500, 0.04] },
-  mini: { crack: [0.03, 3600, 0.07], body: [230, 120, 0.035, 'sawtooth', 0.035], tail: [0.06, 900, 0.05] },
-  rifle: { crack: [0.06, 4200, 0.13], body: [260, 75, 0.08, 'triangle', 0.13], tail: [0.16, 1100, 0.06] },
-  heavy: { crack: [0.07, 3300, 0.16], body: [185, 52, 0.13, 'triangle', 0.18], tail: [0.26, 900, 0.09] },
-  shotgun: { crack: [0.1, 2500, 0.2], body: [150, 45, 0.15, 'triangle', 0.2], tail: [0.3, 800, 0.12], click: 0.3 },
-  sniper: { crack: [0.05, 7500, 0.2], body: [340, 40, 0.24, 'triangle', 0.2], tail: [0.6, 1300, 0.12], click: 0.5, wet: true },
-  pistol: { crack: [0.04, 6200, 0.1], body: [540, 170, 0.06, 'square', 0.03], tail: [0.09, 1800, 0.05] },
+  smg: { snap: 0.07, crack: [0.045, 4800, 0.1], body: [420, 125, 0.055, 'triangle', 0.08], sub: [150, 66, 0.08, 0.1], tail: [0.09, 1500, 0.035] },
+  mini: { snap: 0.05, crack: [0.03, 3600, 0.075], body: [230, 120, 0.04, 'triangle', 0.06], sub: [120, 58, 0.06, 0.1], tail: [0.07, 900, 0.05] },
+  rifle: { snap: 0.1, crack: [0.06, 4000, 0.13], body: [270, 78, 0.08, 'triangle', 0.12], sub: [165, 52, 0.12, 0.17], tail: [0.2, 1100, 0.055] },
+  heavy: { snap: 0.13, crack: [0.075, 3200, 0.16], body: [190, 54, 0.13, 'triangle', 0.15], sub: [150, 42, 0.2, 0.26], tail: [0.32, 900, 0.08] },
+  shotgun: { snap: 0.15, crack: [0.11, 2500, 0.2], body: [150, 48, 0.15, 'triangle', 0.15], sub: [140, 36, 0.26, 0.32], tail: [0.36, 800, 0.11], click: 0.3, wet: true },
+  sniper: { snap: 0.2, crack: [0.055, 7000, 0.2], body: [340, 42, 0.24, 'triangle', 0.16], sub: [170, 33, 0.34, 0.34], tail: [0.75, 1300, 0.11], click: 0.5, wet: true },
+  pistol: { snap: 0.08, crack: [0.04, 5800, 0.1], body: [520, 175, 0.06, 'triangle', 0.07], sub: [180, 72, 0.08, 0.12], tail: [0.11, 1800, 0.045] },
+};
+const RIFF = [0, 3, 5, 6, 7, 10, 12, 10, 7, 6, 5, 3], WALTZ = [0, 7, 7, 4, 7, 7, 5, 9, 9, 4, 7, 12];
+let riffAt = 0;
+// One detail for every weapon, so you know who is shooting at you with your eyes closed. v: how loud, p: its pitch.
+const SPICE = {
+  lolly: (v, p) => tone(1240 * p, 880 * p, 0.045, 'sine', 0.05 * v),
+  ribbon: (v) => hiss(0.07, 6200, 0.05 * v, { type: 'bandpass', q: 3, to: 9800 }),
+  jazz: (v) => { const f = 220 * Math.pow(2, RIFF[riffAt++ % 12] / 12); tone(f, f * 0.995, 0.13, 'sawtooth', 0.05 * v); },
+  blossom: (v, p) => tone(990 * p, 1180 * p, 0.05, 'sine', 0.03 * v),
+  cocoa: (v) => tone(196, 172, 0.07, 'square', 0.045 * v),
+  bunny: (v) => tone(680, 1240, 0.05, 'sine', 0.05 * v),
+  triple: (v, p) => tone(1050 * p, 1900 * p, 0.06, 'sine', 0.06 * v, 0.012),
+  duchess: (v) => { tone(1976, 1960, 0.35, 'sine', 0.05 * v, 0.01, true); tone(2960, 2940, 0.22, 'sine', 0.025 * v, 0.01, true); },
+  cotton: (v) => hiss(0.11, 760, 0.1 * v, { to: 280 }),
+  petal: (v) => [523, 659, 784].forEach((f, i) => tone(f, f * 1.01, 0.1, 'sine', 0.035 * v, 0.03 + i * 0.03)),
+  party: (v) => { tone(392, 466, 0.17, 'sawtooth', 0.05 * v, 0.02); tone(588, 700, 0.15, 'sawtooth', 0.025 * v, 0.02); },
+  scoop: (v) => thump(95, 60, 30, 0.42, 0.2 * v, 0.01, true),
+  rodeo: (v) => tone(2300, 700, 0.32, 'triangle', 0.05 * v, 0.04, true),
+  swan: (v) => { tone(1245, 1235, 0.75, 'sine', 0.05 * v, 0.05, true); tone(1865, 1850, 0.55, 'sine', 0.025 * v, 0.09, true); },
+  bigswan: (v) => { thump(110, 55, 24, 0.7, 0.34 * v, 0, true); tone(622, 612, 0.9, 'sine', 0.05 * v, 0.06, true); },
+  cake: (v) => { if (riffAt++ % 4 === 0) tone(1568, 1560, 0.22, 'sine', 0.05 * v); },
+  merry: (v) => { if (riffAt++ % 3 === 0) { const f = 523 * Math.pow(2, WALTZ[Math.floor(riffAt / 3) % 12] / 12); tone(f, f, 0.12, 'triangle', 0.055 * v); } },
+  peach: (v, p) => tone(700 * p, 440 * p, 0.05, 'sine', 0.05 * v),
+  rosy: (v) => tone(98, 92, 0.25, 'triangle', 0.12 * v, 0, true),
+  cherries: (v) => { const f = riffAt++ % 2 ? 880 : 1047; tone(f, f * 0.8, 0.045, 'sine', 0.05 * v); },
+  teacup: (v) => { tone(2637, 2600, 0.16, 'sine', 0.06 * v, 0.02); tone(3520, 3480, 0.1, 'sine', 0.03 * v, 0.03); },
+  giggle: (v) => { const f = 560 + (riffAt++ % 4) * 110; tone(f, f * 1.35, 0.045, 'triangle', 0.05 * v); },
+  stubby: (v) => hiss(0.25, 420, 0.16 * v, { to: 120, delay: 0.02 }),
+  sprinkler: (v) => tone(1500 + (riffAt++ % 5) * 160, 1300, 0.03, 'sine', 0.035 * v),
 };
 const VOICE_OF = { lolly: 'smg', ribbon: 'smg', jazz: 'smg', giggle: 'smg', merry: 'mini', sprinkler: 'mini', cocoa: 'heavy', duchess: 'heavy', rodeo: 'heavy', rosy: 'heavy', teacup: 'heavy',
   petal: 'shotgun', party: 'shotgun', scoop: 'shotgun', stubby: 'shotgun', swan: 'sniper', bigswan: 'sniper', peach: 'pistol', cherries: 'pistol' };
@@ -1409,7 +1647,7 @@ const sfx = {
   shot(w, x, y) {
     const v = near(x, y);
     if (v < 0.03) return;
-    const dull = 0.35 + 0.65 * v, p = (w.pitch || 1) * rand(0.96, 1.04); // far-off shots sound duller, no two are quite alike
+    const dull = 0.55 + 0.45 * v, p = w.pitch || 1;
     if (w.kind === 'flame') { hiss(0.13, 950 * dull, 0.055 * v, { to: 300 }); return; }
     if (w.kind === 'bolt') { tone(230, 120, 0.16, 'triangle', 0.16 * v); tone(1500, 500, 0.05, 'square', 0.025 * v); hiss(0.12, 3000, 0.06 * v, { type: 'bandpass', q: 2, delay: 0.02 }); return; }
     if (w.kind === 'flare') { hiss(0.5, 2600 * dull, 0.14 * v, { to: 900 }); tone(500, 1500, 0.3, 'sine', 0.06 * v); return; }
@@ -1418,23 +1656,27 @@ const sfx = {
     if (w.kind === 'crescent') { for (let i = 0; i < 4; i++) hiss(0.07, 900 + i * 120, 0.07 * v, { type: 'bandpass', q: 1.4, delay: i * 0.09 }); return; }
     if (w.kind === 'hole') { tone(320, 46, 0.6, 'sine', 0.26 * v); hiss(0.5, 1500, 0.1 * v, { to: 120 }); return; }
     if (w.kind === 'boop') { tone(140, 720, 0.12, 'triangle', 0.16 * v); tone(720, 520, 0.16, 'sine', 0.08 * v, 0.1); return; }
-    if (w.kind === 'bonbon') { tone(170, 60, 0.16, 'sine', 0.3 * v); hiss(0.06, 1200 * dull, 0.12 * v); tone(90, 420, 0.05, 'sine', 0.07 * v, 0.1); return; }
+    if (w.kind === 'bonbon') { thump(210, 90, 48, 0.22, 0.38 * v); hiss(0.07, 1200 * dull, 0.14 * v); tone(160, 520, 0.08, 'sine', 0.08 * v, 0.07); clack(0.16, 1500, 0.05 * v); return; }
     if (w.id === 'beam') { [988, 1480, 1976].forEach((f, i) => tone(f, f * 1.3, 0.12, 'triangle', 0.07 * v, i * 0.03)); return; }
-    if (w.kind === 'rocket') { hiss(0.7, 700 * dull, 0.26 * v, { to: 2400 }); tone(110, 50, 0.3, 'sawtooth', 0.08 * v); return; }
+    if (w.kind === 'rocket') { thump(150, 60, 34, 0.4, 0.4 * v, 0, true); hiss(0.06, 2600, 0.2 * v); hiss(0.85, 600 * dull, 0.24 * v, { to: 2800, delay: 0.03 }); tone(784, 1568, 0.3, 'sine', 0.035 * v, 0.05); return; }
     if (v > 0.35 && real()) { realShot(w, v); return; }
-    const s = VOICES[VOICE_OF[w.id]] || VOICES.rifle, b = s.body;
-    hiss(s.crack[0], s.crack[1] * p * dull, s.crack[2] * v); tone(b[0] * p, b[1] * p, b[2], b[3], b[4] * v, 0, s.wet);
-    hiss(s.tail[0], s.tail[1] * dull, s.tail[2] * v, { delay: 0.02, wet: s.wet });
-    if (s.click && v > 0.7) clack(s.click, 1500 * p, 0.05 * v);
+    const s = VOICES[VOICE_OF[w.id]] || VOICES.rifle, b = s.body, q = v * (0.8 + 0.09 * (w.tier || 2));
+    if (v > 0.3) { hiss(0.012, 5200, s.snap * q, { type: 'highpass' }); thump(s.sub[0] * p, s.sub[0] * p * 0.55, s.sub[1], s.sub[2], s.sub[3] * q); }
+    hiss(s.crack[0], s.crack[1] * p * dull, s.crack[2] * q, { to: s.crack[1] * 0.3 }); tone(b[0] * p, b[1] * p, b[2], b[3], b[4] * q, 0, s.wet);
+    hiss(s.tail[0], s.tail[1] * dull, s.tail[2] * q, { delay: 0.02, to: 220, wet: s.wet });
+    if (SPICE[w.id]) SPICE[w.id](q, p);
+    if (s.click && v > 0.7) clack(s.click, 1500 * p, 0.06 * v);
   },
   boom(x, y) {
     const v = near(x, y);
+    if (v > 0.35) stepBack(1 - 0.6 * v, 0.22);
     if (v > 0.3 && real()) {
       hiss(0.03, 2500, 0.4 * v, { type: 'highpass' }); hiss(1.5, 1100, 0.5 * v, { to: 60, wet: true }); tone(85, 24, 1, 'sine', 0.5 * v, 0, true);
       for (let i = 0; i < 6; i++) hiss(0.05, rand(900, 2600), 0.07 * v, { type: 'bandpass', q: 2, delay: rand(0.35, 1.2) });
       return;
     }
-    hiss(0.5, 750, 0.38 * v, { to: 180 }); tone(150, 35, 0.4, 'sine', 0.3 * v); tone(700, 240, 0.12, 'triangle', 0.06 * v);
+    hiss(0.02, 3800, 0.3 * v, { type: 'highpass' }); hiss(0.75, 1700, 0.34 * v, { to: 85, wet: true }); thump(190, 64, 29, 0.6, 0.55 * v, 0, true); tone(700, 220, 0.12, 'triangle', 0.06 * v);
+    for (let i = 0; i < 4; i++) hiss(0.045, rand(900, 2400), 0.07 * v, { type: 'bandpass', q: 2.5, delay: rand(0.18, 0.55) }); // crumbs coming down
   },
   // Feet: soft cake, crisp waffle or springy cloud.
   step(x, y, k) {
@@ -1453,7 +1695,8 @@ const sfx = {
   creak(x, y) { const v = near(x, y); for (let i = 0; i < 4; i++) tone(150 + i * 18, 118 + i * 14, 0.17, 'sawtooth', 0.04 * v, i * 0.3); hiss(1.3, 260, 0.14 * v); },
   crash(x, y) {
     const v = near(x, y), big = v > 0.3 && real();
-    hiss(big ? 1.8 : 0.7, big ? 1500 : 900, 0.42 * v, { to: 90, wet: big }); tone(big ? 70 : 110, 26, big ? 1.1 : 0.45, 'sine', 0.36 * v, 0, big);
+    hiss(big ? 1.8 : 0.8, big ? 1500 : 1000, 0.36 * v, { to: 90, wet: true }); thump(130, 52, 25, big ? 1.1 : 0.6, 0.46 * v, 0, true);
+    if (v > 0.5) stepBack(0.5, 0.25);
     for (let i = 0; i < 6; i++) hiss(0.05, rand(700, 2200), 0.08 * v, { type: 'bandpass', q: 2, delay: 0.1 + i * rand(0.05, 0.1) });
   },
   poof(x, y) { const v = near(x, y); hiss(0.35, 1800, 0.12 * v, { to: 300 }); tone(500, 240, 0.2, 'sine', 0.06 * v); },
@@ -1464,16 +1707,20 @@ const sfx = {
   honk(x, y) { const v = near(x, y); for (const [d, f] of [[0, 330], [0.17, 294]]) { tone(f, f * 0.88, 0.15, 'sawtooth', 0.09 * v, d); tone(f * 1.51, f * 1.3, 0.13, 'square', 0.035 * v, d); } },
   zing(x, y) { const v = near(x, y); tone(1500, 700, 0.06, 'square', 0.035 * v); hiss(0.05, 6000, 0.05 * v, { type: 'highpass' }); },
   plop(x, y) { const v = near(x, y); tone(300, 900, 0.07, 'sine', 0.16 * v); hiss(0.05, 2600, 0.05 * v, { type: 'bandpass', q: 1.2 }); },
-  bonk(x, y) { const v = near(x, y); tone(210, 90, 0.16, 'triangle', 0.26 * v); tone(900, 420, 0.08, 'square', 0.03 * v); hiss(0.08, 1100, 0.14 * v); },
+  bonk(x, y) { const v = near(x, y); thump(260, 120, 70, 0.2, 0.34 * v); tone(840, 610, 0.13, 'triangle', 0.09 * v); hiss(0.05, 1300, 0.16 * v); },
+  // The slide: a boost strip, the portal, and the horn that means a jawbreaker is coming
+  boost(x, y) { const v = near(x, y); hiss(0.45, 700, 0.18 * v, { type: 'bandpass', q: 1.1, to: 5200 }); [392, 523, 784].forEach((f, i) => tone(f, f * 1.5, 0.16, 'triangle', 0.08 * v, i * 0.04)); thump(120, 80, 60, 0.18, 0.2 * v); },
+  warp(x, y) { const v = near(x, y); tone(220, 1320, 0.42, 'sine', 0.12 * v, 0, true); tone(331, 1960, 0.42, 'triangle', 0.05 * v, 0.03, true); hiss(0.6, 900, 0.13 * v, { type: 'bandpass', q: 1.2, to: 7000, wet: true }); },
+  siren() { stepBack(0.45, 1.3); for (let i = 0; i < 3; i++) { tone(311, 466, 0.32, 'sawtooth', 0.06, i * 0.4, true); tone(156, 233, 0.32, 'triangle', 0.13, i * 0.4, true); } thump(90, 50, 26, 1.1, 0.34, 0.1, true); },
   suck(x, y) { const v = near(x, y); tone(60, 130, 1.6, 'sine', 0.2 * v); hiss(1.8, 260, 0.14 * v, { to: 1500 }); },
   whoosh(x, y) { const v = near(x, y); hiss(0.32, 2600, 0.16 * v, { type: 'bandpass', q: 0.8, to: 500 }); tone(900, 200, 0.28, 'sine', 0.06 * v); },
-  slam(x, y) { const v = near(x, y), big = v > 0.4 && real(); hiss(big ? 0.9 : 0.35, 700, 0.42 * v, { to: 70, wet: big }); tone(130, 28, big ? 0.7 : 0.32, 'sine', 0.42 * v, 0, big); for (let i = 0; i < 4; i++) hiss(0.04, rand(900, 2200), 0.07 * v, { type: 'bandpass', q: 2, delay: 0.06 + i * 0.05 }); },
+  slam(x, y) { const v = near(x, y), big = v > 0.4 && real(); hiss(0.015, 3000, 0.22 * v, { type: 'highpass' }); hiss(big ? 0.9 : 0.45, 800, 0.38 * v, { to: 70, wet: true }); thump(170, 58, 27, big ? 0.8 : 0.45, 0.55 * v, 0, true); if (v > 0.5) stepBack(0.5, 0.18); for (let i = 0; i < 4; i++) hiss(0.04, rand(900, 2200), 0.07 * v, { type: 'bandpass', q: 2, delay: 0.06 + i * 0.05 }); },
   paper(x, y) { const v = near(x, y); for (let i = 0; i < 2; i++) hiss(0.05, rand(2200, 3600), 0.08 * v, { type: 'bandpass', q: 1.3, delay: i * 0.04 }); },
   party(x, y) { const v = near(x, y); hiss(0.3, 3000, 0.2 * v, { to: 500 }); [784, 988, 1175, 1568].forEach((f, i) => tone(f, f * 1.02, 0.14, 'triangle', 0.11 * v, 0.05 + i * 0.06)); },
   halo(x, y) { const v = near(x, y); [659, 988, 1319].forEach((f, i) => tone(f, f * 1.12, 0.16, 'sine', 0.1 * v, i * 0.045)); },
   // Melee: the swing (hz: small blades hiss, big ones whoosh), then a chop when it lands
   slice(x, y, hz) { const v = near(x, y), long = hz < 800 ? 0.34 : 0.15; hiss(long, hz * rand(0.92, 1.08), 0.2 * v, { type: 'bandpass', q: 1.1, to: hz * 2.6 }); if (hz > 1500) tone(hz * 1.4, hz * 1.9, 0.09, 'triangle', 0.045 * v, 0.02); else tone(hz * 0.3, hz * 0.16, long, 'sine', 0.12 * v); },
-  chop(x, y) { const v = near(x, y); hiss(0.05, 3200, 0.22 * v, { type: 'bandpass', q: 0.9 }); hiss(0.09, 700, 0.18 * v, { delay: 0.015 }); tone(290, 95, 0.11, 'triangle', 0.18 * v); },
+  chop(x, y) { const v = near(x, y); hiss(0.05, 3200, 0.22 * v, { type: 'bandpass', q: 0.9 }); hiss(0.1, 700, 0.18 * v, { delay: 0.015, to: 240 }); thump(290, 130, 74, 0.14, 0.26 * v); },
   // The seal: a frightened squeak, and a happy little bark
   yelp(x, y) { const v = near(x, y); tone(620, 1380, 0.09, 'triangle', 0.15 * v); tone(1380, 760, 0.17, 'triangle', 0.13 * v, 0.09); tone(900, 1500, 0.1, 'sine', 0.07 * v, 0.3); },
   arf(x, y) { const v = near(x, y); tone(430, 300, 0.09, 'sawtooth', 0.04 * v); tone(450, 310, 0.1, 'sawtooth', 0.04 * v, 0.17); },
@@ -1498,7 +1745,8 @@ const sfx = {
     if (real()) { for (let i = 0; i < 6; i++) hiss(0.07, rand(1500, 3200), 0.16, { type: 'bandpass', q: 1.1, delay: i * 0.12 }); tone(190, 85, 0.13, 'sine', 0.2, 0.8); return; }
     for (let i = 0; i < 3; i++) { hiss(0.05, 1500 - i * 200, 0.1, { type: 'bandpass', q: 1.2, delay: i * 0.09 }); tone(520 + i * 130, 620 + i * 130, 0.07, 'triangle', 0.08, i * 0.09); }
   },
-  gift() { hiss(0.12, 4500, 0.06, { type: 'highpass' }); [784, 988, 1175].forEach((f, i) => tone(f, f * 1.01, 0.1, 'triangle', 0.1, 0.06 + i * 0.05)); },
+  // The better the weapon, the longer the fanfare
+  gift(tier) { if (tier > 2) { thump(130, 80, 52, 0.3, 0.24); [587, 740, 880, 1175, 1480, 1760].slice(0, tier + 2).forEach((f, i) => { tone(f, f, 0.24, 'triangle', 0.1, 0.05 + i * 0.065, true); tone(f * 2, f * 2, 0.12, 'sine', 0.03, 0.05 + i * 0.065, true); }); return; } hiss(0.12, 4500, 0.06, { type: 'highpass' }); [784, 988, 1175].forEach((f, i) => tone(f, f * 1.01, 0.1, 'triangle', 0.1, 0.06 + i * 0.05)); },
   bombs() { tone(300, 220, 0.07, 'triangle', 0.13); tone(340, 250, 0.07, 'triangle', 0.13, 0.09); },
   heart() { tone(1175, 1480, 0.08, 'sine', 0.1); },
   gear() { hiss(0.2, 700, 0.12, { type: 'bandpass', q: 1.5, to: 2600 }); [392, 523, 659, 1047].forEach((f, i) => tone(f, f * 1.02, 0.13, 'square', 0.035, 0.08 + i * 0.07)); },
@@ -1507,40 +1755,61 @@ const sfx = {
   sizzle() { hiss(0.18, 3800, 0.07, { type: 'highpass' }); tone(420, 230, 0.1, 'triangle', 0.09); },
   wake() { [659, 880, 1319].forEach((f, i) => tone(f, f * 1.01, 0.16, 'sine', 0.07, i * 0.07)); },
   sputter() { for (let i = 0; i < 4; i++) hiss(0.045, 420 - i * 50, 0.13, { delay: i * 0.07 }); },
-  hit(hp) { const f = 1050 + (100 - clamp(hp, 0, 100)) * 8; tone(f, f * 1.2, 0.045, 'square', 0.035); }, // higher as they get weaker
-  popped(n) { [0, 4, 7, 12].slice(0, 2 + Math.min(2, n)).forEach((s, i) => { const f = 880 * Math.pow(2, s / 12); tone(f, f * 1.02, 0.13, 'triangle', 0.13, i * 0.055); }); },
+  hit(hp) { const f = 1050 + (100 - clamp(hp, 0, 100)) * 8; tone(f, f * 1.2, 0.05, 'triangle', 0.09); hiss(0.014, 6500, 0.05, { type: 'highpass' }); }, // higher as they get weaker
+  talent() { [659, 880, 1175].forEach((f, i) => tone(f, f * 1.01, 0.18, 'triangle', 0.09, i * 0.06, true)); },
+  untalent() { tone(520, 330, 0.12, 'triangle', 0.08); },
+  encore() { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, f, 0.3, 'triangle', 0.1, i * 0.05, true)); thump(110, 70, 45, 0.4, 0.3); },
+  popped(n) { thump(150, 80, 48, 0.2, 0.26); [0, 4, 7, 12].slice(0, 2 + Math.min(2, n)).forEach((s, i) => { const f = 880 * Math.pow(2, s / 12); tone(f, f * 1.02, 0.13, 'triangle', 0.13, i * 0.055); }); },
   clink() { tone(2100, 1700, 0.06, 'triangle', 0.05); },
   whip(x, y) { tone(420, 1100, 0.1, 'triangle', 0.09 * near(x, y)); },
   latch() { tone(900, 500, 0.07, 'square', 0.05); tone(300, 180, 0.09, 'sine', 0.12); },
   blaze(x, y) { const v = near(x, y); hiss(0.45, 1500, 0.24 * v); tone(140, 520, 0.35, 'sawtooth', 0.05 * v); },
-  ouch() { tone(420, 220, 0.1, 'triangle', 0.13); },
-  pop(x, y) { const v = near(x, y); if (v > 0.4 && real()) { hiss(0.02, 1800, 0.5 * v, { type: 'highpass' }); hiss(0.3, 3000, 0.3 * v, { to: 200, wet: true }); return; } tone(380, 1300, 0.09, 'sine', 0.22 * v); tone(1300, 1900, 0.12, 'triangle', 0.1 * v, 0.07); },
+  ouch() { thump(230, 130, 80, 0.12, 0.2); tone(420, 220, 0.1, 'triangle', 0.09); hiss(0.05, 1400, 0.07); },
+  pop(x, y) { const v = near(x, y); if (v > 0.4 && real()) { hiss(0.02, 1800, 0.5 * v, { type: 'highpass' }); hiss(0.3, 3000, 0.3 * v, { to: 200, wet: true }); return; } hiss(0.02, 3200, 0.24 * v, { type: 'highpass' }); thump(200, 90, 52, 0.2, 0.3 * v); tone(380, 1300, 0.09, 'sine', 0.2 * v); tone(1300, 1900, 0.12, 'triangle', 0.08 * v, 0.07, true); for (let i = 0; i < 4; i++) tone(rand(1800, 3200), 1700, 0.05, 'sine', 0.03 * v, 0.1 + i * 0.05); },
   item() { tone(660, 990, 0.09, 'triangle', 0.13); tone(990, 1320, 0.1, 'triangle', 0.11, 0.07); },
   click() { tone(700, 520, 0.05, 'square', 0.03); },
   rush() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f * 1.02, 0.14, 'triangle', 0.14, i * 0.06)); },
   jump() { tone(300, 540, 0.08, 'sine', 0.07); hiss(0.07, 900, 0.035, { type: 'bandpass', q: 1, to: 1800 }); },
   boing(x, y) { const v = near(x, y); tone(190, 620, 0.2, 'sine', 0.2 * v); tone(620, 420, 0.14, 'triangle', 0.07 * v, 0.12); },
-  thud(k) { tone(150, 60, 0.1, 'sine', 0.15 * k); hiss(0.08, k > 0.7 && real() ? 1600 : 420, 0.12 * k); },
+  thud(k) { thump(170, 80, 50, 0.14, 0.24 * k); hiss(0.08, k > 0.7 && real() ? 1600 : 420, 0.12 * k); },
   ready() { clack(0, 2200, 0.11); tone(880, 1180, 0.07, 'triangle', 0.08, 0.06); },
   end() { [523, 784, 659, 1047].forEach((f, i) => tone(f, f * 1.01, 0.24, 'triangle', 0.17, i * 0.13)); },
 };
+// Everything that happens somewhere is heard from there, a hair off its usual pitch every time. The same sound twice in the
+// same instant would only be louder, so it is made once.
+for (const name of ['shot', 'boom', 'step', 'crack', 'creak', 'crash', 'poof', 'chip', 'tick', 'toss', 'hop', 'honk', 'zing', 'plop', 'bonk', 'boost', 'warp', 'suck', 'whoosh', 'slam', 'paper', 'party', 'halo', 'slice', 'chop', 'yelp', 'arf', 'whip', 'blaze', 'pop', 'boing']) {
+  const make = sfx[name], n = name === 'shot' ? 1 : 0;
+  let last = -1;
+  sfx[name] = (...a) => {
+    if (!ac || muted || (!n && ac.currentTime - last < 0.014 && ac.currentTime >= last)) return;
+    last = ac.currentTime; bus = strip(a[n], a[n + 1]); drift = rand(0.965, 1.035);
+    try { make(...a); } finally { bus = null; drift = 1; }
+  };
+}
 let spookAt = 0;
-// Jet boots and swinging wind for the people on this device, a heartbeat for the nearly popped, and noises in the dark.
+// Jet boots, swinging wind and sliding for the people on this device, a jawbreaker rolling by, a heartbeat for the nearly
+// popped, and noises in the dark.
 function ambience() {
   if (!hum) return;
-  let jet = 0, fast = 0, weak = false;
+  let jet = 0, fast = 0, weak = false, slide = 0, roll = 0, side = 0;
+  if (running() && ball) { roll = near(ball.x, ball.y); for (const f of fighters) if (f.human === 0) side = clamp((ball.x - f.x) / 700, -0.7, 0.7); }
   if (running()) for (const f of fighters) {
     if (f.human < 0 || f.dead > 0) continue;
     if (f.jet) jet = 1;
     if (!f.on) fast = Math.max(fast, clamp((Math.hypot(f.vx, f.vy) - 430) / 650, 0, 1));
+    if (f.on && (f.slide || map.slick)) slide = Math.max(slide, clamp(Math.abs(f.vx) / 900, 0, 1));
     if (f.hp < 30) weak = true;
   }
-  if (muted) jet = fast = 0;
+  if (muted) jet = fast = slide = roll = 0;
   const t = ac.currentTime;
+  hum.syrup.v.gain.setTargetAtTime(slide * 0.075, t, 0.06); hum.syrup.f.frequency.setTargetAtTime(700 + slide * 1900, t, 0.08);
+  hum.roll.v.gain.setTargetAtTime(roll * roll * 0.9, t, 0.08); hum.roll.f.frequency.setTargetAtTime(90 + roll * 90 + Math.sin(t * 17) * 25, t, 0.03);
+  if (hum.roll.p.pan) hum.roll.p.pan.setTargetAtTime(rules.n > 1 ? 0 : side, t, 0.08);
+  hum.air.v.gain.setTargetAtTime(running() && !muted ? 0.014 : 0, t, 0.5);
   hum.boots.v.gain.setTargetAtTime(jet * 0.075, t, jet ? 0.03 : 0.08); hum.boots.f.frequency.setTargetAtTime(jet ? 520 + Math.sin(t * 31) * 90 : 300, t, 0.04);
   hum.wind.v.gain.setTargetAtTime(fast * 0.09, t, 0.1); hum.wind.f.frequency.setTargetAtTime(600 + fast * 1300, t, 0.1);
   if (map.th.dim && t > spookAt) { if (spookAt && running()) sfx.spook(Math.floor(Math.random() * 4)); spookAt = t + rand(5, 11); }
-  if (weak && t > pulseAt) { pulseAt = t + 0.85; tone(72, 44, 0.11, 'sine', 0.2); tone(64, 40, 0.11, 'sine', 0.15, 0.17); }
+  if (weak && t > pulseAt) { pulseAt = t + 0.85; thump(95, 62, 46, 0.15, 0.3); thump(84, 56, 42, 0.15, 0.22, 0.18); }
 }
 
 // ----- Voices: a tiny made-up language for every emote -----
@@ -1564,46 +1833,99 @@ const VOICE = {
   sofadad: { hz: 115, size: 0.82, wave: 'sawtooth', pace: 0.095, wob: 0.16, ow: ['Ow, my back!', 'Hey, not the gut!'], pop: ['Heh heh heh!', 'Go to your room!'], got: ['Ooh, snacks.'], out: ['Wake me at dinner.'], slam: ['Couch drop!'] },
 };
 const VOICE_OWN = { hz: 230, size: 1.05, wave: 'triangle', pace: 0.085, wob: 0.18, ow: ['Ow!', 'Oof!', 'Hey!'], pop: ['Got one!', 'Bye bye!'], got: ['Nice!'], out: ['Oh well!'], slam: ['Look out!'] };
-const VOWELS = { a: [820, 1250], e: [520, 1850], i: [320, 2300], o: [470, 860], u: [340, 760], y: [330, 2100] };
+// One voice machine for everybody who speaks: a buzz (the vocal cords) and a hiss (the breath) go through four filters that
+// glide from sound to sound like a mouth does. list: { p a sound from PHON, d seconds, up pitch, loud }.
+// o: at, hz, size of the mouth, cords [wave, pitch, volume], soft (how dark the buzz is), vib, dest. Returns when it ends.
+const WIDE = [90, 120, 180, 280], WEIGHT = [1, -0.8, 0.55, -0.3];
+function utter(list, o) {
+  const t0 = o.at, end = t0 + list.reduce((s, x) => s + x.d, 0), stop = end + 0.35;
+  const voice = gainOf(0), breath = gainOf(0), tilt = filter('lowpass', o.soft, 0.4), sum = gainOf(1), sway = ac.createOscillator(), deep = gainOf(0);
+  // Nobody holds a note perfectly still: the vibrato comes in a moment after the voice
+  sway.frequency.value = 5.3; deep.gain.setValueAtTime(0, t0); deep.gain.linearRampToValueAtTime(o.vib, t0 + 0.3); sway.connect(deep); sway.start(t0); sway.stop(stop);
+  const cords = o.cords.map(([type, k, vol]) => {
+    const c = ac.createOscillator();
+    c.type = type; c.frequency.setValueAtTime(o.hz * k * (list[0] ? list[0].up : 1), t0); deep.connect(c.detune); c.connect(gainOf(vol)).connect(tilt); c.start(t0); c.stop(stop);
+    return { c, k };
+  });
+  tilt.connect(voice);
+  const mouth = WEIGHT.map((w, i) => {
+    const hz = [600, 1300, 2500, 3500][i] * o.size, b = filter('bandpass', hz, hz / Math.max(WIDE[i], o.hz * 0.55));
+    voice.connect(b).connect(gainOf(w)).connect(sum);
+    return b;
+  });
+  voice.connect(filter('lowpass', o.hz * 1.5, 0.5)).connect(gainOf(0.22)).connect(sum); // the chest
+  const air = ac.createBufferSource(), af = filter('bandpass', 3000, 0.9);
+  air.buffer = noiseBuf; air.loop = true; air.connect(af).connect(breath).connect(sum); air.start(t0, Math.random()); air.stop(stop);
+  sum.connect(o.dest);
+  let at = t0;
+  for (const { p, d, up, loud } of list) {
+    const v = p[3] === undefined ? 1 : p[3], b = p[4] || 0, early = Math.max(t0, at - 0.014); // the mouth moves just before the sound
+    if (p[0]) for (let i = 0; i < 3; i++) { const hz = p[i] * o.size; mouth[i].frequency.setTargetAtTime(hz, early, 0.02); mouth[i].Q.setTargetAtTime(hz / Math.max(WIDE[i], o.hz * 0.55), early, 0.02); }
+    voice.gain.setTargetAtTime(v * loud, at, 0.012); breath.gain.setTargetAtTime(b * (0.8 + 0.2 * loud) + (v > 0.9 ? o.airy || 0 : 0), at, 0.005);
+    if (b) af.frequency.setValueAtTime(p[5], at);
+    for (const { c, k } of cords) c.frequency.setTargetAtTime(o.hz * k * up, at, 0.035);
+    at += d;
+  }
+  voice.gain.setTargetAtTime(0, end, 0.03); breath.gain.setTargetAtTime(0, end, 0.02);
+  return end;
+}
+// How letters sound, the longest first. Capitals are vowels made long by a silent e.
+const SPELL = [['igh', 'AY'], ['sh', 'SH'], ['ch', 'T SH'], ['th', 'DH'], ['ng', 'NG'], ['ph', 'F'], ['ck', 'K'], ['qu', 'K W'], ['wh', 'W'], ['oo', 'UW'], ['ee', 'IY'], ['ea', 'IY'], ['ai', 'EY'], ['ay', 'EY'], ['oa', 'OW'], ['ow', 'AW'], ['ou', 'AW'], ['oi', 'AO IY'], ['oy', 'AO IY'], ['ie', 'AY'], ['er', 'ER'], ['ir', 'ER'], ['ur', 'ER'],
+  ['A', 'EY'], ['E', 'IY'], ['I', 'AY'], ['O', 'OW'], ['U', 'UW'], ['Y', 'IY'], ['a', 'AE'], ['e', 'EH'], ['i', 'IH'], ['o', 'AA'], ['u', 'AH'], ['y', 'Y'], ['c', 'K'], ['j', 'D SH'], ['x', 'K S'], ['h', 'HH'], ['q', 'K'],
+  ['b', 'B'], ['d', 'D'], ['f', 'F'], ['g', 'G'], ['k', 'K'], ['l', 'L'], ['m', 'M'], ['n', 'N'], ['p', 'P'], ['r', 'R'], ['s', 'S'], ['t', 'T'], ['v', 'V'], ['w', 'W'], ['z', 'Z']];
+function spellOut(word) {
+  let w = word.replace(/([b-df-hj-np-tv-z])\1/g, '$1').replace(/([aiou])([b-df-hj-np-tvz])e$/, (_, a, b) => a.toUpperCase() + b);
+  w = w.length < 4 ? w.replace(/([^e])e$/, '$1E') : w.replace(/e$/, '');
+  w = w.replace(/y$/, w.length < 4 && !/[aeiou]/.test(w) ? 'I' : 'Y').replace(/([aeo])Y$/, '$1y');
+  const list = [];
+  while (w) {
+    const hit = SPELL.find(([s]) => w.startsWith(s));
+    if (hit) list.push(...hit[1].split(' '));
+    w = w.slice(hit ? hit[0].length : 1);
+  }
+  return list;
+}
+const isVowel = (n) => !!PHON[n] && PHON[n].length === 3;
 let hushT = 0;
 function babble(v, line) {
-  if (!ac || muted || ac.state !== 'running') return;
-  let at = ac.currentTime + 0.02, n = 0;
-  for (const s of line.toLowerCase().match(/[aeiouy]+|[^aeiouy\s]+|\s+/g) || []) {
-    if (n > 8) break;
-    if (/\s/.test(s)) { at += v.pace * 0.7; continue; }
-    const F = VOWELS[s[0]];
-    if (!F) { if (/[stfhkcpxz]/.test(s[0])) gust(0.03, 4300, 0.022, at, out, { type: 'bandpass', q: 1.4 }); at += v.pace * 0.35; continue; }
-    const dur = v.pace * (s.length > 2 ? 2.6 : 1.5), hz = v.hz * (1 + Math.sin(n * 2.1 + line.length) * v.wob) * (/\?/.test(line) ? 1 + n * 0.06 : 1.06 - n * 0.02);
-    const o = ac.createOscillator(), e = ac.createGain();
-    o.type = v.wave; o.frequency.setValueAtTime(hz * 1.08, at); o.frequency.linearRampToValueAtTime(hz * 0.93, at + dur);
-    e.gain.setValueAtTime(0.0001, at); e.gain.linearRampToValueAtTime(1, at + 0.018); e.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    for (const [k, vol] of [[0, 0.1], [1, 0.05]]) {
-      const b = ac.createBiquadFilter(), q = ac.createGain();
-      b.type = 'bandpass'; b.frequency.value = F[k] * v.size; b.Q.value = 4.5; q.gain.value = vol;
-      o.connect(b).connect(q).connect(e);
+  if (!ac || muted || ac.state !== 'running' || !mixer.talk) return;
+  const list = [], ask = /\?/.test(line), words = line.toLowerCase().replace(/'/g, '').match(/[a-z]+/g) || [];
+  for (const word of words) {
+    if (list.length > 20) break; // long lines are only read out in the bubble
+    if (list.length) list.push({ p: PHON.gap, d: v.pace * 0.5, up: 1, loud: 0 });
+    let first = true;
+    for (const s of spellOut(word)) for (const n of TWO[s] || [s]) {
+      const p = PHON[n], big = isVowel(n) && first;
+      if (!p) continue;
+      if (big) first = false;
+      list.push({ p, d: p[6] ? p[6] * 0.8 : v.pace * (big ? 1.45 : 0.95) * (TWO[s] ? 0.7 : 1), up: 1, loud: big ? 1 : 0.75, big });
     }
-    e.connect(out); o.start(at); o.stop(at + dur + 0.02);
-    at += v.pace * (s.length > 2 ? 2 : 1); n++;
   }
+  if (!list.length) return;
+  // The tune of a sentence: every stressed word leaps a little, and the end goes down, or up in a question
+  let leap = 1;
+  list.forEach((x, i) => { const u = i / list.length; if (x.big) leap = 1 + v.wob * (0.35 + 0.5 * Math.sin(i * 1.7 + line.length)); x.up = leap * (ask ? 0.94 + u * u * 0.4 : 1.1 - u * 0.24); });
+  const soft = { sine: 1500, triangle: 2500, square: 3600, sawtooth: 4300 }[v.wave], level = gainOf(0.17);
+  level.connect(talk); level.connect(gainOf(0.25)).connect(talkWet);
+  utter(list, { at: ac.currentTime + 0.03, hz: v.hz, size: v.size, soft, vib: 14 + v.wob * 60, airy: v.wave === 'sine' ? 0.05 : 0.012, dest: level, cords: v.wave === 'square' ? [['square', 1, 0.6]] : [['sawtooth', 1, 0.6], ['triangle', 1.004, 0.3]] });
 }
 function speak(f, mood, odds) {
   const now = performance.now();
   if (f.human < 0 || now < hushT || Math.random() > odds) return;
   const v = VOICE[f.skin.id] || VOICE_OWN, text = pick(v[mood]);
-  hushT = now + (mood === 'ow' ? 3200 : 1900);
+  hushT = now + (mood === 'ow' ? 6500 : 4200);
   f.line = { text, t: 0 };
   babble(v, text);
 }
 
 // ----- The narrator: one big booming voice that everybody in the match hears -----
-// A small voice machine of our own: a buzz (the vocal cords) and a hiss (the breath) go through four filters that move from
-// sound to sound like a mouth does. A line is written as sounds. * makes one loud and long, | is a gap between words.
+// The same voice machine as above with a much bigger chest. A line is written as sounds. * makes one loud and long, | is a gap.
 // Each sound: three mouth shapes in Hz, then how much voice, how much breath, pitch of the breath, seconds (0: a normal vowel).
 const PHON = {
   AA: [730, 1090, 2440], AE: [660, 1720, 2410], AH: [640, 1190, 2390], AO: [570, 840, 2410], EH: [530, 1840, 2480], ER: [490, 1350, 1690], IH: [390, 1990, 2550], IY: [270, 2290, 3010], UH: [440, 1020, 2240], UW: [300, 870, 2240],
   L: [360, 1250, 2700, 0.6, 0, 0, 0.075], R: [320, 1060, 1400, 0.65, 0, 0, 0.085], W: [290, 610, 2150, 0.6, 0, 0, 0.08], Y: [260, 2200, 3000, 0.55, 0, 0, 0.06], M: [250, 1000, 2100, 0.4, 0, 0, 0.09], N: [260, 1500, 2500, 0.42, 0, 0, 0.085], NG: [260, 2000, 2600, 0.42, 0, 0, 0.11],
   S: [320, 1700, 2600, 0, 0.24, 6400, 0.12], SH: [320, 1800, 2500, 0, 0.3, 2900, 0.14], F: [320, 1100, 2200, 0, 0.12, 4800, 0.1], TH: [320, 1500, 2500, 0, 0.09, 5600, 0.09], V: [300, 1100, 2200, 0.4, 0.05, 4500, 0.07], DH: [300, 1500, 2500, 0.45, 0.04, 5200, 0.05],
+  HH: [500, 1500, 2500, 0, 0.09, 1500, 0.06], Z: [300, 1700, 2600, 0.35, 0.13, 5800, 0.1],
   hush: [0, 0, 0, 0, 0, 0, 0.055], hum: [220, 1000, 2200, 0.2, 0, 0, 0.045], gap: [0, 0, 0, 0, 0, 0, 0.07],
   p: [500, 900, 2200, 0, 0.32, 900, 0.028], t: [400, 1800, 2700, 0, 0.32, 5200, 0.032], k: [400, 1900, 2400, 0, 0.34, 2100, 0.034], b: [420, 900, 2200, 0.7, 0.1, 900, 0.016], d: [400, 1700, 2600, 0.7, 0.12, 4200, 0.016], g: [380, 1800, 2300, 0.7, 0.12, 2100, 0.018],
 };
@@ -1618,50 +1940,32 @@ const CALLS = [
   ['GETTING STICKY!', 'G EH* T IH NG | S T IH* K IY', 2, '3 in a row'], ['SWEET AND RUTHLESS!', 'S W IY* T | AE N D | R UW* TH L EH S', 3, '5 in a row'], ['FROSTED FURY!', 'F R AO* S T IH D | F Y UH* R IY', 4, '7 in a row'],
   ['UNWRAPPABLE!', 'AH N | R AE* P AH B AH L', 5, '10 in a row'], ['CROWN OF THE RIOT!', 'K R AW* N | AH V | DH AH | R AY* AH T', 6, '13 in a row'],
   ['PARTY OVER!', 'P AA* R T IY | OW* V ER', 3, 'Ended a long run'],
+  // 12 to 14: the loot of the round got better, see growLoot
+  ['SWEETER LOOT!', 'S W IY* T ER | L UW* T', 2, 'Better presents from now on'], ['FEAST TIME!', 'F IY* S T | T AY* M', 3, 'Strong presents from now on'], ['SHOWSTOPPERS!', 'SH OW* S T AA* P ER Z', 4, 'The very best are out there'],
 ];
 const STREAKS = { 3: 6, 5: 7, 7: 8, 10: 9, 13: 10 };
 let throat = null; // the curve that makes it growl a little
 // Says one line and tells how many seconds that takes.
 function proclaim(say, rank) {
   if (!ac || muted || ac.state !== 'running') return 1.2;
-  const now = ac.currentTime, t0 = now + 0.14, hz = 90, list = [];
+  const now = ac.currentTime, list = [];
   for (const raw of say.split(' ')) {
     const big = raw.endsWith('*'), s = big ? raw.slice(0, -1) : raw, parts = TWO[s] || [s];
-    for (const n of parts) { const p = PHON[n]; if (p) list.push({ p, big, d: p[6] || 0.105 * (big ? 1.9 : 1) * (parts.length > 1 ? 0.66 : 1) }); }
+    for (const n of parts) { const p = PHON[n]; if (p) list.push({ p, big, d: p[6] || 0.105 * (big ? 1.9 : 1) * (parts.length > 1 ? 0.66 : 1), loud: big ? 1.2 : 0.95 }); }
   }
-  if (!throat) { throat = new Float32Array(256); for (let i = 0; i < 256; i++) throat[i] = Math.tanh((i / 127.5 - 1) * 3); }
-  const end = t0 + list.reduce((s, o) => s + o.d, 0), voice = ac.createGain(), breath = ac.createGain(), sum = ac.createGain(), growl = ac.createWaveShaper(), loud = ac.createGain(), wet = ac.createGain();
-  growl.curve = throat; loud.gain.value = 0.34; wet.gain.value = 0.8;
-  sum.connect(growl).connect(loud).connect(out); loud.connect(wet).connect(echo);
-  voice.gain.setValueAtTime(0, now); breath.gain.setValueAtTime(0, now);
-  // Two cords slightly out of tune, and a deep one an octave below
-  const cords = [['sawtooth', 1, 0.5], ['sawtooth', 1.013, 0.4], ['square', 0.5, 0.16]].map(([type, k, vol]) => {
-    const o = ac.createOscillator(), v = ac.createGain();
-    o.type = type; o.frequency.setValueAtTime(hz * k, now); v.gain.value = vol; o.connect(v).connect(voice); o.start(now); o.stop(end + 0.5);
-    return { o, k };
-  });
-  const mouth = [[600, 6, 1.1], [1200, 8, 1.7], [2400, 10, 2], [3500, 9, 1.2]].map(([f, q, vol]) => {
-    const b = ac.createBiquadFilter(), v = ac.createGain();
-    b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f, now); v.gain.value = vol; voice.connect(b).connect(v).connect(sum);
-    return b;
-  });
-  const chest = ac.createBiquadFilter(), cv = ac.createGain(), air = ac.createBufferSource(), af = ac.createBiquadFilter();
-  chest.type = 'lowpass'; chest.frequency.value = 170; cv.gain.value = 0.35; voice.connect(chest).connect(cv).connect(sum);
-  air.buffer = noiseBuf; air.loop = true; af.type = 'bandpass'; af.Q.value = 1; af.frequency.setValueAtTime(3000, now); air.connect(af).connect(breath).connect(sum); air.start(now); air.stop(end + 0.5);
-  let at = t0;
-  list.forEach(({ p, big, d }, n) => {
-    const v = p[3] === undefined ? 1 : p[3], b = p[4] || 0, up = big ? 1.36 - 0.2 * n / list.length : 1.06 - 0.16 * n / list.length;
-    if (p[0]) for (let i = 0; i < 3; i++) mouth[i].frequency.setTargetAtTime(p[i], at, 0.018);
-    voice.gain.setTargetAtTime(v * (big ? 1.2 : 0.95), at, 0.01); breath.gain.setTargetAtTime(b, at, 0.004);
-    if (b) af.frequency.setValueAtTime(p[5], at);
-    for (const c of cords) c.o.frequency.setTargetAtTime(hz * c.k * up, at, 0.045);
-    at += d;
-  });
-  voice.gain.setTargetAtTime(0, end, 0.03); breath.gain.setTargetAtTime(0, end, 0.02);
-  // A drum hit before it speaks, more notes the bigger it is, and the band steps back for a moment.
-  ring(150, 40, 0.35, 'sine', 0.34, now, out, true);
-  for (let i = 0; i < rank; i++) ring(392 * Math.pow(1.19, i), 396 * Math.pow(1.19, i), 0.16, 'triangle', 0.09, now + i * 0.045, out, true);
-  band.gain.cancelScheduledValues(now); band.gain.setTargetAtTime(0.12, now, 0.05); band.gain.setTargetAtTime(0.36, end, 0.25);
+  list.forEach((x, n) => { x.up = (x.big ? 1.34 : 1.06) - 0.2 * n / list.length; });
+  if (!throat) { throat = new Float32Array(256); for (let i = 0; i < 256; i++) throat[i] = Math.tanh((i / 127.5 - 1) * 2.4); }
+  // Mostly the clean voice with a little growl underneath, clearer at the top, one quick repeat, and the room around it
+  const sum = gainOf(1), growl = ac.createWaveShaper(), clear = filter('peaking', 2700, 0.8, 5), master = gainOf(0.62), slap = ac.createDelay(0.5);
+  growl.curve = throat; slap.delayTime.value = 0.115;
+  sum.connect(gainOf(1.35)).connect(clear); sum.connect(gainOf(2)).connect(growl).connect(gainOf(0.3)).connect(clear);
+  clear.connect(filter('highpass', 85)).connect(master); master.connect(talk); master.connect(slap).connect(gainOf(0.2)).connect(talk); master.connect(gainOf(0.6)).connect(talkWet);
+  const end = utter(list, { at: now + 0.16, hz: 96, size: 0.97, soft: 5200, vib: 16, airy: 0.01, dest: sum, cords: [['sawtooth', 1, 0.6], ['sawtooth', 1.009, 0.4], ['square', 0.5, 0.13]] });
+  // A drum hit before it speaks, a run of notes that fits the song of this round and gets longer the bigger it is
+  ring(150, 40, 0.45, 'sine', 0.4, now, talk);
+  gust(0.5, 2400, 0.09, now, talk, { to: 300 });
+  for (let i = 0; i < rank + 1; i++) { const f = noteHz(song || THEME, [0, 2, 4, 7, 9, 11, 14][i], 0); ring(f, f, 0.34, 'triangle', 0.08, now + i * 0.05, talk); ring(f * 2, f * 2, 0.2, 'sine', 0.03, now + i * 0.05, talk); }
+  if (mixer.talk) stepBack(0.38, end - now);
   return end - now;
 }
 // Who did what, one line at a time: herald is on now, heralds wait their turn (two at most, the biggest first).
@@ -1671,7 +1975,7 @@ function narrate(who, n) {
   if (!CALLS[n]) return;
   // A triple pop makes a double pop that is still waiting old news.
   heralds = heralds.filter((h) => h.who !== who || (h.n >= 1 && h.n <= 5) !== (n >= 1 && n <= 5));
-  heralds.push({ who, n, name: who.name, color: rules.mode === 'team' ? ['#d92c7a', '#2f6fd0'][who.team] : '#d92c7a', t: 0, life: 1.6 });
+  heralds.push({ who, n, name: who ? who.name : '', color: who && rules.mode === 'team' ? ['#d92c7a', '#2f6fd0'][who.team] : who ? '#d92c7a' : TIERS[n - 10] ? TIERS[n - 10].color : '#d92c7a', t: 0, life: 1.6 }); // nobody: news about the loot
   heralds.sort((a, b) => CALLS[b.n][2] - CALLS[a.n][2]);
   heralds.length = Math.min(heralds.length, 2);
 }
@@ -1728,7 +2032,7 @@ function newTune() {
   };
   const phrase = (fill, up) => { const a = riff(fill), b = riff(fill), z = riff(fill * 0.6); return [a, a, b, z].map((x) => x.map(([i, d]) => [i, d + up])); };
   song = { st, len, key: Math.floor(rnd() * 6) - 3, parts: [phrase(st.fill, 0), phrase(Math.min(1.1, st.fill * 1.3), 2)] };
-  beat = 0; nextBeat = 0;
+  beat = 0; nextBeat = 0; thrill = 0; setRoom(map.room);
 }
 // The menu has a theme of its own, written out by hand, and it is always the same one.
 const THEME = { len: 16, key: 2,
@@ -1736,10 +2040,28 @@ const THEME = { len: 16, key: 2,
   parts: [
     [[[0, 4], [3, 4], [6, 7], [8, 6], [10, 4], [12, 2], [14, 4]], [[0, 6], [3, 6], [6, 8], [8, 7], [10, 6], [12, 4]], [[0, 7], [3, 7], [6, 9], [8, 8], [10, 7], [12, 5], [14, 7]], [[0, 5], [2, 6], [4, 7], [6, 8], [8, 9], [12, 7]]],
     [[[0, 9], [2, 8], [4, 7], [8, 9], [10, 11], [12, 9]], [[0, 8], [2, 7], [4, 6], [8, 8], [10, 11], [12, 8]], [[0, 7], [2, 9], [4, 11], [6, 12], [8, 11], [10, 9], [12, 7], [14, 9]], [[0, 10], [4, 9], [6, 8], [8, 7], [10, 8], [12, 9], [14, 11]]]] };
-function playTheme() { song = THEME; beat = 0; nextBeat = 0; }
+function playTheme() { song = THEME; beat = 0; nextBeat = 0; setRoom('air'); }
+// A step of the scale of a song as a pitch
+const noteHz = (m, d, oct) => 261.63 * Math.pow(2, (m.key + SCALE[m.st.scale][((d % 7) + 7) % 7]) / 12 + Math.floor(d / 7) + oct);
+// An instrument with some body: two notes a hair apart through a filter that closes as they fade. o: bite (how bright the
+// start is), hold (how long it rings on, 0 to 1), wide (how far apart).
+function pluck(f, dur, type, vol, at, dest, o) {
+  const a = ac.createOscillator(), b = ac.createOscillator(), cut = filter('lowpass', 800, 1.1), v = gainOf(0), end = at + dur + 0.06;
+  a.type = b.type = type; a.frequency.value = b.frequency.value = f; a.detune.value = -(o.wide || 5); b.detune.value = o.wide || 5;
+  cut.frequency.setValueAtTime(Math.min(15000, f * o.bite), at); cut.frequency.exponentialRampToValueAtTime(Math.min(9000, f * 2), at + Math.max(0.05, dur * 0.7));
+  v.gain.setValueAtTime(0, at); v.gain.linearRampToValueAtTime(vol, at + 0.005); v.gain.setTargetAtTime(vol * o.hold, at + 0.01, dur * 0.3); v.gain.setTargetAtTime(0, at + dur * 0.9, 0.016);
+  a.connect(cut); b.connect(cut); cut.connect(v).connect(dest);
+  a.start(at); b.start(at); a.stop(end + 0.04); b.stop(end + 0.04);
+}
+let heardAt = 0;
 function music() {
   if (!ac || muted || !song || ac.state !== 'running') return;
   if (nextBeat < ac.currentTime - 0.3) nextBeat = ac.currentTime + 0.03;
+  // The band plays brighter and fuller while people are fighting, and far away when you are nearly popped.
+  const t = ac.currentTime;
+  thrill = clamp(thrill - clamp(t - heardAt, 0, 1) * 0.09, 0, 1); heardAt = t;
+  const weak = mode !== 'menu' && fighters.some((f) => f.human >= 0 && !(f.dead > 0) && f.hp < 30);
+  veil.frequency.setTargetAtTime(mode === 'menu' ? 12000 : weak ? 1100 : 3400 + thrill * 9500, t, 0.25);
   // The last half minute of a round goes a little faster.
   const step = 15 / song.st.bpm * (mode !== 'menu' && clock > MATCH_TIME - 30 && ending < 0 ? 0.9 : 1);
   for (let i = 0; i < 4 && nextBeat < ac.currentTime + 0.1; i++) {
@@ -1748,16 +2070,22 @@ function music() {
   }
 }
 function playStep(m, n, at, step) {
-  const st = m.st, i = n % m.len, bar = Math.floor(n / m.len), root = st.ch[bar % 4], scale = SCALE[st.scale], part = bar % 16 < 8 ? 0 : 1;
-  const hz = (d, oct) => 261.63 * Math.pow(2, (m.key + scale[((d % 7) + 7) % 7]) / 12 + Math.floor(d / 7) + oct);
-  const play = (f, dur, type, vol) => ring(f, f, dur, type, vol, at, band);
-  if (st.k[i] === 'x') ring(135, 42, 0.13, 'sine', 0.3, at, band);
-  if (st.s[i] !== '.') gust(0.11, 1900, st.s[i] === 'x' ? 0.13 : 0.05, at, band, { type: 'bandpass', q: 0.8 });
-  if (st.h[i] !== '.') gust(0.035, 7000, st.h[i] === 'x' ? 0.045 : 0.02, at, band, { type: 'highpass' });
-  if (st.b[i] !== '.') play(hz(root + Number(st.b[i]), -1), step * 2.4, st.bass, LOUD[st.bass] * 1.5);
-  if (st.c[i] === 'x') for (const d of [0, 2, 4]) play(hz(root + d, 0), step * 1.6, 'triangle', 0.035);
-  if (st.pad && i === 0) for (const d of [0, 2, 4]) play(hz(root + d, 0), step * m.len, st.pad, 0.04);
-  if (st.arp && n % 2 === 0) play(hz(root + [0, 2, 4, 7][(n / 2) % 4], 1), step * 1.7, 'triangle', 0.035);
+  const st = m.st, i = n % m.len, bar = Math.floor(n / m.len), root = st.ch[bar % 4], part = bar % 16 < 8 ? 0 : 1;
+  const hz = (d, oct) => noteHz(m, d, oct), feel = (i % 4 === 0 ? 1 : 0.8) * (0.92 + 0.16 * noise1(n * 1.7)); // no two notes are equally loud
+  const roll = bar % 8 === 7 && i >= m.len - 4; // the drummer shows off before a new part starts
+  if (i === 0) { const d = Math.min(1.4, step * 3); if (Math.abs(tape.delayTime.value - d) > 0.002) tape.delayTime.setTargetAtTime(d, at, 0.02); }
+  if (st.k[i] === 'x') {
+    ring(150, 43, 0.2, 'sine', 0.36 * feel, at, drums); gust(0.012, 3200, 0.08, at, drums, { type: 'highpass' });
+    pump.gain.setTargetAtTime(0.62, at, 0.006); pump.gain.setTargetAtTime(1, at + 0.05, 0.07);
+  }
+  if (st.s[i] !== '.' || roll) { const x = st.s[i] === 'x' ? 1 : roll ? 0.45 + 0.15 * (i - m.len + 4) : 0.36; gust(0.13, 2100, 0.14 * x * feel, at, drums, { type: 'bandpass', q: 0.7 }); gust(0.05, 6500, 0.05 * x, at, drums, { type: 'highpass' }); if (x > 0.5) ring(205, 150, 0.09, 'triangle', 0.12 * x, at, drums); }
+  if (st.h[i] !== '.') gust(st.h[i] === 'x' ? 0.04 : 0.09, 7800, (st.h[i] === 'x' ? 0.045 : 0.022) * feel, at, sides[n >> 1 & 1], { type: 'highpass' });
+  if (thrill > 0.4 && i % 2) gust(0.045, 5200, 0.03 * thrill, at, sides[n >> 1 & 1], { type: 'bandpass', q: 1.2 });
+  if (i === 0 && bar % 8 === 0 && bar) gust(1.3, 4600, 0.07, at, drums, { type: 'highpass' });
+  if (st.b[i] !== '.') { const f = hz(root + Number(st.b[i]), -1); pluck(f, step * 2.2, st.bass === 'sine' ? 'triangle' : st.bass, LOUD[st.bass] * 1.1 * feel, at, veil, { bite: 7, hold: 0.55, wide: 3 }); ring(f, f, step * 2.4, 'sine', 0.13 * feel, at, pump); }
+  if (st.c[i] === 'x') for (const d of [0, 2, 4]) pluck(hz(root + d, 0), step * 1.5, 'sawtooth', 0.015 * feel, at, veil, { bite: 6, hold: 0.3, wide: 9 });
+  if (st.pad && i === 0) for (const d of [0, 2, 4]) for (const k of [0.996, 1.004]) ring(hz(root + d, 0) * k, hz(root + d, 0) * k, step * m.len * 1.05, st.pad, 0.024, at, veil);
+  if (st.arp && n % 2 === 0) pluck(hz(root + [0, 2, 4, 7][(n / 2) % 4], 1), step * 1.6, 'triangle', 0.034 * feel, at, lead, { bite: 5, hold: 0.25 });
   if (bar < 2) return; // the band plays itself in before the melody starts
   const notes = m.parts[part][bar % 4], q = notes.findIndex((x) => x[0] === i);
   if (q < 0) return;
@@ -1765,8 +2093,8 @@ function playStep(m, n, at, step) {
   // On the beat the melody sits on a note of the chord.
   if (i % 4 === 0) d += [0, 1, -1].find((k) => [0, 2, 4].includes((((d + k - root) % 7) + 7) % 7)) || 0;
   const gap = (q + 1 < notes.length ? notes[q + 1][0] : m.len) - i;
-  play(hz(d, 1), Math.min(6, gap) * step * 0.95 + 0.05, st.lead, LOUD[st.lead]);
-  if (part && gap > 2) play(hz(d - 2, 1), Math.min(6, gap) * step * 0.9, st.lead, LOUD[st.lead] * 0.45);
+  pluck(hz(d, 1), Math.min(6, gap) * step * 0.95 + 0.05, st.lead, LOUD[st.lead] * 0.62 * feel, at, lead, { bite: 6, hold: 0.5, wide: 6 });
+  if (part && gap > 2) pluck(hz(d - 2, 1), Math.min(6, gap) * step * 0.9, st.lead, LOUD[st.lead] * 0.28, at, lead, { bite: 5, hold: 0.45, wide: 6 });
 }
 
 // ---------- Match ----------
@@ -1807,6 +2135,9 @@ function makeFighter(skin, human, team, main, side) {
     blade: 0, cut: 0, cutAsk: 0, cuts: 0, slash: null, side: 1,
     // The flying stamina bar: how visible it is, what it shows, and the pale part that lags behind.
     fuelA: 0, fuelS: 1, fuelLag: 1,
+    // tal: their talent tree. quiet: seconds since they were last hurt. saved: the encore of this life is used up. hotT: still
+    // holding the trigger. pushT: until the next boost strip or gumball works. burnHow: what set them on fire.
+    tal: 0, quiet: 0, saved: false, hotT: 0, pushT: 0, burnHow: '',
     line: null, got: null, card: null, flashV: 0, bare: false, pic: null, picW: 0, picH: 0,
     in: { mx: 0, up: false, down: false, fire: false, swap: false, nade: false, reload: false, tool: false, gear: false, slam: false, melee: false },
     bot: human === -1 ? newBot() : null,
@@ -1822,19 +2153,41 @@ function spawn(f) {
     for (const o of fighters) if (o !== f && o.dead <= 0 && !ally(o, f)) d = Math.min(d, Math.hypot(o.x - s.x, o.y - s.y));
     if (d > bestD) { bestD = d; bestSpot = s; }
   }
-  if (f.bot) { f.guns[0].w = pick(MAINS); f.guns[1].w = pick(SIDES); f.gad = Math.random() < 0.3 ? 1 : 0; }
-  else { const k = kit(f); f.guns[0].w = gunById(k.main, MAINS); f.guns[1].w = gunById(k.side, SIDES); f.fit = readFit(k.fit); if (f.gad < 0) f.gad = k.tool; }
+  if (f.bot) { f.guns[0].w = pick(MAINS.filter(allowed)); f.guns[1].w = pick(SIDES.filter(allowed)); f.gad = Math.random() < 0.3 ? 1 : 0; f.tal = f.tal || randomTal([2, 4, 5][rules.skill]); }
+  else {
+    const k = kit(f);
+    equip(f.guns[0], gunById(k.main, MAINS)); equip(f.guns[1], gunById(k.side, SIDES));
+    f.fit = readFit(k.fit); f.tal = readTal(k.tal); if (f.gad < 0) f.gad = k.tool;
+  }
   f.guns.length = 2; // a one-off weapon does not survive a pop
   for (const u of f.guns) u.ammo = u.w.mag;
   Object.assign(f, { x: bestSpot.x, y: bestSpot.y, vx: 0, vy: 0, hp: 100, fuel: 1, dry: false, cur: 0, gap: 0.2, load: 0, burst: 0, spin: 0,
     wear: null, tip: 0, zip: 0, honkT: 1, inLift: false, safe: true,
     bloom: 0, dash: 0, slam: 0, slamT: 0, pole: null, poleT: 0, stun: 0, trap: 0, numb: 0, got: null,
     skate: 0, slide: 0, slideT: 0, soar: 0, blade: 0, cut: 0, cutAsk: 0, cuts: 0, slash: null, fuelA: 0, fuelS: 1, fuelLag: 1,
-    nades: 3, dead: 0, shield: 1, burn: 0, rush: 0, face: bestSpot.x < WW / 2 ? 1 : -1, on: false, jet: false,
+    nades: knows(f, 'baker') ? 5 : 3, quiet: 0, saved: false, hotT: 0, pushT: 0,
+    dead: 0, shield: 1, burn: 0, rush: 0, face: map.slick || bestSpot.x < WW / 2 ? 1 : -1, on: false, jet: false,
     low: 0, mount: null, tag: null, tagT: 0, flash: 0, an: newAnim(), hook: null, fling: 0, blaze: 0, singe: 0, pains: [], sting: 0, slayer: null });
   if (f.bot) { f.bot.way = null; f.bot.wayT = 0; }
   f.aim = f.face > 0 ? 0 : Math.PI;
   chime(f, 'wake');
+}
+// Hand somebody the weapon they picked, or its little sister while the round is too young for it. due: what is still to come.
+function equip(u, w) { const now = allowed(w); u.w = now ? w : gunById(SISTER[w.id], GUNS); u.due = now ? null : w; }
+// Presents get better as a round goes on: with the clock, or with the best score when that is quicker.
+function lootLevel() {
+  const top = rules.mode === 'team' ? Math.max(teamScore[0], teamScore[1]) : fighters.reduce((n, f) => Math.max(n, f.score), 0);
+  const u = Math.max(clock / MATCH_TIME, top / goal());
+  return u >= 0.72 ? 3 : u >= 0.45 ? 2 : u >= 0.2 ? 1 : 0;
+}
+function growLoot() {
+  if (ending >= 0 || lootLevel() <= loot) return;
+  loot = lootLevel(); narrate(null, 11 + loot); tell('w', 11 + loot);
+  for (const f of fighters) for (const u of f.guns) {
+    if (f.dead > 0 || !u.due || !allowed(u.due)) continue;
+    u.w = u.due; u.due = null; u.ammo = u.w.mag; f.load = 0; f.burst = 0;
+    chime(f, 'gift', u.w.tier); shout(f, u.w.name + ' has arrived!', 16);
+  }
 }
 function startMatch() {
   audio();
@@ -1889,7 +2242,7 @@ function beginRound() {
   shots = []; items = []; bits = []; feed = []; nums = [];
   if (map.worn) mend();
   newTune(); hushHerald();
-  clock = 0; itemT = 6; gearT = 2.5; bladeT = 4; ending = -1; breakT = 0; teamScore = [0, 0]; shake = 0;
+  clock = 0; itemT = 6; gearT = 2.5; bladeT = 4; ending = -1; breakT = 0; teamScore = [0, 0]; shake = 0; loot = 0;
   for (const t of map.turrets) { t.user = null; t.u.ammo = TURRET.mag; }
   for (const s of map.spots) { s.item = null; s.t = rand(0.5, 3); }
   freshToys();
@@ -1982,7 +2335,8 @@ function hitFx(from, f, dmg, blocked) {
   if (blocked) { if (mine && addNum(from, f, 0, 'Blocked')) sfx.clink(); return; }
   f.ouch = 0.14; f.an.sqv += Math.min(4, dmg * 0.1);
   if (other && dmg > 3) { f.an.flin = Math.min(1, f.an.flin + 0.35 + dmg / 60); f.an.flinDir = f.x < from.x ? -1 : 1; }
-  if (other && dmg > 0) speak(f, 'ow', 0.5);
+  if (mine || f.human >= 0) thrill = Math.min(1, thrill + 0.1);
+  if (other && dmg > 0) speak(f, 'ow', 0.22);
   if (mine) { from.mark = 0.2; from.markBig = clamp(dmg / 70, 0, 1); from.markOn = f; addNum(from, f, dmg, ''); sfx.hit(f.hp); }
   if (f.human >= 0) {
     sfx.ouch(); shake = Math.max(shake, Math.min(7, dmg * 0.14)); f.sting = Math.min(1, f.sting + dmg / 45);
@@ -2045,6 +2399,8 @@ function hurt(f, dmg, from, how) {
   const inShell = other && has(f, 'shell') && f.low > 0.6 && !f.in.fire; // tucked away in a snail shell
   if (f.shield > 0 || inShell) { if (other) { hitFx(from, f, 0, true); tell('h', from.nid, f.nid, 0, 1); } return; }
   if (has(f, 'tub')) dmg *= 0.45;
+  if (knows(f, 'icing')) dmg *= 0.92;
+  f.quiet = 0;
   if (other) {
     f.tag = from; f.tagT = 4;
     if (from.rush > 0) dmg *= 1.5;
@@ -2053,7 +2409,18 @@ function hurt(f, dmg, from, how) {
   f.hp -= dmg;
   hitFx(from, f, dmg, false); tell('h', from ? from.nid : 0, f.nid, Math.round(dmg * 10) / 10, 0);
   if (other && f.trap > 0) { f.trap = 0; f.numb = 1.2; sfx.plop(f.x, f.y); tell('q', 'plop', Math.round(f.x), Math.round(f.y)); } // a hit bursts the bubble around them
+  if (f.hp <= 0 && !f.saved && knows(f, 'encore')) {
+    f.saved = true; f.hp = 25; f.shield = 1.1; f.burn = 0;
+    encoreFx(f); tell('r', f.nid);
+    return;
+  }
   if (f.hp <= 0) popFighter(f, from, how);
+}
+// Saved by the last talent of the Bloom branch.
+function encoreFx(f) {
+  note(f, 'ENCORE!', 24); if (f.human >= 0) sfx.encore();
+  bits.push({ x: f.x, y: f.y - 28, vx: 0, vy: 0, t: 0, life: 0.45, size: 90, color: '#8ff0c8', kind: 'ring' });
+  for (let i = 0; i < 18; i++) puff(f.x, f.y - 28, pick(['#8ff0c8', '#ffffff', '#ffd23f']), 330, 10, i % 2 ? 'heart' : 'confetti');
 }
 function popFighter(f, from, how) {
   const real = !!from && from !== f, ended = f.streak;
@@ -2095,7 +2462,7 @@ function fire(f) {
     f.gap = f.burst > 0 ? 0.06 : w.gap;
   } else f.gap = w.gap;
   recoil(f, w);
-  shoot(f, w); tell('f', f.nid, Math.round(f.aim * 1000), ARMS.indexOf(w));
+  shoot(f, w, knows(f, 'crumbs') && w.mag > 1 && !f.mount && u.ammo < Math.max(1, w.mag * 0.25) ? 1.35 : 1); tell('f', f.nid, Math.round(f.aim * 1000), ARMS.indexOf(w));
 }
 // Every shot pushes the shooter the other way. In the air it counts for more, so a shotgun at the floor is a jump and one
 // behind you a boost. Ducking digs the heels in. It never pushes anybody past RECOIL_TOP, so nobody flies on bullets alone.
@@ -2206,17 +2573,18 @@ function swapBlade(f, o) {
 const SHOT_SIZE = { flame: 6, zap: 9, bubble: 20, crescent: 16, hole: 12, boop: 0 };
 const FLASH_TIME = 0.075;
 // How far a shot may stray: steadier when ducking, wilder after a long burst or in a full sprint.
-const aimWide = (f, w) => w.spread * (1 - 0.4 * f.low) * (1 + f.bloom * 1.1) + f.bloom * 0.018 + (w.kind === 'shot' && f.on ? f.dash * 0.012 : 0);
+const aimWide = (f, w) => (w.spread * (1 - 0.4 * f.low) * (1 + f.bloom * (w.settle ? -0.75 : 1.1)) + (w.settle ? 0 : f.bloom * 0.018)) * (knows(f, 'paws') ? 0.7 : 1) + (w.kind === 'shot' && f.on ? f.dash * 0.012 : 0);
 // The shots themselves, with flash, shell and sound. Also used to show the shots of people on other devices.
-function shoot(f, w) {
+// more: this one hits harder than usual.
+function shoot(f, w, more) {
   const wide = aimWide(f, w), cx = f.x, cy = f.y - shoulder(f);
   // A two-way cape sends the same out behind, a bit weaker.
   for (const back of has(f, 'cape') ? [0, Math.PI] : [0]) for (let i = 0; i < w.pellets; i++) {
     const a = f.aim + back + rand(-wide, wide), v = w.speed * (w.pellets > 1 || w.kind === 'flame' ? rand(0.85, 1.1) : 1);
-    shots.push({ x: cx + Math.cos(a) * 8, y: cy + Math.sin(a) * 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w, kind: w.kind, from: f, dmg: w.dmg * (back ? 0.6 : 1),
+    shots.push({ x: cx + Math.cos(a) * 8, y: cy + Math.sin(a) * 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w, kind: w.kind, from: f, dmg: w.dmg * (back ? 0.6 : 1) * (more || 1),
       grav: w.grav, boom: w.boom, life: w.life, t: 0, r: SHOT_SIZE[w.kind] || 2, how: w.name, gone: false, a, hit: [], hops: 0, roll: Math.random() * 4 });
   }
-  f.bloom = Math.min(1, f.bloom + w.bloom);
+  f.bloom = Math.min(1, f.bloom + w.bloom); f.hotT = 0.2;
   f.kick = Math.min(8, 2 + w.recoil * 0.035); f.flashV = Math.random();
   const v = f.human >= 0 && views[f.human]; // the view gets a little shove too
   if (v && !calm) { const k = Math.min(9, 0.8 + w.recoil * 0.035); v.px -= Math.cos(f.aim) * k; v.py -= Math.sin(f.aim) * k; }
@@ -2243,7 +2611,7 @@ function throwNade(f) {
 function tossNade(f, vx, vy) {
   f.an.throwT = 0.32;
   shots.push({ x: f.x, y: f.y - 32, vx, vy, kind: 'nade', from: f,
-    dmg: 80, grav: 1000, boom: 115, life: 1.7, t: 0, r: 6, how: 'Cupcake Bomb', gone: false });
+    dmg: 80, grav: 1000, boom: knows(f, 'baker') ? 138 : 115, life: 1.7, t: 0, r: 6, how: 'Cupcake Bomb', gone: false });
   sfx.toss(f.x, f.y);
 }
 
@@ -2384,8 +2752,9 @@ function swing(f, h, dt) {
 }
 // Fireball mode: fast enough on (or just off) the ribbon, and touching a rival hurts them.
 function heat(f, dt) {
-  const sp = Math.hypot(f.vx, f.vy), flying = f.gad === 1 && ((f.hook && f.hook.on) || f.fling > 0);
-  if (flying && sp > BLAZE_AT) {
+  const sp = Math.hypot(f.vx, f.vy), tail = knows(f, 'comet') && !f.on && f.slam <= 0, comet = tail && Math.abs(f.vx) > (map.slick ? 820 : 600); // the talent does it without a ribbon
+  const flying = (f.gad === 1 && ((f.hook && f.hook.on) || f.fling > 0)) || tail;
+  if (comet || (flying && !tail && sp > BLAZE_AT) || (f.gad === 1 && f.fling > 0 && sp > BLAZE_AT) || (f.hook && f.hook.on && sp > BLAZE_AT)) {
     if (f.blaze <= 0) { shout(f, 'FIREBALL!', 18); sfx.blaze(f.x, f.y); }
     f.blaze = 0.6;
   } else f.blaze = flying ? Math.max(0, f.blaze - dt) : 0;
@@ -2456,6 +2825,97 @@ function climb(f, i, dt) {
 function freshToys() {
   for (const p of map.pinatas) Object.assign(p, { hp: PINATA_HP, t: 0, sway: 0 });
   for (const r of map.rings) { r.t = 0; r.at = -1e9; }
+  ball = null; ballT = 8.5;
+}
+
+// ---------- The slide ----------
+// On an arena with syrup everything flows to the right. Fighters slide along by themselves: steering left brakes, steering
+// right goes faster, and flying is the way into another tunnel. Boost strips throw them forwards or up, giant gumballs bounce
+// them away, and the portal at the bottom end leads back to the top. Every now and then a giant jawbreaker rolls down one of
+// the tunnels and flattens whoever stays in its way. Shots push it along, and whoever hit it last gets the pop.
+// ball: x and y of its middle, v how fast it rolls, a how far it has turned, by who hit it last, hit when it last hit whom.
+const BALL_R = 76;
+let ball = null, ballT = 8.5;
+// How fast the floor (or the wind in the tunnel) carries somebody along.
+function flowFor(f) {
+  if (!map.slick || f.cloud || f.mount || f.pole) return 0;
+  const m = f.on ? isleAt(f.x, f.y + 5) : null;
+  return m && m.block ? 0 : map.slick;
+}
+// What everybody sees. kind: 0 boost strip, 1 gumball, 2 portal.
+function slideFx(f, kind, n) {
+  const p = kind === 0 ? map.boosts[n] : kind === 1 ? map.bumps[n] : null;
+  if (p) p.at = performance.now();
+  f.an.sqv -= 5;
+  if (kind === 0) { sfx.boost(f.x, f.y); for (let i = 0; i < 8; i++) puff(f.x - 10, f.y - rand(0, 30), pick(['#fff3a8', '#ffffff', '#7fe8dc']), 240, 8, 'confetti'); }
+  else if (kind === 1) { sfx.boing(f.x, f.y); sfx.bonk(f.x, f.y); for (let i = 0; i < 8; i++) puff(f.x, f.y - 28, pick(['#ff5fa2', '#ffffff', '#ffe27a']), 260, 8, 'dot'); }
+  else {
+    sfx.warp(f.x, f.y);
+    if (f.human >= 0 && views[f.human]) views[f.human].flash = 0.3;
+    for (let i = 0; i < 14; i++) puff(f.x, f.y - 28, pick(['#c9a7ff', '#7fe8dc', '#ffffff', '#ff8fc0']), 320, 10, i % 2 ? 'heart' : 'dot');
+  }
+}
+// Strips, gumballs and the portal, for one fighter. Only on the device that decides.
+function rideSlide(f) {
+  const W = map.warp;
+  if (W && f.x > WW - W.x) {
+    const u = clamp((f.y - W.low) / (W.high - W.low), 0, 1);
+    Object.assign(f, { x: W.out, y: W.top + (W.bottom - W.top) * u, vx: Math.max(560, f.vx), vy: clamp(f.vy, -200, 200), hook: null, pole: null, slam: 0, on: false, cloud: null });
+    f.zip = Math.max(f.zip, 0.4); slideFx(f, 2, 0); tell('l', f.nid, 2, 0);
+    return;
+  }
+  if (f.pushT > 0 || f.mount || f.trap > 0 || f.slam > 0) return;
+  const n = f.on ? map.boosts.findIndex((b) => Math.abs(f.x - b.x) < 52 && Math.abs(f.y - b.y) < 22) : -1;
+  if (n >= 0) {
+    f.pushT = 0.6; f.zip = Math.max(f.zip, 0.6);
+    if (map.boosts[n].up) { f.vy = -820; f.vx = Math.max(f.vx, 640); f.on = false; f.jumpT = 0.3; f.an.flip = 1; f.an.flipDir = 1; } else f.vx = Math.max(f.vx, 980);
+    slideFx(f, 0, n); tell('l', f.nid, 0, n);
+    return;
+  }
+  const k = map.bumps.findIndex((b) => Math.hypot(f.x - b.x, f.y - 26 - b.y) < b.r + 23);
+  if (k < 0) return;
+  const b = map.bumps[k], dx = f.x - b.x, dy = f.y - 26 - b.y, d = Math.hypot(dx, dy) || 1;
+  f.pushT = 0.25; f.zip = Math.max(f.zip, 0.4); f.on = false; f.cloud = null; f.fuel = Math.min(1, f.fuel + 0.25);
+  f.vx = dx / d * 640 + 160; f.vy = dy / d * 620 - 160;
+  slideFx(f, 1, k); tell('l', f.nid, 1, k);
+}
+function warnBall() { sfx.siren(); shake = Math.max(shake, 4); }
+// It rolls the same way on every device; the one that decides also says who gets hit.
+function rollBall(dt) {
+  const b = ball;
+  b.t += dt; b.v = clamp(b.v + (620 - b.v) * Math.min(1, dt * 0.7), 320, 900); b.x += b.v * dt; b.a += b.v * dt / BALL_R;
+  b.vy = Math.min(900, b.vy + 700 * dt); b.y += b.vy * dt;
+  const low = hardBelow(clamp(b.x, 0, WW), b.y - 60) - BALL_R;
+  if (b.y >= low) {
+    if (b.vy > 240) { sfx.slam(b.x, low + BALL_R); shake = Math.max(shake, 9 * near(b.x, b.y)); dust(b.x, low + BALL_R, 6, 200, 18, '#ffffff'); b.vy *= -0.25; } else b.vy = 0;
+    b.y = b.y - low < 14 ? low : b.y + (low - b.y) * Math.min(1, dt * 12);
+    if (Math.random() < dt * 30) dust(b.x - 30, low + BALL_R, 1, 120, 14, '#eafffb');
+  }
+  if (b.x > WW - 60) { sfx.warp(b.x, b.y); for (let i = 0; i < 16; i++) puff(b.x, b.y, pick(['#ff5fa2', '#ffe27a', '#7fe8dc', '#ffffff']), 420, 14, 'dot'); ball = null; }
+}
+function pushBall(s) {
+  ball.v = clamp(ball.v + Math.sign(s.vx) * Math.min(130, s.dmg * 2), 320, 900); ball.by = s.from;
+  if (s.w && s.w.shove) ball.v = Math.max(320, ball.v + Math.sign(s.vx) * 30);
+}
+function moveSlide(dt) {
+  if (!map.slick) return;
+  if (hosting() && !ball && ending < 0) {
+    ballT -= dt;
+    if (ballT <= 0) { ballT = rand(14, 22); ball = { x: 40, y: pick([330, 670, 1000]) - BALL_R, vy: 0, v: 620, a: 0, t: 0, by: null, hit: new Map() }; warnBall(); tell('l', 0, 3, 0); }
+  }
+  if (!ball) return;
+  rollBall(dt);
+  if (!ball || !hosting() || ending >= 0) return;
+  const b = ball;
+  for (const f of fighters) {
+    if (f.dead > 0 || f.shield > 0 || b.t - (b.hit.has(f.nid) ? b.hit.get(f.nid) : -9) < 1.3 || Math.hypot(f.x - b.x, f.y - 26 - b.y) > BALL_R + 17) continue;
+    b.hit.set(f.nid, b.t);
+    if (f.mount) leaveCannon(f);
+    Object.assign(f, { vx: b.v + 340, vy: -520, on: false, cloud: null, hook: null, pole: null, slam: 0 }); f.zip = 0.7;
+    const by = b.by && b.by !== f && fighters.includes(b.by) && !ally(b.by, f) ? b.by : null;
+    sfx.bonk(f.x, f.y); tell('q', 'bonk', Math.round(f.x), Math.round(f.y)); shout(f, 'SQUASHED!', 20);
+    hurt(f, 58, by, 'Jawbreaker');
+  }
 }
 const pinataAt = (x, y) => map.pinatas.find((p) => p.hp > 0 && Math.hypot(x - p.x, y - p.y) < 34) || null;
 function hitPinata(p, dmg) {
@@ -2534,7 +2994,8 @@ function moveSeal(dt) {
     else { sealMood(s, 0); s.think = rand(2, 5); if (Math.random() < 0.5) s.face = -s.face; }
   }
   const speed = s.mood === 2 ? 370 : s.mood === 0 ? 62 : 0;
-  s.vx += clamp(s.face * speed - s.vx, -1500 * dt, 1500 * dt);
+  s.vx += clamp(s.face * speed + (map.slick ? 210 : 0) - s.vx, -1500 * dt, 1500 * dt); // on a slide it goes down on its belly, even asleep
+  if (map.warp && s.x > WW - map.warp.x) { s.x = map.warp.out; s.y = 1000; s.on = false; s.vy = 0; s.blocked = 0; return; }
   const nx = s.x + s.vx * dt, ahead = nx + s.face * 26;
   const wall = ahead < 12 || ahead > WW - 12 || solidAt(ahead, s.y - 24);
   if (speed && wall) {
@@ -2687,10 +3148,23 @@ function splat(s) {
 }
 function shotHits(s) {
   for (const f of fighters) {
-    if (f.dead > 0 || f === s.from || ally(f, s.from)) continue;
+    if (f.dead > 0 || f === s.from || ally(f, s.from) || (s.hit && s.hit.includes(f.nid))) continue; // nobody twice
     if (Math.abs(s.x - f.x) < 14 + s.r && s.y < f.y + s.r && s.y > f.y - 60 + 9 * f.low - s.r) return f;
   }
   return null;
+}
+// Ribbons curl a little towards a rival who is nearly in their way.
+function curl(s, dt) {
+  const at = Math.atan2(s.vy, s.vx), v = Math.hypot(s.vx, s.vy);
+  let to = null, low = 380;
+  for (const f of fighters) {
+    if (f.dead > 0 || f === s.from || ally(f, s.from)) continue;
+    const a = Math.atan2(f.y - 28 - s.y, f.x - s.x), d = Math.hypot(f.x - s.x, f.y - 28 - s.y);
+    if (d < low && Math.abs(turnTo(at, a)) < 0.7) { low = d; to = a; }
+  }
+  if (to === null) return;
+  s.a = at + clamp(turnTo(at, to), -s.w.seek * dt, s.w.seek * dt);
+  s.vx = Math.cos(s.a) * v; s.vy = Math.sin(s.a) * v;
 }
 function moveShots(dt) {
   for (const s of shots) {
@@ -2722,22 +3196,35 @@ function moveShots(dt) {
       else if (L[0] === 'feather') { if (Math.random() < dt * 60) later('petal', L[2], 6, 0.8); }
       else if ((L[0] === 'note' || L[0] === 'fluff' || L[0] === 'ribbon') && Math.random() < dt * 14) later(L[0] === 'note' ? 'note' : L[0] === 'fluff' ? 'smoke' : 'confetti', L[2], L[0] === 'fluff' ? 9 : 6, 0.4);
     }
+    const W = s.w || BEAM;
+    if (W.seek) curl(s, dt);
     const n = Math.max(1, Math.ceil(Math.hypot(s.vx, s.vy) * dt / 10));
     for (let j = 0; j < n && !s.gone; j++) {
       s.x += s.vx * dt / n; s.y += s.vy * dt / n;
       const f = shotHits(s);
       if (f) {
-        s.gone = true;
-        if (s.boom) { explode(s.x, s.y, s.from, s.dmg, s.boom, s.how); break; }
-        const v = Math.hypot(s.vx, s.vy) || 1, push = s.kind === 'flame' ? 6 : Math.min(140, s.dmg * 3);
+        if (s.boom) { s.gone = true; explode(s.x, s.y, s.from, s.dmg, s.boom, s.how); break; }
+        s.gone = s.hit.length >= (W.pierce || 0); s.hit.push(f.nid); // some go straight on to the next one
+        const v = Math.hypot(s.vx, s.vy) || 1, push = s.kind === 'flame' ? 6 : Math.min(140, s.dmg * 3) * (W.shove || 1);
         if (f.shield <= 0 && hosting()) { f.vx += s.vx / v * push; f.vy += s.vy / v * push * 0.5; }
         if (s.kind !== 'flame') splat(s);
         puff(s.x, s.y, '#ff5fa2', 130, 6, 'heart');
-        if (s.w && s.w.burn && f.shield <= 0) { f.burn = s.w.burn; f.burner = s.from; }
-        hurt(f, s.dmg, s.from, s.how);
+        if (W.burn && f.shield <= 0) { f.burn = Math.max(f.burn, W.burn); f.burner = s.from; f.burnHow = s.how; }
+        if (W.leech && hosting() && f.shield <= 0 && ending < 0 && !(s.from.dead > 0)) s.from.hp = Math.min(100, s.from.hp + s.dmg * W.leech);
+        hurt(f, s.dmg * (W.skeet && !f.on ? W.skeet : 1), s.from, s.how);
+      } else if (ball && Math.hypot(s.x - ball.x, s.y - ball.y) < BALL_R) {
+        s.gone = true; pushBall(s);
+        if (s.boom) explode(s.x, s.y, s.from, s.dmg, s.boom, s.how); else if (s.kind !== 'flame') { splat(s); if (Math.random() < 0.5) sfx.tick(s.x, s.y); }
       } else if (pinataAt(s.x, s.y)) {
         s.gone = true;
         if (s.boom) explode(s.x, s.y, s.from, s.dmg, s.boom, s.how); else { splat(s); hitPinata(pinataAt(s.x, s.y), s.dmg); }
+      } else if (W.bounce && s.hops < W.bounce && solidAt(s.x, s.y)) {
+        // Back to where it was still free, and off again the other way
+        const bx = s.x - s.vx * dt / n, by = s.y - s.vy * dt / n, wall = solidAt(s.x, by), flat = solidAt(bx, s.y);
+        s.x = bx; s.y = by; s.hops++; s.dmg *= 0.85;
+        if (wall || !flat) s.vx *= -1;
+        if (flat || !wall) s.vy *= -1;
+        s.a = Math.atan2(s.vy, s.vx); if (Math.random() < 0.4) { splat(s); sfx.zing(s.x, s.y); }
       } else if (solidAt(s.x, s.y)) {
         s.gone = true;
         if (s.boom) explode(s.x - s.vx * dt / n, s.y - s.vy * dt / n, s.from, s.dmg, s.boom, s.how);
@@ -2762,8 +3249,12 @@ function moveFighter(f, dt, drop) {
     if (nx + HW <= m.x || nx - HW >= m.x + m.w) continue;
     const c = clamp(nx, m.x, m.x + m.w), t = topAt(m, c), b = botAt(m, c);
     if (f.y <= t + 0.5 || f.y - FH >= b) continue;
-    if (f.y - t <= 14) { f.y = t; continue; }
+    if (f.y - t <= (map.slick ? 26 : 14)) { f.y = t; continue; }
     if (f.y - FH > b - 14 && !f.on) { f.y = b + FH + 0.5; f.vy = Math.max(0, f.vy); continue; }
+    if (map.slick && !m.block && !m.firm && b - t < 70) { // the nose of a divider: over it or under it, never flat against it
+      if (f.y - FH / 2 < (t + b) / 2) { f.y = t; f.vy = Math.min(0, f.vy); } else { f.y = b + FH + 0.5; f.vy = Math.max(0, f.vy); }
+      continue;
+    }
     nx = f.x; f.vx = 0;
   }
   f.x = nx;
@@ -2788,8 +3279,9 @@ function moveFighter(f, dt, drop) {
   }
   if (f.y < FH + 12) { f.y = FH + 12; f.vy = Math.max(0, f.vy); }
   const stuck = isleAt(f.x, f.y - FH / 2);
-  if (stuck) { f.y = topAt(stuck, f.x); f.vy = 0; }
+  if (stuck) { f.y = stuck.firm ? botAt(stuck, f.x) + FH + 0.5 : topAt(stuck, f.x); f.vy = 0; } // out of a roof there is only one way: down
 }
+const loadOf = (f, w) => w.load * (knows(f, 'hands') && !f.mount ? 0.8 : 1); // how long reloading takes
 const cannonNear = (f) => map.turrets.find((t) => Math.abs(t.x - f.x) < 28 && Math.abs(t.y - f.y) < 14) || null;
 function leaveCannon(f) { f.mount.user = null; f.mount = null; f.load = 0; f.gap = 0.2; }
 
@@ -2847,7 +3339,7 @@ function animate(f, dt) {
 }
 // Timers that only matter for looks, so every device runs them for itself.
 function cool(f, dt) {
-  f.help = Math.max(0, f.help - dt); f.bloom = Math.max(0, f.bloom - dt * 2.4);
+  f.help = Math.max(0, f.help - dt); f.hotT = Math.max(0, f.hotT - dt); f.bloom = Math.max(0, f.bloom - dt * (f.hotT > 0 ? 0.35 : 2.4));
   if (f.slash) { f.slash.t += dt; if (f.slash.t > BLADES[f.slash.n].dur + 0.1) f.slash = null; }
   // The stamina bar comes up as soon as some is used, and slips away once the tank is full again.
   f.fuelS += (f.fuel - f.fuelS) * Math.min(1, dt * 18); f.fuelLag = f.fuel >= f.fuelLag ? f.fuelS : Math.max(f.fuelS, f.fuelLag - dt * 0.5);
@@ -2869,7 +3361,7 @@ function glitter(f, dt) {
   if (f.blaze > 0 && often(55)) puff(f.x + rand(-16, 16), f.y - rand(8, 48), pick(['#ff7a3d', '#ffd36b', '#ff5fa2']), 90, 13);
   if (f.hp < 30 && often(5)) puff(f.x + rand(-9, 9), f.y - rand(30, 50), '#ff5c86', 50, 7, 'heart'); // about to pop
   // Sliding throws up icing sugar, and real speed leaves streaks in the air
-  if (f.slide && often(55)) { dust(f.x + Math.sign(f.vx) * 8, f.y, 1, 70, 12, '#ffe3ef'); if (Math.random() < 0.5) puff(f.x, f.y - 3, map.th.tuft, 150, 5); }
+  if (f.slide && often(map.slick ? 16 : 55)) { dust(f.x + Math.sign(f.vx) * 8, f.y, 1, 70, 12, '#ffe3ef'); if (Math.random() < 0.5) puff(f.x, f.y - 3, map.th.tuft, 150, 5); }
   if (f.slam <= 0 && bits.length < 300 && Math.hypot(f.vx, f.vy) > 640 && often(36)) bits.push({ x: f.x + rand(-14, 14), y: f.y - rand(4, 52), vx: f.vx * 0.85, vy: f.vy * 0.85, t: 0, life: 0.2, size: 2, color: '#ffffff', kind: 'spark' });
   if (f.jet && often(40) && bits.length < 380) bits.push({ x: f.x + rand(-7, 7), y: f.y + 4, vx: rand(-25, 25) - f.vx * 0.1, vy: rand(80, 170), t: 0, life: 0.4, size: rand(4, 8), color: pick(['#ffb3d4', '#fff', '#ff8fc0']), kind: 'heart' });
 }
@@ -2905,7 +3397,7 @@ function updateFighter(f, dt) {
   // Fresh from a pop, nobody can hurt you until you do something. After that the bubble lasts one more second.
   if (f.safe) { f.shield = 1; if (Math.abs(i.mx) > 0.15 || i.up || i.down || i.fire || i.nade || i.slam || i.melee) f.safe = false; }
   else f.shield = Math.max(0, f.shield - dt);
-  for (const k of ['rush', 'zip', 'slamT', 'poleT', 'numb', 'skate', 'slideT', 'cut', 'cutAsk']) f[k] = Math.max(0, f[k] - dt);
+  for (const k of ['rush', 'zip', 'slamT', 'poleT', 'numb', 'skate', 'slideT', 'cut', 'cutAsk', 'pushT']) f[k] = Math.max(0, f[k] - dt);
   // Zapped, or caught in a bubble: no control until it wears off. Holding fly wriggles out of a bubble sooner.
   if (f.stun > 0 || f.trap > 0) {
     const inside = f.trap > 0;
@@ -2917,9 +3409,11 @@ function updateFighter(f, dt) {
   if (f.wear) useGear(f, dt);
   if (f.burn > 0) {
     f.burn = Math.max(0, f.burn - dt);
-    f.hp -= 9 * dt;
-    if (f.hp <= 0) { popFighter(f, f.burner, 'Sparkle Flare'); return; }
+    f.hp -= 9 * dt; f.quiet = 0;
+    if (f.hp <= 0) { popFighter(f, f.burner, f.burnHow || 'Sparkle Flare'); return; }
   }
+  f.quiet += dt;
+  if (f.quiet > 5 && f.hp < 60 && knows(f, 'stitch')) { f.hp = Math.min(60, f.hp + 4 * dt); if (Math.random() < dt * 3) puff(f.x, f.y - 34, '#8ff0c4', 60, 9, 'plus'); }
 
   // Press down beside a cannon to hold it; moving, flying, swapping or down again lets go.
   const press = i.down && !f.wasDown;
@@ -2931,6 +3425,7 @@ function updateFighter(f, dt) {
     if (t && !t.user) { f.mount = t; t.user = f; f.x = t.x; f.vx = 0; f.load = 0; f.burst = 0; f.spin = 0; f.gap = 0.2; chime(f, 'item'); }
     else if (!f.bot && gearNear(f)) putOn(f, gearNear(f));
     else if (!f.bot && bladeNear(f)) swapBlade(f, bladeNear(f));
+    else if (!f.bot && giftNear(f)) take(f, giftNear(f));
   }
   // The same button puts on what lies here, or takes off what you wear.
   if (i.gear && !f.mount) {
@@ -2953,22 +3448,30 @@ function updateFighter(f, dt) {
   const booted = has(f, 'boot'), copter = has(f, 'copter'), tub = has(f, 'tub');
   // Pressing down at speed turns into a slide: hardly any friction, a push at the start, and hills do the rest.
   const slope = f.on ? slopeAt(f) : 0, downhill = slope * Math.sign(f.vx), jetting = f.jet;
-  const slippy = duck && !f.hook && !f.pole && f.slam <= 0 && !has(f, 'shell') && !has(f, 'spring');
+  const flow = flowFor(f), soles = knows(f, 'soles'), gait = w.slow * (knows(f, 'boots') ? 1.06 : 1) * (f.rush > 0 ? 1.25 : 1) * (tub ? 0.72 : 1);
+  const slippy = (duck || (flow > 0 && f.on)) && !f.hook && !f.pole && f.slam <= 0 && !has(f, 'shell') && !has(f, 'spring');
   if (f.slide) { if (!slippy || Math.abs(f.vx) < 120) f.slide = 0; }
   else if (slippy && Math.abs(f.vx) > 230) {
     f.slide = 1;
-    if (f.slideT <= 0) { hurry(f, Math.sign(f.vx) * 150, 620); f.slideT = 0.9; f.an.sqv += 5; dust(f.x, f.y, 5, 130, 10); chime(f, 'skid'); }
+    if (!flow && f.slideT <= 0) { hurry(f, Math.sign(f.vx) * (soles ? 230 : 150), soles ? 720 : 620); f.slideT = 0.9; f.an.sqv += 5; dust(f.x, f.y, 5, 130, 10); chime(f, 'skid'); }
   }
   // Flying on in one direction builds up speed as well, up to a quarter more.
   f.soar = clamp(f.soar + (jetting && Math.abs(i.mx) > 0.5 && i.mx * f.vx > 0 ? dt / 0.8 : f.on ? -dt * 4 : -dt * 0.35), 0, 1);
   if (f.on || f.hook || f.inLift) f.cuts = 0;
   // Running on without shooting builds up to a sprint, a fifth faster.
-  f.dash = clamp(f.dash + (f.slide ? 0 : f.on && !duck && !i.fire && !f.mount && Math.abs(i.mx) > 0.85 && i.mx * f.vx > 0 ? dt / 0.55 : f.on ? -dt * 3.5 : -dt * 0.4), 0, 1);
-  const speed = 275 * SWIFT * w.slow * (1 + 0.2 * f.dash) * (f.on ? 1 + clamp(downhill * 0.4, -0.1, 0.3) : 1 + 0.25 * f.soar) * (f.rush > 0 ? 1.25 : 1) * (duck ? (has(f, 'shell') ? 1.5 : 0.45) : 1) * (tub ? 0.72 : 1), want = f.mount ? 0 : clamp(i.mx, -1, 1) * speed;
+  f.dash = clamp(f.dash + (f.slide ? 0 : f.on && !duck && !i.fire && !f.mount && Math.abs(i.mx) > 0.85 && i.mx * f.vx > 0 ? dt / (soles ? 0.27 : 0.55) : f.on ? -dt * 3.5 : -dt * 0.4), 0, 1);
+  const speed = 275 * SWIFT * gait * (1 + 0.2 * f.dash) * (f.on ? 1 + clamp(downhill * 0.4, -0.1, 0.3) : 1 + 0.25 * f.soar) * (duck ? (has(f, 'shell') ? 1.5 : 0.45) : 1), want = f.mount ? 0 : clamp(i.mx, -1, 1) * speed;
   const hanging = !!f.hook && f.hook.on && !f.on, diving = f.slam > 0;
   if (!hanging && !diving && !f.pole) { // on the ribbon, swing() does the pushing
-    if (f.slide) {
-      const brake = (i.mx * f.vx < -0.2 ? 1000 : 300) * dt;
+    if (flow) {
+      // Carried along: steering is only added to it. Whatever is faster than that wears off slowly.
+      const sit = duck ? 170 * (soles ? 1.5 : 1) : 0;
+      const to = f.on ? flow + (i.mx > 0 ? 300 : 360) * i.mx * gait + slope * 520 + sit : flow * 0.8 + i.mx * 520 * gait;
+      const kept = f.zip > 0 || f.fling > 0 || f.trap > 0 || f.skate > 0, over = f.vx > to && i.mx > -0.2;
+      const pull = over ? (kept ? 110 : 240) : kept && !i.mx ? 200 : f.on ? (i.mx < -0.2 ? 1100 : 900) : i.mx ? 1500 : 520;
+      f.vx += clamp(to - f.vx, -pull * dt, pull * dt);
+    } else if (f.slide) {
+      const brake = (i.mx * f.vx < -0.2 ? 1000 : soles ? 150 : 300) * dt;
       f.vx += slope * 1700 * dt; f.vx -= clamp(f.vx, -brake, brake);
       if (Math.abs(f.vx) > 880) f.vx = Math.sign(f.vx) * Math.max(880, Math.abs(f.vx) - 900 * dt);
     } else {
@@ -2998,7 +3501,7 @@ function updateFighter(f, dt) {
       f.vx += clamp(f.wear.dir * 1000 - f.vx, -5200 * dt, 5200 * dt);
       f.vy += clamp(-70 - f.vy, -4200 * dt, 4200 * dt) - 1150 * dt;
     } else if (f.vy > -rise) f.vy = Math.max(-rise, f.vy - 2700 * dt);
-    if (f.rush <= 0 && !copter) f.fuel = Math.max(0, f.fuel - dt / (booted ? 2.2 : 1.6));
+    if (f.rush <= 0 && !copter) f.fuel = Math.max(0, f.fuel - dt / ((booted ? 2.2 : 1.6) * (knows(f, 'tank') ? 1.35 : 1)));
     if (f.fuel <= 0 && f.rush <= 0) { f.dry = true; chime(f, 'sputter'); }
   } else f.fuel = Math.min(1, f.fuel + dt * (f.on ? 0.9 : 0.28));
   if (f.trap > 0) { f.vy += (-110 - f.vy) * Math.min(1, 5 * dt); f.vx *= Math.exp(-2.2 * dt); f.on = false; }
@@ -3038,6 +3541,7 @@ function updateFighter(f, dt) {
   if (f.on && !f.hook) f.fling = 0;
   if (f.on && f.pole && !i.up) { f.pole = null; f.poleT = 0.3; }
   if (f.on && f.slam > 0) slamLand(f);
+  if (map.slick) rideSlide(f);
   heat(f, dt);
   if (f.slash) cutHits(f);
   if (f.on && !wasOn && fall > 300 && !f.hook && !f.mount) {
@@ -3074,8 +3578,8 @@ function updateFighter(f, dt) {
   } else if (f.load > 0) {
     const was = f.load;
     f.load -= dt;
-    if (f.load <= 0) { f.load = 0; u.ammo = w.mag; chime(f, 'ready'); } else if (was > w.load * 0.33 && f.load <= w.load * 0.33) chime(f, 'magin');
-  } else if (u.ammo <= 0 || (i.reload && u.ammo < w.mag)) { f.load = w.load; f.burst = 0; chime(f, 'reload'); }
+    if (f.load <= 0) { f.load = 0; u.ammo = w.mag; chime(f, 'ready'); } else if (was > loadOf(f, w) * 0.33 && f.load <= loadOf(f, w) * 0.33) chime(f, 'magin');
+  } else if (u.ammo <= 0 || (i.reload && u.ammo < w.mag)) { f.load = loadOf(f, w); f.burst = 0; chime(f, 'reload'); }
   if (w.spin) f.spin = clamp(f.spin + (i.fire ? dt / w.spin : -dt * 2), 0, 1);
   if ((i.fire || f.burst > 0) && f.load <= 0 && f.gap <= 0 && u.ammo > 0 && (!w.spin || f.spin >= 1)) { fire(f); f.shield = 0; }
   if (i.tool) {
@@ -3096,14 +3600,20 @@ const GOT_TIME = 1.7;
 // A gift knows from the start which weapon is in it, so it can show it. w: number in GUNS, or in SPECIALS for a one-off.
 function newItem(kind, x, y, more) {
   const o = { kind, x, y, vx: 0, vy: 0, t: 0, rest: true };
-  if (kind === 'blade') o.w = 1 + Math.floor(Math.random() * (BLADES.length - 1)); // never the knife, everybody has that
-  else if (kind === 'gift') o.w = GUNS.indexOf(pick(MAINS)); else if (kind === 'special') o.w = Math.floor(Math.random() * SPECIALS.length);
+  if (kind === 'blade') o.w = BLADES.indexOf(rollFrom(BLADES.slice(1))); // never the knife, everybody has that
+  else if (kind === 'gift') o.w = GUNS.indexOf(rollFrom(Math.random() < 0.15 ? SIDES : MAINS)); else if (kind === 'special') o.w = Math.floor(Math.random() * SPECIALS.length);
   return Object.assign(o, more);
 }
 const TREAT = { cake: '#4fcf9a', bombs: '#ff9a3d', gift: '#a77bff', special: '#ffc21f', gear: '#ffe27a', heart: '#ff3d8b', blade: '#4fb8ff' }; // every kind has a colour of its own
+// A present that is weaker than what somebody carries is left alone, unless they press down for it.
+const slotOf = (w) => (w.slot === 'side' ? 1 : 0);
+const weaker = (f, o) => o.kind === 'gift' && GUNS[o.w].tier < f.guns[slotOf(GUNS[o.w])].w.tier;
+const giftNear = (f) => (f.dead > 0 ? null : items.find((o) => o.kind === 'gift' && !o.gone && o.t > 0.35 && weaker(f, o) && Math.abs(o.x - f.x) < 34 && Math.abs(o.y - f.y + 20) < 46) || null);
+// The tier of what lies there, or 0 when it has none.
+const tierOf = (kind, n) => (kind === 'gift' ? GUNS[n].tier : kind === 'special' ? 4 : kind === 'blade' ? BLADES[n].tier : 0);
 // Name and explanation for the card above your own fighter.
 function treatText(kind, n) {
-  if (kind === 'gift') return [GUNS[n].name, GUNS[n].type + ', ' + GUNS[n].mag + ' shots'];
+  if (kind === 'gift') return [GUNS[n].name, stars(GUNS[n].tier) + ' ' + GUNS[n].role];
   if (kind === 'special') return [SPECIALS[n].name, SPECIALS[n].tip];
   if (kind === 'blade') return [BLADES[n].name, BLADES[n].tip];
   if (kind === 'cake') return ['+60 health', 'Strawberry cake'];
@@ -3129,7 +3639,7 @@ function moveItems(dt) {
     itemT = rand(8, 13);
     if (items.filter((o) => o.kind !== 'heart' && o.kind !== 'gear' && o.kind !== 'blade' && !o.spot).length < 3) {
       const s = goodSpot();
-      const rare = !items.some((o) => o.kind === 'special') && Math.random() < 0.3;
+      const rare = !items.some((o) => o.kind === 'special') && Math.random() < [0.12, 0.25, 0.4, 0.6][loot];
       items.push(newItem(rare ? 'special' : pick(['cake', 'gift', 'gift', 'bombs']), s.x, s.y - 14));
     }
   }
@@ -3138,7 +3648,7 @@ function moveItems(dt) {
   if (bladeT <= 0) {
     bladeT = rand(9, 15);
     const lying = items.filter((o) => o.kind === 'blade');
-    if (lying.length < 2) { const s = goodSpot(); items.push(newItem('blade', s.x, s.y - 14, { w: pick(BLADES.map((_, n) => n).filter((n) => n > 0 && !lying.some((o) => o.w === n))) })); }
+    if (lying.length < 2) { const s = goodSpot(); items.push(newItem('blade', s.x, s.y - 14, { w: BLADES.indexOf(rollFrom(BLADES.filter((_, n) => n > 0 && !lying.some((o) => o.w === n)))) })); }
   }
   // Silly things to wear: at most four lying about, never two of the same.
   gearT -= dt;
@@ -3155,7 +3665,7 @@ function moveItems(dt) {
     if (f.dead > 0 || !has(f, 'magnet')) continue;
     for (const o of items) {
       const dx = f.x - o.x, dy = f.y - 26 - o.y, d = Math.hypot(dx, dy) || 1;
-      if (o.kind === 'gear' || o.spot || o.t < 0.35 || d > 560 || (o.kind === 'cake' && f.hp >= 100) || (o.kind === 'bombs' && f.nades >= 5) || (o.kind === 'blade' && f.blade)) continue;
+      if (o.kind === 'gear' || o.spot || o.t < 0.35 || d > 560 || (o.kind === 'cake' && f.hp >= 100) || (o.kind === 'bombs' && f.nades >= 5) || (o.kind === 'blade' && f.blade) || weaker(f, o)) continue;
       const k = Math.min(d, 640 * dt);
       o.x += dx / d * k; o.y += dy / d * k; o.vx = o.vy = 0; o.rest = false;
     }
@@ -3180,7 +3690,7 @@ function moveItems(dt) {
     }
     for (const f of fighters) {
       if (f.dead > 0 || o.gone || o.t < 0.35 || Math.abs(f.x - o.x) > 28 || Math.abs(f.y - 24 - o.y) > 42) continue;
-      if (o.kind !== 'gear') take(f, o);
+      if (o.kind !== 'gear') { if (!weaker(f, o)) take(f, o); }
       else if (f.bot && !f.wear && GEAR[o.g].bot) putOn(f, o); // people choose for themselves
     }
     if (!o.spot && o.t > (o.kind === 'heart' ? 14 : o.kind === 'gear' || o.kind === 'special' || o.kind === 'blade' ? 45 : 28)) o.gone = true;
@@ -3188,15 +3698,15 @@ function moveItems(dt) {
   items = items.filter((o) => !o.gone);
 }
 function take(f, o) {
-  if (o.kind === 'cake') { if (f.hp >= 100) return; f.hp = Math.min(100, f.hp + 60); f.burn = 0; }
+  if (o.kind === 'cake') { if (f.hp >= 100) return; f.hp = Math.min(100, f.hp + (knows(f, 'tooth') ? 90 : 60)); f.burn = 0; }
   else if (o.kind === 'bombs') { if (f.nades >= 5) return; f.nades = Math.min(5, f.nades + 2); }
   else if (o.kind === 'blade') { if (f.blade) return; f.blade = o.w; } // with a good one already in hand, pressing down swaps them
   else if (o.kind === 'gift' || o.kind === 'special') {
-    const odd = o.kind === 'special', w = odd ? SPECIALS[o.w] : GUNS[o.w];
-    f.guns[odd ? 2 : 0] = { w, ammo: w.mag };
-    if (!f.mount) { f.cur = odd ? 2 : 0; f.load = 0; f.burst = 0; f.spin = 0; f.gap = 0.25; f.bloom = 0; }
+    const odd = o.kind === 'special', w = odd ? SPECIALS[o.w] : GUNS[o.w], slot = odd ? 2 : slotOf(w);
+    f.guns[slot] = { w, ammo: w.mag, due: null };
+    if (!f.mount) { f.cur = slot; f.load = 0; f.burst = 0; f.spin = 0; f.gap = 0.25; f.bloom = 0; }
   } else {
-    f.hp = Math.min(100, f.hp + 8);
+    f.hp = Math.min(100, f.hp + (knows(f, 'tooth') ? 12 : 8));
     if (f.rush <= 0) {
       f.hearts++;
       if (f.hearts >= RUSH_HEARTS) {
@@ -3207,7 +3717,7 @@ function take(f, o) {
   }
   o.gone = true;
   gotFx(f, o.kind, o.w); tell('i', f.nid, KINDS.indexOf(o.kind), o.w || 0);
-  chime(f, o.kind === 'cake' ? 'eat' : o.kind); // every other kind has a sound of its own name
+  chime(f, o.kind === 'cake' ? 'eat' : o.kind, tierOf(o.kind, o.w || 0)); // every other kind has a sound of its own name
 }
 
 // ---------- Computer rivals ----------
@@ -3234,8 +3744,9 @@ function think(f, dt) {
       if (d < low) { low = d; b.foe = o; }
     }
     if (b.foe !== was) { b.see = false; b.seeT = 0; }
-    let reach = f.hp < 45 ? 900 : 340;
+    let reach = f.hp < 45 || map.slick ? 900 : 340;
     for (const o of items) {
+      if (weaker(f, o) || (map.slick && o.x < f.x + 60)) continue; // nobody gets back up a slide for a cake
       if (o.kind === 'cake' && f.hp > 75) continue;
       if (o.kind === 'bombs' && f.nades >= 5) continue;
       if (o.kind === 'blade' && f.blade) continue;
@@ -3263,6 +3774,9 @@ function think(f, dt) {
     gx = foe.x + b.side; gy = foe.y - 26;
     if (b.see && Math.abs(foe.x - f.x) < w.pref) { gx = foe.x + (f.x < foe.x ? -1 : 1) * w.pref * 0.8 + b.side; gy = f.y - 26; }
   }
+  // On a slide they brake for somebody close by, and get to anybody else behind them by going round once more.
+  const waits = map.slick && foe && !b.item && b.see && f.x - foe.x < 950;
+  if (map.slick && !waits && gx < f.x + 60) { gx = f.x + 420; gy = floorBelow(clamp(gx, 30, WW - 30), f.y - 40) - 26; }
   gx = clamp(gx, 30, WW - 30);
   // Straight there when nothing is in the way, otherwise round the scenery.
   b.wayT -= dt;
@@ -3293,6 +3807,8 @@ function think(f, dt) {
     const t = cannonNear(f);
     if (t && !t.user) { i.down = true; b.sit = rand(4, 8); mx = 0; up = false; }
   }
+  // Up under the ceiling when a jawbreaker comes rolling
+  if (ball && ball.x < f.x + 60 && f.x - ball.x < 380 && Math.abs(ball.y - f.y) < 200) { up = true; mx = 1; b.rest = 0; i.down = false; }
   // Get out from under anything that is about to fall.
   const risk = looseAbove(f);
   if (risk && !f.mount) mx = f.x < 60 ? 1 : f.x > WW - 60 ? -1 : f.x < risk.x + risk.w / 2 ? -1 : 1;
@@ -3489,7 +4005,7 @@ $('setupBack').addEventListener('click', () => { $('setupPop').hidden = true; })
 $('againBtn').addEventListener('click', startMatch);
 $('pauseBtn').addEventListener('click', pause);
 $('resumeBtn').addEventListener('click', () => { audio(); setMode('play'); });
-$('restartBtn').addEventListener('click', () => { audio(); tuneSeed++; beginRound(); setMode('play'); });
+$('restartBtn').addEventListener('click', () => { audio(); tuneSeed++; if (net.on) roundNo++; beginRound(); setMode('play'); }); // a new number tells a room to start afresh
 $('quitBtn').addEventListener('click', () => { leaveRoom(); setMode('menu'); });
 $('menuBtn').addEventListener('click', () => setMode('menu'));
 for (const id of ['soundBtn', 'menuSound']) $(id).addEventListener('click', () => { muted = !muted; save('mute', muted); audio(); sfx.item(); soundLabel(); });
@@ -4469,21 +4985,40 @@ function ragged(x, ya, yb, dir) {
   const n = Math.max(2, Math.round(Math.abs(yb - ya) / 12));
   for (let i = 1; i < n; i++) g.lineTo(x + dir * (1 + noise1(x + i * 3) * 9), ya + (yb - ya) * i / n);
 }
-function shapePath(m) {
+// x0 and x1: only this part of it is going to be seen, which saves a lot of work on the long roof and dividers of a slide.
+function shapePath(m, x0, x1) {
   const r = m.x + m.w;
   if (m.block && !m.cutL && !m.cutR && !m.bit) { roundBox(m.x, m.y, m.w, m.h, 9); return; }
+  const a = x0 === undefined ? 0 : clamp(Math.floor((x0 - 130 - m.x) / m.st), 0, m.n), z = x1 === undefined ? m.n : clamp(Math.ceil((x1 + 130 - m.x) / m.st), 0, m.n);
   g.beginPath();
-  for (let i = 0; i <= m.n; i++) g.lineTo(m.x + i * m.st, m.T[i]);
-  if (m.cutR) ragged(r, m.T[m.n], m.B[m.n], -1);
-  for (let i = m.n; i >= 0; i--) g.lineTo(m.x + i * m.st, m.B[i]);
-  if (m.cutL) ragged(m.x, m.B[0], m.T[0], 1);
+  for (let i = a; i <= z; i++) g.lineTo(m.x + i * m.st, m.T[i]);
+  if (m.cutR && z === m.n) ragged(r, m.T[m.n], m.B[m.n], -1);
+  for (let i = z; i >= a; i--) g.lineTo(m.x + i * m.st, m.B[i]);
+  if (m.cutL && a === 0) ragged(m.x, m.B[0], m.T[0], 1);
   g.closePath();
+}
+// The far side of the tunnels: see-through taffy with hoops round it, so it looks like the inside of a tube.
+function tunnelWall(x0, x1) {
+  const T = map.th, roof = map.base[0], a = Math.max(0, Math.floor((x0 - 90) / 30) * 30), b = Math.min(WW, x1 + 90), up = (x) => botAt(roof, x) - 70, down = (x) => groundY0(x) + 130;
+  g.save(); g.beginPath();
+  for (let x = a; x < b + 30; x += 30) g.lineTo(Math.min(x, b), up(Math.min(x, b)));
+  for (let x = b; x > a - 30; x -= 30) g.lineTo(Math.max(x, a), down(Math.max(x, a)));
+  g.closePath(); g.fillStyle = 'rgba(122,44,128,0.46)'; g.fill(); g.clip(); g.lineCap = 'butt';
+  for (let i = Math.floor((a - 120) / 170); i * 170 < b + 120; i++) {
+    const x = i * 170, t = up(clamp(x, 0, WW)) - 20, l = down(clamp(x, 0, WW)) + 20, hoop = (dx) => { g.beginPath(); g.moveTo(x + dx, t); g.quadraticCurveTo(x + dx + 92, (t + l) / 2, x + dx, l); };
+    hoop(0); g.strokeStyle = fade(T.hoop, 0.34); g.lineWidth = 58; g.stroke();
+    hoop(-20); g.strokeStyle = fade(T.glow, 0.3); g.lineWidth = 7; g.stroke();
+    hoop(85); g.strokeStyle = 'rgba(60,10,80,0.12)'; g.lineWidth = 30; g.stroke();
+  }
+  // Long streaks of light along the tube
+  for (const k of [0.2, 0.5, 0.8]) { g.beginPath(); for (let x = a; x < b + 30; x += 30) { const q = Math.min(x, b), t = up(q); g.lineTo(q, t + (down(q) - t) * k); } g.strokeStyle = fade(T.glow, 0.13); g.lineWidth = 34; g.stroke(); }
+  g.restore();
 }
 function drawIsle(m, k, x0, x1, y0, y1) {
   const T = map.th, yAt = (x) => topAt(m, x), deep = Math.max(m.gh, 60), q = g.createLinearGradient(0, m.gy, 0, m.gy + deep), xa = Math.max(m.x, Math.floor((x0 - 48) / 8) * 8), xb = Math.min(m.x + m.w, x1 + 48);
   const [c1, c2] = m.block ? T.waffle : T.cake;
   q.addColorStop(0, c1); q.addColorStop(0.55, mix(c1, c2, 0.65)); q.addColorStop(1, mix(c2, '#2c0830', 0.25));
-  g.save(); shapePath(m); g.fillStyle = q; castShade(true); g.fill(); castShade(false); g.clip();
+  g.save(); shapePath(m, x0, x1); g.fillStyle = q; castShade(true); g.fill(); castShade(false); g.clip();
   const X0 = Math.max(x0, m.x), X1 = Math.min(x1, m.x + m.w), Y0 = Math.max(y0, m.y), Y1 = Math.min(y1, m.y + m.h);
   if (X1 > X0 && Y1 > Y0) rub(m.block ? 'crisp' : 'sponge', X0, Y0, X1, Y1, m.block ? 0.55 : 0.8);
   if (m.block) {
@@ -4496,14 +5031,16 @@ function drawIsle(m, k, x0, x1, y0, y1) {
     }
   } else {
     crumbs(Math.max(x0, m.x), Math.min(x1, m.x + m.w), Math.max(y0, m.y), Math.min(y1, m.y + m.h), yAt, k * 5);
-    g.beginPath(); for (let i = 0; i <= m.n; i++) g.lineTo(m.x + i * m.st, m.B[i]); g.strokeStyle = 'rgba(44,8,48,0.2)'; g.lineWidth = 34; g.stroke();
+    const low = () => { g.beginPath(); for (let i = clamp(Math.floor((x0 - 90 - m.x) / m.st), 0, m.n); i <= m.n && m.x + (i - 1) * m.st < x1 + 90; i++) g.lineTo(m.x + i * m.st, m.B[i]); };
+    low(); g.strokeStyle = 'rgba(44,8,48,0.2)'; g.lineWidth = 34; g.stroke();
+    if (map.slick) for (const [w, c] of [[24, T.dark], [17, T.frost], [5, T.hi]]) { low(); g.strokeStyle = c; g.lineWidth = w; g.stroke(); } // syrup runs along the ceilings too
   }
   // Darker towards every edge, so it reads as one heavy, rounded lump
-  shapePath(m); for (const [w, a] of [[44, 0.1], [24, 0.13], [11, 0.2]]) { g.strokeStyle = 'rgba(44,8,48,' + a + ')'; g.lineWidth = w; g.stroke(); }
+  shapePath(m, x0, x1); for (const [w, a] of [[44, 0.1], [24, 0.13], [11, 0.2]]) { g.strokeStyle = 'rgba(44,8,48,' + a + ')'; g.lineWidth = w; g.stroke(); }
   if (xb > xa) icing(yAt, xa, xb, (x) => botAt(m, x) - topAt(m, x) - 16, k * 31);
   if (xb > xa) sugar(yAt, xa + 4, xb - 4, k * 13);
   g.restore();
-  shapePath(m); g.strokeStyle = SOLID; g.lineWidth = 4; g.stroke();
+  shapePath(m, x0, x1); g.strokeStyle = SOLID; g.lineWidth = 4; g.stroke();
 }
 const SOLID = '#3d0f33'; // the dark edge that only solid things have
 // Everything in an arena that never moves.
@@ -4532,6 +5069,7 @@ function drawMap(x0, x1, y0, y1) {
   for (const p of map.fronts) if (p.x > x0 - 50 && p.x < x1 + 50 && p.y > y0 - 10 && p.y < y1 + 40 && !(p.sec && p.sec.state)) drawBush(p);
   ST.ink = edge2;
   mist(x0, y0, x1, y1);
+  if (map.slick) tunnelWall(x0, x1);
   for (const m of map.show) {
     if (!m.cave || !wide(m) || y1 < m.y) continue;
     const c = map.th.cave, q = g.createLinearGradient(m.x, 0, m.x + m.w, 0);
@@ -4794,6 +5332,58 @@ function drawToys(x0, x1, y0, y1, now) {
     g.restore();
   }
 }
+// Everything that only a slide has: the portal at both ends, boost strips and giant gumballs.
+function drawSlide(x0, x1, now) {
+  const t = calm ? 0 : now;
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  for (const [x, inn] of [[WW - 46, true], [44, false]]) if (map.warp && x > x0 - 140 && x < x1 + 140) {
+    // A frosted doughnut as tall as the tunnel, with a sky that is sucked in at the bottom end and comes out at the top end
+    const top = botAt(map.base[0], x), low = groundY(x), y = (top + low) / 2, ry = (low - top) / 2 - 8, rx = 56;
+    g.save(); g.translate(x, y); stamp(0, 0, rx * 3, ry * 1.25, inn ? '#c9a7ff' : '#7fe8dc', 0.9, !lite);
+    const q = g.createLinearGradient(0, -ry, 0, ry); q.addColorStop(0, '#6a3bd0'); q.addColorStop(0.5, '#2c0f5a'); q.addColorStop(1, '#c0509a');
+    g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, TAU); g.fillStyle = q; g.fill();
+    for (let k = 0; k < 5; k++) { const u = (k / 5 + t / 2200) % 1, z = inn ? 1 - u : u; g.beginPath(); g.ellipse(0, 0, rx * z, ry * z, 0, 0, TAU); g.strokeStyle = fade(k % 2 ? '#ffffff' : '#7fe8dc', 0.55); g.lineWidth = 5; g.stroke(); }
+    for (const [w, c] of [[38, ST.ink], [33, '#e8659f'], [25, '#ff9cc8'], [6, '#ffe6f1']]) { g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, TAU); g.strokeStyle = c; g.lineWidth = w; g.stroke(); }
+    for (let k = 0; k < 26; k++) { const a = k * TAU / 26 + 0.1, w = (noise1(k + 3) - 0.5) * 16; g.save(); g.translate(Math.cos(a) * (rx + w), Math.sin(a) * (ry + w)); g.rotate(k * 1.9); g.fillStyle = ['#ffffff', '#ffe27a', '#7fe8dc', '#b98cff'][k % 4]; g.fillRect(-5, -1.8, 10, 3.6); g.restore(); }
+    g.restore();
+    if (inn) for (let k = 0; k < 3; k++) { const run = calm ? k * 40 : (now / 6 + k * 40) % 120, yy = low - 34; g.globalAlpha = Math.sin(run / 120 * Math.PI); g.beginPath(); g.moveTo(x - 210 + run, yy - 14); g.lineTo(x - 196 + run, yy); g.lineTo(x - 210 + run, yy + 14); tube(7, '#ffffff'); g.globalAlpha = 1; }
+  }
+  for (const b of map.boosts) {
+    if (b.x < x0 - 90 || b.x > x1 + 90) continue;
+    const l = hardBelow(b.x - 46, b.y - 24), r = hardBelow(b.x + 46, b.y - 24), hit = clamp(1 - (now - b.at) / 400, 0, 1);
+    useful(b.x, b.y - 6, 78, 34, now);
+    g.save(); g.translate(b.x, (l + r) / 2 - 3); g.rotate(clamp(Math.atan2(r - l, 92), -0.7, 0.7));
+    part(-50, -7 - hit * 4, 100, 13, b.up ? '#8a4fe8' : '#ff2e7e', 6);
+    g.save(); roundBox(-47, -5 - hit * 4, 94, 9, 4); g.clip();
+    for (let k = -2; k < 4; k++) { const x = k * 24 + (calm ? 0 : (now / 5) % 24) - 24; g.beginPath(); g.moveTo(x, -7 - hit * 4); g.lineTo(x + 8, -1 - hit * 4); g.lineTo(x, 6 - hit * 4); g.strokeStyle = hit > 0 ? '#ffffff' : '#ffe98a'; g.lineWidth = 5; g.stroke(); }
+    g.restore(); g.restore();
+    if (b.up) arrows(b.x + 30, b.y - 24, b.y - 140, now, '#e3c9ff');
+  }
+  map.bumps.forEach((b, i) => {
+    if (b.x < x0 - 70 || b.x > x1 + 70) return;
+    const hit = clamp(1 - (now - b.at) / 350, 0, 1), r = b.r * (1 + hit * 0.3 + (calm ? 0 : Math.sin(now / 400 + i) * 0.02));
+    useful(b.x, b.y, r * 1.8, r * 1.8, now);
+    g.save(); g.translate(b.x, b.y);
+    g.beginPath(); g.arc(0, 0, r, 0, TAU); ink(['#ff5fa2', '#5fb4f5', '#ffcf3f', '#4fd0a0', '#b98cff', '#ff8a4f'][i % 6], -r, r);
+    g.beginPath(); g.arc(0, 0, r * 0.62, 0, TAU); g.strokeStyle = 'rgba(255,255,255,' + (0.35 + hit * 0.6).toFixed(2) + ')'; g.lineWidth = 4; g.stroke();
+    g.beginPath(); g.ellipse(-r * 0.35, -r * 0.45, r * 0.26, r * 0.15, -0.6, 0, TAU); g.fillStyle = 'rgba(255,255,255,0.9)'; g.fill();
+    g.restore();
+  });
+}
+// The giant jawbreaker: speckled, striped and in a very bad mood. Round 0,0, r wide.
+function jawbreaker(r, turn) {
+  g.save(); g.rotate(turn);
+  g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fillStyle = '#fff4fa'; g.fill(); g.save(); g.clip();
+  ['#ff5fa2', '#7fe3d8', '#ffd23f'].forEach((c, i) => { g.beginPath(); g.moveTo(-r, (i - 1) * r * 0.62 - r * 0.2); g.bezierCurveTo(-r * 0.4, (i - 1) * r * 0.62 + r * 0.3, r * 0.4, (i - 1) * r * 0.62 - r * 0.5, r, (i - 1) * r * 0.62 + r * 0.1); g.strokeStyle = c; g.lineWidth = r * 0.24; g.stroke(); });
+  for (let i = 0; i < 30; i++) { const a = noise1(i * 3.3) * TAU, d = Math.sqrt(noise1(i * 7.1)) * r * 0.94; disc(Math.cos(a) * d, Math.sin(a) * d, r * (0.025 + noise1(i) * 0.035), ['#b98cff', '#ff2e7e', '#2fa9a6', '#ff8a4f'][i % 4]); }
+  g.restore();
+  // Its face rolls along with it
+  for (const k of [-1, 1]) { disc(k * r * 0.27, -r * 0.1, r * 0.17, '#ffffff'); disc(k * r * 0.23, -r * 0.07, r * 0.08, INK); g.beginPath(); g.moveTo(k * r * 0.46, -r * 0.36); g.lineTo(k * r * 0.1, -r * 0.2); g.strokeStyle = INK; g.lineWidth = r * 0.075; g.lineCap = 'round'; g.stroke(); }
+  g.beginPath(); g.arc(0, r * 0.46, r * 0.24, Math.PI * 1.12, Math.PI * 1.88); g.strokeStyle = INK; g.lineWidth = r * 0.07; g.stroke();
+  g.restore();
+  const q = g.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r); q.addColorStop(0, 'rgba(255,255,255,0.55)'); q.addColorStop(0.45, 'rgba(255,255,255,0)'); q.addColorStop(1, 'rgba(60,5,70,0.55)');
+  g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fillStyle = q; g.fill(); g.strokeStyle = SOLID; g.lineWidth = Math.max(1.4, r * 0.055); g.stroke();
+}
 // The parts of an arena that move: bubble lifts, jelly pads, cannons and hot cocoa.
 function drawMoving(x0, x1, now) {
   const t = calm ? 0 : now;
@@ -4889,7 +5479,17 @@ function drawItem(o, now) {
     return;
   }
   if (o.kind === 'heart') { stamp(o.x, y, 26, 26, '#ff6fa6', 0.8); treat('heart', 0, o.x, y, 1, now); return; }
-  g.save(); g.translate(o.x, y - 8); stamp(0, 0, 58, 58, TREAT[o.kind], 0.8, !lite); treat(o.kind, o.w, 0, 0, 1, now); g.restore();
+  // The stronger it is the more stars it has, and the two best tiers stand in a beam of light you can see from far away
+  const tier = tierOf(o.kind, o.w || 0), T = TIERS[tier];
+  g.save(); g.translate(o.x, y - 8);
+  if (tier > 2) {
+    const tall = tier > 3 ? 230 : 150, q = g.createLinearGradient(0, 14, 0, -tall), k = 0.5 + (calm ? 0 : 0.14 * Math.sin(now / 260));
+    q.addColorStop(0, fade(T.color, 0.7)); q.addColorStop(1, fade(T.color, 0)); g.globalAlpha = k; g.fillStyle = q;
+    g.beginPath(); g.moveTo(-13, 16); g.lineTo(-24, -tall); g.lineTo(24, -tall); g.lineTo(13, 16); g.closePath(); g.fill(); g.globalAlpha = 1;
+  }
+  stamp(0, 0, 58, 58, T ? T.color : TREAT[o.kind], 0.8, !lite); treat(o.kind, o.w, 0, 0, 1, now);
+  if (T) label(stars(tier), 0, 34, 11, 'center', T.color, '#fff');
+  g.restore();
 }
 // Fluffle: a round, cream-coloured seal with huge wet eyes and a pink bow. Our own design, facing right, belly at 0,0.
 function drawSeal(s, now) {
@@ -5151,6 +5751,7 @@ function drawScene(w, h, cam, now, v) {
   if (map.worn) drawWear(x0, x1, y0, y1, now);
   drawMoving(x0, x1, now);
   drawToys(x0, x1, y0, y1, now);
+  if (map.slick) drawSlide(x0, x1, now);
   if (mode !== 'menu') {
     const inView = fighters.filter((f) => f.dead <= 0 && f.x > x0 - 60 && f.x < x1 + 60 && f.y > y0 - 60 && f.y < y1 + 130);
     // Soft shadows on the floor below, fainter the higher something is above it
@@ -5162,6 +5763,7 @@ function drawScene(w, h, cam, now, v) {
     if (seal && seal.x > x0 - 60 && seal.x < x1 + 60) { under(seal.x, seal.y, 30); drawSeal(seal, now); }
     for (const f of inView) { drawAura(f, now, false); drawLit(f, now, cam.s * dpr); if (f.slash) drawSlash(f); drawAura(f, now, true); }
     drawMirror(x0, x1, now);
+    if (ball && ball.x > x0 - 100 && ball.x < x1 + 100) { under(ball.x, ball.y + BALL_R, 80); g.save(); g.translate(ball.x, ball.y); jawbreaker(BALL_R, ball.a); g.restore(); }
     for (const s of shots) if (s.x > x0 - 30 && s.x < x1 + 30 && s.y > y0 - 60 && s.y < y1 + 60) drawShot(s, now);
     for (const f of inView) if (f.flash > 0) drawFlash(f);
     for (const c of map.chunks) if (c.s.x < x1 + 70 && c.s.x + c.s.w > x0 - 70) drawShard(c);
@@ -5228,13 +5830,15 @@ function aimCamera(v, dt) {
     const far = Math.max(Math.abs(o.x - f.x) * c.b / v.w, Math.abs(o.y - f.y) * c.b / v.h);
     if (far > 0.34 && far < 0.75) { crowd = 1; break; }
   }
-  const zoom = alive ? Math.max(0.78, 1 - 0.15 * clamp((Math.hypot(f.vx, f.vy) - 450) / 450, 0, 1) - (unit(f).w.far > 1000 ? 0.08 : 0) - 0.06 * crowd + 0.03 * f.low) : 1.04;
+  const zoom = alive ? Math.max(0.78, 1 - 0.15 * clamp((Math.hypot(f.vx, f.vy) - 450) / 450, 0, 1) - (unit(f).w.far > 1000 ? 0.08 : 0) - 0.06 * crowd + 0.03 * f.low - (map.slick ? 0.06 : 0)) : 1.04;
+  v.flash = Math.max(0, (v.flash || 0) - dt);
   c.z += (zoom - c.z) * k(zoom < c.z ? 3 : 1.5); c.s = c.b * c.z; // opens up quickly, comes back in slowly
   const w = v.w / c.s, h = v.h / c.s;
   const lx = alive ? f.look.x * w : 0, ly = alive ? f.look.y * h : 0, mx = alive ? clamp(f.vx * 0.17, -w * 0.15, w * 0.15) : 0, my = alive ? clamp(f.vy * 0.1, -h * 0.12, h * 0.16) : 0;
   v.lx += (lx - v.lx) * k(9); v.ly += (ly - v.ly) * k(9);
   v.mx += (mx - v.mx) * k(3.6); v.my += (my - v.my) * k(4.5); // the lead builds up gently, so quick turns do not swing the view about
-  const follow = k(alive ? 18 : 4);
+  const far2 = map.slick && Math.abs(watch.x - v.fx) > 1500; // through the portal: the view jumps along
+  const follow = far2 ? 1 : k(alive ? 18 : 4);
   v.fx += (watch.x - v.fx) * follow; v.fy += (watch.y - 40 - v.fy) * follow;
   v.px -= v.px * k(13); v.py -= v.py * k(13);
   if (dt && alive && f.on && !v.wasOn && v.wasVy > 420 && !calm && setup.shake) v.bump = Math.min(16, v.wasVy * 0.014);
@@ -5242,7 +5846,7 @@ function aimCamera(v, dt) {
   // The deepest ground close by: the picture ends a strip below that, so there is air to look at instead of cake
   let deep = groundY(watch.x);
   for (const q of [-0.36, -0.18, 0.18, 0.36]) deep = Math.max(deep, groundY(clamp(watch.x + q * w, 0, WW)));
-  v.floor += (deep - v.floor) * k(deep > v.floor ? 9 : 2.5);
+  v.floor += (deep - v.floor) * (far2 ? 1 : 0) || (deep - v.floor) * k(deep > v.floor ? 9 : 2.5);
   const strip = touchMode && rules.n === 1 ? 0.25 : 0.16, end = Math.min(v.floor + strip * h, GH + 380), sideX = clamp(v.lx + v.mx, -w * 0.38, w * 0.38), sideY = clamp(v.ly + v.my, -h * 0.34, h * 0.3);
   c.x = hold(v.fx + sideX - w / 2, w, WW);
   c.y = Math.max(Math.min(v.fy + sideY - h * 0.58, end - h), Math.min(0, end - h));
@@ -5293,6 +5897,8 @@ function drawFight(v, f, sx, sy, now) {
     label('!', bx, by - r - 13, 22, 'center', '#d6213c', '#fff');
   }
   // Something overhead is about to come down
+  if (ball && ball.x < f.x + 40 && f.x - ball.x < 950 && Math.abs(ball.y + 40 - f.y) < 190) pill('Jawbreaker behind you! Fly up!', x, y - 118, calm ? 16 : 16 + 1.5 * Math.sin(now / 70), '#ffffff', '#d6213c');
+  else if (ball && ball.t < 2.2) pill('Jawbreaker on the loose!', v.x + v.w / 2, v.y + v.h * 0.22, clamp(v.w / 28, 13, 18), '#ffffff', '#7a3fd0');
   if (looseAbove(f)) pill('Look out above!', x, y - 100, calm ? 16 : 16 + 1.5 * Math.sin(now / 70), '#ffffff', '#d6213c');
   // Swing speed: fill this bar to catch fire
   if (f.gad === 1 && ((f.hook && f.hook.on) || f.fling > 0)) {
@@ -5344,7 +5950,7 @@ function drawHerald() {
   g.scale(wide, wide); stamp(0, 0, half * 1.5, size * 1.5, '#ffffff', 0.7); label(text, 0, 0, size, 'center', tint, '#fff');
   g.lineJoin = 'round'; for (const k of [-1, 1]) { g.save(); g.translate(k * (half + size * 0.75), 0); g.rotate(k * (0.2 + (calm ? 0 : Math.sin(t * 7) * 0.14))); bow(0, 0, size * 0.34, HOT); g.restore(); }
   g.restore();
-  label(herald.name + (more ? ': ' + more : ''), 0, size * 0.98, clamp(size * 0.44, 12, 20), 'center', herald.color, '#fff');
+  label([herald.name, more].filter(Boolean).join(': '), 0, size * 0.98, clamp(size * 0.44, 12, 20), 'center', herald.color, '#fff');
   g.restore();
 }
 // A crosshair that opens up with spread and recoil. The ring around it is the ammo left, or how far reloading is.
@@ -5352,7 +5958,7 @@ function drawCross() {
   const f = fighters[0], show = !touchMode && mode === 'play' && mouse.t > 0 && !!f && f.human === 0, cursor = show ? 'none' : '';
   if (stage.style.cursor !== cursor) stage.style.cursor = cursor;
   if (!show) return;
-  const u = unit(f), x = mouse.x, y = mouse.y, gap = 6 + Math.min(22, aimWide(f, u.w) * 110) + f.kick * 1.5, left = f.load > 0 ? 1 - f.load / u.w.load : u.ammo / u.w.mag;
+  const u = unit(f), x = mouse.x, y = mouse.y, gap = 6 + Math.min(22, aimWide(f, u.w) * 110) + f.kick * 1.5, left = f.load > 0 ? 1 - f.load / loadOf(f, u.w) : u.ammo / u.w.mag;
   g.globalAlpha = usingMouse() ? 1 : 0.4; g.lineCap = 'round'; g.beginPath();
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(x + dx * gap, y + dy * gap); g.lineTo(x + dx * (gap + 8), y + dy * (gap + 8)); }
   g.strokeStyle = '#fff'; g.lineWidth = 6; g.stroke(); g.strokeStyle = INK; g.lineWidth = 2.6; g.stroke();
@@ -5405,6 +6011,7 @@ function drawBoard() {
 function drawHud(v, f, now) {
   const sx = (x) => v.x + (x - v.cam.x) * v.cam.s, sy = (y) => v.y + (y - v.cam.y) * v.cam.s;
   g.save(); g.beginPath(); g.rect(v.x, v.y, v.w, v.h); g.clip();
+  if (v.flash > 0) { g.fillStyle = 'rgba(255,240,250,' + Math.min(calm ? 0.35 : 0.85, v.flash * 3).toFixed(3) + ')'; g.fillRect(v.x, v.y, v.w, v.h); } // through the portal
   drawSting(v, f, now);
   for (const o of fighters) {
     if (o.dead > 0) continue;
@@ -5421,15 +6028,16 @@ function drawHud(v, f, now) {
       g.fillStyle = '#ff2e7e'; g.strokeStyle = '#fff'; g.lineWidth = 2.6; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x, y + 5); g.lineTo(x - 6, y - 3); g.lineTo(x + 6, y - 3); g.closePath(); g.stroke(); g.fill();
       // Reload bar right above your own head, with the seconds left
       if (o.load > 0) {
-        const ry = Math.max(v.y + 24, y - 30), full = unit(o).w.load;
+        const ry = Math.max(v.y + 24, y - 30), full = loadOf(o, unit(o).w);
         meter(x - 32, ry, 64, 6, 1 - o.load / full, '#ffc93d'); label(o.load.toFixed(1), x + 38, ry + 3, 12, 'left');
       } else if (!o.mount) {
         // What the thing right beside you does, on a little tag. Only one at a time.
-        const t = cannonNear(o), lies = gearNear(o), press = touchMode && rules.n === 1 ? 'Pull down: ' : 'Down: ', pole = !o.pole && !o.hook && o.poleT <= 0 && poleNear(o), steel = bladeNear(o), ty = y - 34;
+        const t = cannonNear(o), lies = gearNear(o), press = touchMode && rules.n === 1 ? 'Pull down: ' : 'Down: ', pole = !o.pole && !o.hook && o.poleT <= 0 && poleNear(o), steel = bladeNear(o), box = giftNear(o), ty = y - 34;
         if (t && !t.user && o.on) pill(press + 'use cannon', x, ty, 12, '#a86a00');
         else if (pole) pill(touchMode && rules.n === 1 ? 'Push up: climb' : 'Up: climb', x, ty, 12, '#a86a00');
         else if (lies) pill(press + (o.wear ? 'swap for ' : 'wear ') + GEAR[lies.g].name, x, ty, 12, '#7a3fd0');
         else if (steel) pill(press + 'swap for ' + BLADES[steel.w].name, x, ty, 12, '#1f6fb5');
+        else if (box) pill(press + 'take ' + GUNS[box.w].name + ' ' + stars(GUNS[box.w].tier), x, ty, 12, TIERS[GUNS[box.w].tier].color);
       }
     }
   }
@@ -5507,7 +6115,7 @@ function drawHud(v, f, now) {
   }
   const inHand = u.w.name;
   if (f.shown !== inHand) { f.shown = inHand; f.shownAt = now; }
-  if (now - f.shownAt < 2400 && f.dead <= 0) { g.globalAlpha = clamp((2400 - now + f.shownAt) / 400, 0, 1); label(inHand, x + 4, below + 9, slim ? 12 : 14, 'left', odd ? '#a86a00' : INK); g.globalAlpha = 1; }
+  if (now - f.shownAt < 2400 && f.dead <= 0) { g.globalAlpha = clamp((2400 - now + f.shownAt) / 400, 0, 1); label(inHand + (u.w.tier ? ' ' + stars(u.w.tier) : ''), x + 4, below + 9, slim ? 12 : 14, 'left', u.w.tier ? TIERS[u.w.tier].color : INK); g.globalAlpha = 1; }
 
   const mx = v.x + v.w / 2, my = v.y + v.h * 0.42;
   if (breakT > 0) {
@@ -5542,7 +6150,7 @@ function drawHud(v, f, now) {
     g.font = '800 ' + size + 'px ' + FONT;
     const small = size * 0.78, wide = Math.max(g.measureText(words[0]).width, g.measureText(words[1]).width * 0.78) + 78, fit = Math.min(1, (v.w - 24) / wide);
     g.save(); g.globalAlpha = clamp((f.card.life - t) * 3, 0, 1); g.translate(mx, v.y + v.h * 0.16); g.scale(pop * fit, pop * fit);
-    roundBox(-wide / 2, -26, wide, 52, 18); g.fillStyle = 'rgba(255,248,252,0.94)'; g.fill(); g.strokeStyle = TREAT[f.card.kind]; g.lineWidth = 4; g.stroke();
+    roundBox(-wide / 2, -26, wide, 52, 18); g.fillStyle = 'rgba(255,248,252,0.94)'; g.fill(); g.strokeStyle = (TIERS[tierOf(f.card.kind, f.card.n)] || {}).color || TREAT[f.card.kind]; g.lineWidth = 4; g.stroke();
     treat(f.card.kind, f.card.n, -wide / 2 + 32, 0, 0.92, now);
     label(words[0], -wide / 2 + 64, -size * 0.55, size, 'left', '#d92c7a', '#fff'); label(words[1], -wide / 2 + 64, size * 0.6, small, 'left', INK, '#fff');
     g.restore();
@@ -5572,6 +6180,7 @@ function causePic(how) {
     const back = w.art.s ? 22 : 7, long = gunLength(w), k = Math.min(0.8, 40 / (long + back));
     g.scale(k, k); g.translate(-(long - back) / 2, 3); drawGun(w);
   } else if (how === 'Cupcake Bomb') cupcake(0, 3);
+  else if (how === 'Jawbreaker') jawbreaker(11, 0.2);
   else if (how === 'Fireball') { for (const [r, c] of [[10, '#ff5f3d'], [6.5, '#ffb02e'], [3.4, '#fff3b0']]) { g.beginPath(); g.moveTo(-r * 1.9, 0); g.quadraticCurveTo(-r * 0.4, -r * 1.3, r * 0.6, -r * 0.8); g.quadraticCurveTo(r * 1.5, 0, r * 0.6, r * 0.8); g.quadraticCurveTo(-r * 0.4, r * 1.3, -r * 1.9, 0); g.closePath(); g.fillStyle = c; g.fill(); if (r === 10) { g.strokeStyle = ST.ink; g.lineWidth = 1.5; g.stroke(); } } }
   else if (how === 'Hot Cocoa') { g.beginPath(); g.arc(8, 1, 4, -1.4, 1.6); tube(4, '#ffffff'); poly([[-9, -5], [8, -5], [6, 8], [-7, 8]], '#ffffff'); g.beginPath(); g.ellipse(-0.5, -5, 8, 2.4, 0, 0, TAU); ink('#7d3a30'); }
   else if (how === 'Falling Cliff') poly([[-11, -8], [10, -9], [12, 0], [4, 9], [-3, 5], [-9, 8], [-13, -1]], '#d08a5a');
@@ -5652,7 +6261,85 @@ function chips(box2, list, value, onPick) {
     box2.appendChild(b);
   }
 }
-const PAGES = [['emote', 'Emote'], ['dress', 'Dress up'], ['guns', 'Weapons'], ['loot', 'Silly loot']];
+const PAGES = [['emote', 'Emote'], ['dress', 'Dress up'], ['guns', 'Weapons'], ['tal', 'Talents'], ['loot', 'Silly loot']];
+// ----- The talent page: a tree with three branches, for whichever player is being set up -----
+// A small picture for every talent, in the order of TALENTS, about 40 wide round 0,0.
+const TAL_ART = [
+  () => { for (const y of [-7, 0, 7]) { g.beginPath(); g.moveTo(-20, y); g.lineTo(-11, y); tube(3.6, '#7fd8ff'); } g.translate(5, 3); g.scale(1.6, 1.6); boot(); },
+  () => { part(-6, -19, 12, 7, '#ffcf3f', 3); part(-11, -13, 22, 31, '#eaf6ff', 7); part(-8, -3, 16, 18, '#4fb8f5', 5); disc(-3, 4, 2.2, '#ffffff'); disc(3, 9, 1.6, '#ffffff'); },
+  () => { poly([[-19, 4], [6, -7], [19, 1], [-6, 13]], '#ffe27a'); poly([[-19, 4], [-6, 13], [-6, 19], [-19, 10]], '#ffc93d'); g.translate(3, -9); g.rotate(-0.4); g.scale(1.1, 1.1); boot(); },
+  () => { g.scale(1.25, 1.25); causePic('Fireball'); },
+  () => { part(-6, -9, 12, 20, '#ff8fc0', 3); for (const y of [-5, 0, 5]) disc(0, y, 2.2, '#ffe27a'); g.beginPath(); g.arc(0, 1, 17, -2.5, 1.2); tube(4, '#ffffff'); poly([[1, 16], [12, 12], [11, 22]], '#ffffff'); },
+  () => { oval(0, 6, 11, 9, '#ffc4dd'); for (const [x, y] of [[-13, -3], [-5, -11], [5, -11], [13, -3]]) dot(x, y, 4.6, '#ffc4dd'); g.beginPath(); g.ellipse(0, 7, 6, 4.6, 0, 0, TAU); g.fillStyle = '#ff5f9a'; g.fill(); },
+  () => { g.translate(0, 3); g.scale(1.35, 1.35); cupcake(0, 3); },
+  () => { dot(-3, 0, 14, '#e0a35f'); for (const [x, y] of [[-8, -4], [-1, -7], [-6, 5], [1, 2]]) disc(x, y, 2.2, '#6b3a2a'); for (const [x, y, r] of [[13, -9, 3], [17, 2, 2.4], [12, 11, 3.2]]) dot(x, y, r, '#e0a35f'); },
+  () => { g.beginPath(); g.moveTo(-15, -14); g.lineTo(15, -14); g.lineTo(13, 6); g.quadraticCurveTo(8, 15, 0, 19); g.quadraticCurveTo(-8, 15, -13, 6); g.closePath(); ink('#d9925f', -14, 19); g.beginPath(); g.moveTo(-17, -17); g.lineTo(17, -17); g.lineTo(16, -5); g.quadraticCurveTo(11, 3, 7, -4); g.quadraticCurveTo(1, 9, -4, -3); g.quadraticCurveTo(-10, 4, -16, -5); g.closePath(); ink('#ffb3d4', -17, 4); },
+  () => treat('cake', 0, 0, 0, 0.8, 0),
+  () => { heartPath(0, 0, 15); ink('#ff9cc6', -15, 15); g.beginPath(); g.moveTo(-9, 5); g.lineTo(8, -7); g.strokeStyle = '#ffffff'; g.lineWidth = 2.6; g.stroke(); g.beginPath(); for (const k of [-6, 0, 6]) { g.moveTo(k - 3, -1.5 - k * 0.7 - 3); g.lineTo(k + 2, -1.5 - k * 0.7 + 4); } g.stroke(); },
+  () => { star(0, 0, 19, '#ffcf3f'); heartPath(0, 1, 6); g.fillStyle = '#ff2e7e'; g.fill(); },
+];
+const QUICK = [[787, 'All-rounder'], [271, 'Speedster'], [179, 'Sharpshooter'], [3856, 'Marshmallow'], [0, 'Empty tree']];
+const talNodes = []; // every button of the tree, in the order of TALENTS
+let talForks = [];
+// What has to be there before talent i can be picked: '' when nothing is missing
+function talNeeds(v, i) {
+  const q = v >> (i - i % 4) & 15, first = i - i % 4;
+  return i % 4 === 0 ? '' : i % 4 < 3 ? (q & 1 ? '' : TALENTS[first].name) : q & 6 ? '' : TALENTS[first + 1].name + ' or ' + TALENTS[first + 2].name;
+}
+// Take one out, and with it whatever hung from it
+function talWithout(v, i) {
+  v &= ~(1 << i);
+  for (let b = 0; b < 3; b++) { const q = v >> b * 4 & 15; if (!(q & 1)) v &= ~(15 << b * 4); else if (!(q & 6)) v &= ~(8 << b * 4); }
+  return v;
+}
+function buildTal() {
+  BRANCHES.forEach((B, b) => {
+    const col = document.createElement('section'), head = document.createElement('h3'), about = document.createElement('small'), pair = document.createElement('div');
+    col.className = 'branch'; col.style.setProperty('--b', B.color); about.textContent = B.about; head.append(B.name, about); pair.className = 'pair';
+    const node = (k) => {
+      const i = b * 4 + k, T = TALENTS[i], but = document.createElement('button'), c = blank(92), words = document.createElement('span'), tip = document.createElement('small');
+      but.type = 'button'; but.className = k % 3 ? 'node' : 'node one'; tip.textContent = T.tip; words.append(T.name, tip); but.append(c, words);
+      paint(c.getContext('2d'), 0, 0, 92, 92, () => { g.translate(46, 46); g.scale(1.9, 1.9); g.lineJoin = 'round'; g.lineCap = 'round'; TAL_ART[i](); });
+      but.addEventListener('click', () => pickTal(i)); talNodes[i] = but;
+      return but;
+    };
+    // The lines between them light up when they lead somewhere
+    const fork = (up) => {
+      const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg');
+      s.setAttribute('class', 'fork'); s.setAttribute('viewBox', '0 0 100 14'); s.setAttribute('preserveAspectRatio', 'none'); s.setAttribute('aria-hidden', 'true');
+      for (const [k, x] of [[1, 24], [2, 76]]) {
+        const p = document.createElementNS(NS, 'path');
+        p.setAttribute('d', up ? 'M50 0C50 8 ' + x + ' 6 ' + x + ' 14' : 'M' + x + ' 0C' + x + ' 8 50 6 50 14'); s.appendChild(p); talForks.push([p, b * 4 + k, up ? b * 4 : b * 4 + 3]);
+      }
+      return s;
+    };
+    pair.append(node(1), node(2)); col.append(head, node(0), fork(true), pair, fork(false), node(3)); $('tree').appendChild(col);
+  });
+  markTal();
+}
+function pickTal(i) {
+  const p = setup.players[editing], on = p.tal >> i & 1, needs = talNeeds(p.tal, i);
+  audio();
+  if (on) { p.tal = talWithout(p.tal, i); sfx.untalent(); }
+  else if (needs || spent(p.tal) >= POINTS) { sfx.empty(); markTal(needs ? 'First pick ' + needs + ', then ' + TALENTS[i].name + ' opens.' : 'All ' + POINTS + ' points are used. Tap a talent to take it back.'); return; }
+  else { p.tal = readTal(p.tal | 1 << i); sfx.talent(); }
+  keep(); markTal();
+}
+function markTal(text) {
+  if (!talNodes.length) return;
+  const v = setup.players[editing].tal, left = POINTS - spent(v);
+  talNodes.forEach((b, i) => { const on = v >> i & 1; b.setAttribute('aria-pressed', String(!!on)); b.setAttribute('aria-disabled', String(!on && (!left || !!talNeeds(v, i)))); });
+  for (const [p, a, b] of talForks) p.setAttribute('class', v >> a & 1 && v >> b & 1 ? 'on' : '');
+  $('talSay').textContent = text || (left ? left + (left === 1 ? ' point' : ' points') + ' left to spend. Pick from the top of a branch down.' : 'All points used. Tap a talent to take it back.');
+  const c = $('talPips').getContext('2d');
+  c.clearRect(0, 0, 300, 60);
+  paint(c, 0, 0, 300, 60, () => { g.scale(2, 2); g.lineJoin = 'round'; for (let i = 0; i < POINTS; i++) { if (i < left) bow(15 + i * 29, 15, 10, HOT); else disc(15 + i * 29, 15, 4, '#e3b8cd'); } });
+  chips($('talQuick'), QUICK, v, (n) => { setup.players[editing].tal = readTal(n); keep(); markTal(); });
+}
+// The three faders on the pause card
+function buildMix() {
+  for (const k of ['fx', 'talk', 'band']) chips($('o-' + k), LEVEL_NAMES.map((name, i) => [i, name]), mixer[k], (n) => { mixer[k] = n; save('mix', mixer); applyMix(); });
+}
 // What every wearable does, to read before playing
 function buildLoot() {
   GEAR.forEach((G, n) => {
@@ -5757,8 +6444,17 @@ function buildHelp() {
     ['Sprint', 'Run on without shooting and you speed up.', () => { for (const [x, y] of [[-20, -9], [-24, 0], [-20, 9]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14, y); tube(4, '#ffffff'); } g.save(); g.translate(10, 4); g.scale(1.3, 1.3); boot(); g.restore(); }],
     ['Steady aim', 'Duck, and shoot in short bursts. Holding on sprays wide.', () => { g.strokeStyle = '#ff2e7e'; g.lineWidth = 3.4; for (const a of [0, 1, 2, 3]) { const c = Math.cos(a * TAU / 4), s = Math.sin(a * TAU / 4); g.beginPath(); g.moveTo(c * 8, s * 8); g.lineTo(c * 19, s * 19); g.stroke(); } disc(0, 0, 3, '#ff2e7e'); }],
   ]);
+  rows('Taffy Tunnels, the slide', [
+    ['Syrup', 'Carries you to the right. Steer left to brake, right to race, and fly into another tunnel where they cross.', () => { for (const [x, y] of [[-20, -8], [-22, 2], [-16, 12]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 26, y + 5); tube(4.6, '#7fe8dc'); } poly([[8, -6], [23, 7], [6, 18]], '#7fe8dc'); }],
+    ['Boost strip', 'Pink ones throw you forwards. Purple ones throw you up into the tunnel above.', () => { part(-22, -14, 44, 11, '#ff2e7e', 5); part(-22, 6, 44, 11, '#8a4fe8', 5); g.strokeStyle = '#ffe98a'; g.lineWidth = 3.4; for (const y of [-8.5, 11.5]) for (const x of [-12, 0, 12]) { g.beginPath(); g.moveTo(x - 3, y - 4); g.lineTo(x + 2, y); g.lineTo(x - 3, y + 4); g.stroke(); } }],
+    ['Giant gumball', 'Bounces you away and gives you some fuel.', () => { dot(0, 0, 17, '#5fb4f5'); disc(-6, -7, 4, '#ffffff'); }],
+    ['Doughnut portal', 'At the bottom end. It throws you out at the top again, as fast as you went in.', () => { g.beginPath(); g.ellipse(0, 0, 13, 20, 0, 0, TAU); g.fillStyle = '#4a1a8a'; g.fill(); tube(10, '#ff9cc8'); }],
+    ['Jawbreaker', 'When the siren sounds one rolls down a tunnel. Fly over it, or shoot it to push it at your rivals.', () => jawbreaker(20, 0.2)],
+  ]);
+  rows('Talents', TALENTS.map((t, i) => [t.name, t.tip + '.', TAL_ART[i]]));
   rows('Things to pick up', [
-    ['Mint plate', 'Cake. +60 health.', item('cake')], ['Orange triangle', '2 cupcake bombs.', item('bombs')], ['Lilac present', 'The main weapon you see floating on it.', item('gift', 3)],
+    ['Stars', 'How strong a weapon is, 1 to 4. Better ones turn up as the round goes on, and now and then one comes early.', () => { [1, 2, 3, 4].forEach((t) => star([-12, 12, -12, 12][t - 1], t < 3 ? -11 : 12, 10, TIERS[t].color)); }],
+    ['Mint plate', 'Cake. +60 health.', item('cake')], ['Orange triangle', '2 cupcake bombs.', item('bombs')], ['Present', 'The weapon floating on it. If yours is stronger, press down to take it anyway.', item('gift', 3)],
     ['Golden rays', 'A one-off weapon. A few shots, no reloading.', item('special', 0)], ['Blue shield', 'A melee weapon. Yours until you are popped.', item('blade', 1)], ['Heart', 'A little health. Six make a Sugar Rush.', small(1.7, () => treat('heart', 0, 0, 0, 1, 0))], ['Round and cream', 'Silly loot. Press down to wear it for 60 seconds.', item('gear', { g: 2, dir: 1 })],
   ]);
   rows('Melee weapons', BLADES.map((b, n) => [b.name, b.tip + '.', () => { g.rotate(-0.6); showBlade(n, 50); }]));
@@ -5783,7 +6479,7 @@ function buildWho() {
   });
 }
 // ----- Setting up a match: the arena first, everything else below it. Opened by Play and by Make a room. -----
-const ABOUT = ['Wide hills and a tunnel', 'Rooms, roofs and a moat', 'Caves and a moonlit arch', 'Tiny, locked and pitch dark'];
+const ABOUT = ['Wide hills and a tunnel', 'Rooms, roofs and a moat', 'Caves and a moonlit arch', 'Tiny, locked and pitch dark', 'One long slide through crossing tunnels'];
 let setupFor = 'here'; // 'here' for this screen, 'room' for a new online room
 function openSetup(kind) {
   setupFor = kind;
@@ -5809,7 +6505,7 @@ function arenaPic(m) {
   try {
     paint(c.getContext('2d'), 0, 0, 448, 252, () => {
       candySky(448, 252, cam, 0, cam.x * s);
-      g.save(); g.scale(s, s); g.translate(-cam.x, -cam.y); drawMap(cam.x, cam.x + w, cam.y, cam.y + h); drawMoving(cam.x, cam.x + w, 0); g.restore();
+      g.save(); g.scale(s, s); g.translate(-cam.x, -cam.y); drawMap(cam.x, cam.x + w, cam.y, cam.y + h); drawMoving(cam.x, cam.x + w, 0); if (m.slick) drawSlide(cam.x, cam.x + w, 0); g.restore();
       if (!m.th.dim) return;
       // Nearly dark, but for one candle
       const q = g.createRadialGradient(215, 150, 10, 215, 150, 190); q.addColorStop(0, 'rgba(9,3,16,0)'); q.addColorStop(0.5, 'rgba(9,3,16,0.55)'); q.addColorStop(1, 'rgba(9,3,16,0.93)');
@@ -5843,8 +6539,14 @@ function buildMatch() {
 }
 function buildGuns() {
   for (const [id, list, slot] of [['mains', MAINS, 'main'], ['sides', SIDES, 'side']]) {
-    for (const w of list) {
-      const b = document.createElement('button'), c = blank(260, 96), small = document.createElement('small');
+    // From light to heavy. The two strongest tiers come later in a round, until then a little sister fills in.
+    for (let tier = 1; tier < TIERS.length; tier++) if (list.some((w) => w.tier === tier)) {
+      const head = document.createElement('h4'), mark2 = document.createElement('span'), when = document.createElement('small');
+      mark2.textContent = stars(tier); mark2.style.color = TIERS[tier].color; mark2.setAttribute('aria-hidden', 'true');
+      when.textContent = ['', 'yours from the start', 'yours from the start', 'arrives early in a round', 'arrives halfway through a round'][tier];
+      head.append(mark2, TIERS[tier].name + ' ', when); $(id).appendChild(head);
+      for (const w of list) if (w.tier === tier) {
+      const b = document.createElement('button'), c = blank(260, 96), small = document.createElement('small'), role = document.createElement('small');
       b.type = 'button'; b.dataset.id = w.id;
       drawWith(c.getContext('2d'), () => {
         const s = 3.1;
@@ -5852,18 +6554,19 @@ function buildGuns() {
         if (w.art.two) { g.save(); g.translate(8, -5); drawGun(w); g.restore(); }
         drawGun(w);
       });
-      small.textContent = w.type;
-      b.append(c, w.name, small);
+      small.textContent = w.type; role.className = 'role'; role.textContent = w.role + (SISTER[w.id] ? '. First you carry ' + gunById(SISTER[w.id], GUNS).name : '');
+      b.append(c, w.name, small, role);
       b.addEventListener('click', () => { setup.players[editing][slot] = w.id; keep(); markGuns(); audio(); sfx.click(); });
       $(id).appendChild(b);
+      }
     }
   }
   markGuns();
 }
 function markGuns() {
   const p = setup.players[editing];
-  for (const b of $('mains').children) b.setAttribute('aria-pressed', String(b.dataset.id === p.main));
-  for (const b of $('sides').children) b.setAttribute('aria-pressed', String(b.dataset.id === p.side));
+  for (const [id, now] of [['mains', p.main], ['sides', p.side]]) for (const b of $(id).children) if (b.dataset.id) b.setAttribute('aria-pressed', String(b.dataset.id === now));
+  markTal();
   chips($('o-tool'), [[0, 'Cupcake bombs'], [1, 'Ribbon hook (swing!)']], p.tool, (v) => { p.tool = v; keep(); });
 }
 
@@ -6014,10 +6717,10 @@ function step(dt, now) {
     if (t.user && (t.user.mount !== t || t.user.dead > 0 || !fighters.includes(t.user))) t.user = null;
     if (t.user) t.a = t.user.aim;
   }
-  moveShots(dt); moveItems(dt); moveToys(dt); moveSeal(dt); crumble(dt);
+  moveShots(dt); moveItems(dt); moveToys(dt); moveSlide(dt); moveSeal(dt); crumble(dt);
   if (breakT > 0) { breakT -= dt; if (breakT <= 0) { setMap(nextMap()); roundNo++; beginRound(); } return; }
   if (ending >= 0) { ending -= dt; if (ending < 0) { ending = 0; finish(); } return; }
-  clock += dt;
+  clock += dt; growLoot();
   if (clock >= MATCH_TIME) { ending = 1.8; sfx.end(); tell('e'); }
 }
 function ageBits(dt) {
@@ -6081,7 +6784,7 @@ function frame(now) {
 // the whole game and sends it round about 15 times a second (roomState), with everything that happened in between
 // (tell). The others send only what they press, and draw what they hear. When the host leaves, the next one carries on.
 const RELAY = 'wss://games-for-bro-rooms.vibecodingdemos.workers.dev/room/', KINDS = ['heart', 'cake', 'gift', 'bombs', 'gear', 'special', 'blade'];
-const ANYWHERE = ['hop', 'plop', 'whoosh', 'boing']; // sounds the host may play somewhere in the arena
+const ANYWHERE = ['hop', 'plop', 'whoosh', 'boing', 'bonk']; // sounds the host may play somewhere in the arena
 const ONLY_MINE = ['blade', 'skid', 'swoop', 'special', 'dizzy', 'item', 'rush', 'ready', 'jump', 'click', 'thud', 'latch', 'swap', 'empty', 'reload', 'magin', 'eat', 'gift', 'bombs', 'heart', 'gear', 'ungear', 'blub', 'sizzle', 'wake', 'sputter']; // sounds the host may play for one person
 const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 14);
 const cleanCode = (s) => { const link = /[?&]room=([^&#]*)/i.exec(String(s)); return (link ? link[1] : String(s)).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24); };
@@ -6177,7 +6880,7 @@ function addPeer(id, name) {
 }
 // Introduce yourself: emote, weapons, gadget and clothes. An emote made from a picture goes along as a small copy.
 function sayHi(to) {
-  const p = setup.players[0], s = skinOf(0), hi = { k: 'hi', skin: s.custom ? '' : s.id, main: p.main, side: p.side, tool: p.tool, fit: p.fit };
+  const p = setup.players[0], s = skinOf(0), hi = { k: 'hi', skin: s.custom ? '' : s.id, main: p.main, side: p.side, tool: p.tool, fit: p.fit, tal: p.tal };
   if (s.custom) hi.pic = smallPicture(s);
   roomSendTo(hi, to);
 }
@@ -6197,7 +6900,7 @@ function hearPeer(from, d) {
   const p = net.peers.get(from);
   if (!d || typeof d !== 'object' || !p) return;
   if (d.k === 'hi') {
-    p.hi = { main: gunById(d.main, MAINS).id, side: gunById(d.side, SIDES).id, tool: d.tool === 1 ? 1 : 0, fit: fitText(readFit(d.fit)) };
+    p.hi = { main: gunById(d.main, MAINS).id, side: gunById(d.side, SIDES).id, tool: d.tool === 1 ? 1 : 0, fit: fitText(readFit(d.fit)), tal: readTal(d.tal) };
     const built = BUILT_IN.find((s) => s.id === d.skin);
     if (built) p.skin = built;
     else if (typeof d.pic === 'string' && d.pic.startsWith('data:image/') && d.pic.length < 16000) {
@@ -6224,7 +6927,12 @@ function hostRoom() {
 function becomeHost() {
   if (!net.ready) { hostRoom(); return; }
   for (const f of fighters) {
-    if (f.cpu) { f.human = -1; f.bot = newBot(); }
+    if (f.cpu) { f.human = -1; f.bot = newBot(); f.tal = f.tal || randomTal([2, 4, 5][rules.skill]); }
+    else {
+      // Whoever still waits for the weapon they picked keeps waiting for it
+      const k = kit(f); f.tal = readTal(k.tal);
+      [gunById(k.main, MAINS), gunById(k.side, SIDES)].forEach((w, n) => { f.guns[n].due = !allowed(w) && f.guns[n].w.id === SISTER[w.id] ? w : null; });
+    }
     if (f.hook && !f.hook.on) f.hook = null;
     f.gap = 0.2; f.burst = 0;
   }
@@ -6257,7 +6965,7 @@ function roomState() {
   const q = Math.round, d = { k: 's', t: [q(clock * 10) / 10, q(ending * 100) / 100, q(breakT * 100) / 100, teamScore[0], teamScore[1]], r: breakT > 0 ? roundTitle : '',
     f: fighters.map(packFighter), i: items.map((o) => [o.id || (o.id = ++itemId), KINDS.indexOf(o.kind), q(o.x), q(o.y), o.spot ? 1 : 0, q(o.t)].concat(o.kind === 'gear' ? [o.g, o.dir, q(o.left)] : o.w === undefined ? [] : [o.w])), e: net.ev, w: wearText(),
     x: [map.pinatas.map((p) => Math.max(0, Math.ceil(p.hp))), map.rings.map((o) => Math.ceil(o.t * 10))],
-    n: MAPS.indexOf(nextMap()), z: seal ? [q(seal.x), q(seal.y), q(seal.vx), q(seal.vy), seal.face, seal.mood, seal.on ? 1 : 0] : 0 };
+    n: MAPS.indexOf(nextMap()), z: seal ? [q(seal.x), q(seal.y), q(seal.vx), q(seal.vy), seal.face, seal.mood, seal.on ? 1 : 0] : 0, g: ball ? [q(ball.x), q(ball.y), q(ball.v), q(ball.vy), q(ball.t * 10) / 10] : 0 };
   net.ev = [];
   let text = JSON.stringify({ data: d });
   if (text.length > 15000) { d.i = d.i.slice(-40); d.e = d.e.filter((e) => e[0] !== 'f').slice(-60); text = JSON.stringify({ data: d }); }
@@ -6296,7 +7004,7 @@ function enterWorld(d) {
   net.mode = d.md === 'team' ? 'team' : 'ffa'; net.bots = Number(d.nb) || 0; net.skill = SKILLS[d.sk] ? d.sk : 0;
   if (fresh) {
     for (const t of map.turrets) t.user = null;
-    setMap(m); map.hush = true; roundNo = Number(d.rn) || 1; newTune(); hushHerald(); clock = 0; ending = -1; breakT = 0; teamScore = [0, 0];
+    setMap(m); map.hush = true; roundNo = Number(d.rn) || 1; newTune(); hushHerald(); clock = 0; loot = 0; ending = -1; breakT = 0; teamScore = [0, 0];
     shots = []; items = []; bits = []; nums = []; feed = [];
     for (const t of map.turrets) t.user = null;
     freshToys(); seal = null;
@@ -6310,6 +7018,7 @@ function enterWorld(d) {
     f.skin = me ? skinOf(0) : (p && p.skin) || BUILT_IN.find((s) => s.id === skin) || BUILT_IN[0];
     f.name = cleanName(name) || 'Guest'; f.color = /^#[0-9a-f]{6}$/i.test(color) ? color : HOT; f.team = team ? 1 : 0;
     f.fit = readFit(me ? setup.players[0].fit : fit); f.pole = null;
+    f.tal = me ? setup.players[0].tal : (p && p.hi && p.hi.tal) || 0;
     nextNid = Math.max(nextNid, nid + 1);
     return f;
   }).sort((a, b) => (b.human === 0 ? 1 : 0) - (a.human === 0 ? 1 : 0));
@@ -6336,6 +7045,14 @@ function hearState(d) {
   if (Array.isArray(d.x)) {
     map.pinatas.forEach((p, i) => { p.hp = Number((d.x[0] || [])[i]) || 0; });
     map.rings.forEach((r, i) => { r.t = (Number((d.x[1] || [])[i]) || 0) / 10; });
+  }
+  loot = lootLevel();
+  // The jawbreaker rolls on by itself here, and is eased to where the host has it
+  if (!map.slick || !Array.isArray(d.g) || d.g.length !== 5 || !d.g.every(Number.isFinite)) ball = null;
+  else {
+    const [x, y, v, vy, t] = d.g;
+    if (ball && Math.abs(ball.x - x) < 500) { ball.x += (x - ball.x) * 0.4; ball.y += (y - ball.y) * 0.4; ball.v = v; ball.vy = vy; }
+    else if (x < WW - 250) ball = { x, y, vy, v, a: x / BALL_R, t, by: null, hit: new Map() };
   }
   net.next = MAPS[d.n] || null;
   if (Array.isArray(d.z) && d.z.every(Number.isFinite)) {
@@ -6382,6 +7099,8 @@ function hearEvent(e) {
   else if (e[0] === 'y') { if (map.pinatas[e[1]]) pinataFx(map.pinatas[e[1]]); }
   else if (e[0] === 'o') { if (map.rings[e[1]]) ringFx(map.rings[e[1]]); }
   else if (e[0] === 'x') { if (e.length === 5 && e.every((v, i) => !i || Number.isFinite(v))) carve(e[1], e[2], clamp(e[3], 8, 80), clamp(e[4], 0, 100)); }
+  else if (e[0] === 'w') { if (e[1] > 11 && e[1] < 15) narrate(null, e[1]); }
+  else if (e[0] === 'l' && e[2] === 3) warnBall();
   else if (e[0] === 'v') chopFx(Number(e[1]) || 0, Number(e[2]) || 0, BLADES[e[3]] ? e[3] : 0);
   else if (e[0] === 'p') { if (f) popFx(f, byNid(e[2]), String(e[3])); }
   else if (!f) return;
@@ -6395,6 +7114,8 @@ function hearEvent(e) {
   }
   else if (e[0] === 'n') tossNade(f, e[2], e[3]);
   else if (e[0] === 'k') honkFx(f);
+  else if (e[0] === 'r') encoreFx(f);
+  else if (e[0] === 'l') { if (e[2] === 2 || (e[2] === 0 && map.boosts[e[3]]) || (e[2] === 1 && map.bumps[e[3]])) slideFx(f, e[2], e[3]); }
   else if (e[0] === 'u') scrap(f, e[2]);
   else if (e[0] === 'h') hitFx(byNid(e[1]), f, e[3], !!e[4]);
   else if (e[0] === 't') note(f, String(e[2]).slice(0, 40), clamp(Number(e[3]) || 14, 10, 22));
@@ -6436,7 +7157,7 @@ function followHost(dt, now) {
   for (const t of map.turrets) if (t.user) t.a = t.user.aim;
   for (const o of items) { o.t += dt; o.x += (o.tx - o.x) * Math.min(1, dt * 14); o.y += (o.ty - o.y) * Math.min(1, dt * 14); }
   if (seal && fresh) { const k = Math.min(1, dt * 14); seal.tx = clamp(seal.tx + seal.vx * dt, 30, WW - 30); seal.x += (seal.tx - seal.x) * k; seal.y += (seal.ty - seal.y) * k; }
-  moveShots(dt); crumble(dt);
+  moveShots(dt); moveSlide(dt); crumble(dt);
   if (breakT > 0) breakT = Math.max(0.01, breakT - dt); else if (ending < 0) clock += dt;
 }
 
@@ -6472,7 +7193,7 @@ function openLink() {
 
 say(HINT);
 chips($('tabs'), PAGES, 'emote', showPage);
-buildWho(); buildMatch(); buildCam(); buildGuns(); buildLoot(); buildGrid(); buildDress(); buildHelp();
+buildWho(); buildMatch(); buildCam(); buildMix(); buildTal(); buildGuns(); buildLoot(); buildGrid(); buildDress(); buildHelp();
 playTheme(); soundLabel(); thumbs();
 resize();
 requestAnimationFrame(frame);
