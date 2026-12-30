@@ -15,15 +15,17 @@ Everything is in `index.html`.
 - **Match:** free for all (first to 15 pops) or Pink team vs Blue team (first to 25), 5 minutes at most.
   In teams, the people playing are together on Pink; with no computer rivals they are split up.
 - **Level by level, no story.** Seven numbered levels in the order of `LADDER` (see Levels). In the code and here a "round" is one match on one level.
-  Matches never stop by default: after each one comes a scoreboard of 11 seconds (`drawResults`, `BREAK_TIME`; nobody can be hurt) with places, pops,
-  times popped, wins and what the next level is, then that level starts by itself. After the last level comes the first. Winners earn crowns, kept until
-  someone goes back to the menu.
-- **Setting up a match:** the Level page of the menu. Levels come first, as pictures painted by the game itself (`arenaPic`). Below them: what comes after
-  each match (next level, same level again, or stop after one; a room never stops), players on this screen, rivals, their toughness and teams.
+  Matches never stop by default: after each one comes a break of at most 16 seconds (`drawResults`, `BREAK_TIME`; nobody can be hurt) with a scoreboard (places, pops,
+  times popped, wins, accessories, the next level) and three accessories to pick one from. Once everybody has picked, the next level starts within 5 seconds
+  (`takeBreak`). After the last level comes the first. Winners earn crowns, kept until someone goes back to the menu.
+- **Setting up a match:** the Level page of the menu. Levels come first, as pictures painted by the game itself (`arenaPic`). Below them four kinds of match with one press
+  (Cosy, Party, Mayhem, Team battle: `MOODS`) and a sentence that says what is set now (`markMatch`). Then the separate rules: players on this screen, rivals, their
+  toughness, teams, and what comes after each match (next level, same level again, or stop after one, without accessories; a room never stops).
   Play and Make a room both start at once with what is picked there.
-- **Pause screen:** Keep playing, Restart level (scores reset, crowns stay), sound and menu. Folded away: a player count, so people on the same
-  screen can join or leave in the middle of a round, three sound levels (effects, voices, music) and "Camera and picture" (how close, screen shake on or
-  off, picture By itself / Best / Fastest, and a small frame counter in the bottom left corner, off by default).
+- **Pause screen:** the level and your place on top (`fillPause`), Keep playing, Restart level (scores reset, crowns and accessories stay), sound and menu. In a room also
+  the link, Copy, Share (phones) and who is here. Folded away: your accessories with what they do, a player count, so people on the same
+  screen can join or leave in the middle of a round, three sound levels (effects, voices, music) and "Camera, picture and touch" (touch buttons Normal or Big, how close,
+  screen shake on or off, picture By itself / Best / Fastest, and a small frame counter in the bottom left corner, off by default).
 - **Fighter:** 100 health, jet boots with fuel that refills (faster on the ground), a main weapon, a
   sidearm, and one gadget at a time. Popped fighters come back after 2.6 seconds and cannot be hurt until they move,
   shoot, throw or slam (`safe`, a pink bubble with hearts); after that the bubble lasts one more second.
@@ -64,9 +66,23 @@ Everything is in `index.html`.
 - **Rivals:** 0, 1, 3, 5 or 7 computer rivals; Sweet, Spicy or Savage. They change weapons and clothes, find
   their way through caves and towers, use the cannons, slam now and then and use one-off weapons.
 
+## Accessories (one after every level)
+
+After every level each fighter, rivals too, gets three random accessories and keeps one until they go back to the menu, so a collection grows over a night of playing
+(`EXTRAS`, `dealAll`, `takeExtra`, `drawDraft`). One of each at most. They are drawn on the fighter (`dressUp`). Not the same as the old accessories from the wardrobe, which were
+only for looks and are gone. Common ones turn up most, rare ones less, dazzling ones seldom; whoever ended low on the scoreboard has a little more luck.
+Pick with a click or tap, with 1 2 3, or with left and right and fly. Whoever does not pick gets one of the three anyway. Keep every one small.
+
+- **Common:** Jingle collar (4% faster), Springy laces (jump 10% higher), Sugar locket (15 extra health at the start of a life), Bomb purse (one more bomb, one back for
+  every pop), Candy wristwatch (gadgets 25% sooner), Stomp anklets (slams 25% harder).
+- **Rare:** Heart glasses (15% harder while a rival is above 80 health), Cloud scarf (15% less fuel), Lucky brooch (two more hearts from a pop), Candy fangs (slashes heal 10),
+  Marzipan halo (back a second sooner).
+- **Dazzling:** Encore earrings (a pop fills your weapon and heals 15), Pocket star (zaps rivals close by), Icing badge (blocks one heavy hit every 12 seconds).
+- In the race only collar, laces and scarf do something. A collection is one number with a bit for each (`trin`), so new ones go at the END.
+
 ## Talents
 
-A small talent tree under Loadout in the menu, with ready-made trees on top, for each player on the screen, remembered on the device and sent along to a room. Five points, three
+A small talent tree in the Loadout row of the menu, with ready-made trees on top, for each player on the screen, remembered on the device and sent along to a room. Five points, three
 branches of four talents (`BRANCHES`, `TALENTS`, `buildTal`). The first of a branch opens the two in the middle, one of those opens the last. A tree is one
 number with a bit per talent (`readTal` refuses impossible ones), so new branches go at the END. Keep every talent small: skill decides, not the tree.
 
@@ -195,15 +211,18 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
 - **Clean screen, keep it that way:** every fact is shown in one place only, and things that matter for a moment show for a moment. Hints are small rounded
   tags (`pill`) and come one at a time. All buttons are explained behind the i, nothing of that is written across the screen.
 - **Your card:** top left, small, on a frosted panel (`panel`): emote, name, health, hearts, weapon picture, ammo, melee weapon if you found one, gadget. The name
-  of a weapon shows for two seconds when you take it out, and what you wear has a ring with seconds below the card.
+  of a weapon shows for two seconds when you take it out, and what you wear has a ring with seconds below the card. The health bar has the number beside it, a pale piece
+  for what was just lost and a golden end for extra health. Your accessories show below it for the first 7 seconds of a level only.
+- **The leader** wears a golden bow over their name (not in teams).
+- **Between two levels** (`breakPlan`): scoreboard and accessories beside each other when there is room, otherwise the accessories on top. The touch buttons step aside (`body.resting`).
 - **Scoreboard:** top right corner, above the score feed. A bar on top with time left, round and pops to win, in teams a pink and blue bar below it, then the
   top 5 (3 on low screens), always including you, with crowns and a soft bar for how far everybody is. Your own row
   is a solid hot pink bar with white letters and a YOU tag (P1 to P4 on a shared screen).
 - **After a pop:** who did it, with what, and a ring that closes until you are back.
-- **Your name:** always in your top left corner with your emote, and above your fighter. Typed on the Emote page (under Fighter) or in the
+- **Your name:** always in your top left corner with your emote, and above your fighter. Typed under Emote on the Fighter page or in the
   Online card (the same name); when empty it is the name of your emote.
 - **Help:** the yellow i. Top right in the menu; while playing in the bottom right corner with pause beside it, or next to the scoreboard on touch screens. Rest the
-  mouse on it to look, click or H to keep it open. The controls come first, for one way of playing at a time (`BUTTONS`); the arena, tricks, treats, weapons and
+  mouse on it to look, click or H to keep it open. The controls come first, for one way of playing at a time, as little key caps (`BUTTONS`, `keyCaps`); accessories, the arena, tricks, treats, weapons and
   toys are folded away below (`buildHelp`). Offline the game waits while it is open. Keep it up to date with every new thing.
 - **Camera:** hugs the fighter, who stands a little below the middle. The ground is only a strip along the bottom (`strip`: 16% of the height, 25% on touch screens
   because of the thumbs), never half the screen. It leans towards the crosshair (not for small moves near the middle), the stick or the auto-aimed rival, runs gently
@@ -257,16 +276,21 @@ misty means scenery only (`mist`), and nothing is ever drawn in front of the fig
 ## The menu
 
 One screen, few steps. Your fighter stands on the left (on top on a phone), always shows what you have now, zooms in on what you are changing and does a trick when
-tapped. Three tabs beside it (`PAGES`, `SUBS`, `showPage`), then Play, Play online, Surprise me and Sound, which are always there.
+tapped. Two tabs beside it, Fighter and Level (`PAGES`, `showPage`), then Play and Online, which are always there. Sound is in the top left corner.
 
-- **Fighter:** Emote, Hat, Outfit, Body parts. **Loadout:** Weapon, Sidearm, Gadget, Talents. **Level:** which one, and the rules of the match.
-- The arrows beside the fighter, or Left and Right on the keyboard, go to the next one of whatever is open (`flick`); 1, 2 and 3 pick a tab. The words under the
-  fighter say what it is and does (`sayLook`). Play starts at once, without a card in between. Keep it that way: no new pages, no steps before playing.
+- **Fighter, everything on one page** (Preg-B: the best of how roguelites and dungeon crawlers do it, in our own way). Twelve tiles in three rows show what you have now (`TILES`):
+  Look (emote, hat, outfit, colour), Body parts (legs, back, arm, belly) and Loadout (weapon, sidearm, gadget, talents). Tapping a tile opens one tray with its choices right
+  under that row (`openTile`, `#tray`). Tapping a part of the fighter itself opens the tile for it.
+- **Heroes** (`HEROES`): six ready-made fighters to start from; they leave the emote alone. Beside them Surprise me, which skips every tile marked "Keep in Surprise me" (`lock`).
+- **Bars** under the fighter (`powers`): speed, flying, firepower, toughness. Green or amber for a moment when a choice makes them better or worse. A rough picture, not exact.
+- A third body part takes the place of the oldest, and the page says so.
+- The arrows beside the fighter, or Left and Right on the keyboard, go to the next one of whatever is open (`flick`); Up and Down go to the next tile, 1 and 2 pick a tab.
+  The words under the fighter say what it is and does (`sayLook`). Play starts at once, without a card in between. Keep it that way: no new pages, no steps before playing.
 
 ## Dress up and body parts
 
 10 hats (`HATS`), 8 outfits (`OUTFITS`), 9 outfit colours (`PAINTS`; teams wear their own colour), all only for looks, and 9 body parts (`PARTS`) that do something.
-Everyone picks at most 2 parts, one for each place. They replaced the accessories. Each player on the screen has their own, it is remembered on the device as a
+Everyone picks at most 2 parts, one for each place. They replaced the old accessories of the wardrobe. Each player on the screen has their own, it is remembered on the device as a
 short text (`fitText`, `readFit`), and friends in a room see it. New things go at the END of these lists, or saved outfits change. Keep the effects small.
 
 - **Legs:** Bunny legs (jump higher), Roller skates (8% faster on the ground), Frog legs (a second hop in the air).
@@ -278,6 +302,7 @@ short text (`fitText`, `readFit`), and friends in a room see it. New things go a
 
 - **Touch:** left thumb moves (push up to fly, down to drop, duck or use a cannon), right thumb aims and shoots (just holding
   aims by itself), a button with the name of your gadget, Next gadget, Swap and Melee. Slam is only there in the air, Wear it only beside loot.
+  Each has a picture and a word (`thumbFace`); a shadow goes round the gadget button until it is ready again.
 - **In the race:** WASD or the left thumb runs, Space or the right thumb jumps and hovers when held, C dives, V shoves, F shoots. Player 2: arrows, Enter, L, K, Period.
   Controller: left stick, A, left bumper, right bumper, right trigger. Touch has Dive, Shove and Shoot buttons (`steerRace`).
 - **Melee:** V, player 2 K, controller right bumper, touch Melee. **Slide:** down while running fast.
@@ -306,7 +331,9 @@ someone chooses to play online or opens such a link.
   what they hear, gliding between messages (`glide`). Anything new that happens in the game needs both sides: `packFighter` with `unpackFighter`,
   `roomState` with `hearState`, `tell` with `hearEvent`.
 - Newer events: `l` slide (0 boost, 1 gumball, 2 portal, 3 jawbreaker warning), `w` better loot, `r` encore. The jawbreaker goes along as `g` in the state, the
-  talent tree as `tal` in the hello. Letters in use: h j b e q y o x v p f c a g i n k u t z l w r d m.
+  talent tree as `tal` in the hello. Letters in use: h j b e q y o x v p f c a g i n k u t z l w r d m s.
+- Accessories: the host deals. In the break the state has `p` (who, what they own, what they took, the three on offer), a guest sends `k: 'a'` with the one they pick, and
+  what everybody owns goes along as the last thing of each fighter in `sendWorld`. Event `s` is the pocket star.
 - `d` is a gadget at work (who, what, where) and `m` something in the race (what, who, which). In the state `j` holds the jelly pop-ups and `d` the broken race
   doors. `packFighter` has gadget, bottle and slam values from place 38 on, and only in the race its own eight from 42 on. In `sendKeys` `z` is forwards and bit 16 is
   jump, both for the race. The clock is nudged, not jerked, because the race obstacles hang on it.
@@ -390,6 +417,8 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
   interaction, softer candle light that shows more, about 20% more realism, smoother movement with more frames, sounds that end when they should, effects in the style
   of the game (over the top but subtle), four polished gadgets, a skilful hook and slam, one level as a 3D obstacle race, polished hit markers and screens, and a
   menu with fewer steps that shows your fighter as you change it, with 1 or 2 body parts that do something instead of accessories.
+- Preg-B, the character creator and the big tidy of every screen: a whole fighter made on one page, one random accessory out of three after every level, and
+  menu, level page, card in play, pause, scoreboard, room, help and touch buttons all polished.
 - Tactic-Al: a cute seal that roams every arena and gets scared when you come near.
 - Tactic-Al: a gadget switch between bombs and a swinging hook that cannot hold the ground, fireball mode from
   swing speed, and the scoreboard above the pop messages. Your own name always clear and highlighted, different music
@@ -403,4 +432,4 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
 
 ## Ideas for later
 
-- More levels, a second race course. A capture mode. Balance of weapons, tiers, talents, body parts, gadgets, the race and the speed of the slide after playing.
+- More levels, a second race course. A capture mode. Balance of weapons, tiers, talents, body parts, accessories, gadgets, the race and the speed of the slide after playing.
