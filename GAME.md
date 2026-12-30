@@ -24,6 +24,15 @@ Everything is in `index.html`.
   shoot, throw or slam (`safe`, a pink bubble with hearts); after that the bubble lasts one more second.
   Everybody runs and flies 25% faster than in the first versions (`SWIFT`).
 - **Sprint:** running on for half a second without shooting builds up to 20% more speed (`f.dash`). Fast landings end in a roll.
+- **Momentum:** speed won from a slide, dive, swing, slash or shot is kept until you steer against it (`with2`, `keepUp` in `updateFighter`).
+  - *Slide:* down while running fast. A push at the start, little friction, downhill speeds up, uphill slows. Jumping out keeps the speed.
+  - *Dive and swoop:* holding down in the air falls faster; flying plus a direction out of a fast fall turns it into forward speed.
+  - *Slopes:* landing on one turns the fall into speed down it, running downhill is faster, jumping off an uphill ramp goes higher (`slopeAt`).
+  - *Flying:* going on one way builds up to 25% more speed (`f.soar`).
+- **Recoil:** every shot pushes the shooter the other way, by `recoil` in `GUNS`: light guns barely, heavy ones (shotguns, snipers, launchers) a real
+  shove. Counts for 1.3x in the air, less when ducking. Shooting the floor with a heavy gun is a jump. Never past `RECOIL_TOP`. Keep it useful, not over the top.
+- **Flying stamina:** a slim curved bar beside your own fighter (`drawStamina`), only visible while some fuel is gone. Blue, honey, pink; a pale piece
+  shows what was just used, and it blinks when empty. The fuel meter in your card is still there.
 - **Gadget:** cupcake bombs (3) or the ribbon hook, switched at any moment with one press.
 - **Ribbon hook:** grabs isles, waffle blocks, clouds and sky rings, never the ground. The ribbon passes through everything, so
   whole circles round the hook are possible. Left or right pushes you round, over the top and on. Holding fly (jump) reels in, and a shorter
@@ -95,8 +104,22 @@ derringer, machine pistol, sawn-off, hand crossbow, flare gun. All in the `GUNS`
   you out sooner, a hit bursts it), Croissant Comeback (flies out and back), Black Forest Hole (drags everyone in, then bursts), Big Boop (a spring mitten that
   punches people far away, or you off a wall).
 
+## Melee
+
+A button of its own, with any gun in hand (`BLADES`, `startCut`, `cutHits`, `drawSlash`). Without aiming, it goes for somebody close by, else the way you steer.
+Everybody has the Butter Knife. The others are pickups on a blue shield (at most two lying about, a new one every 9 to 15 seconds), kept until popped and
+then dropped. With a good one in hand, down beside another swaps them. Preg-B wanted well known game memes: they are nods with our own names and art, no copies.
+
+- **Butter Knife:** quick swipes. **Go-Alone Sword** (the hero sword): the slash shoots you forwards, also in the air (weaker each time
+  until you land), and at full health it throws a wave. **Bonk Bat:** sends rivals flying. **Unreasonable Sword:** huge, slow, one spin hits all round.
+- **Respect Shovel:** aimed down it bounces you off floors and heads; a pop leaves an F. **Sus Spatula:** huge damage from behind.
+- Slashes also chip the arena and open pinatas. Rivals pick blades up and use them close by.
+
 ## Sound and music
 
+- **Narrator:** one deep arena voice for the whole match, heard and seen by everybody (rivals' feats too). A small voice machine in code (`proclaim`, `PHON`), our own
+  lines in `CALLS`: first pop, 2 to 6 pops in quick succession, 3 / 5 / 7 / 10 / 13 pops in a row, and ending a run of 5 or more. One line at a time, the
+  biggest first, with a large banner (`drawHerald`), and the music steps back. The host decides (`judge`). Do not use another game's lines.
 - All sound is made in code and goes through one limiter. Weapons sound by family (`VOICES`) with a pitch of their own;
   far ones are duller. Steps differ on cake, waffle and cloud. Jet boots and fast swings have a running sound.
 - **Voices:** every emote babbles in its own made-up voice with its own lines (`VOICE`) when hit, popping, picking up, popped or slamming. Quiet,
@@ -115,7 +138,7 @@ derringer, machine pistol, sawn-off, hand crossbow, flare gun. All in the `GUNS`
   damage numbers that add up, a tick that gets higher as the target weakens, "Blocked" on a shield.
 - **Taking hits:** red arcs around you point at the attacker, pink screen edges, a heartbeat glow at low health.
   Nearly popped fighters leak little hearts. After a pop: who did it, with what, and the view glides to them.
-- **Pops:** "You popped ...", double / triple / quad pops and streaks.
+- **Pops:** "You popped ..." for yourself; multi pops and streaks are the narrator's.
 - **Score feed** (`drawFeed`): under the scoreboard. Emote and name of who scored, a picture of the weapon or cause (with its name on wide screens), emote
   and name of who was popped. Lines with you in them are pink.
 - **Aiming:** the crosshair opens with spread, bloom and recoil; its ring shows ammo or reloading. "Low ammo" under you.
@@ -158,7 +181,8 @@ short text (`fitText`, `readFit`), and friends in a room see it. New things go a
 ## Controls
 
 - **Touch:** left thumb moves (push up to fly, down to drop, duck or use a cannon), right thumb aims and shoots (just holding
-  aims by itself), Bomb / Hook, Swap, Slam and gadget switch buttons.
+  aims by itself), Bomb / Hook, Swap, Melee, Slam and gadget switch buttons.
+- **Melee:** V, player 2 K, controller right bumper, touch Melee. **Slide:** down while running fast.
 - **Silly loot:** down beside it, or X (player 2: B, controller: left stick click, touch: the Wear it button).
 - **Keyboard and mouse:** A D move, hold W or Space to fly, S drop, duck or use a cannon, mouse aims and shoots, right click
   or G bomb or hook, T switches between them, Q / E / wheel swap, R reload, Ctrl or C slam, H help. F shoots with automatic aim, so no mouse is
@@ -166,7 +190,7 @@ short text (`fitText`, `readFit`), and friends in a room see it. New things go a
 - Ctrl with W closes a browser page, so the page asks first when Ctrl was pressed just before. C does the same slam without that.
 - **Player 2:** arrows, period or Enter shoots, slash bomb or hook, N switches, comma swap, M reload, right Ctrl or L slam.
 - **Controllers:** left stick, right stick aims, right trigger shoots, A or left trigger flies, B bomb or hook, left bumper slam,
-  Back or right stick click switches, Y or right bumper swap, X reload, Start pauses.
+  Back or right stick click switches, Y swap, right bumper melee, X reload, Start pauses.
 
 ## Multiplayer
 
@@ -232,13 +256,15 @@ them. Below it the fighter shows off on a little stage. Over the top on purpose.
   score feed with names and item, a few unique arena toys, bullets and effects with a style and several pictures each, many more movements, the help
   corner, one-off weapons with little ammo, tiny voice lines for the player alone, pickups that show what they are, retuned weapons
   and movement, dress up with head, body and 3 accessories, a menu theme and an over the top title.
+- Preg-B, moving about: recoil for each gun that can be used to move but is not over the top, a subtle polished stamina bar for flying, a melee button with a
+  knife and game-meme weapons (a hero sword that shoots you forwards), and more to play with in flying, falling, sliding and running.
 - Tactic-Al: a gadget switch between bombs and a swinging hook that cannot hold the ground, fireball mode from
   swing speed, and the scoreboard above the pop messages. Your own name always clear and highlighted, different music
   every round, and no harm after coming back until you move. The ribbon passes through terrain for full circles, holding jump reels in and spins you
   faster, moving on the ribbon is enough for fireball mode, and Ctrl lets go and slams down with damage on the way and around.
 - Big City Egg: super pink and girly, kawaii.
 - chum bucket pikky: jet boots, side view, loads of real-life weapon types, but clearly its own thing.
-  A reload bar with the time left next to your fighter.
+  A reload bar with the time left next to your fighter. A global narrator for multi pops and streaks, in the spirit of arena shooters.
 - Cool Piss Guy小便: a cartoon sitcom dad emote (built as Sofa Dad).
 
 ## Ideas for later

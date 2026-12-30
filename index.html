@@ -51,10 +51,13 @@
   #swapBtn { right: calc(86px + env(safe-area-inset-right)); }
   #toolBtn { right: calc(158px + env(safe-area-inset-right)); font-size: 12px; line-height: 1.1; }
   #slamBtn { right: calc(14px + env(safe-area-inset-right)); bottom: calc(230px + env(safe-area-inset-bottom)); background: #ffe08a; }
-  #gearBtn { right: calc(86px + env(safe-area-inset-right)); bottom: calc(230px + env(safe-area-inset-bottom)); font-size: 12px; line-height: 1.1; background: #e3d2ff; }
+  #meleeBtn { right: calc(86px + env(safe-area-inset-right)); bottom: calc(230px + env(safe-area-inset-bottom)); background: #bfe6ff; }
+  #gearBtn { right: calc(158px + env(safe-area-inset-right)); bottom: calc(230px + env(safe-area-inset-bottom)); font-size: 12px; line-height: 1.1; background: #e3d2ff; }
   @media (max-height: 480px) {
-    #slamBtn { right: calc(230px + env(safe-area-inset-right)); bottom: calc(158px + env(safe-area-inset-bottom)); }
-    #gearBtn { right: calc(302px + env(safe-area-inset-right)); bottom: calc(158px + env(safe-area-inset-bottom)); }
+    #slamBtn { right: calc(158px + env(safe-area-inset-right)); bottom: calc(158px + env(safe-area-inset-bottom)); }
+    #meleeBtn { right: calc(230px + env(safe-area-inset-right)); bottom: calc(158px + env(safe-area-inset-bottom)); }
+    #toolBtn { right: calc(302px + env(safe-area-inset-right)); }
+    #gearBtn { right: calc(374px + env(safe-area-inset-right)); bottom: calc(158px + env(safe-area-inset-bottom)); }
   }
   /* The help button: top right corner in the menu, next to the pause button while playing. */
   #helpBtn {
@@ -154,6 +157,7 @@
 <div id="safe" aria-hidden="true"></div>
 <button id="gearBtn" class="thumb" type="button" tabindex="-1" hidden>Wear</button>
 <button id="slamBtn" class="thumb" type="button" tabindex="-1" hidden>Slam</button>
+<button id="meleeBtn" class="thumb" type="button" tabindex="-1" hidden>Melee</button>
 <button id="toolBtn" class="thumb" type="button" tabindex="-1" hidden>Use hook</button>
 <button id="swapBtn" class="thumb" type="button" tabindex="-1" hidden>Swap</button>
 <button id="bombBtn" class="thumb" type="button" tabindex="-1" hidden>Bomb</button>
@@ -165,7 +169,7 @@
   <div class="sheet">
     <div class="top">
       <canvas id="preview" width="320" height="320" aria-hidden="true"></canvas>
-      <p>Jet boots, big bows and 33 weapons. Pop your friends!</p>
+      <p>Jet boots, 33 weapons and a butter knife. Pop your friends!</p>
     </div>
     <div id="who" class="row" role="group" aria-label="Which player to dress up"></div>
     <div id="tabs" role="group" aria-label="Menu pages"></div>
@@ -442,6 +446,7 @@ for (const s of BUILT_IN) {
 
 // ---------- Weapons ----------
 // dmg per hit, gap = seconds between shots, load = reload seconds, pref = distance rivals like to keep.
+// recoil: how hard one shot pushes the shooter the other way. 10 to 30 is a nudge, 100 a shove, 200 and up lifts you off the floor.
 // art: c colour, a accent, L/H body, B/T barrel, n barrels, s stock, m magazine, x extras.
 function gun(slot, id, name, type, dmg, gap, mag, loadT, speed, spread, opt, art) {
   const w = Object.assign({ slot, id, name, type, dmg, gap, mag, load: loadT, speed, spread, pellets: 1, grav: 0, boom: 0,
@@ -465,13 +470,13 @@ const GUNS = [
   gun('main', 'party', 'Party Popper', 'Automatic shotgun', 7, 0.34, 8, 2.4, 1100, 0.18, { pellets: 7, life: 0.36, pref: 130, far: 360, recoil: 85 }, { c: MNT, a: HOT, L: 24, H: 10, B: 13, T: 5, s: 1, m: 'd' }),
   gun('main', 'scoop', 'Double Scoop', 'Double-barrel shotgun', 11, 0.28, 2, 1.5, 1150, 0.165, { pellets: 9, life: 0.35, pref: 110, far: 340, recoil: 250 }, { c: PCH, a: PK, L: 14, H: 9, B: 26, T: 4, n: 2, s: 1, m: '' }),
   gun('main', 'rodeo', 'Rodeo Rose', 'Lever-action rifle', 52, 0.56, 8, 2.1, 1900, 0.006, { pref: 420, far: 880, recoil: 70 }, { c: CRM, a: CHO, L: 18, H: 8, B: 25, T: 3, s: 1, m: '', x: 'lever' }),
-  gun('main', 'swan', 'Swan Song', 'Bolt-action sniper', 86, 1.18, 5, 2.3, 2700, 0.002, { pref: 560, far: 1100, recoil: 120 }, { c: '#ffffff', a: PK, L: 24, H: 8, B: 27, T: 3, s: 1, m: 's', x: 'scope' }),
+  gun('main', 'swan', 'Swan Song', 'Bolt-action sniper', 86, 1.18, 5, 2.3, 2700, 0.002, { pref: 560, far: 1100, recoil: 160 }, { c: '#ffffff', a: PK, L: 24, H: 8, B: 27, T: 3, s: 1, m: 's', x: 'scope' }),
   gun('main', 'bigswan', 'Big Swan .50', 'Giant one-pop sniper', 130, 1.7, 3, 3.2, 2800, 0.001, { pref: 600, far: 1200, recoil: 320, slow: 0.86 }, { c: LIL, a: HOT, L: 29, H: 11, B: 30, T: 4, s: 1, m: 'b', x: 'scope bipod' }),
   gun('main', 'cake', 'Layer Cake', 'Light machine gun', 12, 0.085, 80, 3.4, 1450, 0.045, { slow: 0.85, recoil: 26, bloom: 0.05 }, { c: CRM, a: HOT, L: 29, H: 11, B: 18, T: 4, s: 1, m: 'b', x: 'bipod' }),
   gun('main', 'merry', 'Merry-Go-Minigun', 'Minigun, spins up first', 9, 0.05, 150, 4.3, 1450, 0.08, { slow: 0.74, spin: 0.6, recoil: 15, bloom: 0.02 }, { c: HOT, a: CRM, L: 22, H: 14, B: 24, T: 4, n: 3, s: 0, m: 'd' }),
   gun('main', 'bonbon', 'Bonbon Launcher', 'Grenade launcher', 66, 0.72, 6, 2.7, 820, 0.015, { kind: 'bonbon', grav: 700, boom: 95, life: 3, pref: 330, far: 560, recoil: 110 }, { c: MNT, a: LIL, L: 21, H: 9, B: 13, T: 9, s: 1, m: 'd' }),
   gun('main', 'letter', 'Love Letter', 'Rocket launcher', 98, 1, 1, 2.1, 780, 0.005, { kind: 'rocket', boom: 125, life: 3, pref: 400, far: 760, recoil: 170, slow: 0.88 }, { c: PK, a: HOT, L: 32, H: 13, B: 12, T: 10, s: 0, m: '', x: 'flare sight' }),
-  gun('main', 'smores', "S'more Maker", 'Flamethrower', 4.8, 0.04, 100, 2.7, 680, 0.13, { kind: 'flame', life: 0.55, pref: 90, far: 210, recoil: 4, slow: 0.92 }, { c: PCH, a: HOT, L: 22, H: 8, B: 16, T: 5, s: 0, m: '', x: 'tank flare' }),
+  gun('main', 'smores', "S'more Maker", 'Flamethrower', 4.8, 0.04, 100, 2.7, 680, 0.13, { kind: 'flame', life: 0.55, pref: 90, far: 210, recoil: 10, slow: 0.92 }, { c: PCH, a: HOT, L: 22, H: 8, B: 16, T: 5, s: 0, m: '', x: 'tank flare' }),
   gun('side', 'peach', 'Peach Pistol', '9mm pistol', 18, 0.17, 15, 1, 1400, 0.016, { pref: 240 }, { c: PCH, a: HOT, L: 13, H: 7, B: 5, T: 3, s: 0, m: '' }),
   gun('side', 'rosy', 'Rosy Revolver', 'Six-shot revolver', 44, 0.42, 6, 1.6, 1700, 0.007, { pref: 300, recoil: 60 }, { c: PK, a: CHO, L: 11, H: 7, B: 13, T: 4, s: 0, m: 'k' }),
   gun('side', 'cherries', 'Twin Cherries', 'Two pistols at once', 13, 0.115, 24, 1.8, 1300, 0.042, { pref: 220 }, { c: HOT, a: MNT, L: 12, H: 6, B: 5, T: 3, s: 0, m: '', two: true }),
@@ -479,7 +484,7 @@ const GUNS = [
   gun('side', 'giggle', 'Giggle Gun', 'Machine pistol', 8, 0.062, 22, 1.3, 1200, 0.075, { pref: 170, recoil: 12, bloom: 0.1 }, { c: LIL, a: PK, L: 15, H: 8, B: 5, T: 3, s: 0, m: 's' }),
   gun('side', 'stubby', 'Stubby', 'Sawn-off shotgun', 9, 0.3, 2, 1.4, 1000, 0.24, { pellets: 8, life: 0.28, pref: 90, far: 250, recoil: 190 }, { c: CHO, a: PK, L: 11, H: 8, B: 11, T: 4, n: 2, s: 0, m: '' }),
   gun('side', 'cupid', 'Cupid Crossbow', 'Hand crossbow', 62, 0.2, 1, 0.85, 1250, 0.004, { kind: 'bolt', grav: 250, life: 2, pref: 330 }, { c: PK, a: HOT, L: 24, H: 5, B: 3, T: 2, s: 0, m: '', x: 'bow' }),
-  gun('side', 'flare', 'Sparkle Flare', 'Flare gun, burns a while', 28, 0.2, 1, 1.2, 980, 0.008, { kind: 'flare', grav: 200, life: 2, burn: 3, pref: 280 }, { c: '#ff8a5c', a: CRM, L: 11, H: 8, B: 8, T: 7, s: 0, m: '' }),
+  gun('side', 'flare', 'Sparkle Flare', 'Flare gun, burns a while', 28, 0.2, 1, 1.2, 980, 0.008, { kind: 'flare', grav: 200, life: 2, burn: 3, pref: 280, recoil: 55 }, { c: '#ff8a5c', a: CRM, L: 11, H: 8, B: 8, T: 7, s: 0, m: '' }),
 ];
 const MAINS = GUNS.filter((w) => w.slot === 'main'), SIDES = GUNS.filter((w) => w.slot === 'side');
 // One-off weapons. Found in the arena, never in the menu. They cannot be reloaded: when the shots are gone, so is the weapon.
@@ -507,8 +512,25 @@ const LOOKS = {
   flare: ['flare', '#ff8a3d', '#fff3c4', 'smoke', 'spark'], sprinkler: ['sprinkle', '#6fe0c4', '#ffd23f', 'rings', 'sugar'],
   jitter: ['zap', '#4fc3ff', '#fff27a', 'cross', 'spark'], bubble: ['bubble', '#9fe0ff', '#ffb3dc', 'curl', 'sugar'], crescent: ['crescent', '#e8a552', '#ffe0a8', 'none', 'crumb'],
   hole: ['hole', '#3a1420', '#ff3d5e', 'smoke', 'crumb'], boop: ['boop', '#ff3d5e', '#ffffff', 'none', 'spark'],
+  beam: ['moon', '#6fd8ff', '#ffffff', 'none', 'spark'],
 };
 const lookOf = (w) => (w && LOOKS[w.id]) || LOOKS.blossom;
+
+// ---------- Melee ----------
+// Everybody carries the first one. The others lie about in the arena and are kept until their owner is popped.
+// reach and arc: how far and how wide a slash goes. gap: seconds until the next, dur: seconds one takes. dash: how fast it
+// throws you forwards. push: how far they fly. hop: bounce when slashing down. back: damage from behind. beam: throws a wave
+// at full health. len: how long it is drawn. hz: pitch of the swing. New ones go at the END, rooms name them by number.
+const BLADES = [
+  { id: 'butter', name: 'Butter Knife', dmg: 28, reach: 48, arc: 1.8, gap: 0.33, dur: 0.17, dash: 170, push: 150, len: 31, hz: 2600, color: '#ffe9a8', tip: 'Quick little swipes. Everybody has one' },
+  { id: 'alone', name: 'Go-Alone Sword', dmg: 42, reach: 67, arc: 2.3, gap: 0.6, dur: 0.24, dash: 840, push: 260, len: 49, hz: 1700, beam: true, color: '#8fe8ff', tip: 'The slash shoots you forwards. Full health throws a wave' },
+  { id: 'bonk', name: 'Bonk Bat', dmg: 34, reach: 60, arc: 2.4, gap: 0.7, dur: 0.25, dash: 140, push: 1050, len: 44, hz: 700, blunt: true, color: '#ffc46b', tip: 'BONK! Sends rivals flying' },
+  { id: 'huge', name: 'Unreasonable Sword', dmg: 76, reach: 98, arc: TAU, gap: 1.15, dur: 0.5, dash: 300, push: 480, len: 82, hz: 420, color: '#c9d4ff', tip: 'Far too big. One slow spin hits everyone near you' },
+  { id: 'shovel', name: 'Respect Shovel', dmg: 38, reach: 62, arc: 1.9, gap: 0.5, dur: 0.22, dash: 160, push: 240, len: 48, hz: 1000, hop: 800, blunt: true, color: '#d6e2ff', tip: 'Aim down to bounce off floors and heads. Pays respects' },
+  { id: 'sus', name: 'Sus Spatula', dmg: 26, reach: 52, arc: 1.7, gap: 0.42, dur: 0.18, dash: 400, push: 70, len: 36, hz: 2100, back: 105, color: '#ff9db0', tip: 'Nobody suspects it. Huge damage from behind' },
+];
+// The wave of the sword is a shot like any other, only without a gun.
+const BEAM = gun('fixed', 'beam', 'Go-Alone Sword', 'Wave', 22, 0, 1, 1, 900, 0, { life: 0.5, recoil: 0, bloom: 0 }, { c: LIL, a: HOT, L: 10, H: 6, B: 4, T: 3, s: 0, m: '' });
 
 // ---------- Silly things to wear ----------
 // Lying about in the arena, and only worn by people who choose to. Each changes how you play and falls apart in a minute.
@@ -570,7 +592,7 @@ function floorBelow(x, y) {
 
 // A mounted gun anyone can use. It never runs out, but has to cool down.
 const TURRET = gun('fixed', 'sprinkler', 'Sprinkle Cannon', 'Mounted gun', 12, 0.07, 70, 3.5, 1650, 0.045, { pref: 420, far: 950, recoil: 0 }, { c: HOT, a: CRM, L: 27, H: 12, B: 22, T: 4, n: 2, s: 0, m: 'b' });
-const ARMS = GUNS.concat(SPECIALS, [TURRET]); // everything that shoots, so a room can name a weapon by its number
+const ARMS = GUNS.concat(SPECIALS, [TURRET, BEAM]); // everything that shoots, so a room can name a weapon by its number
 
 function sample(pts, x) {
   for (let i = 1; i < pts.length; i++) {
@@ -1047,7 +1069,7 @@ const SKILLS = [
 const setup = { n: 1, bots: 5, skill: 0, mode: 'ffa', party: true, map: 0, players: [] };
 // The room this device is in, if any. See "Online play" further down.
 const net = { on: false, ready: false, ws: null, code: '', id: 0, host: 0, peers: new Map(), mode: 'ffa', bots: 0, skill: 0,
-  ev: [], cnt: [0, 0, 0, 0, 0, 0], sendT: 0, heard: 0, wait: 0, back: '', ticker: null };
+  ev: [], cnt: [0, 0, 0, 0, 0, 0, 0], sendT: 0, heard: 0, wait: 0, back: '', ticker: null };
 // True on the device that decides what happens: always when playing offline, and for the host of a room.
 const hosting = () => !net.on || net.id === net.host;
 // The rules in force right now: the menu's own, or the room's.
@@ -1252,6 +1274,7 @@ const sfx = {
     if (w.kind === 'hole') { tone(320, 46, 0.6, 'sine', 0.26 * v); hiss(0.5, 1500, 0.1 * v, { to: 120 }); return; }
     if (w.kind === 'boop') { tone(140, 720, 0.12, 'triangle', 0.16 * v); tone(720, 520, 0.16, 'sine', 0.08 * v, 0.1); return; }
     if (w.kind === 'bonbon') { tone(170, 60, 0.16, 'sine', 0.3 * v); hiss(0.06, 1200 * dull, 0.12 * v); tone(90, 420, 0.05, 'sine', 0.07 * v, 0.1); return; }
+    if (w.id === 'beam') { [988, 1480, 1976].forEach((f, i) => tone(f, f * 1.3, 0.12, 'triangle', 0.07 * v, i * 0.03)); return; }
     if (w.kind === 'rocket') { hiss(0.7, 700 * dull, 0.26 * v, { to: 2400 }); tone(110, 50, 0.3, 'sawtooth', 0.08 * v); return; }
     if (v > 0.35 && real()) { realShot(w, v); return; }
     const s = VOICES[VOICE_OF[w.id]] || VOICES.rifle, b = s.body;
@@ -1303,7 +1326,13 @@ const sfx = {
   paper(x, y) { const v = near(x, y); for (let i = 0; i < 2; i++) hiss(0.05, rand(2200, 3600), 0.08 * v, { type: 'bandpass', q: 1.3, delay: i * 0.04 }); },
   party(x, y) { const v = near(x, y); hiss(0.3, 3000, 0.2 * v, { to: 500 }); [784, 988, 1175, 1568].forEach((f, i) => tone(f, f * 1.02, 0.14, 'triangle', 0.11 * v, 0.05 + i * 0.06)); },
   halo(x, y) { const v = near(x, y); [659, 988, 1319].forEach((f, i) => tone(f, f * 1.12, 0.16, 'sine', 0.1 * v, i * 0.045)); },
+  // Melee: the swing (hz: small blades hiss, big ones whoosh), then a chop when it lands
+  slice(x, y, hz) { const v = near(x, y), long = hz < 800 ? 0.34 : 0.15; hiss(long, hz * rand(0.92, 1.08), 0.2 * v, { type: 'bandpass', q: 1.1, to: hz * 2.6 }); if (hz > 1500) tone(hz * 1.4, hz * 1.9, 0.09, 'triangle', 0.045 * v, 0.02); else tone(hz * 0.3, hz * 0.16, long, 'sine', 0.12 * v); },
+  chop(x, y) { const v = near(x, y); hiss(0.05, 3200, 0.22 * v, { type: 'bandpass', q: 0.9 }); hiss(0.09, 700, 0.18 * v, { delay: 0.015 }); tone(290, 95, 0.11, 'triangle', 0.18 * v); },
   // For one person's own ears
+  blade() { tone(1400, 2300, 0.2, 'triangle', 0.09); hiss(0.22, 4200, 0.09, { type: 'bandpass', q: 2.2, to: 8200 }); [784, 1175].forEach((f, i) => tone(f, f * 1.01, 0.14, 'square', 0.03, 0.14 + i * 0.08)); },
+  skid() { hiss(0.42, 1500, 0.13, { type: 'bandpass', q: 0.9, to: 420 }); tone(330, 190, 0.12, 'triangle', 0.05); },
+  swoop() { hiss(0.4, 500, 0.17, { type: 'bandpass', q: 0.8, to: 2400 }); tone(180, 480, 0.24, 'sine', 0.09); },
   special() { hiss(0.2, 5000, 0.06, { type: 'highpass' }); [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f * 1.03, 0.16, 'square', 0.03, i * 0.05)); },
   dizzy() { for (let i = 0; i < 5; i++) tone(900 - i * 90, 1100 - i * 90, 0.09, 'sine', 0.07, i * 0.08); },
   swap() { clack(0, 1900, 0.09); },
@@ -1410,6 +1439,103 @@ function speak(f, mood, odds) {
   babble(v, text);
 }
 
+// ----- The narrator: one big booming voice that everybody in the match hears -----
+// A small voice machine of our own: a buzz (the vocal cords) and a hiss (the breath) go through four filters that move from
+// sound to sound like a mouth does. A line is written as sounds. * makes one loud and long, | is a gap between words.
+// Each sound: three mouth shapes in Hz, then how much voice, how much breath, pitch of the breath, seconds (0: a normal vowel).
+const PHON = {
+  AA: [730, 1090, 2440], AE: [660, 1720, 2410], AH: [640, 1190, 2390], AO: [570, 840, 2410], EH: [530, 1840, 2480], ER: [490, 1350, 1690], IH: [390, 1990, 2550], IY: [270, 2290, 3010], UH: [440, 1020, 2240], UW: [300, 870, 2240],
+  L: [360, 1250, 2700, 0.6, 0, 0, 0.075], R: [320, 1060, 1400, 0.65, 0, 0, 0.085], W: [290, 610, 2150, 0.6, 0, 0, 0.08], Y: [260, 2200, 3000, 0.55, 0, 0, 0.06], M: [250, 1000, 2100, 0.4, 0, 0, 0.09], N: [260, 1500, 2500, 0.42, 0, 0, 0.085], NG: [260, 2000, 2600, 0.42, 0, 0, 0.11],
+  S: [320, 1700, 2600, 0, 0.24, 6400, 0.12], SH: [320, 1800, 2500, 0, 0.3, 2900, 0.14], F: [320, 1100, 2200, 0, 0.12, 4800, 0.1], TH: [320, 1500, 2500, 0, 0.09, 5600, 0.09], V: [300, 1100, 2200, 0.4, 0.05, 4500, 0.07], DH: [300, 1500, 2500, 0.45, 0.04, 5200, 0.05],
+  hush: [0, 0, 0, 0, 0, 0, 0.055], hum: [220, 1000, 2200, 0.2, 0, 0, 0.045], gap: [0, 0, 0, 0, 0, 0, 0.07],
+  p: [500, 900, 2200, 0, 0.32, 900, 0.028], t: [400, 1800, 2700, 0, 0.32, 5200, 0.032], k: [400, 1900, 2400, 0, 0.34, 2100, 0.034], b: [420, 900, 2200, 0.7, 0.1, 900, 0.016], d: [400, 1700, 2600, 0.7, 0.12, 4200, 0.016], g: [380, 1800, 2300, 0.7, 0.12, 2100, 0.018],
+};
+// Sounds that are really two after each other
+const TWO = { AY: ['AA', 'IY'], EY: ['EH', 'IY'], OW: ['AO', 'UH'], AW: ['AA', 'UH'], P: ['hush', 'p'], T: ['hush', 't'], K: ['hush', 'k'], B: ['hum', 'b'], D: ['hum', 'd'], G: ['hum', 'g'], '|': ['gap'] };
+// What it can say: the words on the screen, how they sound, how big a deal it is, and a small line below. Rooms name them by
+// number, so new ones go at the END. 1 to 5 are for several pops in quick succession, 6 to 10 for pops in a row.
+const CALLS = [
+  ['FIRST POP!', 'F ER* S T | P AA* P', 1, ''],
+  ['DOUBLE POP!', 'D AH* B AH L | P AA* P', 2, '2 in a flash'], ['TRIPLE POP!', 'T R IH* P AH L | P AA* P', 3, '3 in a flash'], ['QUAD POP!', 'K W AA* D | P AA* P', 4, '4 in a flash'],
+  ['POP PARTY!', 'P AA* P | P AA* R T IY', 5, '5 in a flash'], ['TOTAL SUGAR CRASH!', 'T OW* T AH L | SH UH* G ER | K R AE* SH', 6, 'Nobody is safe'],
+  ['GETTING STICKY!', 'G EH* T IH NG | S T IH* K IY', 2, '3 in a row'], ['SWEET AND RUTHLESS!', 'S W IY* T | AE N D | R UW* TH L EH S', 3, '5 in a row'], ['FROSTED FURY!', 'F R AO* S T IH D | F Y UH* R IY', 4, '7 in a row'],
+  ['UNWRAPPABLE!', 'AH N | R AE* P AH B AH L', 5, '10 in a row'], ['CROWN OF THE RIOT!', 'K R AW* N | AH V | DH AH | R AY* AH T', 6, '13 in a row'],
+  ['PARTY OVER!', 'P AA* R T IY | OW* V ER', 3, 'Ended a long run'],
+];
+const STREAKS = { 3: 6, 5: 7, 7: 8, 10: 9, 13: 10 };
+let throat = null; // the curve that makes it growl a little
+// Says one line and tells how many seconds that takes.
+function proclaim(say, rank) {
+  if (!ac || muted || ac.state !== 'running') return 1.2;
+  const now = ac.currentTime, t0 = now + 0.14, hz = 90, list = [];
+  for (const raw of say.split(' ')) {
+    const big = raw.endsWith('*'), s = big ? raw.slice(0, -1) : raw, parts = TWO[s] || [s];
+    for (const n of parts) { const p = PHON[n]; if (p) list.push({ p, big, d: p[6] || 0.105 * (big ? 1.9 : 1) * (parts.length > 1 ? 0.66 : 1) }); }
+  }
+  if (!throat) { throat = new Float32Array(256); for (let i = 0; i < 256; i++) throat[i] = Math.tanh((i / 127.5 - 1) * 3); }
+  const end = t0 + list.reduce((s, o) => s + o.d, 0), voice = ac.createGain(), breath = ac.createGain(), sum = ac.createGain(), growl = ac.createWaveShaper(), loud = ac.createGain(), wet = ac.createGain();
+  growl.curve = throat; loud.gain.value = 0.34; wet.gain.value = 0.8;
+  sum.connect(growl).connect(loud).connect(out); loud.connect(wet).connect(echo);
+  voice.gain.setValueAtTime(0, now); breath.gain.setValueAtTime(0, now);
+  // Two cords slightly out of tune, and a deep one an octave below
+  const cords = [['sawtooth', 1, 0.5], ['sawtooth', 1.013, 0.4], ['square', 0.5, 0.16]].map(([type, k, vol]) => {
+    const o = ac.createOscillator(), v = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(hz * k, now); v.gain.value = vol; o.connect(v).connect(voice); o.start(now); o.stop(end + 0.5);
+    return { o, k };
+  });
+  const mouth = [[600, 6, 1.1], [1200, 8, 1.7], [2400, 10, 2], [3500, 9, 1.2]].map(([f, q, vol]) => {
+    const b = ac.createBiquadFilter(), v = ac.createGain();
+    b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f, now); v.gain.value = vol; voice.connect(b).connect(v).connect(sum);
+    return b;
+  });
+  const chest = ac.createBiquadFilter(), cv = ac.createGain(), air = ac.createBufferSource(), af = ac.createBiquadFilter();
+  chest.type = 'lowpass'; chest.frequency.value = 170; cv.gain.value = 0.35; voice.connect(chest).connect(cv).connect(sum);
+  air.buffer = noiseBuf; air.loop = true; af.type = 'bandpass'; af.Q.value = 1; af.frequency.setValueAtTime(3000, now); air.connect(af).connect(breath).connect(sum); air.start(now); air.stop(end + 0.5);
+  let at = t0;
+  list.forEach(({ p, big, d }, n) => {
+    const v = p[3] === undefined ? 1 : p[3], b = p[4] || 0, up = big ? 1.36 - 0.2 * n / list.length : 1.06 - 0.16 * n / list.length;
+    if (p[0]) for (let i = 0; i < 3; i++) mouth[i].frequency.setTargetAtTime(p[i], at, 0.018);
+    voice.gain.setTargetAtTime(v * (big ? 1.2 : 0.95), at, 0.01); breath.gain.setTargetAtTime(b, at, 0.004);
+    if (b) af.frequency.setValueAtTime(p[5], at);
+    for (const c of cords) c.o.frequency.setTargetAtTime(hz * c.k * up, at, 0.045);
+    at += d;
+  });
+  voice.gain.setTargetAtTime(0, end, 0.03); breath.gain.setTargetAtTime(0, end, 0.02);
+  // A drum hit before it speaks, more notes the bigger it is, and the band steps back for a moment.
+  ring(150, 40, 0.35, 'sine', 0.34, now, out, true);
+  for (let i = 0; i < rank; i++) ring(392 * Math.pow(1.19, i), 396 * Math.pow(1.19, i), 0.16, 'triangle', 0.09, now + i * 0.045, out, true);
+  band.gain.cancelScheduledValues(now); band.gain.setTargetAtTime(0.12, now, 0.05); band.gain.setTargetAtTime(0.36, end, 0.25);
+  return end - now;
+}
+// Who did what, one line at a time: herald is on now, heralds wait their turn (two at most, the biggest first).
+let herald = null, heralds = [];
+function hushHerald() { herald = null; heralds = []; }
+function narrate(who, n) {
+  if (!CALLS[n]) return;
+  // A triple pop makes a double pop that is still waiting old news.
+  heralds = heralds.filter((h) => h.who !== who || (h.n >= 1 && h.n <= 5) !== (n >= 1 && n <= 5));
+  heralds.push({ who, n, name: who.name, color: rules.mode === 'team' ? ['#d92c7a', '#2f6fd0'][who.team] : '#d92c7a', t: 0, life: 1.6 });
+  heralds.sort((a, b) => CALLS[b.n][2] - CALLS[a.n][2]);
+  heralds.length = Math.min(heralds.length, 2);
+}
+function runHerald(dt) {
+  if (herald) { herald.t += dt; if (herald.t > herald.life) herald = null; }
+  for (const h of heralds) h.t += dt;
+  heralds = heralds.filter((h) => h.t < 3.2);
+  if (herald || !heralds.length) return;
+  herald = heralds.shift(); herald.t = 0;
+  herald.life = Math.max(1.6, proclaim(CALLS[herald.n][1], CALLS[herald.n][2]) + 0.4);
+}
+// On the device that decides, after a pop. ended: how many in a row the popped one had.
+function judge(from, ended) {
+  const list = [];
+  if (from.multi > 1) list.push(Math.min(6, from.multi) - 1);
+  if (STREAKS[from.streak]) list.push(STREAKS[from.streak]);
+  if (ended >= 5) list.push(11);
+  if (!list.length && fighters.reduce((n, f) => n + f.score, 0) === 1) list.push(0);
+  for (const n of list) { narrate(from, n); tell('a', from.nid, n); }
+}
+
 // ----- Music: every round plays a tune of its own -----
 // Ten bands with their own speed, scale, chords, beat and instruments. The melody is made up anew for every round, and
 // the band changes every round, so two rounds after each other never sound alike. A room hears the same tune everywhere.
@@ -1492,7 +1618,7 @@ const shoulder = (f) => 25 - 8 * f.low;                          // height of th
 const unit = (f) => (f.mount ? f.mount.u : f.guns[f.cur]);       // what the fighter is shooting with right now
 let mode = 'menu', fighters = [], shots = [], items = [], bits = [], feed = [], nums = []; // nums: damage numbers
 let nextNid = 1, itemId = 0; // fighters and treats are numbered so a room can talk about them
-let clock = 0, itemT = 0, gearT = 0, ending = -1, teamScore = [0, 0], shake = 0;
+let clock = 0, itemT = 0, gearT = 0, bladeT = 0, ending = -1, teamScore = [0, 0], shake = 0;
 // Never-ending rounds: which round this is, seconds left of the break, and who won the last one.
 let roundNo = 1, breakT = 0, roundTitle = '';
 const BREAK_TIME = 7;
@@ -1517,8 +1643,15 @@ function makeFighter(skin, human, team, main, side) {
     // fit: head, outfit and accessories. bloom: how far the aim has opened up. dash: 0 to 1, up to a full sprint.
     // slam: seconds left of a slam (0 when not), pole: the candy pole they hold, stun and trap: seconds left without control.
     fit: human === -1 ? randomFit() : readFit(''), bloom: 0, dash: 0, slam: 0, slamT: 0, slamY: 0, slamHit: [], pole: null, poleT: 0, stun: 0, trap: 0, numb: 0,
+    // skate: seconds of slippery feet after a shove. slide: 1 while sliding, slideT: until the next one gives a push. soar: 0 to 1, speed built up in the air.
+    skate: 0, slide: 0, slideT: 0, soar: 0,
+    // blade: which of BLADES, cut: seconds until the next slash, cutAsk: a press that is still waiting, cuts: slashes since leaving the floor.
+    // slash: the one going on, { n, t, a, dir, hit, wall }, side: which way round the last one went.
+    blade: 0, cut: 0, cutAsk: 0, cuts: 0, slash: null, side: 1,
+    // The flying stamina bar: how visible it is, what it shows, and the pale part that lags behind.
+    fuelA: 0, fuelS: 1, fuelLag: 1,
     line: null, got: null, card: null, flashV: 0, bare: false, pic: null, picW: 0, picH: 0,
-    in: { mx: 0, up: false, down: false, fire: false, swap: false, nade: false, reload: false, tool: false, gear: false, slam: false },
+    in: { mx: 0, up: false, down: false, fire: false, swap: false, nade: false, reload: false, tool: false, gear: false, slam: false, melee: false },
     bot: human === -1 ? newBot() : null,
   };
 }
@@ -1539,6 +1672,7 @@ function spawn(f) {
   Object.assign(f, { x: bestSpot.x, y: bestSpot.y, vx: 0, vy: 0, hp: 100, fuel: 1, dry: false, cur: 0, gap: 0.2, load: 0, burst: 0, spin: 0,
     wear: null, tip: 0, zip: 0, honkT: 1, inLift: false, safe: true,
     bloom: 0, dash: 0, slam: 0, slamT: 0, pole: null, poleT: 0, stun: 0, trap: 0, numb: 0, got: null,
+    skate: 0, slide: 0, slideT: 0, soar: 0, blade: 0, cut: 0, cutAsk: 0, cuts: 0, slash: null, fuelA: 0, fuelS: 1, fuelLag: 1,
     nades: 3, dead: 0, shield: 1, burn: 0, rush: 0, face: bestSpot.x < WW / 2 ? 1 : -1, on: false, jet: false,
     low: 0, mount: null, tag: null, tagT: 0, flash: 0, an: newAnim(), hook: null, fling: 0, blaze: 0, singe: 0, pains: [], sting: 0, slayer: null });
   if (f.bot) { f.bot.way = null; f.bot.wayT = 0; }
@@ -1597,8 +1731,8 @@ function roster() {
 function beginRound() {
   shots = []; items = []; bits = []; feed = []; nums = [];
   if (map.worn) mend();
-  newTune();
-  clock = 0; itemT = 6; gearT = 2.5; ending = -1; breakT = 0; teamScore = [0, 0]; shake = 0;
+  newTune(); hushHerald();
+  clock = 0; itemT = 6; gearT = 2.5; bladeT = 4; ending = -1; breakT = 0; teamScore = [0, 0]; shake = 0;
   for (const t of map.turrets) { t.user = null; t.u.ammo = TURRET.mag; }
   for (const s of map.spots) { s.item = null; s.t = rand(0.5, 3); }
   freshToys();
@@ -1631,9 +1765,9 @@ function setMode(m) {
   $('quitBtn').textContent = net.on ? 'Leave the room' : 'Back to menu';
   roomNote();
   if (m === 'pause' && !net.on) chips($('joinRow'), [[1, '1'], [2, '2'], [3, '3'], [4, '4']], rules.n, setPlayers);
-  if (m === 'menu') { fighters = []; shots = []; items = []; bits = []; feed = []; nums = []; setMap(MAPS[setup.map]); for (const t of map.turrets) t.user = null; freshToys(); playTheme(); titleAt = 0; }
+  if (m === 'menu') { fighters = []; shots = []; items = []; bits = []; feed = []; nums = []; setMap(MAPS[setup.map]); for (const t of map.turrets) t.user = null; freshToys(); hushHerald(); playTheme(); titleAt = 0; }
 }
-function thumbs() { $('bombBtn').hidden = $('swapBtn').hidden = $('toolBtn').hidden = $('slamBtn').hidden = !(touchMode && mode === 'play'); $('gearBtn').hidden = true; }
+function thumbs() { $('bombBtn').hidden = $('swapBtn').hidden = $('toolBtn').hidden = $('meleeBtn').hidden = $('slamBtn').hidden = !(touchMode && mode === 'play'); $('gearBtn').hidden = true; }
 function soundLabel() { $('soundBtn').textContent = $('menuSound').textContent = 'Sound: ' + (muted ? 'off' : 'on'); }
 
 function finish() {
@@ -1696,7 +1830,6 @@ function hitFx(from, f, dmg, blocked) {
     }
   }
 }
-const MULTI = ['', '', 'Double pop!', 'Triple pop!', 'Quad pop!', 'POP PARTY!'];
 function popFx(f, from, how) {
   // One line of the score feed: who scored, with what, on whom.
   const who = (o) => ({ name: o.name, img: o.skin.img, team: o.team, mine: o.human >= 0 });
@@ -1716,7 +1849,7 @@ function popFx(f, from, how) {
   if (from.human < 0) return;
   speak(from, 'pop', 0.75);
   from.popMark = 0.45; from.mark = 0; from.markOn = f;
-  from.call = { t: 0, a: 'You popped ' + f.name, b: from.multi > 1 ? MULTI[Math.min(5, from.multi)] : from.streak > 2 ? from.streak + ' in a row!' : '' };
+  from.call = { t: 0, a: 'You popped ' + f.name, b: from.multi < 2 && from.streak > 2 && !STREAKS[from.streak] ? from.streak + ' in a row!' : '' }; // the big moments belong to the narrator
   sfx.popped(from.multi);
 }
 function boomFx(x, y, rad) {
@@ -1761,13 +1894,15 @@ function hurt(f, dmg, from, how) {
   if (f.hp <= 0) popFighter(f, from, how);
 }
 function popFighter(f, from, how) {
-  const real = !!from && from !== f;
+  const real = !!from && from !== f, ended = f.streak;
   popFx(f, real ? from : null, how); tell('p', f.nid, real ? from.nid : 0, how);
   if (f.wear && f.wear.t > 12) layDown(f); // somebody else can have what is left of it
-  Object.assign(f, { wear: null, safe: false, dead: 2.6, falls: f.falls + 1, hp: 0, jet: false, rush: 0, hearts: 0, burn: 0, mount: null, hook: null, fling: 0, blaze: 0, slam: 0, pole: null, stun: 0, trap: 0, got: null });
+  if (f.blade) items.push(newItem('blade', f.x, f.y - 30, { w: f.blade, vx: rand(-90, 90), vy: -260, rest: false }));
+  Object.assign(f, { blade: 0, slash: null, slide: 0, wear: null, safe: false, dead: 2.6, falls: f.falls + 1, hp: 0, jet: false, rush: 0, hearts: 0, burn: 0, mount: null, hook: null, fling: 0, blaze: 0, slam: 0, pole: null, stun: 0, trap: 0, got: null });
   if (real) {
     from.score++;
     if (rules.mode === 'team') teamScore[from.team]++;
+    judge(from, ended);
   }
   for (let i = 0; i < 3; i++) items.push({ kind: 'heart', x: f.x, y: f.y - 30, vx: rand(-160, 160), vy: rand(-320, -160), t: 0, rest: false });
   const top = rules.mode === 'team' ? Math.max(teamScore[0], teamScore[1]) : real ? from.score : 0;
@@ -1797,9 +1932,115 @@ function fire(f) {
     if (u.ammo <= 0) f.burst = 0;
     f.gap = f.burst > 0 ? 0.06 : w.gap;
   } else f.gap = w.gap;
-  if (!has(f, 'cape')) { f.vx -= Math.cos(f.aim) * w.recoil; f.vy -= Math.sin(f.aim) * w.recoil * 0.6; } // both ways at once cancels out
+  recoil(f, w);
   shoot(f, w); tell('f', f.nid, Math.round(f.aim * 1000), ARMS.indexOf(w));
 }
+// Every shot pushes the shooter the other way. In the air it counts for more, so a shotgun at the floor is a jump and one
+// behind you a boost. Ducking digs the heels in. It never pushes anybody past RECOIL_TOP, so nobody flies on bullets alone.
+const RECOIL_TOP = 900;
+function recoil(f, w) {
+  if (!w.recoil || f.mount || f.pole || has(f, 'cape')) return; // a two-way cape shoots both ways at once, which cancels out
+  const c = Math.cos(f.aim), s = Math.sin(f.aim), already = -(f.vx * c + f.vy * s);
+  const p = Math.min(w.recoil * (f.on ? 1 : 1.3) * (f.slide ? 1 : 1 - 0.45 * f.low), Math.max(0, RECOIL_TOP - already));
+  f.vx -= c * p; f.vy -= s * p * 0.85;
+  if (p > 60) f.skate = Math.max(f.skate, Math.min(0.32, p / 620)); // feet slip for a moment, so a shove is a shove on the ground too
+  if (f.on && s * p > 90) { f.on = false; f.cloud = null; f.an.sqv -= 4; dust(f.x, f.y, 4, 120, 9); }
+}
+
+// ---------- Melee ----------
+// Where a slash goes: where you aim. Without aiming, at somebody close by, otherwise the way you are steering.
+function cutAim(f) {
+  if (f.bot || !f.free) return f.aim;
+  let foe = null, low = 170;
+  for (const o of fighters) {
+    if (o === f || o.dead > 0 || ally(o, f)) continue;
+    const d = Math.hypot(o.x - f.x, o.y - f.y);
+    if (d < low && canSee(f, o)) { low = d; foe = o; }
+  }
+  if (foe) return Math.atan2(foe.y - 28 - f.y + shoulder(f), foe.x - f.x);
+  const x = Math.abs(f.in.mx) > 0.3 ? Math.sign(f.in.mx) : 0, y = f.in.up ? -0.8 : f.in.down && !f.on ? 1 : 0;
+  return x || y ? Math.atan2(y, x) : f.face > 0 ? 0 : Math.PI;
+}
+function startCut(f) {
+  const n = f.blade, b = BLADES[n], a = cutAim(f), c = Math.cos(a), s = Math.sin(a);
+  f.cut = b.gap; f.cutAsk = 0; f.shield = 0; f.burst = 0; f.gap = Math.max(f.gap, b.dur * 0.8);
+  // The lunge. In the air every further one is weaker, until the feet touch something.
+  const k = f.on ? 1 : [1, 0.6, 0.35][Math.min(2, f.cuts)], strong = b.dash > 300;
+  if (!f.on) f.cuts++;
+  if (strong) {
+    f.pole = null; f.zip = Math.max(f.zip, 0.35); f.skate = Math.max(f.skate, 0.3);
+    if (Math.abs(s) < 0.6 && f.vy > 0) f.vy *= 0.3;
+    if (f.on && s < -0.3) { f.on = false; f.cloud = null; }
+  }
+  const more = b.dash * k - f.vx * c - f.vy * s;
+  if (more > 0) { f.vx += c * more; f.vy += s * more * 0.8; }
+  slashFx(f, a, n); tell('c', f.nid, Math.round(a * 1000), n);
+  if (b.beam && f.hp >= 100 && ending < 0) {
+    const was = f.aim;
+    f.aim = a; shoot(f, BEAM); tell('f', f.nid, Math.round(a * 1000), ARMS.indexOf(BEAM)); f.aim = was;
+  }
+}
+// What everybody sees and hears of it.
+function slashFx(f, a, n) {
+  f.side = -f.side;
+  f.slash = { n, t: 0, a, dir: f.side, hit: [], wall: false, pin: false };
+  f.an.sqv -= 2.5; sfx.slice(f.x, f.y, BLADES[n].hz);
+  const v = f.human >= 0 && views[f.human];
+  if (v && !calm) { v.px += Math.cos(a) * 5; v.py += Math.sin(a) * 5; }
+}
+// Which way the blade points right now.
+const slashAngle = (s) => { const b = BLADES[s.n]; return s.a + s.dir * b.arc * (ease(clamp(s.t / b.dur, 0, 1)) - 0.5); };
+// Whoever the blade reaches, each once a slash. Only on the device that decides.
+function cutHits(f) {
+  const s = f.slash, b = BLADES[s.n], p = s.t / b.dur, spin = b.arc > 4;
+  if (p < 0.1 || p > 1 || ending >= 0) return;
+  const x = f.x, y = f.y - shoulder(f), c = Math.cos(s.a), q = Math.sin(s.a);
+  for (const o of fighters) {
+    if (o === f || o.dead > 0 || ally(o, f) || s.hit.includes(o.nid)) continue;
+    const oy = clamp(y, o.y - 50, o.y - 4), dx = o.x - x, dy = oy - y, d = Math.hypot(dx, dy);
+    if (d > b.reach + 12) continue;
+    if (d > 24 && (spin ? Math.abs(turnTo(slashAngle(s), Math.atan2(dy, dx))) > 0.6 : Math.abs(turnTo(s.a, Math.atan2(dy, dx))) > b.arc / 2 + 0.15)) continue;
+    if (!clearLine(x, y, o.x, oy)) continue;
+    s.hit.push(o.nid);
+    const behind = !!b.back && dx * Math.cos(o.aim) > 0, ux = spin ? dx / (d || 1) : c, uy = spin ? dy / (d || 1) : q;
+    if (o.shield <= 0) {
+      o.vx += ux * b.push; o.vy += uy * b.push * 0.6 - b.push * 0.25;
+      if (b.push > 800) { if (o.mount) leaveCannon(o); Object.assign(o, { on: false, zip: 0.8, hook: null, pole: null }); shout(o, 'BONK!', 20); }
+      if (behind) shout(f, 'SUS!', 18);
+    }
+    chopFx(o.x, oy, s.n); tell('v', Math.round(o.x), Math.round(oy), s.n);
+    hurt(o, behind ? b.back : b.dmg, f, b.name);
+    if (b.id === 'shovel' && o.dead > 0) shout(o, 'F', 22);
+    if (b.hop && q > 0.5) pogo(f, b);
+  }
+  for (const m of map.pinatas) if (m.hp > 0 && !s.pin && Math.hypot(m.x - x, m.y - y) < b.reach + 30) { s.pin = true; hitPinata(m, b.dmg * 1.6); chopFx(m.x, m.y, s.n); tell('v', m.x, m.y, s.n); }
+  const tx = x + c * b.reach * 0.8, ty = y + q * b.reach * 0.8;
+  if (!s.wall && p > 0.25 && gripAt(tx, ty)) {
+    s.wall = true;
+    if (solidAt(tx, ty)) { chipAt(tx, ty, b.dmg * 1.5, f); sfx.tick(tx, ty); for (let i = 0; i < 3; i++) puff(tx, ty, map.th.cake[0], 120, 5); }
+    if (b.hop && q > 0.5) pogo(f, b);
+  }
+}
+// Bouncing off whatever is under a shovel.
+function pogo(f, b) {
+  if (f.slash.hopped) return;
+  f.slash.hopped = true;
+  f.vy = -b.hop; f.on = false; f.cloud = null; f.cuts = 0; f.jumpT = 0.2; f.fuel = Math.min(1, f.fuel + 0.25); f.an.sqv -= 6;
+  sfx.boing(f.x, f.y); tell('q', 'boing', Math.round(f.x), Math.round(f.y));
+}
+function chopFx(x, y, n) {
+  const b = BLADES[n];
+  if (b.blunt) sfx.bonk(x, y); else sfx.chop(x, y);
+  bits.push({ x, y, vx: 0, vy: 0, t: 0, life: 0.18, size: 74, color: b.color, kind: 'glow' }, { x, y, vx: 0, vy: 0, t: 0, life: 0.22, size: 34, color: '#ffffff', kind: 'ring' });
+  for (let i = 0; i < 7 && bits.length < 340; i++) { const a = rand(0, TAU), v = rand(200, 480); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: rand(0.14, 0.32), size: 2.6, color: i % 2 ? '#ffffff' : b.color, kind: 'spark' }); }
+}
+const bladeNear = (f) => (f.dead > 0 || !f.blade ? null : items.find((o) => o.kind === 'blade' && !o.gone && o.t > 0.35 && o.w !== f.blade && Math.abs(o.x - f.x) < 34 && Math.abs(o.y - f.y + 20) < 46) || null);
+function swapBlade(f, o) {
+  const old = f.blade;
+  f.blade = o.w; o.w = old; o.t = Math.min(o.t, 10);
+  gotFx(f, 'blade', f.blade); tell('i', f.nid, KINDS.indexOf('blade'), f.blade); chime(f, 'blade');
+}
+
 const SHOT_SIZE = { flame: 6, zap: 9, bubble: 20, crescent: 16, hole: 12, boop: 0 };
 const FLASH_TIME = 0.075;
 // How far a shot may stray: steadier when ducking, wilder after a long burst or in a full sprint.
@@ -1817,7 +2058,7 @@ function shoot(f, w) {
   f.kick = Math.min(8, 2 + w.recoil * 0.035); f.flashV = Math.random();
   const v = f.human >= 0 && views[f.human]; // the view gets a little shove too
   if (v && !calm) { const k = Math.min(9, 0.8 + w.recoil * 0.035); v.px -= Math.cos(f.aim) * k; v.py -= Math.sin(f.aim) * k; }
-  if (w.kind !== 'flame') {
+  if (w.kind !== 'flame' && w !== BEAM) {
     const m = 10 + gunLength(w), mx = cx + Math.cos(f.aim) * m, my = cy + Math.sin(f.aim) * m, look = lookOf(w), heavy = w.recoil > 60;
     f.flash = FLASH_TIME;
     if (look[3] !== 'none' && bits.length < 300) {
@@ -2325,6 +2566,8 @@ function newAnim() {
   return { t: Math.random() * 9, ph: 0, stepped: false, run: 0, air: 0, jet: 0, lean: 0, sq: 0, sqv: 0, sk: 0, skv: 0, fl: 0, flip: 0, flipDir: 1, throwT: 0, sash: [], tail: [],
     // sprint, skid (braking), hang (on the ribbon), climb, slam: how far into each pose, 0 to 1. land: crouch after a landing. flin: jolt after a hit.
     // cheer: seconds of waving after a pop. turn: how far the body is rolled, on the ribbon. idle: seconds of standing still. clph: climbing hands.
+    // slide: sitting back with a leg out. dive: falling fast, legs trailing above.
+    slide: 0, dive: 0,
     sprint: 0, skid: 0, acc: 0, vx: 0, hang: 0, climb: 0, clph: 0, slam: 0, land: 0, flin: 0, flinDir: 1, cheer: 0, turn: 0, idle: 0 };
 }
 function trail(list, n, x, y, len, dt, wind, t) {
@@ -2346,11 +2589,12 @@ function animate(f, dt) {
   const a = f.an, fc = Math.cos(f.aim) >= 0 ? 1 : -1, k = (r) => 1 - Math.exp(-r * dt), half = Math.floor(a.ph * 2);
   a.t += dt;
   const pace = Math.abs(f.vx), toward = (key, to, rate) => { a[key] += (to - a[key]) * k(rate); }, held = !!f.hook && f.hook.on && !f.on;
-  if (f.on) a.ph += f.vx * fc * dt / (68 + 24 * a.sprint); // runs backwards when backing away from where they aim, with longer strides in a sprint
+  if (f.on && !f.slide) a.ph += f.vx * fc * dt / (68 + 24 * a.sprint); // runs backwards when backing away from where they aim, with longer strides in a sprint
   a.stepped = f.on && a.run > 0.6 && Math.floor(a.ph * 2) !== half;
   a.acc += (clamp((f.vx - a.vx) / Math.max(dt, 0.004), -6000, 6000) - a.acc) * k(12); a.vx = f.vx;
   toward('sprint', f.on && pace > 330 && f.vx * fc > 0 ? clamp((pace - 330) / 60, 0, 1) : 0, 8);
-  toward('skid', f.on && pace > 90 && a.acc * Math.sign(f.vx) < -1000 ? 1 : 0, 16);
+  toward('slide', f.slide ? 1 : 0, 18); toward('dive', f.on || f.jet || held || f.slam > 0 || f.pole ? 0 : clamp((f.vy - 480) / 380, 0, 1), 9);
+  toward('skid', f.on && !f.slide && pace > 90 && a.acc * Math.sign(f.vx) < -1000 ? 1 : 0, 16);
   toward('hang', held ? 1 : 0, 12); toward('climb', f.pole ? 1 : 0, 16); toward('slam', f.slam > 0 ? 1 : 0, 26);
   if (f.pole) a.clph += f.vy * dt / 26;
   a.idle = f.on && pace < 12 && f.low < 0.3 && f.flash <= 0 ? a.idle + dt : 0;
@@ -2361,7 +2605,7 @@ function animate(f, dt) {
   a.run += ((f.on ? clamp(Math.abs(f.vx) / 200, 0, 1) : 0) - a.run) * k(14);
   a.air += ((f.on ? 0 : 1) - a.air) * k(17);
   a.jet += ((f.jet ? 1 : 0) - a.jet) * k(11);
-  toward('lean', held || f.pole ? 0 : f.on ? clamp(f.vx * 0.0009, -0.24, 0.24) + Math.sign(f.vx) * (a.sprint * 0.16 - a.skid * 0.42) : clamp(f.vx * (f.jet ? 0.0016 : 0.0009), -0.42, 0.42), 11);
+  toward('lean', held || f.pole ? 0 : f.slide ? -Math.sign(f.vx) * 0.62 : a.dive > 0.3 ? clamp(f.vx * 0.0016, -0.75, 0.75) : f.on ? clamp(f.vx * 0.0009, -0.24, 0.24) + Math.sign(f.vx) * (a.sprint * 0.16 - a.skid * 0.42) : clamp(f.vx * (f.jet ? 0.0016 : 0.0009), -0.42, 0.42), 11);
   a.sqv += (-a.sq * 420 - a.sqv * 20) * dt; a.sq = clamp(a.sq + a.sqv * dt, -0.2, 0.26);
   a.skv += ((clamp(-f.vx * 0.02, -6, 6) - a.sk) * 170 - a.skv * 13) * dt; a.sk += a.skv * dt;
   a.fl += ((f.on ? a.run * 0.25 : clamp(f.vy * 0.0012, -0.2, 0.4)) - a.fl) * k(10);
@@ -2372,6 +2616,10 @@ function animate(f, dt) {
 // Timers that only matter for looks, so every device runs them for itself.
 function cool(f, dt) {
   f.help = Math.max(0, f.help - dt); f.bloom = Math.max(0, f.bloom - dt * 2.4);
+  if (f.slash) { f.slash.t += dt; if (f.slash.t > BLADES[f.slash.n].dur + 0.1) f.slash = null; }
+  // The stamina bar comes up as soon as some is used, and slips away once the tank is full again.
+  f.fuelS += (f.fuel - f.fuelS) * Math.min(1, dt * 18); f.fuelLag = f.fuel >= f.fuelLag ? f.fuelS : Math.max(f.fuelS, f.fuelLag - dt * 0.5);
+  { const show = f.fuelS < 0.98 || f.dry; f.fuelA += ((show ? 1 : 0) - f.fuelA) * Math.min(1, dt * (show ? 12 : 4)); }
   if (f.line) { f.line.t += dt; if (f.line.t > 1.5) f.line = null; }
   if (f.got) { f.got.t += dt; if (f.got.t > GOT_TIME) f.got = null; }
   if (f.card) { f.card.t += dt; if (f.card.t > f.card.life) f.card = null; }
@@ -2388,6 +2636,9 @@ function glitter(f, dt) {
   if (f.wear && f.wear.t < 20 && often(f.wear.t < 8 ? 9 : 3)) puff(f.x + rand(-12, 12), f.y - rand(10, 60), GEAR[f.wear.g].color, 50, 7, 'confetti'); // bits falling off
   if (f.blaze > 0 && often(55)) puff(f.x + rand(-16, 16), f.y - rand(8, 48), pick(['#ff7a3d', '#ffd36b', '#ff5fa2']), 90, 13);
   if (f.hp < 30 && often(5)) puff(f.x + rand(-9, 9), f.y - rand(30, 50), '#ff5c86', 50, 7, 'heart'); // about to pop
+  // Sliding throws up icing sugar, and real speed leaves streaks in the air
+  if (f.slide && often(55)) { dust(f.x + Math.sign(f.vx) * 8, f.y, 1, 70, 12, '#ffe3ef'); if (Math.random() < 0.5) puff(f.x, f.y - 3, map.th.tuft, 150, 5); }
+  if (f.slam <= 0 && bits.length < 300 && Math.hypot(f.vx, f.vy) > 640 && often(36)) bits.push({ x: f.x + rand(-14, 14), y: f.y - rand(4, 52), vx: f.vx * 0.85, vy: f.vy * 0.85, t: 0, life: 0.2, size: 2, color: '#ffffff', kind: 'spark' });
   if (f.jet && often(40) && bits.length < 380) bits.push({ x: f.x + rand(-7, 7), y: f.y + 4, vx: rand(-25, 25) - f.vx * 0.1, vy: rand(80, 170), t: 0, life: 0.4, size: rand(4, 8), color: pick(['#ffb3d4', '#fff', '#ff8fc0']), kind: 'heart' });
 }
 // One footstep: a puff of dust and a sound that depends on the floor.
@@ -2397,6 +2648,19 @@ function footfall(f) {
   sfx.step(f.x, f.y, m ? (m.block ? 1 : 0) : f.y < groundY(f.x) - 4 ? 2 : 0);
 }
 const SWIFT = 1.25; // everybody moves 25% faster than in the first versions
+// How steep the floor is under somebody: above 0 goes down to the right, below 0 down to the left.
+function slopeAt(f) {
+  if (f.cloud) return 0;
+  const m = isleAt(f.x, f.y + 5);
+  if (m ? m.block : Math.abs(groundY(f.x) - f.y) > 8) return 0;
+  const top = m ? (x) => topAt(m, clamp(x, m.x, m.x + m.w)) : groundY;
+  return clamp((top(f.x + 10) - top(f.x - 10)) / 20, -1.2, 1.2);
+}
+// Extra speed one way, but never past a limit (and never slower than they already are).
+function hurry(f, more, most) {
+  const s = Math.sign(more), v = f.vx * s;
+  if (s && v < most) f.vx = s * Math.min(most, v + Math.abs(more));
+}
 function updateFighter(f, dt) {
   const i = f.in, a = f.an;
   cool(f, dt);
@@ -2407,9 +2671,9 @@ function updateFighter(f, dt) {
     return;
   }
   // Fresh from a pop, nobody can hurt you until you do something. After that the bubble lasts one more second.
-  if (f.safe) { f.shield = 1; if (Math.abs(i.mx) > 0.15 || i.up || i.down || i.fire || i.nade || i.slam) f.safe = false; }
+  if (f.safe) { f.shield = 1; if (Math.abs(i.mx) > 0.15 || i.up || i.down || i.fire || i.nade || i.slam || i.melee) f.safe = false; }
   else f.shield = Math.max(0, f.shield - dt);
-  for (const k of ['rush', 'zip', 'slamT', 'poleT', 'numb']) f[k] = Math.max(0, f[k] - dt);
+  for (const k of ['rush', 'zip', 'slamT', 'poleT', 'numb', 'skate', 'slideT', 'cut', 'cutAsk']) f[k] = Math.max(0, f[k] - dt);
   // Zapped, or caught in a bubble: no control until it wears off. Holding fly wriggles out of a bubble sooner.
   if (f.stun > 0 || f.trap > 0) {
     const inside = f.trap > 0;
@@ -2434,6 +2698,7 @@ function updateFighter(f, dt) {
     const t = cannonNear(f);
     if (t && !t.user) { f.mount = t; t.user = f; f.x = t.x; f.vx = 0; f.load = 0; f.burst = 0; f.spin = 0; f.gap = 0.2; chime(f, 'item'); }
     else if (!f.bot && gearNear(f)) putOn(f, gearNear(f));
+    else if (!f.bot && bladeNear(f)) swapBlade(f, bladeNear(f));
   }
   // The same button puts on what lies here, or takes off what you wear.
   if (i.gear && !f.mount) {
@@ -2442,6 +2707,9 @@ function updateFighter(f, dt) {
   }
   if (i.swap) { f.cur = (f.cur + 1) % f.guns.length; f.gap = 0.2; f.load = 0; f.burst = 0; f.spin = 0; f.bloom = 0; chime(f, 'swap'); }
   if (i.slam) startSlam(f);
+  // A slash pressed a moment too early still comes.
+  if (i.melee) f.cutAsk = 0.2;
+  if (f.cutAsk > 0 && f.cut <= 0 && !f.mount && f.slam <= 0 && f.stun <= 0 && f.trap <= 0) startCut(f);
   // Up, without steering, takes hold of a candy pole.
   if (!f.pole && i.up && Math.abs(i.mx) < 0.3 && f.poleT <= 0 && !f.mount && !f.hook && f.slam <= 0 && Math.abs(f.vx) < 430) {
     const p = poleNear(f);
@@ -2451,23 +2719,47 @@ function updateFighter(f, dt) {
   f.low += ((duck ? 1 : 0) - f.low) * (1 - Math.exp(-18 * dt));
 
   const booted = has(f, 'boot'), copter = has(f, 'copter'), tub = has(f, 'tub');
+  // Pressing down at speed turns into a slide: hardly any friction, a push at the start, and hills do the rest.
+  const slope = f.on ? slopeAt(f) : 0, downhill = slope * Math.sign(f.vx), jetting = f.jet;
+  const slippy = duck && !f.hook && !f.pole && f.slam <= 0 && !has(f, 'shell') && !has(f, 'spring');
+  if (f.slide) { if (!slippy || Math.abs(f.vx) < 120) f.slide = 0; }
+  else if (slippy && Math.abs(f.vx) > 230) {
+    f.slide = 1;
+    if (f.slideT <= 0) { hurry(f, Math.sign(f.vx) * 150, 620); f.slideT = 0.9; f.an.sqv += 5; dust(f.x, f.y, 5, 130, 10); chime(f, 'skid'); }
+  }
+  // Flying on in one direction builds up speed as well, up to a quarter more.
+  f.soar = clamp(f.soar + (jetting && Math.abs(i.mx) > 0.5 && i.mx * f.vx > 0 ? dt / 0.8 : f.on ? -dt * 4 : -dt * 0.35), 0, 1);
+  if (f.on || f.hook || f.inLift) f.cuts = 0;
   // Running on without shooting builds up to a sprint, a fifth faster.
-  f.dash = clamp(f.dash + (f.on && !duck && !i.fire && !f.mount && Math.abs(i.mx) > 0.85 && i.mx * f.vx > 0 ? dt / 0.55 : f.on ? -dt * 3.5 : -dt * 0.4), 0, 1);
-  const speed = 275 * SWIFT * w.slow * (1 + 0.2 * f.dash) * (f.rush > 0 ? 1.25 : 1) * (duck ? (has(f, 'shell') ? 1.5 : 0.45) : 1) * (tub ? 0.72 : 1), want = f.mount ? 0 : clamp(i.mx, -1, 1) * speed;
+  f.dash = clamp(f.dash + (f.slide ? 0 : f.on && !duck && !i.fire && !f.mount && Math.abs(i.mx) > 0.85 && i.mx * f.vx > 0 ? dt / 0.55 : f.on ? -dt * 3.5 : -dt * 0.4), 0, 1);
+  const speed = 275 * SWIFT * w.slow * (1 + 0.2 * f.dash) * (f.on ? 1 + clamp(downhill * 0.4, -0.1, 0.3) : 1 + 0.25 * f.soar) * (f.rush > 0 ? 1.25 : 1) * (duck ? (has(f, 'shell') ? 1.5 : 0.45) : 1) * (tub ? 0.72 : 1), want = f.mount ? 0 : clamp(i.mx, -1, 1) * speed;
   const hanging = !!f.hook && f.hook.on && !f.on, diving = f.slam > 0;
   if (!hanging && !diving && !f.pole) { // on the ribbon, swing() does the pushing
-    // After a swing the extra speed is kept, unless they steer against it. Turning round on the ground bites harder than starting.
-    const keepUp = (f.fling > 0 || f.zip > 0 || f.trap > 0) && !f.on && (Math.abs(f.vx) > speed || !want) && want * f.vx >= 0;
-    const pull = (keepUp ? 130 : f.on ? (want * f.vx < 0 ? 3100 : 2400) : i.mx ? 1400 : 350) * SWIFT;
-    f.vx += clamp(want - f.vx, -pull * dt, pull * dt);
+    if (f.slide) {
+      const brake = (i.mx * f.vx < -0.2 ? 1000 : 300) * dt;
+      f.vx += slope * 1700 * dt; f.vx -= clamp(f.vx, -brake, brake);
+      if (Math.abs(f.vx) > 880) f.vx = Math.sign(f.vx) * Math.max(880, Math.abs(f.vx) - 900 * dt);
+    } else {
+      // Speed won from a swing, a slide, a dive or a shot is kept, unless they steer against it. Turning round on the ground bites harder than starting.
+      const with2 = want * f.vx > 0 && Math.abs(f.vx) > Math.abs(want), against = want * f.vx < 0;
+      const keepUp = (f.fling > 0 || f.zip > 0 || f.trap > 0) && !f.on && (Math.abs(f.vx) > speed || !want) && want * f.vx >= 0;
+      const pull = (f.on ? (f.skate > 0 && !against ? 480 : duck ? 2400 : against ? 3100 : with2 ? 420 : want ? 2400 : 1800) : keepUp ? 130 : with2 ? 150 : against ? 1700 : i.mx ? 1400 : 200) * SWIFT;
+      f.vx += clamp(want - f.vx, -pull * dt, pull * dt);
+    }
   }
   f.jumpT -= dt; f.jet = false;
   const rise = 390 * SWIFT * (copter ? 0.6 : tub ? 0.75 : 1);
   if (f.pole) climb(f, i, dt);
-  else if (i.up && f.on) { f.vy = booted ? -620 : -450; f.on = false; f.jumpT = 0.16; a.sqv -= 4; dust(f.x, f.y, 3, 70, 7); chime(f, 'jump'); }
+  else if (i.up && f.on) {
+    // A jump at speed goes higher, and one off the top of a slope higher still.
+    f.vy = (booted ? -620 : -450) - clamp((Math.abs(f.vx) - 340) * 0.25, 0, 100) + clamp(slope * f.vx * 0.5, -240, 0); f.on = false; f.slide = 0; f.jumpT = 0.16; a.sqv -= 4; dust(f.x, f.y, 3, 70, 7); chime(f, 'jump'); }
   if (f.dry && (!i.up || f.fuel > 0.35)) f.dry = false;
   if (i.up && !f.on && !hanging && !diving && !f.pole && f.jumpT <= 0 && !f.dry && (f.fuel > 0 || f.rush > 0)) {
     f.jet = true;
+    if (!jetting && !booted && f.vy > 380 && Math.abs(i.mx) > 0.3) {
+      // Pulling out of a dive: the fall turns into speed forwards.
+      hurry(f, Math.sign(i.mx) * Math.min(340, f.vy * 0.42), 800); f.vy *= 0.5; f.zip = Math.max(f.zip, 0.7); f.an.sqv -= 4; chime(f, 'swoop');
+    }
     if (booted) {
       // One boot, one direction: very fast, nearly level, and no way up.
       f.zip = 0.4;
@@ -2479,7 +2771,12 @@ function updateFighter(f, dt) {
   } else f.fuel = Math.min(1, f.fuel + dt * (f.on ? 0.9 : 0.28));
   if (f.trap > 0) { f.vy += (-110 - f.vy) * Math.min(1, 5 * dt); f.vx *= Math.exp(-2.2 * dt); f.on = false; }
   else if (diving) dive(f, dt);
-  else if (!f.pole) f.vy = Math.min(hanging || f.fling > 0 ? TOP_SPEED : 900, f.vy + (hanging ? SWING_G : 1150) * dt);
+  else if (!f.pole) {
+    // Holding down in the air dives: a heavier, faster fall.
+    const plunge = i.down && !f.on && !f.hook;
+    f.vy = Math.min(plunge ? 1200 : hanging || f.fling > 0 ? TOP_SPEED : 950, f.vy + (hanging ? SWING_G : plunge ? 2000 : 1150) * dt);
+  }
+  if (!hanging) f.vx = clamp(f.vx, -1300, 1300);
   if (copter && !i.down && !hanging && !diving && !f.pole && f.fling <= 0) f.vy = Math.min(f.vy, 250); // the propeller lets you down gently
   // Bubble lifts carry you up and refill the boots; hold down to sink out of one.
   const lifted = f.inLift;
@@ -2510,9 +2807,16 @@ function updateFighter(f, dt) {
   if (f.on && f.pole && !i.up) { f.pole = null; f.poleT = 0.3; }
   if (f.on && f.slam > 0) slamLand(f);
   heat(f, dt);
+  if (f.slash) cutHits(f);
+  if (f.on && !wasOn && fall > 300 && !f.hook && !f.mount) {
+    // Landing on a slope turns the fall into speed down it, and landing with down held slides on.
+    const tilt = slopeAt(f);
+    if (Math.abs(tilt) > 0.1) hurry(f, tilt * fall * 0.6, 760);
+    if (i.down && Math.abs(f.vx) > 110) { hurry(f, Math.sign(f.vx) * Math.min(230, fall * 0.26), 760); f.slideT = 0; }
+  }
   if (f.on && !wasOn && fall > 240) {
     a.sqv += Math.min(8, fall * 0.012); a.land = Math.max(a.land, clamp(fall / 700, 0, 1)); dust(f.x, f.y, 5, 110, 9);
-    if (fall > 560 && Math.abs(f.vx) > 260 && a.flip <= 0 && fall < 1300) { a.flip = 1; a.flipDir = f.vx < 0 ? -1 : 1; } // rolls out of a fast landing
+    if (fall > 560 && Math.abs(f.vx) > 260 && a.flip <= 0 && fall < 1300 && !i.down) { a.flip = 1; a.flipDir = f.vx < 0 ? -1 : 1; } // rolls out of a fast landing
     chime(f, 'thud', Math.round(clamp(fall / 700, 0.3, 1) * 10) / 10);
   }
   for (const p of map.pads) {
@@ -2560,14 +2864,16 @@ const GOT_TIME = 1.7;
 // A gift knows from the start which weapon is in it, so it can show it. w: number in GUNS, or in SPECIALS for a one-off.
 function newItem(kind, x, y, more) {
   const o = { kind, x, y, vx: 0, vy: 0, t: 0, rest: true };
-  if (kind === 'gift') o.w = GUNS.indexOf(pick(MAINS)); else if (kind === 'special') o.w = Math.floor(Math.random() * SPECIALS.length);
+  if (kind === 'blade') o.w = 1 + Math.floor(Math.random() * (BLADES.length - 1)); // never the knife, everybody has that
+  else if (kind === 'gift') o.w = GUNS.indexOf(pick(MAINS)); else if (kind === 'special') o.w = Math.floor(Math.random() * SPECIALS.length);
   return Object.assign(o, more);
 }
-const TREAT = { cake: '#4fcf9a', bombs: '#ff9a3d', gift: '#a77bff', special: '#ffc21f', gear: '#ffe27a', heart: '#ff3d8b' }; // every kind has a colour of its own
+const TREAT = { cake: '#4fcf9a', bombs: '#ff9a3d', gift: '#a77bff', special: '#ffc21f', gear: '#ffe27a', heart: '#ff3d8b', blade: '#4fb8ff' }; // every kind has a colour of its own
 // Name and explanation for the card above your own fighter.
 function treatText(kind, n) {
   if (kind === 'gift') return [GUNS[n].name, GUNS[n].type + ', ' + GUNS[n].mag + ' shots'];
   if (kind === 'special') return [SPECIALS[n].name, SPECIALS[n].tip];
+  if (kind === 'blade') return [BLADES[n].name, BLADES[n].tip];
   if (kind === 'cake') return ['+60 health', 'Strawberry cake'];
   if (kind === 'bombs') return ['+2 cupcake bombs', 'Up to 5 at once'];
   return null;
@@ -2576,7 +2882,7 @@ function treatText(kind, n) {
 function gotFx(f, kind, n) {
   if (kind === 'heart') { for (let i = 0; i < 4; i++) puff(f.x, f.y - 34, '#ff5f97', 110, 7, 'heart'); return; }
   f.got = { kind, n: n || 0, t: 0 };
-  if (f.human >= 0) f.card = { kind, n: n || 0, t: 0, life: kind === 'special' ? 4.5 : 2.4 }; // name and explanation, for their own eyes
+  if (f.human >= 0) f.card = { kind, n: n || 0, t: 0, life: kind === 'special' || kind === 'blade' ? 4.5 : 2.4 }; // name and explanation, for their own eyes
   bits.push({ x: f.x, y: f.y - 28, vx: 0, vy: 0, t: 0, life: 0.4, size: 52, color: TREAT[kind], kind: 'ring' }, { x: f.x, y: f.y - 28, vx: 0, vy: 0, t: 0, life: 0.45, size: 120, color: TREAT[kind], kind: 'glow' });
   const many = (c, shape, speed, size) => { for (let i = 0; i < 12; i++) puff(f.x, f.y - 30, pick(c), speed, size, shape); };
   if (kind === 'cake') many(['#8ff0c4', '#ffffff'], 'plus', 150, 11);
@@ -2589,11 +2895,18 @@ function moveItems(dt) {
   itemT -= dt;
   if (itemT <= 0) {
     itemT = rand(8, 13);
-    if (items.filter((o) => o.kind !== 'heart' && o.kind !== 'gear' && !o.spot).length < 3) {
+    if (items.filter((o) => o.kind !== 'heart' && o.kind !== 'gear' && o.kind !== 'blade' && !o.spot).length < 3) {
       const s = goodSpot();
       const rare = !items.some((o) => o.kind === 'special') && Math.random() < 0.3;
       items.push(newItem(rare ? 'special' : pick(['cake', 'gift', 'gift', 'bombs']), s.x, s.y - 14));
     }
+  }
+  // Melee weapons: at most two lying about, and never one that lies there already.
+  bladeT -= dt;
+  if (bladeT <= 0) {
+    bladeT = rand(9, 15);
+    const lying = items.filter((o) => o.kind === 'blade');
+    if (lying.length < 2) { const s = goodSpot(); items.push(newItem('blade', s.x, s.y - 14, { w: pick(BLADES.map((_, n) => n).filter((n) => n > 0 && !lying.some((o) => o.w === n))) })); }
   }
   // Silly things to wear: at most four lying about, never two of the same.
   gearT -= dt;
@@ -2610,7 +2923,7 @@ function moveItems(dt) {
     if (f.dead > 0 || !has(f, 'magnet')) continue;
     for (const o of items) {
       const dx = f.x - o.x, dy = f.y - 26 - o.y, d = Math.hypot(dx, dy) || 1;
-      if (o.kind === 'gear' || o.spot || o.t < 0.35 || d > 560 || (o.kind === 'cake' && f.hp >= 100) || (o.kind === 'bombs' && f.nades >= 5)) continue;
+      if (o.kind === 'gear' || o.spot || o.t < 0.35 || d > 560 || (o.kind === 'cake' && f.hp >= 100) || (o.kind === 'bombs' && f.nades >= 5) || (o.kind === 'blade' && f.blade)) continue;
       const k = Math.min(d, 640 * dt);
       o.x += dx / d * k; o.y += dy / d * k; o.vx = o.vy = 0; o.rest = false;
     }
@@ -2638,13 +2951,14 @@ function moveItems(dt) {
       if (o.kind !== 'gear') take(f, o);
       else if (f.bot && !f.wear && GEAR[o.g].bot) putOn(f, o); // people choose for themselves
     }
-    if (!o.spot && o.t > (o.kind === 'heart' ? 14 : o.kind === 'gear' || o.kind === 'special' ? 45 : 28)) o.gone = true;
+    if (!o.spot && o.t > (o.kind === 'heart' ? 14 : o.kind === 'gear' || o.kind === 'special' || o.kind === 'blade' ? 45 : 28)) o.gone = true;
   }
   items = items.filter((o) => !o.gone);
 }
 function take(f, o) {
   if (o.kind === 'cake') { if (f.hp >= 100) return; f.hp = Math.min(100, f.hp + 60); f.burn = 0; }
   else if (o.kind === 'bombs') { if (f.nades >= 5) return; f.nades = Math.min(5, f.nades + 2); }
+  else if (o.kind === 'blade') { if (f.blade) return; f.blade = o.w; } // with a good one already in hand, pressing down swaps them
   else if (o.kind === 'gift' || o.kind === 'special') {
     const odd = o.kind === 'special', w = odd ? SPECIALS[o.w] : GUNS[o.w];
     f.guns[odd ? 2 : 0] = { w, ammo: w.mag };
@@ -2692,6 +3006,7 @@ function think(f, dt) {
     for (const o of items) {
       if (o.kind === 'cake' && f.hp > 75) continue;
       if (o.kind === 'bombs' && f.nades >= 5) continue;
+      if (o.kind === 'blade' && f.blade) continue;
       if (o.kind === 'gear' && (f.wear || !GEAR[o.g].bot)) continue;
       const d = Math.hypot(o.x - f.x, o.y - f.y);
       if (d < reach) { reach = d; b.item = o; }
@@ -2759,9 +3074,10 @@ function think(f, dt) {
     else if (mx && !f.mount && b.hang < -1 && Math.random() < dt * 0.8) { i.nade = true; b.hang = rand(0.6, 1.2); }
   }
 
-  // Aim and shoot.
+  // Aim and shoot, and slash at whoever comes close.
   if (foe && b.see) {
-    const d = Math.hypot(foe.x - f.x, foe.y - f.y), aim = leadAngle(f, foe, w, SK.lead) + b.err, off = turnTo(f.aim, aim);
+    const d = Math.hypot(foe.x - f.x, foe.y - f.y), aim = leadAngle(f, foe, w, SK.lead) + b.err, off = turnTo(f.aim, aim), B = BLADES[f.blade];
+    if (f.cut <= 0 && b.react <= 0 && d < B.reach + (B.dash > 700 ? 90 : 6) && Math.abs(off) < 0.6 && Math.random() < dt * (1.6 + rules.skill * 2 + (f.load > 0 ? 3 : 0))) i.melee = true;
     f.aim += clamp(off, -SK.turn * dt, SK.turn * dt);
     i.fire = b.react <= 0 && Math.abs(off) < 0.22 && d < w.far && (!w.boom || d > w.boom);
     if (f.load > 1 && f.cur < 2 && f.guns[1 - f.cur].ammo > 0 && Math.random() < dt * 2.5) i.swap = true;
@@ -2775,10 +3091,10 @@ function think(f, dt) {
 
 // ---------- Player controls ----------
 const KEYS = [
-  { left: ['KeyA'], right: ['KeyD'], up: ['KeyW', 'Space'], down: ['KeyS'], fire: ['KeyF'], nade: ['KeyG'], swap: ['KeyQ', 'KeyE'], reload: ['KeyR'], tool: ['KeyT'], gear: ['KeyX'], slam: ['ControlLeft', 'KeyC'] },
-  { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], fire: ['Period', 'Enter'], nade: ['Slash'], swap: ['Comma'], reload: ['KeyM'], tool: ['KeyN'], gear: ['KeyB'], slam: ['ControlRight', 'KeyL'] },
+  { left: ['KeyA'], right: ['KeyD'], up: ['KeyW', 'Space'], down: ['KeyS'], fire: ['KeyF'], nade: ['KeyG'], swap: ['KeyQ', 'KeyE'], reload: ['KeyR'], tool: ['KeyT'], gear: ['KeyX'], slam: ['ControlLeft', 'KeyC'], melee: ['KeyV'] },
+  { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], fire: ['Period', 'Enter'], nade: ['Slash'], swap: ['Comma'], reload: ['KeyM'], tool: ['KeyN'], gear: ['KeyB'], slam: ['ControlRight', 'KeyL'], melee: ['KeyK'] },
 ];
-const PULSES = ['swap', 'nade', 'reload', 'tool', 'gear', 'slam']; // things that happen once per press
+const PULSES = ['swap', 'nade', 'reload', 'tool', 'gear', 'slam', 'melee']; // things that happen once per press
 const GAME_KEYS = new Set(KEYS.flatMap((m) => Object.values(m).flat()));
 const keys = new Set();
 const mouse = { x: 0, y: 0, t: -1e9, fire: false };
@@ -2850,7 +3166,7 @@ function steer(f, now) {
     if ((ax[1] || 0) > 0.7 || on(13)) i.down = true;
     if (on(7)) i.fire = true;
     if (Math.hypot(ax[2] || 0, ax[3] || 0) > 0.35) { aim = assist(f, Math.atan2(ax[3], ax[2])); look = { x: ax[2] * 0.28, y: ax[3] * 0.28 }; }
-    const now2 = { swap: on(3) || on(5), nade: on(1), slam: on(4), reload: on(2), tool: on(8) || on(11), gear: on(10), start: on(9) };
+    const now2 = { swap: on(3), melee: on(5), nade: on(1), slam: on(4), reload: on(2), tool: on(8) || on(11), gear: on(10), start: on(9) };
     for (const k of PULSES) if (now2[k] && !was[k]) i[k] = true;
     padWas[p] = now2;
     if (now2.start && !was.start) { pause(); return; }
@@ -2917,6 +3233,7 @@ $('swapBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); audio(
 $('toolBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); pulse(0, 'tool'); });
 $('gearBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); pulse(0, 'gear'); });
 $('slamBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); pulse(0, 'slam'); });
+$('meleeBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); pulse(0, 'melee'); });
 let toolShown = null, gearShown = '';
 function toolLabel() {
   // This button is only there when there is something to put on or take off.
@@ -3305,6 +3622,8 @@ function footPose(f, a, j, fc) {
   // Special poses are blended on top: braking, hanging from the ribbon, climbing, slamming down, floating in a bubble.
   const pose = (k, px, py, pr) => { if (k > 0.02) v = [mixTo(v[0], px, k), mixTo(v[1], py, k), mixTo(v[2], pr, k)]; };
   pose(a.skid * (1 - a.air), j ? 14 : 6, 0, -0.4);
+  pose(a.slide, j ? 21 : 4, j ? -2 : 0, j ? -0.45 : 0.15);
+  pose(a.dive, j ? -5 : -11, j ? -13 : -17, 1);
   pose(a.hang, side * 3 + Math.sin(a.t * 5 + j * 2) * 1.5, j ? -2 : -5, 0.75);
   pose(a.climb, j ? 4 : -3, -6 + Math.sin(a.clph + j * Math.PI) * 6, 0.3);
   pose(a.slam, j ? 3 : -7, j ? 1 : -11, j ? 1 : 0.6);
@@ -3410,7 +3729,7 @@ function drawFlash(f) {
 function drawFighter(f, now) {
   const a = f.an, face2 = Math.cos(f.aim) >= 0 ? 1 : -1, w = unit(f).w, team = rules.mode === 'team', trim = team ? f.color : HOT, fit = f.fit, cloth = team || !fit.c ? f.color : PAINTS[fit.c], O2 = OUTFITS[fit.b];
   const bob = Math.sin(a.t * 2.6) * 0.7 * (1 - a.run) * (1 - a.air) - Math.abs(Math.sin(a.ph * TAU)) * (2.6 + 1.8 * a.sprint) * a.run - (a.cheer > 0 && f.on ? Math.abs(Math.sin(a.cheer * 14)) * 4 : 0);
-  const hipY = -19 + 8 * f.low + bob + (a.land * 6 + a.skid * 3) * (1 - a.air);
+  const hipY = -19 + 8 * f.low + bob * (1 - a.slide) + (a.land * 6 + a.skid * 3) * (1 - a.air) * (1 - a.slide);
   // How far the whole body is rolled: somersaults, swinging round the hook, tumbling in a bubble
   const turn = a.turn + (a.flip > 0 ? ease(1 - a.flip) * TAU * a.flipDir : 0) + (f.trap > 0 ? Math.sin(a.t * 2.2) * 0.6 : 0);
   g.save(); g.translate(f.x + (f.stun > 0 && !calm ? Math.sin(a.t * 80) * 1.8 : 0), f.y); g.lineJoin = 'round'; g.lineCap = 'round';
@@ -3422,7 +3741,9 @@ function drawFighter(f, now) {
   g.scale(1 + a.sq * 0.6, 1 - a.sq);
   g.save();
   if (turn) { g.translate(0, -27); g.rotate(turn); g.translate(0, 27); }
-  g.save(); g.translate(0, hipY); g.rotate(a.lean); wearing('back'); g.restore();
+  g.save(); g.translate(0, hipY); g.rotate(a.lean); wearing('back');
+  if (f.blade && !f.slash && !f.bare) { g.save(); g.translate(face2 * 5, -4); g.rotate(face2 > 0 ? -2.3 : -0.84); g.scale(0.72, 0.72); drawBlade(f.blade); g.restore(); } // carried on the back
+  g.restore();
   if (wid === 'cape') { g.save(); g.translate(-face2 * 3, hipY - 10); g.rotate(clamp(f.vx * 0.0012, -0.9, 0.9)); g.translate(0, 15); g.scale(1.2, 1.2); drawGear(wn, worn, wo); g.restore(); }
   if (wid === 'shell' && f.low <= 0.5) { g.save(); g.translate(-face2 * 13, hipY - 5); g.scale(face2, 1); g.rotate(-0.25); drawGear(wn, worn, wo); g.restore(); }
   // Legs and winged jet boots
@@ -3480,7 +3801,10 @@ function drawFighter(f, now) {
   if (a.climb > 0.05) reach(a.climb, 0, sy - 12 + Math.sin(a.clph) * 6);
   if (a.slam > 0.05) reach(a.slam, sx + 8 * face2, sy + 17);
   if (f.trap > 0) reach(1, sx + 14 * face2, sy - 6 + Math.sin(a.t * 9) * 6); else if (f.stun > 0) reach(1, sx + 13 * face2, sy + 9);
-  if (a.sprint > 0.4 && side && p <= 0 && a.throwT <= 0) reach((a.sprint - 0.4) * 1.6, sx + Math.sin(a.ph * TAU) * 13 * face2, sy + 9); // arms pump in a sprint
+  if (a.slide > 0.05) reach(a.slide * (side ? 1 : 0.35), sx - 15 * face2, sy + 11); // steadies itself behind
+  if (a.dive > 0.05 && side) reach(a.dive, sx - 9 * face2, sy - 15);
+  if (f.slash) { const th = slashAngle(f.slash); reach(1, sx + Math.cos(th) * 17, sy + Math.sin(th) * 17); }
+  if (a.sprint > 0.4 && side && p <= 0 && a.throwT <= 0 && !f.slash) reach((a.sprint - 0.4) * 1.6, sx + Math.sin(a.ph * TAU) * 13 * face2, sy + 9); // arms pump in a sprint
   limb(sx + 3 * face2, sy, farHand[0], farHand[1], 10, -face2, 7.5, dim);
   const gunAt = (dx, dy, body) => { g.save(); g.translate(0, lift); g.rotate(tilt); g.scale(1, face2); g.translate(11 - f.kick + dx, dy); body(); g.restore(); };
   if (w.art.two) gunAt(6, -5, () => drawGun(w));
@@ -3492,6 +3816,70 @@ function drawFighter(f, now) {
   const grip = place(-2, 4);
   limb(sx - 3 * face2, sy, grip[0], grip[1], 9, -face2, 8, cloth);
   dot(grip[0], grip[1], 4.2, '#ffffff');
+  g.restore();
+}
+
+// ----- Melee weapons: the hand is at 0,0 and they point right. All our own designs, nodding at jokes everybody knows. -----
+const BLADE_ART = {
+  butter() {
+    part(-11, -3, 15, 6, '#ff8fc0', 3); disc(-7, 0, 1.1, '#ffffff'); disc(-2, 0, 1.1, '#ffffff');
+    g.beginPath(); g.moveTo(4, -3); g.lineTo(22, -5); g.quadraticCurveTo(31, -4, 31, 1); g.quadraticCurveTo(26, 4, 4, 3); g.closePath(); ink('#f1f5ff', -5, 4);
+    part(17, -9, 9, 6, '#ffe06a', 1.4); // a pat of butter still on it
+  },
+  alone() {
+    part(-12, -2.8, 14, 5.6, '#ff8fc0', 2); g.strokeStyle = '#d92c7a'; g.lineWidth = 1.4; g.beginPath(); for (const x of [-9, -5, -1]) { g.moveTo(x, -2.4); g.lineTo(x + 2, 2.4); } g.stroke(); bow(-13, 0, 4.6, '#ff2e7e');
+    poly([[9, -5.4], [38, -5], [49, 0], [38, 5], [9, 5.4]], '#e6f8ff'); g.beginPath(); g.moveTo(12, 0); g.lineTo(40, 0); g.strokeStyle = '#6fd8ff'; g.lineWidth = 2.2; g.stroke();
+    // A guard of two little wings with a heart between them
+    for (const k of [-1, 1]) { oval(3, k * 8, 3, 7, '#ffcf3f', k * 0.35); oval(7, k * 6, 2.6, 5, '#ffe27a', k * 0.5); }
+    g.save(); g.translate(5, 0); g.rotate(Math.PI / 2); heartPath(0, 0, 5); ink('#ff2e7e', -5, 5); g.restore();
+  },
+  bonk() {
+    g.beginPath(); g.moveTo(-11, -2.4); g.lineTo(8, -2.8); g.quadraticCurveTo(22, -7, 36, -7); g.quadraticCurveTo(45, -6, 45, 0); g.quadraticCurveTo(45, 6, 36, 7); g.quadraticCurveTo(22, 7, 8, 2.8); g.lineTo(-11, 2.4); g.closePath(); ink('#e6ac68', -7, 7);
+    dot(-12, 0, 3.8, '#b9793f'); g.strokeStyle = '#ff5fa2'; g.lineWidth = 2; g.beginPath(); for (const x of [-7, -3, 1]) { g.moveTo(x, -2.4); g.lineTo(x + 2, 2.4); } g.stroke();
+    star(35, 0, 4.6, '#ffe27a');
+  },
+  huge() {
+    part(-15, -3, 18, 6, '#6a4a86', 2); dot(-16, 0, 4, '#ffcf3f');
+    poly([[7, -13], [66, -13], [82, 8], [80, 13], [7, 13]], '#d5dcf4'); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillRect(10, 7, 66, 3);
+    part(1, -15, 7, 30, '#ffcf3f', 3); g.save(); g.translate(20, 0); g.rotate(Math.PI / 2); heartPath(0, 0, 6); ink('#ff5fa2', -6, 6); g.restore();
+    label('XXL', 46, -2, 13, 'center', '#6a4a86', '#fff'); g.save(); g.translate(66, -6); g.rotate(-0.6); part(-6.5, -2.4, 13, 4.8, '#ffd9b8', 2.4); g.restore();
+  },
+  shovel() {
+    g.beginPath(); g.moveTo(-12, 0); g.lineTo(27, 0); tube(6.4, '#c98a4b'); part(-17, -6, 5, 12, '#ff8fc0', 2.4);
+    g.beginPath(); g.moveTo(25, -8.5); g.lineTo(36, -9); g.quadraticCurveTo(47, -6, 49, 0); g.quadraticCurveTo(47, 6, 36, 9); g.lineTo(25, 8.5); g.closePath(); ink('#c3cff0', -9, 9);
+    label('F', 35, 0.5, 10, 'center', '#5a4a86', '#fff');
+  },
+  sus() {
+    part(-12, -2.8, 21, 5.6, '#ff3d5e', 2.6); g.beginPath(); g.moveTo(8, 0); g.lineTo(18, 0); tube(4.6, '#dfe6f5'); part(16, -8.5, 20, 17, '#e6ecfa', 5);
+    // Two narrowed eyes, looking the other way
+    for (const y of [-4, 4]) { oval(27, y, 4.4, 2.8, '#ffffff'); disc(29.4, y, 1.4, INK); }
+    g.beginPath(); g.moveTo(22, -7.6); g.lineTo(33, -6.2); g.moveTo(22, 0.8); g.lineTo(33, 1.6); g.strokeStyle = ST.ink; g.lineWidth = 1.7; g.stroke();
+  },
+};
+// Painted once and stamped after that, like the guns.
+const BP = { x: 22, y: 20, w: 110, h: 40, k: 3 }, bladePics = new Map();
+function drawBlade(n) {
+  let c = bladePics.get(n);
+  if (!c) {
+    const old = g;
+    c = blank(BP.w * BP.k, BP.h * BP.k); g = c.getContext('2d'); g.scale(BP.k, BP.k); g.translate(BP.x, BP.y); g.lineJoin = 'round'; g.lineCap = 'round';
+    try { BLADE_ART[BLADES[n].id](); } finally { g = old; }
+    bladePics.set(n, c);
+  }
+  g.drawImage(c, -BP.x, -BP.y, BP.w, BP.h);
+}
+// Fit one into a box of a given width, middle on 0,0.
+function showBlade(n, wide) { const l = BLADES[n].len, k = Math.min(1.3, wide / (l + 16)); g.scale(k, k); g.translate(-(l - 16) / 2, 0); drawBlade(n); }
+// A slash: a bright crescent that thins out behind the blade, then the blade itself.
+function drawSlash(f) {
+  const s = f.slash, b = BLADES[s.n], at = slashAngle(s), out2 = clamp((b.dur + 0.1 - s.t) / 0.1, 0, 1), done = Math.abs(at - s.a + s.dir * b.arc / 2), tail = Math.min(done, 2.2) * s.dir, R = b.reach;
+  g.save(); g.translate(f.x + Math.sin(f.an.lean) * 10, f.y - shoulder(f) - 3);
+  if (done > 0.05) for (let i = 0; i < 7; i++) {
+    const a0 = at - tail * (i + 1) / 7, a1 = at - tail * i / 7, k = 1 - (i + 0.5) / 7;
+    g.globalAlpha = k * 0.8 * out2; g.fillStyle = i < 2 ? '#ffffff' : b.color;
+    g.beginPath(); g.arc(0, 0, R, a0, a1, s.dir < 0); g.arc(0, 0, R * (1 - 0.5 * k), a1, a0, s.dir > 0); g.closePath(); g.fill();
+  }
+  g.globalAlpha = out2; g.translate(Math.cos(at) * 17, Math.sin(at) * 17); g.rotate(at); g.scale(1, Math.cos(s.a) >= 0 ? 1 : -1); drawBlade(s.n);
   g.restore();
 }
 
@@ -4137,7 +4525,7 @@ function drawCocoa(x0, x1, now, front) {
   }
 }
 function drawItem(o, now) {
-  if (!o.spot && o.t > (o.kind === 'heart' ? 11 : o.kind === 'gear' || o.kind === 'special' ? 40 : 24) && Math.sin(now / 60) > 0.3) return;
+  if (!o.spot && o.t > (o.kind === 'heart' ? 11 : o.kind === 'gear' || o.kind === 'special' || o.kind === 'blade' ? 40 : 24) && Math.sin(now / 60) > 0.3) return;
   const y = o.y - 3 + (calm ? 0 : Math.sin(now / 250 + o.x) * 3);
   g.lineJoin = 'round';
   if (o.kind === 'gear') {
@@ -4178,6 +4566,10 @@ function treat(kind, n, x, y, s, now) {
       g.beginPath(); g.ellipse(0, -7, 27, 12, 0, 0, TAU); g.fillStyle = 'rgba(255,255,255,0.78)'; g.fill();
     }
     g.save(); g.translate(-(long - 9) / 2 * k * 1.15, odd ? 3 : -3 + (calm ? 0 : Math.sin(t / 330) * 1.5)); g.scale(k * 1.15, k * 1.15); g.rotate(odd ? -0.12 : -0.08); drawGun(w); g.restore();
+  } else if (kind === 'blade') {
+    // Melee weapon: a sky blue shield with the blade across it
+    g.beginPath(); g.moveTo(0, -27); g.quadraticCurveTo(12, -20, 24, -21); g.quadraticCurveTo(26, 11, 0, 28); g.quadraticCurveTo(-26, 11, -24, -21); g.quadraticCurveTo(-12, -20, 0, -27); g.closePath(); ink('#4fb8ff', -27, 28); g.strokeStyle = '#ffffff'; g.lineWidth = 2.4; g.stroke();
+    g.save(); g.rotate(-0.8 + (calm ? 0 : Math.sin(t / 420) * 0.08)); showBlade(BLADES[n] ? n : 1, 58); g.restore();
   } else if (kind === 'gear') { dot(0, 0, 25, '#fff0b8'); g.scale(n && n.dir < 0 ? -1 : 1, 1); drawGear(n ? n.g : 0, 1, { t: t / 1000, on: false }); }
   g.restore();
 }
@@ -4220,6 +4612,7 @@ const HEADS = {
   arrow(c, d) { g.beginPath(); g.moveTo(-20, 0); g.lineTo(3, 0); tube(4.4, '#fff0d9'); for (const x of [-20, -16]) poly([[x, 0], [x - 5, -4], [x - 1, -4], [x + 4, 0], [x - 1, 4], [x - 5, 4]], c); g.save(); g.translate(5, 0); g.rotate(-Math.PI / 2); heartPath(0, 0, 5.4); ink(d, -5, 6); g.restore(); },
   zap(c, d, k) { for (const y of [-1, 1]) oval(-3, y * 6, 7, 3, '#e8f9ff', y * (0.3 + (k % 2) * 0.4)); oval(0, 0, 8, 5, d); g.fillStyle = '#2f3a5a'; g.fillRect(-4, -4.4, 2.4, 8.8); g.fillRect(0.4, -4.6, 2.4, 9.2); disc(5, -1.5, 1.3, INK); },
   crescent() { g.translate(0, -3); g.scale(1.25, 1.25); croissant(); },
+  moon(c, d, k) { g.beginPath(); g.arc(-8, 0, 16, -1.15, 1.15); g.quadraticCurveTo(5 - k, 0, -1.5, -14.6); g.closePath(); ink(c, -15, 15); g.beginPath(); g.arc(-8, 0, 13, -0.8, 0.8); g.strokeStyle = d; g.lineWidth = 2; g.stroke(); },
 };
 const HP2 = 48, headPics = new Map();
 function headPic(w, k) {
@@ -4316,7 +4709,7 @@ function drawScene(w, h, cam, now) {
     for (const f of inView) under(f.x, f.y, 25);
     for (const o of items) if (o.x > x0 && o.x < x1) drawItem(o, now);
     for (const f of fighters) if (f.hook && f.dead <= 0) drawHook(f, now);
-    for (const f of inView) { drawAura(f, now, false); drawLit(f, now, cam.s * dpr); drawAura(f, now, true); }
+    for (const f of inView) { drawAura(f, now, false); drawLit(f, now, cam.s * dpr); if (f.slash) drawSlash(f); drawAura(f, now, true); }
     drawMirror(x0, x1, now);
     for (const s of shots) if (s.x > x0 - 30 && s.x < x1 + 30 && s.y > y0 - 60 && s.y < y1 + 60) drawShot(s, now);
     for (const f of inView) if (f.flash > 0) drawFlash(f);
@@ -4451,6 +4844,39 @@ function drawMark(f, sx, sy) {
   if (pop) { heartPath(x, y, 7); g.fillStyle = '#e0243f'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); g.fill(); }
   g.globalAlpha = 1;
 }
+// Flying stamina: a slim curve beside your own fighter that is only there while some of it is gone. It empties from the top,
+// a pale piece shows what was just used, and it goes from sky blue to honey to pink.
+function drawStamina(f, sx, sy, s) {
+  const k = f.fuelA;
+  if (k < 0.03 || f.dead > 0) return;
+  const x = sx(f.x), y = sy(f.y - 30), r = Math.max(30, 45 * s) + (1 - k) * 5, low = Math.PI - 0.72, all = 1.44, full = clamp(f.fuelS, 0, 1), lag = clamp(f.fuelLag, 0, 1), thin = Math.max(3.4, 4.6 * s);
+  const curve = (a, b, w, c) => { if (b - a < 0.004) return; g.beginPath(); g.arc(x, y, r, low + all * a, low + all * b); g.lineWidth = w; g.strokeStyle = c; g.stroke(); };
+  g.save(); g.lineCap = 'round';
+  g.globalAlpha = 0.5 * k; curve(0, 1, thin + 4, '#4a1a3c');
+  g.globalAlpha = 0.28 * k; curve(0, 1, thin, '#ffffff');
+  g.globalAlpha = 0.7 * k; curve(full, lag, thin, '#ffffff');
+  g.globalAlpha = k * (f.dry && !calm ? 0.55 + 0.45 * Math.sin(performance.now() / 70) : 1);
+  if (full > 0.015) {
+    curve(0, full, thin, f.rush > 0 ? '#ffd23f' : f.dry || full < 0.22 ? '#ff5f8f' : full < 0.5 ? '#ffc65c' : '#7fd8ff');
+    const tip = low + all * full; g.globalAlpha *= 0.95; disc(x + Math.cos(tip) * r, y + Math.sin(tip) * r, thin * 0.42, '#ffffff'); // a bright bead at the end
+  }
+  g.restore();
+}
+// The narrator's line, large and for the whole screen, with who did it underneath.
+function drawHerald() {
+  if (!herald) return;
+  const [text, , rank, more] = CALLS[herald.n], t = herald.t, slim = W < 1100, size = clamp((slim ? W / 15 : W / 34) * (1 + rank * 0.04), 18, 50), y = slim ? H * 0.36 : 60 + inset.t;
+  const pop = calm ? 1 : t < 0.15 ? 2.2 - t / 0.15 * 1.3 : t < 0.27 ? 0.9 + (t - 0.15) / 0.12 * 0.1 : 1 + Math.sin(t * 9) * 0.012, tint = ['', '#ff5fa2', '#d92c7a', '#a03fd8', '#e0482e', '#d92c7a', '#c01f3c'][rank];
+  g.save(); g.globalAlpha = Math.min(1, t / 0.08) * clamp((herald.life - t) * 4, 0, 1); g.translate(W / 2, y);
+  g.save(); g.scale(pop, pop); if (!calm) g.rotate(Math.sin(t * 34) * 0.05 * Math.max(0, 1 - t * 2.4));
+  g.font = '800 ' + size + 'px ' + FONT;
+  const wide = Math.min(1, (W - 40) / (g.measureText(text).width + size * 2.6)), half = g.measureText(text).width / 2;
+  g.scale(wide, wide); stamp(0, 0, half * 1.5, size * 1.5, '#ffffff', 0.7); label(text, 0, 0, size, 'center', tint, '#fff');
+  g.lineJoin = 'round'; for (const k of [-1, 1]) { g.save(); g.translate(k * (half + size * 0.75), 0); g.rotate(k * (0.2 + (calm ? 0 : Math.sin(t * 7) * 0.14))); bow(0, 0, size * 0.34, HOT); g.restore(); }
+  g.restore();
+  label(herald.name + (more ? ': ' + more : ''), 0, size * 0.98, clamp(size * 0.44, 12, 20), 'center', herald.color, '#fff');
+  g.restore();
+}
 // A crosshair that opens up with spread and recoil. The ring around it is the ammo left, or how far reloading is.
 function drawCross() {
   const f = fighters[0], show = !touchMode && mode === 'play' && mouse.t > 0 && !!f && f.human === 0, cursor = show ? 'none' : '';
@@ -4509,10 +4935,11 @@ function drawHud(v, f, now) {
         label((o.mount ? 'Cooling ' : 'Reloading ') + o.load.toFixed(1) + 's', x, ry - 13, 14, 'center');
         meter(x - 34, ry, 68, 7, 1 - o.load / full, '#ffc93d');
       } else if (!o.mount) {
-        const t = cannonNear(o), lies = gearNear(o), press = touchMode && rules.n === 1 ? 'Pull down: ' : 'Down: ', pole = !o.pole && !o.hook && o.poleT <= 0 && poleNear(o);
+        const t = cannonNear(o), lies = gearNear(o), press = touchMode && rules.n === 1 ? 'Pull down: ' : 'Down: ', pole = !o.pole && !o.hook && o.poleT <= 0 && poleNear(o), steel = bladeNear(o);
         if (t && !t.user && o.on) label(press + 'use cannon', x, y - 36, 13, 'center');
         else if (pole) label(touchMode && rules.n === 1 ? 'Push up: climb' : 'Up: climb', x, y - 36, 13, 'center');
         else if (lies) { label(press + (o.wear ? 'swap for ' : 'wear ') + GEAR[lies.g].name, x, y - 36, 14, 'center', '#7a3fd0', '#fff'); }
+        else if (steel) label(press + 'swap for ' + BLADES[steel.w].name, x, y - 36, 14, 'center', '#1f6fb5', '#fff');
       }
     }
   }
@@ -4522,6 +4949,7 @@ function drawHud(v, f, now) {
     label(GEAR[o.g].name, sx(o.x), sy(o.y + 32), 12, 'center', '#7a3fd0', '#fff'); label(gearTip(o.g, o.dir), sx(o.x), sy(o.y + 32) + 15, 10, 'center');
   }
   for (const b of bits) if (b.kind === 'text') { g.globalAlpha = clamp((1 - b.t / b.life) * 2, 0, 1); label(b.text, sx(b.x), sy(b.y), b.size, 'center'); g.globalAlpha = 1; }
+  drawStamina(f, sx, sy, v.cam.s);
   drawFight(v, f, sx, sy, now);
   // What your own fighter just said, in a little bubble beside their head. Nobody else sees it.
   if (f.line) {
@@ -4552,8 +4980,8 @@ function drawHud(v, f, now) {
   // Who you are, always at the top of your own corner
   const x = v.x + 16 + (v.x < 1 ? inset.l : 0), top = v.y + 20 + (v.y < 1 ? inset.t : 0), y = top + 20, u = unit(f), slim = v.w < 480, bw = slim ? Math.min(118, v.w * 0.34) : 168;
   const left = Math.max(0, Math.ceil(MATCH_TIME - clock)), time = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
-  const lines2 = [time + '   First to ' + goal()];
-  if (rules.n > 1) lines2.unshift('Your pops ' + f.score);
+  const lines2 = [(slim || BLADES[f.blade].name.length > 14 ? '' : 'Melee: ') + BLADES[f.blade].name, time + '   First to ' + goal()];
+  if (rules.n > 1) lines2.splice(1, 0, 'Your pops ' + f.score);
   if (rules.party) lines2.push('Round ' + roundNo + '   Crowns ' + f.crowns);
   if (net.on) lines2.push('Room ' + net.code + '   ' + (net.peers.size + 1) + ' here');
   const small2 = slim ? 12 : 14, first = y + (slim ? 104 : 116) + (f.wear ? 42 : 0);
@@ -4631,10 +5059,10 @@ function drawHud(v, f, now) {
   if (net.on && !hosting() && performance.now() - net.heard > 2000) label('Waiting for the host...', mx, v.y + v.h * 0.18, 16, 'center');
   if (f.help > 0 && ending < 0) {
     let lines;
-    if (rules.n === 1) lines = touchMode ? ['Left thumb: move, up to fly, down to duck', 'Right thumb: aim and shoot', 'Slam: crash down from the air. ? explains it all'] : ['A D move, hold W to fly, S ducks, mouse shoots', 'Q swap, G or right click: bomb or hook, T switches them', 'Ctrl or C in the air: slam. H or the ? explains it all'];
-    else if (f.human === 0) lines = ['WASD, hold W to fly, Q swap, C slam', 'F or mouse shoots, G bomb or hook, T switches'];
-    else if (f.human === 1) lines = ['Arrows, hold up to fly, comma swap, L slam', 'Period shoots, slash bomb or hook, N switches'];
-    else lines = padFor(f.human) ? ['Left stick move, A fly, left bumper slam', 'Right stick aim, right trigger shoot'] : ['Player ' + (f.human + 1), 'Plug in a controller and press a button'];
+    if (rules.n === 1) lines = touchMode ? ['Left thumb: move, up to fly, down at speed to slide', 'Right thumb: aim and shoot', 'Melee: slash. Slam: crash down. ? explains it all'] : ['A D move, hold W to fly, S at speed slides, mouse shoots', 'V slash, Q swap, G or right click: bomb or hook, T switches them', 'Ctrl or C in the air: slam. H or the ? explains it all'];
+    else if (f.human === 0) lines = ['WASD, hold W to fly, Q swap, V slash, C slam', 'F or mouse shoots, G bomb or hook, T switches'];
+    else if (f.human === 1) lines = ['Arrows, hold up to fly, comma swap, K slash, L slam', 'Period shoots, slash bomb or hook, N switches'];
+    else lines = padFor(f.human) ? ['Left stick move, A fly, bumpers slam and slash', 'Right stick aim, right trigger shoot'] : ['Player ' + (f.human + 1), 'Plug in a controller and press a button'];
     const size = clamp(v.w / 26, 11, 17), by = touchMode && rules.n === 1 ? v.y + v.h * 0.58 : v.y + v.h + 2 - lines.length * (size + 7);
     lines.forEach((t, i) => label(t, mx, by + i * (size + 7), size, 'center'));
   }
@@ -4642,9 +5070,10 @@ function drawHud(v, f, now) {
 }
 // The picture for whatever popped somebody: a weapon, or one of the other ways to go. About 40 wide, round 0,0.
 function causePic(how) {
-  const w = ARMS.find((o) => o.name === how);
+  const w = ARMS.find((o) => o.name === how), cut = BLADES.findIndex((o) => o.name === how);
   g.lineJoin = 'round'; g.lineCap = 'round';
-  if (w) {
+  if (cut >= 0) showBlade(cut, 42);
+  else if (w) {
     const back = w.art.s ? 22 : 7, long = gunLength(w), k = Math.min(0.8, 40 / (long + back));
     g.scale(k, k); g.translate(-(long - back) / 2, 3); drawGun(w);
   } else if (how === 'Cupcake Bomb') cupcake(0, 3);
@@ -4680,7 +5109,7 @@ function drawFeed(y0) {
 }
 function drawOverlay() {
   drawFeed((rules.n === 3 ? 60 : drawBoard()) + 8);
-  drawCross();
+  drawCross(); drawHerald();
   g.fillStyle = '#fff';
   if (rules.n === 2) { if (W >= H) g.fillRect(W / 2 - 2, 0, 4, H); else g.fillRect(0, H / 2 - 2, W, 4); }
   if (rules.n > 2) { g.fillRect(W / 2 - 2, 0, 4, H); g.fillRect(0, H / 2 - 2, W, 4); }
@@ -4799,7 +5228,7 @@ function buildHelp() {
   const table = make('table'); table.className = 'keys';
   [['', 'Keyboard and mouse', 'Player 2', 'Controller', 'Touch'],
     ['Move', 'A D', 'Arrows', 'Left stick', 'Left thumb'], ['Fly', 'W or Space', 'Up', 'A', 'Push up'], ['Duck, drop, use', 'S', 'Down', 'Stick down', 'Pull down'],
-    ['Aim and shoot', 'Mouse, or F', 'Period', 'Right stick, trigger', 'Right thumb'], ['Slam down', 'Ctrl or C', 'Right Ctrl or L', 'Left bumper', 'Slam'], ['Bomb or hook', 'Right click or G', 'Slash', 'B', 'Bomb / Hook'],
+    ['Aim and shoot', 'Mouse, or F', 'Period', 'Right stick, trigger', 'Right thumb'], ['Slash', 'V', 'K', 'Right bumper', 'Melee'], ['Slam down','Ctrl or C', 'Right Ctrl or L', 'Left bumper', 'Slam'], ['Bomb or hook', 'Right click or G', 'Slash', 'B', 'Bomb / Hook'],
     ['Switch those two', 'T', 'N', 'Back', 'Use hook'], ['Swap weapon', 'Q or wheel', 'Comma', 'Y', 'Swap'], ['Reload', 'R', 'M', 'X', 'By itself'], ['Silly loot', 'S or X', 'Down or B', 'Stick click', 'Wear it']]
     .forEach((cells, i) => { const tr = make('tr', '', table); for (const c of cells) make(i ? 'td' : 'th', c, tr); });
   rows('Tricks', [
@@ -4807,13 +5236,18 @@ function buildHelp() {
     ['Reel in', 'Hold fly on the hook. A shorter ribbon spins you faster.', () => { g.beginPath(); g.moveTo(-14, 16); g.lineTo(9, -11); tube(6, '#ffd0e4'); bow(12, -14, 8, HOT); }],
     ['Fireball', 'Swing fast enough and you catch fire. Fly into rivals!', small(1.4, () => causePic('Fireball'))],
     ['Slam', 'In the air: straight down, through rivals and clouds. Higher is harder.', small(1.5, () => causePic('Slam'))],
+    ['Slide', 'Press down while running. Hills make it faster, and a jump out of it keeps the speed.', () => { g.beginPath(); g.moveTo(-22, 4); g.lineTo(22, 20); g.strokeStyle = SOLID; g.lineWidth = 4; g.stroke(); g.save(); g.translate(2, 4); g.rotate(0.35); g.scale(1.4, 1.4); boot(); g.restore(); for (const y of [-12, -5]) { g.beginPath(); g.moveTo(-22, y); g.lineTo(-10, y + 4); tube(4, '#ffffff'); } }],
+    ['Dive and swoop', 'Hold down in the air to dive, then fly and steer: the fall turns into speed.', () => { g.beginPath(); g.moveTo(-18, -18); g.quadraticCurveTo(-10, 17, 14, 7); tube(6, '#7fd8ff'); poly([[12, 0], [23, 3], [15, 14]], '#7fd8ff'); }],
+    ['Recoil', 'Heavy guns shove you the other way. Shoot the floor to jump, or behind you to speed up.', () => { g.save(); g.rotate(Math.PI / 2); g.scale(0.9, 0.9); g.translate(-10, 6); drawGun(MAINS.find((w) => w.id === 'scoop')); g.restore(); poly([[14, -20], [22, -9], [17, -9], [17, 4], [11, 4], [11, -9], [6, -9]], '#ffc21f'); }],
+    ['Stamina', 'The thin curve beside you is how much flying is left. It fills up fastest on the ground.', () => { g.lineCap = 'round'; for (const [a, w, c] of [[1.44, 10, '#4a1a3c'], [1.44, 5, '#e6d2de'], [0.95, 5, '#7fd8ff']]) { g.beginPath(); g.arc(14, 0, 24, Math.PI - 0.72, Math.PI - 0.72 + a); g.strokeStyle = c; g.lineWidth = w; g.stroke(); } }],
     ['Sprint', 'Run on without shooting and you speed up.', () => { for (const [x, y] of [[-20, -9], [-24, 0], [-20, 9]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14, y); tube(4, '#ffffff'); } g.save(); g.translate(10, 4); g.scale(1.3, 1.3); boot(); g.restore(); }],
     ['Steady aim', 'Duck, and shoot in short bursts. Holding on sprays wide.', () => { g.strokeStyle = '#ff2e7e'; g.lineWidth = 3.4; for (const a of [0, 1, 2, 3]) { const c = Math.cos(a * TAU / 4), s = Math.sin(a * TAU / 4); g.beginPath(); g.moveTo(c * 8, s * 8); g.lineTo(c * 19, s * 19); g.stroke(); } disc(0, 0, 3, '#ff2e7e'); }],
   ]);
   rows('Things to pick up', [
     ['Mint plate', 'Cake. +60 health.', item('cake')], ['Orange triangle', '2 cupcake bombs.', item('bombs')], ['Lilac present', 'The main weapon you see floating on it.', item('gift', 3)],
-    ['Golden rays', 'A one-off weapon. A few shots, no reloading.', item('special', 0)], ['Heart', 'A little health. Six make a Sugar Rush.', small(1.7, () => treat('heart', 0, 0, 0, 1, 0))], ['Round and cream', 'Silly loot. Press down to wear it for 60 seconds.', item('gear', { g: 2, dir: 1 })],
+    ['Golden rays', 'A one-off weapon. A few shots, no reloading.', item('special', 0)], ['Blue shield', 'A melee weapon. Yours until you are popped.', item('blade', 1)], ['Heart', 'A little health. Six make a Sugar Rush.', small(1.7, () => treat('heart', 0, 0, 0, 1, 0))], ['Round and cream', 'Silly loot. Press down to wear it for 60 seconds.', item('gear', { g: 2, dir: 1 })],
   ]);
+  rows('Melee weapons', BLADES.map((b, n) => [b.name, b.tip + '.', () => { g.rotate(-0.6); showBlade(n, 50); }]));
   rows('One-off weapons', SPECIALS.map((w) => [w.name, w.tip + '. ' + w.mag + ' shots.', () => { const back = w.art.s ? 22 : 7, long = gunLength(w), k = Math.min(1.1, 44 / (long + back)); g.scale(k, k); g.translate(-(long - back) / 2, 4); drawGun(w); }]));
   rows('Toys in the arena', [
     ['Candy pole', 'Hold up to climb. The top flings you into the sky.', () => { g.save(); g.beginPath(); g.rect(-5, -16, 10, 38); g.clip(); g.fillStyle = '#fff'; g.fillRect(-5, -16, 10, 38); g.strokeStyle = '#e8246e'; g.lineWidth = 6; for (let y = -20; y < 28; y += 14) { g.beginPath(); g.moveTo(-8, y + 6); g.lineTo(8, y - 6); g.stroke(); } g.restore(); golden(0, -16, 8); }],
@@ -4832,7 +5266,7 @@ function buildWho() {
 function buildMatch() {
   const help = () => {
     $('padHelp').textContent = rules.n === 1 ? 'More players share this screen, each with their own view. For friends far away, press Online.'
-      : rules.n === 2 ? 'Player 1: WASD, F, G, T, Q, X and C, or the mouse. Player 2: arrows, period, slash, N, comma, B and L, or a controller. The ? explains them all.'
+      : rules.n === 2 ? 'Player 1: WASD, F, G, T, Q, X, C and V, or the mouse. Player 2: arrows, period, slash, N, comma, B, L and K, or a controller. The ? explains them all.'
       : 'Players 1 and 2 share the keyboard. Players 3 and up need a controller each.';
   };
   chips($('o-n'), [[1, '1'], [2, '2'], [3, '3'], [4, '4']], rules.n, (v) => { setup.n = v; keep(); help(); buildWho(); choose(skinOf(editing)); markGuns(); });
@@ -5027,6 +5461,7 @@ function ageBits(dt) {
     else if (b.kind === 'smoke' || b.kind === 'fire') { const k = Math.exp(-2.6 * dt); b.vx *= k; b.vy = b.vy * k - 26 * dt; } else if (b.kind === 'petal') { b.vx = b.vx * Math.exp(-2 * dt) + Math.sin(b.t * 9 + b.size) * 160 * dt; b.vy = Math.min(70, b.vy + 260 * dt); } else if (b.kind === 'spark') b.vy += 420 * dt; }
   bits = bits.filter((b) => b.t < b.life);
   for (const p of map.pinatas) p.sway = Math.max(0, p.sway - dt * 1.6);
+  runHerald(dt);
   for (const f of feed) f.t += dt;
   feed = feed.filter((f) => f.t < 6);
   for (const n of nums) n.t += dt;
@@ -5078,9 +5513,9 @@ function frame(now) {
 // One relay passes messages between the devices in a room and knows nothing about the game. The device of the host runs
 // the whole game and sends it round about 15 times a second (roomState), with everything that happened in between
 // (tell). The others send only what they press, and draw what they hear. When the host leaves, the next one carries on.
-const RELAY = 'wss://games-for-bro-rooms.vibecodingdemos.workers.dev/room/', KINDS = ['heart', 'cake', 'gift', 'bombs', 'gear', 'special'];
+const RELAY = 'wss://games-for-bro-rooms.vibecodingdemos.workers.dev/room/', KINDS = ['heart', 'cake', 'gift', 'bombs', 'gear', 'special', 'blade'];
 const ANYWHERE = ['hop', 'plop', 'whoosh', 'boing']; // sounds the host may play somewhere in the arena
-const ONLY_MINE = ['special', 'dizzy','item', 'rush', 'ready', 'jump', 'click', 'thud', 'latch', 'swap', 'empty', 'reload', 'magin', 'eat', 'gift', 'bombs', 'heart', 'gear', 'ungear', 'blub', 'sizzle', 'wake', 'sputter']; // sounds the host may play for one person
+const ONLY_MINE = ['blade', 'skid', 'swoop', 'special', 'dizzy', 'item', 'rush', 'ready', 'jump', 'click', 'thud', 'latch', 'swap', 'empty', 'reload', 'magin', 'eat', 'gift', 'bombs', 'heart', 'gear', 'ungear', 'blub', 'sizzle', 'wake', 'sputter']; // sounds the host may play for one person
 const cleanName = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 14);
 const cleanCode = (s) => { const link = /[?&]room=([^&#]*)/i.exec(String(s)); return (link ? link[1] : String(s)).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24); };
 const myName = () => cleanName($('nameIn').value) || cleanName(skinOf(0).name) || 'Guest';
@@ -5101,7 +5536,7 @@ function roomSendTo(data, to) {
 function leaveRoom() {
   const ws = net.ws;
   clearTimeout(net.wait); keepTicking(false); net.peers.clear();
-  Object.assign(net, { on: false, ready: false, ws: null, id: 0, host: 0, ev: [], cnt: [0, 0, 0, 0, 0, 0], sendT: 0, back: '' });
+  Object.assign(net, { on: false, ready: false, ws: null, id: 0, host: 0, ev: [], cnt: [0, 0, 0, 0, 0, 0, 0], sendT: 0, back: '' });
   if (ws) { try { ws.close(); } catch (e) { /* already closed */ } }
 }
 function connect(code) {
@@ -5230,7 +5665,7 @@ function becomeHost() {
   for (const o of items) { itemId = Math.max(itemId, o.id || 0); o.rest = o.spot; o.vx = o.vy = 0; }
   for (const s of map.spots) { s.item = items.find((o) => o.spot && Math.abs(o.x - s.x) < 6) || null; s.t = 8; }
   for (const p of map.pinatas) if (p.hp <= 0) p.t = 15;
-  itemT = 6; gearT = 6; net.ev = []; net.sendT = 0;
+  itemT = 6; gearT = 6; bladeT = 6; net.ev = []; net.sendT = 0;
   refreshRoom();
   $('restartBtn').hidden = false;
   if (document.hidden) keepTicking(true);
@@ -5244,12 +5679,12 @@ function sendWorld() {
 function packFighter(f) {
   const q = Math.round, h = f.hook;
   return [f.nid, q(f.x), q(f.y), q(f.vx), q(f.vy), q(f.aim * 1000), Math.ceil(f.hp),
-    (f.on ? 1 : 0) + (f.jet ? 2 : 0) + (f.dry ? 4 : 0) + (f.blaze > 0 ? 8 : 0) + (f.cur ? 16 : 0) + (f.gad === 1 ? 32 : 0) + (f.fling > 0 ? 64 : 0) + (f.safe ? 128 : 0),
+    (f.on ? 1 : 0) + (f.jet ? 2 : 0) + (f.dry ? 4 : 0) + (f.blaze > 0 ? 8 : 0) + (f.cur ? 16 : 0) + (f.gad === 1 ? 32 : 0) + (f.fling > 0 ? 64 : 0) + (f.safe ? 128 : 0) + (f.slide ? 256 : 0),
     GUNS.indexOf(f.guns[0].w), GUNS.indexOf(f.guns[1].w), unit(f).ammo, q(f.load * 100), q(f.fuel * 100), f.nades, f.hearts,
     Math.ceil(f.rush * 10), Math.ceil(f.dead * 10), Math.ceil(f.shield * 10), f.score, f.falls, f.crowns,
     f.mount ? map.turrets.indexOf(f.mount) : -1, q(f.low * 10), Math.ceil(f.burn * 10), q(f.spin * 10), h ? (h.on ? 2 : 1) : 0, h ? q(h.x) : 0, h ? q(h.y) : 0,
     f.wear ? f.wear.g : -1, f.wear ? f.wear.dir : 0, f.wear ? q(f.wear.t * 10) : 0,
-    f.cur, f.guns[2] ? SPECIALS.indexOf(f.guns[2].w) : -1, Math.ceil(f.stun * 10), Math.ceil(f.trap * 10), f.pole ? map.poles.indexOf(f.pole) : -1, f.slam > 0 ? 1 : 0];
+    f.cur, f.guns[2] ? SPECIALS.indexOf(f.guns[2].w) : -1, Math.ceil(f.stun * 10), Math.ceil(f.trap * 10), f.pole ? map.poles.indexOf(f.pole) : -1, f.slam > 0 ? 1 : 0, f.blade];
 }
 function roomState() {
   const q = Math.round, d = { k: 's', t: [q(clock * 10) / 10, q(ending * 100) / 100, q(breakT * 100) / 100, teamScore[0], teamScore[1]], r: breakT > 0 ? roundTitle : '',
@@ -5293,7 +5728,7 @@ function enterWorld(d) {
   net.mode = d.md === 'team' ? 'team' : 'ffa'; net.bots = Number(d.nb) || 0; net.skill = SKILLS[d.sk] ? d.sk : 0;
   if (fresh) {
     for (const t of map.turrets) t.user = null;
-    setMap(m); map.hush = true; roundNo = Number(d.rn) || 1; newTune(); clock = 0; ending = -1; breakT = 0; teamScore = [0, 0];
+    setMap(m); map.hush = true; roundNo = Number(d.rn) || 1; newTune(); hushHerald(); clock = 0; ending = -1; breakT = 0; teamScore = [0, 0];
     shots = []; items = []; bits = []; nums = []; feed = [];
     for (const t of map.turrets) t.user = null;
     freshToys();
@@ -5326,6 +5761,7 @@ function hearState(d) {
     if (o.kind === 'gear') { o.g = GEAR[a[6]] ? a[6] : 0; o.dir = a[7] < 0 ? -1 : 1; o.left = Number(a[8]) || GEAR_TIME; }
     else if (o.kind === 'gift') o.w = GUNS[a[6]] ? a[6] : 0;
     else if (o.kind === 'special') o.w = SPECIALS[a[6]] ? a[6] : 0;
+    else if (o.kind === 'blade') o.w = BLADES[a[6]] ? a[6] : 1;
     return o;
   });
   if (Array.isArray(d.x)) {
@@ -5354,7 +5790,7 @@ function unpackFighter(f, a) {
   unit(f).ammo = a[10]; f.load = a[11] / 100; f.fuel = a[12] / 100; f.nades = a[13]; f.hearts = a[14];
   f.rush = a[15] / 10; f.shield = a[17] / 10; f.score = a[18]; f.falls = a[19]; f.crowns = a[20];
   f.low = a[22] / 10; f.burn = a[23] / 10; f.spin = a[24] / 10;
-  f.safe = !!(b & 128);
+  f.safe = !!(b & 128); f.slide = b & 256 ? 1 : 0; f.blade = BLADES[a[37]] ? a[37] : 0;
   const put = !!GEAR[a[28]] && (!f.wear || f.wear.g !== a[28]);
   f.wear = GEAR[a[28]] ? { g: a[28], dir: a[29] < 0 ? -1 : 1, t: a[30] / 10 } : null;
   if (put) wore(f);
@@ -5370,13 +5806,16 @@ function hearEvent(e) {
   else if (e[0] === 'q') { if (ANYWHERE.includes(e[1])) sfx[e[1]](Number(e[2]) || 0, Number(e[3]) || 0); }
   else if (e[0] === 'y') { if (map.pinatas[e[1]]) pinataFx(map.pinatas[e[1]]); }
   else if (e[0] === 'o') { if (map.rings[e[1]]) ringFx(map.rings[e[1]]); }
+  else if (e[0] === 'v') chopFx(Number(e[1]) || 0, Number(e[2]) || 0, BLADES[e[3]] ? e[3] : 0);
   else if (e[0] === 'p') { if (f) popFx(f, byNid(e[2]), String(e[3])); }
   else if (!f) return;
   else if (e[0] === 'f') { if (f.human !== 0) f.aim = e[2] / 1000; shoot(f, ARMS[e[3]] || unit(f).w); }
+  else if (e[0] === 'c') slashFx(f, (Number(e[2]) || 0) / 1000, BLADES[e[3]] ? e[3] : 0);
+  else if (e[0] === 'a') narrate(f, e[2]);
   else if (e[0] === 'g') { slamFx(f, clamp(Number(e[2]) || 0, 20, 200), clamp((Number(e[3]) || 0) / 100, 0.2, 1)); speak(f, 'slam', 0.4); }
   else if (e[0] === 'i') {
     const kind = KINDS[e[2]], n = Number(e[3]) || 0;
-    if (kind && kind !== 'gear' && (kind !== 'gift' || GUNS[n]) && (kind !== 'special' || SPECIALS[n])) gotFx(f, kind, n);
+    if (kind && kind !== 'gear' && (kind !== 'gift' || GUNS[n]) && (kind !== 'special' || SPECIALS[n]) && (kind !== 'blade' || BLADES[n])) gotFx(f, kind, n);
   }
   else if (e[0] === 'n') tossNade(f, e[2], e[3]);
   else if (e[0] === 'k') honkFx(f);
