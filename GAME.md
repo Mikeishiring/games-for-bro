@@ -24,7 +24,7 @@ Everything is in `index.html`.
   toughness, teams, and what comes after each match (next level, same level again, or stop after one, without accessories; a room never stops).
   Play and Make a room both start at once with what is picked there.
 - **Pause screen:** the level and your place on top (`fillPause`), Keep playing, Restart level (scores reset, crowns and accessories stay), sound and menu. In a room also
-  the link, Copy, Share (phones) and who is here. Folded away: your accessories with what they do, a player count, so people on the same
+  the link, Copy, Share (phones) and who is here. Folded away: your coin goals, your accessories with what they do, a player count, so people on the same
   screen can join or leave in the middle of a round, three sound levels (effects, voices, music) and "Camera, picture and touch" (touch buttons Normal or Big, how close,
   screen shake on or off, picture By itself / Best / Fastest, and a small frame counter in the bottom left corner, off by default).
 - **Fighter:** 100 health, jet boots with fuel that refills (faster on the ground), a main weapon, a
@@ -302,7 +302,7 @@ misty means scenery only (`mist`), and nothing is ever drawn in front of the fig
 ## The menu
 
 One screen, few steps. Your fighter stands on the left (on top on a phone), always shows what you have now, zooms in on what you are changing and does a trick when
-tapped. Two tabs beside it, Fighter and Level (`PAGES`, `showPage`), then Play, Online and Slots (with your coins on it), which are always there. Sound is in the top left corner.
+tapped. Two tabs beside it, Fighter and Level (`PAGES`, `showPage`), then Play, Online and Slots (with your coins on it; it opens the coin card with slots, shop and goals), which are always there. Sound is in the top left corner.
 
 - **Fighter, everything on one page** (Preg-B: the best of how roguelites and dungeon crawlers do it, in our own way). Twelve tiles in three rows show what you have now (`TILES`):
   Look (emote, hat, outfit, colour), Body parts (legs, back, arm, belly) and Loadout (weapon, sidearm, gadget, talents). Tapping a tile opens one tray with its choices right
@@ -313,21 +313,37 @@ tapped. Two tabs beside it, Fighter and Level (`PAGES`, `showPage`), then Play, 
 - The arrows beside the fighter, or Left and Right on the keyboard, go to the next one of whatever is open (`flick`); Up and Down go to the next tile, 1 and 2 pick a tab.
   The words under the fighter say what it is and does (`sayLook`). Play starts at once, without a card in between. Keep it that way: no new pages, no steps before playing.
 
-## Candy coins and the slot machine
+## Candy coins: earning, slot machine, shop and goals
 
-chum bucket pikky: every pop pays a global currency, to be spent on a slot machine on the main menu.
+chum bucket pikky: every pop pays a global currency, to be spent on a slot machine on the main menu. Preg-B: build it out so it is robust and fun.
 
-- **Candy coins:** 10 for every pop (`POP_COINS`, paid in `popFx`), on every level and in rooms, where each device pays its own people. The race and the dig have no pops and
-  so pay none. One purse for the device, shared by everybody on the screen, kept for good (`purse`, saved as `purse`). A new purse holds 90, three spins.
-  Shown in the "You popped" line, on the scoreboard after a level (what that level earned), on the pause card and on the Slots button. Nowhere else while playing.
+- **One purse** for the device, shared by everybody on the screen, kept for good (`purse`, saved as `purse`, checked by `readPurse`, so older saves stay good). A new one holds 90, three
+  spins. Fields: `c` coins, `p` prize hats, `m` spins since a hat, `tr` and `bg` what was bought, `g` the goals, `d` the last day with the daily bonus. Two tabs share it (`storage`).
+- **Everything about coins is local.** Each device hangs its own coins, only its own people see and catch them, and it pays them itself, host or guest. Nobody can take yours and nothing
+  about coins goes through a room. All earning goes through `payOut`. Amounts are in `COIN`, the explanations for players in `COIN_WAYS` (used by the coin card and the i).
+- **Pops** (`payPop`): 10 (`POP_COINS`), 5 more for each step of a multi pop, 10 / 20 / 35 / 60 / 100 more at 3 / 5 / 7 / 10 / 13 in a row, 20 more for ending a run of 5, 10 more for the
+  wearer of the golden bow.
+- **Coins to catch** (`coins`, `hangCoins`, `moveCoins`), in every level with pops. They fly to you from close by, and from far with the Magnet Tiara; each one in a row sounds a step higher.
+  - *Coin ribbons:* nine coins on a pink ribbon near you every 9 to 14 seconds, in five shapes (jump, wave, along the floor, loop, straight up). All nine pay 12 more.
+  - *Coin rain:* every 75 seconds for 8 seconds, called by the narrator. *Big candy coin:* one a level, worth 25, glowing. *Loose coins:* popped rivals drop 3 or more, pinatas 10.
+- **Race:** coins at fixed places over the course (`raceCoins`), a big one between the swinging lollipops, 5 for a checkpoint, 20 for the finish.
+- **Dig:** 10 for the first new layer, 20 for the next and so on, 3 for a jar, 50 for a Sugar Heart.
+- **End of a level** (`payLevel`, only for who took part): 60, 40, 25 for the first three, 10 for the rest; 30, 15, 10 with two or three fighters. Teams 40, 25 for a draw, 15. A quarter more against
+  Spicy rivals, half more against Savage. The first level of the day pays 50 more.
+- **Goals** (`GOALS`, `goalStep`): three at a time, 50 to 80 coins each, paid the moment they are done, then a new one takes the place. Swap trades one for free. New ones at the END.
+- **Shown** only when it matters: a small tag below your card for three seconds after earning (`drawCash`: purse, how much, what for), a line on the scoreboard with what the level paid
+  and from what (`haulText`), the pause card (coins, and the goals folded away) and the Slots button.
+- **The coin card** has three pages: Slots, Shop, Goals (`showCoins`).
+- **Shop** (`buildShop`, `drawShop`): 7 jet trails (`TRAILS`, 120 to 800) and 6 pop styles (`BURSTS`, 150 to 800), only for looks. Bought once for the whole device, worn by each player on
+  their own (`setup.players[i].tr`, `.bg`). A tap shows it on your fighter in a small live show; buying needs the button. Rivals wear some as a teaser, friends in a room see yours. New ones at the END.
 - **The machine** (Lucky Lolly, `openSlots`, `spin`, `drawSlots`): a card opened by the Slots button beside Online, not a page. A spin costs 30 (`SPIN_COST`). Button, lever, tap on the
   machine, Enter or Space. What comes out is drawn first, paid and saved at once; the reels only show it.
 - **What it pays** (`WINS`, with the real chances, which the machine shows too): any two the same 10, cherries 60, candy canes 90, cupcakes 200, stars 400, three Fluffles 1000, and
-  three bows a prize hat. On average a little less than a spin costs, so popping stays the way to get rich.
+  three bows a prize hat. On average a little less than a spin costs, so playing stays the way to get rich.
 - **Prize hats:** 8 (from `FIRST_PRIZE` on in `HATS`): Cherry on top, Unicorn horn, Doughnut hat, Rainbow mohawk, Disco ball, Teapot, Baby Fluffle, Jackpot crown. Only for looks.
   Never the same one twice, and one for sure within 10 spins (the hearts on the machine, `LUCKY_AT`) until all are won; after that three bows pay 60 coins. Until won they are
   faint in the hat tray, and tapping one opens the machine. Rivals wear them too, as a teaser.
-- Play coins only: they come from pops and wins, cannot be bought and are worth nothing outside the game. Keep it that way, and keep the chances honest and in sight.
+- Play coins only: they come from playing, cannot be bought and are worth nothing outside the game. Keep it that way, and keep the chances honest and in sight.
 
 ## Dress up and body parts
 
@@ -378,6 +394,7 @@ someone chooses to play online or opens such a link.
   talent tree as `tal` in the hello. Letters in use: h j b e q y o x v p f c a g i n k u t z l w r d m s.
 - Accessories: the host deals. In the break the state has `p` (who, what they own, what they took, the three on offer), a guest sends `k: 'a'` with the one they pick, and
   what everybody owns goes along as the last thing of each fighter in `sendWorld`. Event `s` is the pocket star.
+- Candy coins never go through a room, see above. Only the jet trail and pop style somebody wears do, as `tr` and `bg` in the hello.
 - `d` is a gadget at work (who, what, where) and `m` something in the race (what, who, which). In the state `j` holds the jelly pop-ups and `d` the broken race
   doors. `packFighter` has gadget, bottle and slam values from place 38 on, and only in the race its own eight from 42 on. In `sendKeys` `z` is forwards and bit 16 is
   jump, both for the race. The clock is nudged, not jerked, because the race obstacles hang on it.
@@ -466,6 +483,7 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
   menu with fewer steps that shows your fighter as you change it, with 1 or 2 body parts that do something instead of accessories.
 - Preg-B, the character creator and the big tidy of every screen: a whole fighter made on one page, one random accessory out of three after every level, and
   menu, level page, card in play, pause, scoreboard, room, help and touch buttons all polished.
+- Preg-B, the candy coins built out: coins to catch in every level, prizes at the end of a level, goals, and a shop for jet trails and pop styles beside the slot machine.
 - Tactic-Al: a cute seal that roams every arena and gets scared when you come near. Later: make her better, so she got a new look, new animation and a mind of her own.
 - Tactic-Al: a gadget switch between bombs and a swinging hook that cannot hold the ground, fireball mode from
   swing speed, and the scoreboard above the pop messages. Your own name always clear and highlighted, different music
@@ -483,5 +501,6 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
 ## Ideas for later
 
 - More levels, a second race course. A capture mode. Balance of weapons, tiers, talents, body parts, accessories, gadgets, the race and the speed of the slide after playing.
-- More prizes for the slot machine (outfits, colours) once people own all the hats. Whether 10 coins a pop and 30 a spin feels right.
+- More prizes for the slot machine (outfits, colours) once people own all the hats, more for the shop. Whether what coins pay (`COIN`, goals) and what a spin
+  and the shop cost feels right after playing: none of it has been tried yet, and the coins in the race may hang too high or too far to the side.
 - The dig has never been played by the builder: prices, how hard the layers are and how far a good player gets in 4.5 minutes (meant: just about the bottom) need a look after playing.

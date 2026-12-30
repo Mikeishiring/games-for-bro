@@ -137,8 +137,20 @@
   #slotBtn { background: linear-gradient(#ffe99a, #ffc93d 55%, #f0a92a); color: var(--ink); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6); padding: 10px 28px; }
   #slotArt { display: block; width: min(100%, max(240px, 58vh)); height: auto; cursor: pointer; touch-action: manipulation; }
   #slotSay { font-weight: 800; min-height: 1.35em; }
-  #slotPays { padding-bottom: 10px; }
-  #slotPays .helprow { text-align: left; }
+  #slotPays, #coinWays { padding-bottom: 10px; }
+  #slotPays .helprow, #coinWays .helprow { text-align: left; }
+  #shopArt { display: block; width: 100%; height: auto; border-radius: 18px; }
+  #shopSay { font-weight: 800; min-height: 1.35em; }
+  #c-shop h3 { margin: 6px 0 -4px; justify-self: start; }
+  #c-shop .guns { width: 100%; }
+  #c-shop .guns button.eyed { box-shadow: inset 0 0 0 3px #d92c7a; }
+  .goal { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px 9px 12px; border-radius: 16px; background: #ffe6f1; text-align: left; font-size: 13px; line-height: 1.25; }
+  .goal div { flex: 1; min-width: 0; }
+  .goal div > b { font-size: 15px; }
+  .goal i { display: block; height: 8px; margin: 4px 0 2px; border-radius: 4px; background: #fff; overflow: hidden; }
+  .goal i b { display: block; height: 100%; border-radius: 4px; background: #d92c7a; }
+  .goal strong { color: #8a5600; font-size: 17px; }
+  .more > .stack { width: calc(100% - 28px); padding-bottom: 12px; }
   .guns button.locked { background: #f0e4ff; }
   .guns button.locked canvas { opacity: 0.4; }
   #playBtn { animation: throb 1.62s ease-in-out infinite; }
@@ -164,7 +176,7 @@
   .side { padding-bottom: 12px; }
   .big small { display: block; margin-top: 1px; font-size: 13px; line-height: 1.1; font-weight: 700; }
   @media (max-width: 479px) {
-    #pvSay span { display: none; }
+    #pvSay span, .roomy { display: none; }
     #pvSay b { font-size: 16px; }
     .sheet .go { gap: 6px; padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
     .sheet .go .big { flex: 1 1 40%; padding: 7px 8px !important; font-size: 20px; }
@@ -372,7 +384,7 @@
       </div>
     </div>
     <div class="go">
-      <button id="playBtn" class="big" type="button">Play<small id="playSay"></small></button><button id="onlineBtn" class="big" type="button">Online<small>with friends</small></button><button id="slotBtn" class="big" type="button">Slots<small id="slotCoins"></small></button>
+      <button id="playBtn" class="big" type="button">Play<small id="playSay"></small></button><button id="onlineBtn" class="big" type="button">Online<small>with friends</small></button><button id="slotBtn" class="big" type="button">Slots<span class="roomy"> and shop</span><small id="slotCoins"></small></button>
     </div>
   </div>
   <button id="menuSound" class="soft" type="button">Sound: on</button>
@@ -402,12 +414,27 @@
 
 <div id="slotPop" class="pop" hidden>
   <div class="card" role="dialog" aria-labelledby="slotTitle">
-    <h2 id="slotTitle" class="sr">Slot machine</h2>
+    <h2 id="slotTitle" class="sr">Candy coins</h2>
+    <div id="coinTabs" class="row mid" role="group" aria-label="Candy coins"></div>
+    <div id="c-slots" class="stack">
     <canvas id="slotArt" width="720" height="560" aria-hidden="true"></canvas>
     <p id="slotSay" aria-live="polite"></p>
     <button id="wearBtn" class="soft" type="button" hidden>Wear it now</button>
     <button id="spinBtn" class="big" type="button">Spin<small>30 coins</small></button>
     <details class="more"><summary>What can I win?</summary><div id="slotPays"></div></details>
+    </div>
+    <div id="c-shop" class="stack" hidden>
+      <canvas id="shopArt" width="720" height="300" aria-hidden="true"></canvas>
+      <p id="shopSay" aria-live="polite"></p>
+      <button id="shopBuy" class="big" type="button">Buy</button>
+      <h3>Jet trails</h3><div id="s-tr" class="guns wear"></div>
+      <h3>When you pop somebody</h3><div id="s-bg" class="guns wear"></div>
+    </div>
+    <div id="c-goals" class="stack" hidden>
+      <p id="goalSay" class="fine"></p>
+      <div id="goalList" class="stack"></div>
+      <details class="more"><summary>All the ways to earn coins</summary><div id="coinWays"></div></details>
+    </div>
     <button id="slotBack" class="soft" type="button">Back</button>
   </div>
 </div>
@@ -428,6 +455,7 @@
       <button id="soundBtn" class="soft" type="button">Sound: on</button>
       <button id="quitBtn" class="soft" type="button">Back to menu</button>
     </div>
+    <details class="more"><summary>Coin goals</summary><div id="goalNow" class="stack"></div></details>
     <details id="bagBox" class="more"><summary id="bagSum">Your accessories</summary><div id="bagList" class="fine"></div></details>
     <details id="localBox" class="more"><summary>Players on this screen</summary>
       <div id="joinRow" class="row" role="group" aria-label="Players on this screen"></div>
@@ -1520,14 +1548,58 @@ function readFit(v) {
 const randomFit = () => ({ h: Math.floor(Math.random() * HATS.length), b: Math.floor(Math.random() * OUTFITS.length), c: Math.floor(Math.random() * PAINTS.length), a: twoParts(shuffle(PARTS.map((_, i) => i))) });
 
 // ---------- Candy coins ----------
-// Every pop pays POP_COINS, on every level and in rooms too. One purse for this device, shared by everybody on the screen, kept for good and
-// spent on the slot machine in the menu (see "The slot machine"). c: coins, p: a bit for every prize hat won, m: spins since the last hat.
+// Every level pays, see "Coins to catch" for how. One purse for this device, shared by everybody on the screen, kept for good and spent in the
+// coin card of the menu: the slot machine and the shop. Each device pays its own people, so nothing about coins has to go through a room.
 const FIRST_PRIZE = 10, POP_COINS = 10, SPIN_COST = 30, LUCKY_AT = 10;
-const purse = (() => {
-  const was = load('purse', null), num = (v, top) => clamp(Math.floor(Number(v) || 0), 0, top);
-  return was && typeof was === 'object' ? { c: num(was.c, 1e9), p: num(was.p, (1 << (HATS.length - FIRST_PRIZE)) - 1), m: num(was.m, LUCKY_AT - 1) } : { c: SPIN_COST * 3, p: 0, m: 0 }; // three spins to begin with
-})();
+// What everything else is worth. streak: for so many pops in a row. prize: for the first three places with four or more people, and with fewer.
+const COIN = { quick: 5, run: 20, leader: 10, ribbon: 12, big: 25, jar: 3, heart: 50, layer: 10, gate: 5, finish: 20, day: 50, streak: { 3: 10, 5: 20, 7: 35, 10: 60, 13: 100 },
+  prize: [60, 40, 25], few: [30, 15, 10], rest: 10, team: [40, 25, 15], tough: [1, 1.25, 1.5] };
+// The shop, only for looks. The first of each is free. New ones go at the END: the purse has a bit for each, rooms name them by number.
+// A trail: kind of bit (see drawBit), size and life. turn: the colours come one after another.
+const TRAILS = [
+  { name: 'Hearts', price: 0, kind: 'heart', colors: ['#ffb3d4', '#ffffff', '#ff8fc0'], size: [4, 8], life: 0.4 },
+  { name: 'Soda bubbles', price: 120, kind: 'bubble', colors: ['#7fd8ff', '#ff9cc6'], size: [4, 8], life: 0.7 },
+  { name: 'Popcorn', price: 150, kind: 'crumb', colors: ['#fff3c4', '#ffe08a', '#ffffff'], size: [4, 7], life: 0.45 },
+  { name: 'Little tune', price: 200, kind: 'note', colors: ['#7a4bc0', '#ff5fa2', '#2f9fd0'], size: [10, 15], life: 0.6 },
+  { name: 'Petals', price: 250, kind: 'petal', colors: ['#ff8fc0', '#ffd0e4', '#ffffff'], size: [4, 7], life: 0.8 },
+  { name: 'Stardust', price: 350, kind: 'star', colors: ['#ffd23f', '#fff3b0', '#ff9cc6'], size: [5, 9], life: 0.6 },
+  { name: 'Rainbow', price: 500, kind: 'dot', colors: ['#ff5f7a', '#ff9a3d', '#ffd23f', '#5fcf7a', '#5fb4f5', '#b98cff'], size: [8, 11], life: 0.65, turn: true },
+  { name: 'Gold dust', price: 800, kind: 'coin', colors: ['#ffd23f'], size: [5, 8], life: 0.6 },
+];
+// What flies out of a rival you pop. ring: in neat circles.
+const BURSTS = [
+  { name: 'Hearts', price: 0, kinds: ['heart', 'confetti'], colors: ['#ff5fa2', '#ffd23f', '#ffffff', '#a9d8ff', '#c9a7ff'], n: 26, speed: 380, size: 9 },
+  { name: 'Flower burst', price: 150, kinds: ['petal'], colors: ['#ff8fc0', '#ffffff', '#ffd0e4', '#c9a7ff'], n: 28, speed: 460, size: 10 },
+  { name: 'Bow parade', price: 200, kinds: ['bow', 'curl'], colors: ['#ff5fa2', '#c9a7ff', '#7fd8ff', '#ffd23f'], n: 18, speed: 440, size: 11 },
+  { name: 'Concert', price: 250, kinds: ['note'], colors: ['#7a4bc0', '#ff5fa2', '#2f9fd0', '#ff8a3d'], n: 20, speed: 400, size: 17 },
+  { name: 'Starfall', price: 350, kinds: ['star', 'spark'], colors: ['#ffd23f', '#ffffff', '#ff9cc6'], n: 26, speed: 430, size: 11 },
+  { name: 'Jackpot', price: 500, kinds: ['coin'], colors: ['#ffd23f'], n: 24, speed: 430, size: 10 },
+  { name: 'Fireworks', price: 800, kinds: ['spark'], colors: ['#ff5fa2', '#ffd23f', '#6fd8ff'], n: 54, speed: 640, size: 3.6, ring: true },
+];
+const readFlair = (v, list) => (Number.isInteger(v) && list[v] ? v : 0);
+// Goals: three at a time, see goalStep. New ones go at the END, the purse names them by number.
+const GOALS = [
+  { id: 'pop', need: 12, pay: 60, text: 'Pop 12 rivals' }, { id: 'multi', need: 2, pay: 60, text: 'Make 2 double pops' }, { id: 'streak', need: 1, pay: 70, text: 'Pop 5 in a row without being popped' },
+  { id: 'slam', need: 2, pay: 70, text: 'Pop 2 rivals with a slam' }, { id: 'blade', need: 3, pay: 60, text: 'Pop 3 rivals with a melee weapon' }, { id: 'bomb', need: 2, pay: 60, text: 'Pop 2 rivals with cupcake bombs' },
+  { id: 'side', need: 3, pay: 60, text: 'Pop 3 rivals with a sidearm' }, { id: 'odd', need: 1, pay: 60, text: 'Pop a rival with a one-off weapon' }, { id: 'leader', need: 2, pay: 70, text: 'Pop the golden bow wearer twice' },
+  { id: 'ribbon', need: 3, pay: 60, text: 'Catch 3 whole coin ribbons' }, { id: 'coin', need: 60, pay: 50, text: 'Pick up 60 coins' }, { id: 'ring', need: 4, pay: 50, text: 'Fly through 4 sky rings' },
+  { id: 'win', need: 1, pay: 80, text: 'Win a level' }, { id: 'level', need: 3, pay: 60, text: 'Finish 3 levels' }, { id: 'race', need: 1, pay: 60, text: 'Reach the finish in Sprinkle Dash' },
+  { id: 'dig', need: 1, pay: 60, text: 'Dig down to Chewy Toffee in Sweetie Dig' },
+];
+const newGoal = (not) => pick(GOALS.map((_, n) => n).filter((n) => !not.includes(n)));
+// c: coins, p: a bit for every prize hat won, m: spins since the last hat, tr and bg: a bit for every trail and burst bought, g: the three goals
+// as [which, how far], d: the last day that paid the bonus for a first level.
+function readPurse(was) {
+  const num = (v, top) => clamp(Math.floor(Number(v) || 0), 0, top), old = !!was && typeof was === 'object', o = old ? was : { c: SPIN_COST * 3 }, goals = []; // three spins to begin with
+  for (const q of Array.isArray(o.g) ? o.g : []) if (Array.isArray(q) && Number.isInteger(q[0]) && GOALS[q[0]] && goals.length < 3 && !goals.some((x) => x[0] === q[0])) goals.push([q[0], num(q[1], GOALS[q[0]].need - 1)]);
+  while (goals.length < 3) goals.push([newGoal(goals.map((x) => x[0])), 0]);
+  return { c: num(o.c, 1e9), p: num(o.p, (1 << (HATS.length - FIRST_PRIZE)) - 1), m: num(o.m, LUCKY_AT - 1), tr: num(o.tr, (1 << TRAILS.length) - 1), bg: num(o.bg, (1 << BURSTS.length) - 1), g: goals, d: typeof o.d === 'string' ? o.d.slice(0, 12) : '' };
+}
+const purse = readPurse(load('purse', null));
 const keepPurse = () => save('purse', purse);
+// The game open in two tabs: the other one just earned or spent something, so go on from there instead of writing over it.
+addEventListener('storage', (e) => { if (e.key !== 'ltc.purse' || !e.newValue) return; try { Object.assign(purse, readPurse(JSON.parse(e.newValue))); } catch (err) { return; } if (mode === 'menu') markPurse(); });
+const hasFlair = (key, n) => n === 0 || (purse[key] >> n & 1) === 1;
 const hasHat = (n) => n < FIRST_PRIZE || (purse.p >> (n - FIRST_PRIZE) & 1) === 1;
 const myHats = () => HATS.map((_, n) => n).filter((n) => hasHat(n)), hatsLeft = () => HATS.map((_, n) => n).filter((n) => !hasHat(n));
 let coinsWon = 0; // on this level, for the scoreboard after it
@@ -1663,6 +1735,7 @@ const rules = {
       tool: readTool(p.tool), // which of TOOLS
       fit: fitText(readFit(/p/.test(p.fit) && p.fit ? p.fit : String(p.fit || '0.0.0').split('.').slice(0, 3).join('.') + '.p' + ['0-3', '1-6', '2-5', '4-7'][i])), // head, outfit, colour and body parts
       tal: readTal(p.tal === undefined ? 787 : p.tal), // the talent tree, a bit of everything to begin with
+      tr: readFlair(p.tr, TRAILS), bg: readFlair(p.bg, BURSTS), // jet trail and pop style from the shop
       lock: Number.isInteger(p.lock) && p.lock > 0 ? p.lock & 4095 : 0, // what Surprise me has to leave alone, a bit for each of TILES
     });
   }
@@ -2083,6 +2156,8 @@ const sfx = {
   // The dig: one stab of a spade, harder and brighter the deeper it is, and sweeties dropping into your bag, higher every time
   dig(x, y, L) { const v = near(x, y), q = v * v; if (q < 0.12) return; hiss(0.05, 520 + L * 330, 0.12 * q, { type: 'bandpass', q: 1.2 }); thump(200 + L * 12, 115, 72, 0.07, 0.15 * q); if (L > 3) tone(1000 + L * 170, 800 + L * 120, 0.04, 'triangle', 0.03 * q); },
   sweetie(k) { const f = 659 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][Math.min(10, k)] / 12); tone(f, f * 1.01, 0.08, 'triangle', 0.07); tone(f * 2, f * 2, 0.05, 'sine', 0.025, 0.02); },
+  // A candy coin, a step higher for every one caught in a row
+  coin(k, big) { const f = 784 * Math.pow(2, [0, 2, 4, 5, 7, 9, 11, 12, 14, 16][Math.min(9, k)] / 12); tone(f, f, 0.06, 'square', 0.022); tone(f * 1.5, f * 1.505, 0.2, 'triangle', 0.08, 0.05, true); if (big) [1, 1.25, 1.5, 2].forEach((m, i) => tone(1047 * m, 1050 * m, 0.24, 'triangle', 0.09, 0.08 + i * 0.07, true)); },
   // The slot machine: the lever, a reel rattling by, a reel that stops (n: which), and a win (n: 0 small to 4 the jackpot)
   lever() { hiss(0.16, 700, 0.13, { type: 'bandpass', q: 1.2, to: 2600 }); clack(0.1, 1300, 0.11); tone(260, 180, 0.12, 'triangle', 0.07); },
   rattle() { hiss(0.014, 2700, 0.055, { type: 'bandpass', q: 4 }); },
@@ -2273,6 +2348,7 @@ const CALLS = [
   ['PARTY OVER!', 'P AA* R T IY | OW* V ER', 3, 'Ended a long run'],
   // 12 to 14: the loot of the round got better, see growLoot
   ['SWEETER LOOT!', 'S W IY* T ER | L UW* T', 2, 'Better presents from now on'], ['FEAST TIME!', 'F IY* S T | T AY* M', 3, 'Strong presents from now on'], ['SHOWSTOPPERS!', 'SH OW* S T AA* P ER Z', 4, 'The very best are out there'],
+  ['COIN RAIN!', 'K AO* IY N | R EY* N', 3, 'Catch them all'], // 15, see hangCoins
 ];
 const STREAKS = { 3: 6, 5: 7, 7: 8, 10: 9, 13: 10 };
 let throat = null; // the curve that makes it growl a little
@@ -2489,6 +2565,8 @@ function makeFighter(skin, human, team, main, side) {
     // trin: the accessories they own. offer: the ones to pick from after a level (null outside the break), pick: which they took (-1 none
     // yet), sel and selWas: where the keys are and what was held. starT and badgeT: until the star or the badge works again.
     // dg: only in the dig, their sweeties and spade, see newDig.
+    // cash: what the coin tag below their card shows, { n, why, t }. coinK and coinT: coins caught in quick succession.
+    cash: null, coinK: 0, coinT: 0,
     dg: null, trin: 0, offer: null, pick: -1, sel: 0, selOn: false, selWas: null, starT: 0, badgeT: 0, hpLag: 0, hudAt: 0,
     line: null, got: null, card: null, flashV: 0, bare: false, pic: null, picW: 0, picH: 0,
     in: { mx: 0, mz: 0, jump: false, up: false, down: false, // mz and jump: only in the race, where up is forwards
@@ -2599,10 +2677,10 @@ function beginRound() {
   if (map.worn) mend();
   for (const l of map.lamps) l.lit = 0;
   hushAll(); newTune(); hushHerald(); beatWas = 0; beatSay = null; thumbs();
-  clock = 0; itemT = 6; gearT = 2.5; bladeT = 4; ending = -1; breakT = 0; teamScore = [0, 0]; shake = 0; loot = 0; coinsWon = 0;
+  clock = 0; itemT = 6; gearT = 2.5; bladeT = 4; ending = -1; breakT = 0; teamScore = [0, 0]; shake = 0; loot = 0;
   for (const t of map.turrets) { t.user = null; t.u.ammo = TURRET.mag; }
   for (const s of map.spots) { s.item = null; s.t = rand(0.5, 3); }
-  freshToys();
+  freshToys(); freshCoins();
   for (const f of fighters) { Object.assign(f, { score: 0, falls: 0, hearts: 0, dead: 1, streak: 0, multiT: 0, call: null, offer: null, pick: -1 }); if (f.bot) f.bot.foe = null; }
   for (const f of fighters) spawn(f);
   if (map.race) startRace();
@@ -2638,12 +2716,13 @@ function setMode(m) {
   if (m === 'pause' && !net.on) chips($('joinRow'), [[1, '1'], [2, '2'], [3, '3'], [4, '4']], rules.n, setPlayers);
   if (m === 'pause') fillPause();
   if (m === 'menu') markPurse(); else closeSlots();
-  if (m === 'menu') { breakT = 0; hushAll(true); fighters = []; shots = []; items = []; bits = []; feed = []; nums = []; jellies = []; raceShots = []; seal = null; freshPit(1); setMap(MAPS[setup.map]); for (const t of map.turrets) t.user = null; freshToys(); hushHerald(); playTheme(); titleAt = 0; }
+  if (m === 'menu') { breakT = 0; hushAll(true); coins = []; fighters = []; shots = []; items = []; bits = []; feed = []; nums = []; jellies = []; raceShots = []; seal = null; freshPit(1); setMap(MAPS[setup.map]); for (const t of map.turrets) t.user = null; freshToys(); hushHerald(); playTheme(); titleAt = 0; }
 }
 // The top of the pause card: where you are and how it is going, and every accessory you picked with what it does.
 function fillPause() {
   const list = standings(), people = fighters.filter((f) => f.human >= 0), bag = $('bagList');
-  $('pauseNow').textContent = map.name + '. ' + people.map((f) => (rules.n > 1 ? 'P' + (f.human + 1) : 'You') + ': ' + nth(list.indexOf(f) + 1) + ' of ' + list.length + (map.race ? '' : map.dig ? ', ' + bigNum(f.score) + ' sweeties, ' + spoons[f.human] + ' golden spoons' : ', ' + f.score + (f.score === 1 ? ' pop' : ' pops'))).join('. ') + '. ' + bigNum(purse.c) + ' candy coins for the slot machine in the menu.';
+  $('pauseNow').textContent = map.name + '. ' + people.map((f) => (rules.n > 1 ? 'P' + (f.human + 1) : 'You') + ': ' + nth(list.indexOf(f) + 1) + ' of ' + list.length + (map.race ? '' : map.dig ? ', ' + bigNum(f.score) + ' sweeties, ' + spoons[f.human] + ' golden spoons' : ', ' + f.score + (f.score === 1 ? ' pop' : ' pops'))).join('. ') + '. ' + purse.c + ' candy coins' + (coinsWon ? ', ' + coinsWon + ' of them from this level.' : '.');
+  goalRows($('goalNow'), false);
   bag.textContent = '';
   let n = 0;
   for (const f of people) for (const e of bagOf(f)) {
@@ -2686,7 +2765,7 @@ function finish() {
     return;
   }
   $('overTitle').textContent = title;
-  $('overSay').textContent = levelName(MAPS.indexOf(map)) + (rules.mode === 'team' && !map.race ? '. Pink ' + tally(teamScore[0]) + ', Blue ' + tally(teamScore[1]) : '') + (coinsWon ? '. You earned ' + coinsWon + ' candy coins' : '');
+  $('overSay').textContent = levelName(MAPS.indexOf(map)) + (rules.mode === 'team' && !map.race ? '. Pink ' + tally(teamScore[0]) + ', Blue ' + tally(teamScore[1]) : '') + (coinsWon ? '. You earned ' + coinsWon + ' candy coins: ' + haulText() : '');
   const board = $('board');
   board.textContent = '';
   const row = (cells, tag, mine) => {
@@ -2790,20 +2869,23 @@ function popFx(f, from, how) {
   sfx.pop(f.x, f.y);
   speak(f, 'out', 0.6);
   bits.push({ x: f.x, y: f.y - 28, vx: 0, vy: 0, t: 0, life: 0.3, size: 150, color: '#ffd9ec', kind: 'glow' });
-  for (let i = 0; i < 26; i++) puff(f.x, f.y - 28, pick(['#ff5fa2', '#ffd23f', '#fff', '#a9d8ff', '#c9a7ff']), 380, 9, i % 2 ? 'heart' : 'confetti');
+  popBurst(flairOf(from, 'bg'), f.x, f.y - 28, bits); // hearts, or whatever the one who did it bought in the shop
   bits.push({ x: f.x, y: f.y - 28, vx: 0, vy: 0, t: 0, life: 0.3, size: 62, color: '#ffffff', kind: 'ring' });
   dust(f.x, f.y - 26, 10, 130, 17, mix(f.color, '#ffffff', 0.6));
   bits.push({ x: f.x, y: f.y - 58, vx: f.vx * 0.3 + rand(-90, 90), vy: -330, t: 0, life: 1.3, size: 9, color: HOT, kind: 'bow' });
+  const run = f.streak, bow1 = rules.mode !== 'team' && f.score > 1 && standings()[0] === f;
+  // Rivals scatter loose coins, more of them after a good run
+  if (f.human < 0) for (let i = 0; i < Math.min(12, 3 + (run > 2 ? run : 0)); i++) looseCoin(f.x, f.y - 30, rand(-170, 170), rand(-360, -180));
   f.streak = 0; f.slayer = from; f.slainBy = how;
   if (!from) return;
   from.streak++; from.multi = from.multiT > 0 ? from.multi + 1 : 1; from.multiT = 3.5;
   from.an.cheer = 0.9;
   if (from.human < 0) return;
   // Every device pays its own people, so this works for guests in a room as well
-  purse.c += POP_COINS; coinsWon += POP_COINS; keepPurse();
+  payPop(from, how, run, bow1);
   speak(from, 'pop', 0.75);
   from.popMark = 0.45; from.mark = 0; from.markOn = f;
-  from.call = { t: 0, a: 'You popped ' + f.name + (rules.n > 2 ? '' : '   +' + POP_COINS + ' coins'), b: from.multi < 2 && from.streak > 2 && !STREAKS[from.streak] ? from.streak + ' in a row!' : '' }; // the big moments belong to the narrator
+  from.call = { t: 0, a: 'You popped ' + f.name, b: from.multi < 2 && from.streak > 2 && !STREAKS[from.streak] ? from.streak + ' in a row!' : '' }; // the big moments belong to the narrator
   sfx.popped(from.multi);
 }
 function boomFx(x, y, rad) {
@@ -3530,6 +3612,7 @@ function pinataFx(p) {
   sfx.party(p.x, p.y);
   bits.push({ x: p.x, y: p.y, vx: 0, vy: 0, t: 0, life: 0.4, size: 190, color: '#ffe08a', kind: 'glow' });
   for (let i = 0; i < 34; i++) puff(p.x, p.y, pick(['#ff5fa2', '#ffd23f', '#6fd8ff', '#8fe08a', '#fff']), 420, 11, i % 4 ? 'confetti' : 'heart');
+  for (let i = 0; i < 10; i++) looseCoin(p.x, p.y, rand(-190, 190), rand(-380, -140));
 }
 // Through a sky ring: a full tank and a push the way you were going. The ring needs a moment afterwards.
 function moveToys(dt) {
@@ -3551,6 +3634,216 @@ function ringFx(r) {
   r.at = performance.now(); sfx.halo(r.x, r.y);
   bits.push({ x: r.x, y: r.y, vx: 0, vy: 0, t: 0, life: 0.35, size: 70, color: '#ffe27a', kind: 'ring' });
   for (let i = 0; i < 12; i++) puff(r.x, r.y, pick(['#ffe27a', '#fff', '#ff9cc6']), 240, 8, i % 2 ? 'heart' : 'dot');
+  const f = fighters.find((o) => o.human >= 0 && o.dead <= 0 && Math.hypot(o.x - r.x, o.y - 28 - r.y) < 95);
+  if (f) goalStep('ring', f);
+}
+
+// ---------- Coins to catch ----------
+// Coins belong to the device: each one hangs its own, only for the people playing on it, and pays them itself. So nobody can snatch yours, a
+// room needs no messages for them, and rivals leave them alone. Everything here runs on every device, host or guest.
+// coins: { x, y, v worth, t, life, ph where its turning starts }. free: falls (vx, vy, cap the fastest fall, rest once it lies). run: the ribbon it
+// hangs on, { left, pts }. big: the big candy coin. In the race: h height and z how far along instead of y, p the floor that carries it.
+let coins = [];
+const RAIN_EVERY = 75, RAIN_TIME = 8, HAUL = [['pops', 'pops'], ['found', 'found'], ['prize', 'prize'], ['goals', 'goals']];
+// Until the next ribbon and the big coin, which rain was the last one, how long it still rains, and what this level brought in so far.
+const hunt = { ribbonT: 4, bigT: 30, rainN: 0, rainT: 0, dropT: 0, paid: false, haul: { pops: 0, found: 0, prize: 0, goals: 0 } };
+function freshCoins() {
+  coinsWon = 0; coins = map.race ? raceCoins() : [];
+  Object.assign(hunt, { ribbonT: 4, bigT: rand(25, 50), rainN: 0, rainT: 0, dropT: 0, paid: false, haul: { pops: 0, found: 0, prize: 0, goals: 0 } });
+  for (const f of fighters) f.cash = null;
+}
+const haulText = () => HAUL.filter(([k]) => hunt.haul[k]).map(([k, word]) => word + ' ' + hunt.haul[k]).join(', ');
+// Every coin anybody earns goes through here. kind: which heap of HAUL it counts for, why: a word or two for the tag below their card.
+function payOut(f, n, why, kind) {
+  if (!(n > 0)) return;
+  purse.c = Math.min(1e9, purse.c + n); coinsWon += n; hunt.haul[kind] += n; keepPurse();
+  if (!f.cash || f.cash.t > 2) f.cash = { n: 0, why: '', t: 0 };
+  f.cash.n += n; f.cash.t = 0; if (why) f.cash.why = why;
+}
+// run: how many in a row the popped one had, bow1: they wore the golden bow of the leader.
+function payPop(f, how, run, bow1) {
+  const why = [];
+  let n = POP_COINS;
+  if (f.multi > 1) { n += Math.min(25, (f.multi - 1) * COIN.quick); why.push(['Double pop', 'Triple pop', 'Quad pop'][f.multi - 2] || 'Pop party'); }
+  if (COIN.streak[f.streak]) { n += COIN.streak[f.streak]; why.push(f.streak + ' in a row'); }
+  if (run >= 5) { n += COIN.run; why.push('Ended a long run'); }
+  if (bow1) { n += COIN.leader; why.push('Golden bow'); }
+  payOut(f, n, why.slice(0, 2).join(', ') || 'Pop', 'pops');
+  goalStep('pop', f);
+  if (f.multi === 2) goalStep('multi', f);
+  if (f.streak === 5) goalStep('streak', f);
+  if (bow1) goalStep('leader', f);
+  if (how === 'Slam') goalStep('slam', f); else if (how === 'Cupcake Bomb') goalStep('bomb', f); else if (BLADES.some((b) => b.name === how)) goalStep('blade', f);
+  else if (SIDES.some((w) => w.name === how)) goalStep('side', f); else if (SPECIALS.some((w) => w.name === how)) goalStep('odd', f);
+}
+// One step towards a goal. A goal that is done pays at once and makes room for a new one.
+function goalStep(id, f) {
+  const i = purse.g.findIndex((q) => GOALS[q[0]].id === id);
+  if (i < 0) return;
+  const G = GOALS[purse.g[i][0]];
+  if (++purse.g[i][1] < G.need) { keepPurse(); return; }
+  purse.g[i] = [newGoal(purse.g.map((q) => q[0])), 0];
+  payOut(f, G.pay, 'Goal done!', 'goals'); sfx.win(2);
+  feed.unshift({ t: 0, mine: true, text: cutTo('Goal done: ' + G.text, W * 0.45, 11) }); feed.length = Math.min(feed.length, 5);
+}
+// The end of a level: something for everybody who took part, more for the best, and more against tougher rivals.
+function payLevel(mine) {
+  const list = standings(), n = list.length, team = rules.mode === 'team', top = team ? (map.race ? list[0].team : teamScore[0] === teamScore[1] ? -1 : teamScore[0] > teamScore[1] ? 0 : 1) : -1;
+  const today = new Date(), day = [today.getFullYear(), today.getMonth() + 1, today.getDate()].join('-');
+  for (const f of mine) {
+    if (map.race ? !f.place && f.z < 400 : f.score <= 0 && f.falls <= 0) continue; // only just here, or never moved
+    const place = list.indexOf(f) + 1, won = n > 1 && (team ? top === f.team : place === 1 && (map.race || list[1].score < f.score));
+    const prize = n < 2 ? 0 : team ? COIN.team[won ? 0 : top < 0 ? 1 : 2] : (n < 4 ? COIN.few : COIN.prize)[place - 1] || COIN.rest;
+    payOut(f, Math.round(prize * (list.some((o) => o.bot || o.cpu) ? COIN.tough[rules.skill] : 1)), team ? (won ? 'Your team won' : 'Level done') : nth(place) + ' place', 'prize');
+    if (purse.d !== day) { purse.d = day; payOut(f, COIN.day, 'First level today', 'prize'); }
+    goalStep('level', f); if (won) goalStep('win', f);
+  }
+}
+function looseCoin(x, y, vx, vy, cap) { if (coins.length < 110 && !map.race && !map.dig) coins.push({ x, y, vx, vy, v: 1, t: 0, life: 12, ph: coins.length, free: true, rest: false, cap: cap || 600 }); }
+// Nine coins on a ribbon somewhere in reach of f, in one of five shapes that each ask for another way of moving, or the one big coin.
+function hangRibbon(f, big) {
+  const n = big ? 1 : 9, clear = ([x, y]) => x > 40 && x < WW - 40 && y > 70 && !poolAt(x, y + 34) && ![[-15, 0], [15, 0], [0, -15], [0, 15]].some(([a, b]) => solidAt(x + a, y + b));
+  for (let go = 0; go < 18; go++) {
+    const s = goodSpot(), dir = map.slick || Math.random() < 0.5 ? 1 : -1, shape = Math.floor(Math.random() * 5), high = rand(170, 320), pts = [];
+    if (go < 12 && Math.hypot(s.x - f.x, s.y - f.y) > 1200) continue;
+    for (let i = 0; i < n; i++) {
+      const x = s.x + dir * i * 46;
+      if (big) pts.push([s.x, s.y - high]);
+      else if (shape === 0) pts.push([x, s.y - 44 - Math.sin(i / (n - 1) * Math.PI) * 170]);           // a jump
+      else if (shape === 1) pts.push([x, s.y - 150 + Math.sin(i * 1.05) * 46]);                          // a wave to fly
+      else if (shape === 2) pts.push([x, floorBelow(x, (i ? pts[i - 1][1] : s.y) - 40) - 26]);           // along the floor, to run or slide
+      else if (shape === 3) pts.push([s.x + Math.cos(i * TAU / n) * 95, s.y - 165 + Math.sin(i * TAU / n) * 95]); // a loop
+      else pts.push([s.x + Math.sin(i * 0.9) * 26, s.y - 44 - i * 50]);                                 // straight up, or down in a slam
+    }
+    if (!pts.every(clear) || pts.some((p, i) => i && (Math.abs(p[1] - pts[i - 1][1]) > 95 || !clearLine(pts[i - 1][0], pts[i - 1][1], p[0], p[1])))) continue;
+    const run = big ? null : { left: n, pts };
+    pts.forEach(([x, y], i) => coins.push({ x, y, v: big ? COIN.big : 1, t: 0, life: big ? 45 : 20, ph: i, run, big }));
+    return true;
+  }
+  return false;
+}
+// New coins while a level is on. up: the people here who are not popped right now.
+function hangCoins(dt, up) {
+  const rain = Math.floor(clock / RAIN_EVERY);
+  if (rain !== hunt.rainN) { if (rain > hunt.rainN && clock - rain * RAIN_EVERY < 3) { hunt.rainT = RAIN_TIME; narrate(null, 15); } hunt.rainN = rain; }
+  hunt.rainT = Math.max(0, hunt.rainT - dt);
+  if (!up.length) return;
+  hunt.ribbonT -= dt;
+  if (hunt.ribbonT <= 0) { hunt.ribbonT = rand(9, 14); if (coins.filter((c) => c.run).length < 22) hangRibbon(pick(up), false); }
+  if (hunt.bigT > 0) { hunt.bigT -= dt; if (hunt.bigT <= 0) { if (hangRibbon(pick(up), true)) { feed.unshift({ t: 0, mine: true, text: 'A big candy coin!' }); feed.length = Math.min(feed.length, 5); } else hunt.bigT = 3; } }
+  if (hunt.rainT <= 0) return;
+  hunt.dropT -= dt;
+  if (hunt.dropT > 0) return;
+  hunt.dropT = 0.17;
+  for (const f of up) {
+    const x = f.x + rand(-430, 430);
+    let y = f.y - 30;
+    if (x < 30 || x > WW - 30 || solidAt(x, y)) continue;
+    while (y > Math.max(40, f.y - 430) && !solidAt(x, y - 20)) y -= 20; // from the sky, or from the ceiling of a tunnel
+    looseCoin(x, y, 0, 60, 230);
+  }
+}
+function catchCoin(f, c) {
+  const from = bits.length;
+  c.got = true; f.coinK = f.coinT > 0 ? f.coinK + 1 : 0; f.coinT = 1.4; sfx.coin(f.coinK, c.big);
+  for (let i = 0; i < (c.big ? 16 : 3); i++) puff(map.race ? f.x : c.x, map.race ? f.y - 26 : c.y, pick(['#ffe27a', '#ffffff', '#ffc21f']), c.big ? 300 : 130, c.big ? 11 : 6, c.big && i % 2 ? 'heart' : 'dot');
+  if (map.race) for (let i = from; i < bits.length; i++) bits[i].z = f.z;
+  payOut(f, c.v, c.big ? 'Big candy coin' : 'Coins', 'found'); goalStep('coin', f);
+  if (c.run && --c.run.left === 0) { payOut(f, COIN.ribbon, 'Whole ribbon', 'found'); sfx.win(1); goalStep('ribbon', f); }
+}
+function moveCoins(dt) {
+  const mine = fighters.filter((f) => f.human >= 0), up = mine.filter((f) => f.dead <= 0);
+  for (const f of mine) { f.coinT = Math.max(0, f.coinT - dt); if (f.cash) { f.cash.t += dt; if (f.cash.t > 3) f.cash = null; } }
+  if (ending >= 0 && !hunt.paid) { hunt.paid = true; payLevel(mine); }
+  if (map.dig) return;
+  if (map.race) {
+    for (const c of coins) for (const f of up) if (!c.got && Math.abs(c.z - f.z) < 32 && Math.abs(coinX(c) - f.x) < 36 && Math.abs(c.h + f.y - 26) < 44) catchCoin(f, c);
+  } else {
+    if (ending < 0) hangCoins(dt, up);
+    for (const c of coins) {
+      c.t += dt;
+      if (c.t > c.life) { c.got = true; continue; }
+      if (c.free && !c.rest) {
+        const old = c.y + 12;
+        c.vy = Math.min(c.cap, c.vy + 800 * dt);
+        if (!solidAt(c.x + c.vx * dt, c.y)) c.x += c.vx * dt; else c.vx = 0;
+        c.y += c.vy * dt;
+        if (c.vy > 0) { const land = floorBelow(c.x, old - 3); if (c.y + 12 >= land) { c.y = land - 12; c.rest = true; } } else if (solidAt(c.x, c.y - 8)) c.vy = 60;
+      }
+      if (c.t < 0.3) continue;
+      // Close by they come to you by themselves, and from much further away with a magnet tiara
+      for (const f of up) {
+        const dx = f.x - c.x, dy = f.y - 27 - c.y, d = Math.hypot(dx, dy) || 1, pull = has(f, 'magnet') ? 340 : 80;
+        if (d < 30) { catchCoin(f, c); break; }
+        if (d < pull) { const k = Math.min(d, (240 + (pull - d) * 4) * dt); c.x += dx / d * k; c.y += dy / d * k; c.vx = c.vy = 0; c.rest = false; break; }
+      }
+    }
+  }
+  if (coins.some((c) => c.got)) coins = coins.filter((c) => !c.got);
+}
+// The coins of the race always hang in the same places: over the lollipops, on the biscuits, behind the doors, down the hill, along the cane and
+// above the jellies. The big one is between the swinging lollipops, where only a jump gets it.
+function raceCoins() {
+  const out = [], add = (x, h, z, o) => out.push(Object.assign({ x, h, z, v: 1, ph: out.length, p: null }, o)), C = COURSE;
+  C.bars.forEach((b, i) => { for (const [dz, up] of [[-55, 70], [0, 112], [55, 70]]) add(b.x + (i % 2 ? 95 : -95), b.h + up, b.z + dz); });
+  for (const p of C.floors) { if (p.kind === 'biscuit') add(p.x, p.h + 34, (p.z0 + p.z1) / 2, { p }); else if (p.kind === 'jelly') add(p.x, p.h + 150, p.z1 + 65); }
+  for (let r = 0; r < 5; r++) for (const k of [100, 145]) add(RC + [-120, 70, -30, 130, 0][r], C.doors[r * 4].h + 34, C.doors[r * 4].z + k);
+  for (let i = 0; i < 9; i++) { const z = C.hill.z0 + 150 + i * 155; add(RC + Math.sin(i * 1.1) * 115, topOf(C.hill, z) + 34, z); }
+  for (let i = 1; i < C.hammers.length; i++) add(RC, C.hammers[i].h + 34, (C.hammers[i - 1].z + C.hammers[i].z) / 2);
+  add(RC, C.hammers[3].h + 116, C.hammers[3].z, { big: true, v: COIN.big });
+  return out;
+}
+const coinX = (c) => (c.p ? floorX(c.p, clock) : c.x);
+// A turning coin of radius r. Painted once, then only squeezed.
+function coinAt(x, y, r, now, ph) {
+  g.save(); g.translate(x, y); g.scale(r / 10 * (calm ? 1 : Math.max(0.16, Math.abs(Math.cos(now / 340 + ph * 0.45)))), r / 10); cached('coin', -12, -12, 24, 24, 5, () => coinPic(0, 0, 10)); g.restore();
+}
+function drawCoins(x0, x1, y0, y1, now) {
+  const runs = new Set();
+  for (const c of coins) if (c.run) runs.add(c.run);
+  for (const { pts } of runs) {
+    if (!pts.some((p) => p[0] > x0 && p[0] < x1)) continue;
+    g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length - 1; i++) g.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2);
+    g.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,95,162,0.4)'; g.lineWidth = 6; g.stroke(); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 2; g.stroke();
+  }
+  for (const c of coins) {
+    if (c.x < x0 || c.x > x1 || c.y < y0 - 30 || c.y > y1 + 30 || (c.life - c.t < 3 && Math.sin(now / 60) > 0.3)) continue; // blinks before it goes
+    const y = c.y + (calm || c.free ? 0 : Math.sin(now / 300 + c.ph) * 3);
+    if (c.big) { stamp(c.x, y, 80, 80, '#ffd23f', 0.8); stamp(c.x, y, 26, 210, '#ffe27a', 0.45, true); } else stamp(c.x, y, 20, 20, '#ffd23f', 0.55);
+    coinAt(c.x, y, c.big ? 23 : 10.5, now, c.ph);
+  }
+}
+// What just came in, on a small tag that is gone after a moment: the purse, how much, and what for.
+function drawCash(f, x, y) {
+  const q = f.cash;
+  if (!q) return;
+  const all = String(purse.c), more = '+' + q.n, w1 = wideOf(all, 13), hop = calm ? 1 : 1 + 0.3 * Math.max(0, 1 - q.t * 6);
+  g.save(); g.globalAlpha = clamp((3 - q.t) * 3, 0, 1); g.lineJoin = 'round';
+  panel(x, y, w1 + wideOf(more, 14) + 46, 26, 13, '#ffc93d'); coinAt(x + 15, y + 13, 8.5 * hop, 0, 0);
+  plain(all, x + 28, y + 13.5, 13, 'left'); plain(more, x + 36 + w1, y + 13.5, 14, 'left', '#a86a00');
+  if (q.why) label(q.why, x + 6, y + 35, 11.5, 'left', '#a86a00', '#fff');
+  g.restore();
+}
+// ----- Trails and bursts from the shop -----
+// Which one somebody has on: their own, what a friend in the room says, or for a rival one that follows from their number, the same on every device.
+function flairOf(f, key) {
+  const list = key === 'tr' ? TRAILS : BURSTS;
+  if (!f) return 0;
+  if (f.human >= 0) { const v = setup.players[f.human][key]; return hasFlair(key, v) ? v : 0; }
+  if (f.peer) return ((net.peers.get(f.peer) || {}).hi || {})[key] || 0;
+  return readFlair(f.nid * 5 % 12, list);
+}
+function trailBit(n, f) {
+  const T = TRAILS[n] || TRAILS[0];
+  return { x: f.x + rand(-7, 7) * (T.turn ? 0.3 : 1), y: f.y + 4, vx: rand(-25, 25) - f.vx * 0.1, vy: rand(80, 170), t: 0, life: T.life, size: rand(T.size[0], T.size[1]), color: T.turn ? T.colors[Math.floor(f.an.t * 9) % T.colors.length] : pick(T.colors), kind: T.kind };
+}
+function popBurst(n, x, y, list) {
+  const B = BURSTS[n] || BURSTS[0];
+  for (let i = 0; i < B.n && list.length < 380; i++) {
+    const a = B.ring ? i * TAU / B.n : rand(0, TAU), v = B.speed * (B.ring ? [0.45, 0.72, 1][i % 3] : rand(0.2, 1));
+    list.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: B.ring ? 0.7 : rand(0.3, 0.8), size: B.size * (B.ring ? 1 : rand(0.5, 1)), color: B.ring ? B.colors[i % 3] : pick(B.colors), kind: B.kinds[i % B.kinds.length] });
+  }
 }
 
 // ---------- Fluffle the seal ----------
@@ -4222,7 +4515,7 @@ function glitter(f, dt) {
   // Sliding throws up icing sugar, and real speed leaves streaks in the air
   if (f.slide && often(map.slick ? 16 : 55)) { dust(f.x + Math.sign(f.vx) * 8, f.y, 1, 70, 12, '#ffe3ef'); if (Math.random() < 0.5) puff(f.x, f.y - 3, map.th.tuft, 150, 5); }
   if (f.slam <= 0 && bits.length < 300 && Math.hypot(f.vx, f.vy) > 640 && often(36)) bits.push({ x: f.x + rand(-14, 14), y: f.y - rand(4, 52), vx: f.vx * 0.85, vy: f.vy * 0.85, t: 0, life: 0.2, size: 2, color: '#ffffff', kind: 'spark' });
-  if (f.jet && often(40) && bits.length < 380) bits.push({ x: f.x + rand(-7, 7), y: f.y + 4, vx: rand(-25, 25) - f.vx * 0.1, vy: rand(80, 170), t: 0, life: 0.4, size: rand(4, 8), color: pick(['#ffb3d4', '#fff', '#ff8fc0']), kind: 'heart' });
+  if (f.jet && often(40) && bits.length < 380) bits.push(trailBit(flairOf(f, 'tr'), f));
 }
 // One footstep: a puff of dust and a sound that depends on the floor.
 function footfall(f) {
@@ -6963,6 +7256,9 @@ function drawBit(b) {
   else if (b.kind === 'dust') { g.globalAlpha = clamp(k, 0, 1) * 0.7; disc(b.x, b.y, b.size * (1.5 - k * 0.8), b.color); }
   else if (b.kind === 'shell') { const a = b.t * 16 + b.size; g.beginPath(); g.moveTo(b.x - Math.cos(a) * 2.6, b.y - Math.sin(a) * 2.6); g.lineTo(b.x + Math.cos(a) * 2.6, b.y + Math.sin(a) * 2.6); g.lineCap = 'round'; g.strokeStyle = b.color; g.lineWidth = 3.2; g.stroke(); }
   else if (b.kind === 'bow') { g.save(); g.translate(b.x, b.y); g.rotate(b.t * 7); bow(0, 0, b.size, b.color); g.restore(); }
+  else if (b.kind === 'coin') coinAt(b.x, b.y, b.size, b.t * 3000, b.size);
+  else if (b.kind === 'bubble') drawBubble(b.x, b.y, b.size, b.color);
+  else if (b.kind === 'star') { g.save(); g.translate(b.x, b.y); g.rotate(b.t * 5 + b.size); g.scale(b.size / 10, b.size / 10); cached('starbit' + b.color, -12, -12, 24, 24, 4, () => star(0, 0, 10, b.color)); g.restore(); }
   else if (b.kind === 'crumb') { g.save(); g.translate(b.x, b.y); g.rotate(b.t * 6 + b.size); g.fillStyle = b.color; g.fillRect(-b.size / 2, -b.size / 2, b.size, b.size * 0.8); g.strokeStyle = INK; g.lineWidth = 1.4; g.strokeRect(-b.size / 2, -b.size / 2, b.size, b.size * 0.8); g.restore(); }
   else if (b.kind === 'confetti') { const t = Math.cos(b.t * 13 + b.size * 5); g.save(); g.translate(b.x, b.y); g.rotate(b.t * 5 + b.size); g.fillStyle = b.color; g.fillRect(-b.size / 2, -b.size * 0.3 * t, b.size, b.size * 0.6 * t); if (t < 0) { g.fillStyle = 'rgba(80,10,60,0.22)'; g.fillRect(-b.size / 2, -b.size * 0.3 * t, b.size, b.size * 0.6 * t); } g.restore(); } // turns over as it falls, dark on the back
   else if (b.kind === 'curl') {
@@ -7025,6 +7321,7 @@ function drawGloom(v, w, h, cam, now) {
     // Shots, flashes, fire and explosions light up whatever is round them for a moment
     for (const s of shots) stamp(s.x, s.y, s.boom ? 130 : 62, s.boom ? 130 : 62, '#ffffff', 0.75);
     for (const b of bits) if (b.kind === 'glow') stamp(b.x, b.y, b.size * 1.5, b.size * 1.5, '#ffffff', 1 - b.t / b.life);
+    for (const c of coins) stamp(c.x, c.y, c.big ? 80 : 32, c.big ? 80 : 32, '#ffffff', 0.7); // coins glimmer, so there is something to look for
     for (const o of fighters) if (o.dead <= 0) { if (o.flash > 0) stamp(o.x, o.y - 28, 190, 190, '#ffffff', 0.85); if (o.blaze > 0 || o.burn > 0 || o.rush > 0) stamp(o.x, o.y - 28, 170, 170, '#ffffff', 0.9); }
   } finally { g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g = old; }
   g.drawImage(gloomPic, 0, 0, w, h);
@@ -7067,6 +7364,7 @@ function drawScene(w, h, cam, now, v) {
     const lying = items.filter((o) => o.x > x0 && o.x < x1 && o.y > y0 - 60 && o.y < y1 + 250); // below the view there may still be a beam of light standing up into it
     for (const o of lying) under(o.x, o.y + 12, 20);
     for (const f of inView) under(f.x, f.y, 25);
+    drawCoins(x0, x1, y0, y1, now);
     for (const o of lying) drawItem(o, now);
     for (const f of fighters) if (f.hook && f.dead <= 0) drawHook(f, now);
     if (seal && seal.x > x0 - 60 && seal.x < x1 + 60) { under(seal.x, seal.y, 30); drawSeal(seal, now); }
@@ -7202,8 +7500,8 @@ function raceFx(what, f, n) {
   if (what === 0) { a.flip = 1; a.flipDir = f.vz < 0 ? -1 : 1; a.sqv += 6; f.ouch = 0.14; raceSound('bonk', f.x, f.y, f.z); for (let i = 0; i < 9; i++) puff(f.x, up, pick(['#ffd23f', '#ffffff', '#ff8fc0']), 260, 10, i % 3 ? 'confetti' : 'bow'); if (f.human >= 0) { shake = Math.max(shake, 6); f.sting = 0.5; speak(f, 'ow', 0.5); } }
   else if (what === 1) { const d = COURSE.doors[n]; doorsOut |= 1 << n; raceSound('crash', d.x, -d.h, d.z); for (let i = 0; i < 16; i++) { puff(d.x + rand(-40, 40), -d.h - rand(10, 100), pick(['#d9a066', '#a96a3c', '#fff4ea']), 330, 15, 'crumb'); bits[bits.length - 1].z = d.z; } }
   else if (what === 2) { raceSound('plop', f.x, f.y, f.z); for (let i = 0; i < 16; i++) puff(f.x, f.y, pick(['#c98a6a', '#ffe9dc', '#8a5546']), 360, 12, 'drop'); }
-  else if (what === 3) { if (f.human >= 0) sfx.gate(); }
-  else if (what === 4) { a.cheer = 2.5; raceSound('party', f.x, f.y, f.z); for (let i = 0; i < 30; i++) puff(f.x, up, pick(['#ff5fa2', '#ffd23f', '#ffffff', '#a9d8ff']), 420, 11, ['heart', 'confetti', 'curl'][i % 3]); note(f, nth(n) + '!', 26); if (f.human >= 0) { sfx.rush(); speak(f, 'pop', 1); } }
+  else if (what === 3) { if (f.human >= 0) { sfx.gate(); payOut(f, COIN.gate, 'Checkpoint', 'found'); } }
+  else if (what === 4) { a.cheer = 2.5; raceSound('party', f.x, f.y, f.z); for (let i = 0; i < 30; i++) puff(f.x, up, pick(['#ff5fa2', '#ffd23f', '#ffffff', '#a9d8ff']), 420, 11, ['heart', 'confetti', 'curl'][i % 3]); note(f, nth(n) + '!', 26); if (f.human >= 0) { sfx.rush(); speak(f, 'pop', 1); payOut(f, COIN.finish, 'Finish', 'found'); goalStep('race', f); } }
   else if (what === 5) { const L = lookOf(f.guns[f.cur] && f.guns[f.cur].w); raceShots.push({ x: f.x, h: -f.y + 27, z: f.z + n * 24, d: n, by: f, t: 0, c: L[1] }); f.kick = 7; sfx.shot((f.guns[f.cur] || {}).w || GUNS[0], f.x, f.y - Math.abs(f.z - (fighters.find((o) => o.human === 0) || f).z) * 0.9); }
   else if (what === 6) { a.throwT = 0.32; a.sqv -= 4; raceSound('chop', f.x, f.y, f.z); }
   else if (what === 7) { a.sqv -= 6; raceSound('whoosh', f.x, f.y, f.z); dust(f.x, f.y, 5, 120, 12, '#ffe3ef'); }
@@ -7458,6 +7756,7 @@ function drawRace(w, h, v, now) {
   COURSE.gates.forEach((q) => arch(q.z, q.h, 190, false, 'CHECKPOINT'));
   arch(COURSE.len, topOf(COURSE.floors[COURSE.floors.length - 1], COURSE.len), 225, true, 'FINISH');
   arch(150, 0, 225, true, 'SPRINKLE DASH');
+  if (v) for (const c of coins) if (c.z < cz + 1900) put(c.z, () => { const q = at(coinX(c), c.h + (calm ? 0 : Math.sin(now / 300 + c.ph) * 3), c.z), r = (c.big ? 23 : 12) * q[2]; stamp(q[0], q[1], r * 2.4, r * 2.4, '#ffd23f', c.big ? 0.8 : 0.5); coinAt(q[0], q[1], r, now, c.ph); });
   for (const s of raceShots) put(s.z, () => { const q = at(s.x, s.h, s.z); stamp(q[0], q[1], 26 * q[2], 26 * q[2], s.c === '#ffffff' ? '#ff8fc0' : s.c, 0.8, true); dot(q[0], q[1], 7 * q[2], s.c); });
   for (const f of fighters) {
     if (f.dead > 0) continue;
@@ -7493,6 +7792,7 @@ function drawRaceHud(v, f, now) {
   heartPath(bx + bw, by, 6); g.fillStyle = '#ffd23f'; g.fill();
   for (const o of list.slice().reverse()) { const s = o === f ? 24 : 16; if (o === f) disc(bx + bw * wayOf(o), by, 14, '#ffffff'); g.drawImage(o.skin.img, bx + bw * wayOf(o) - s / 2, by - s / 2, s, s); }
   if (f.fuel < 0.98 && f.dead <= 0) { const w = Math.min(120, v.w * 0.3); meter(mx - w / 2, v.y + v.h * 0.93, w, 6, f.fuel, f.fuel < 0.25 ? '#ff5f8f' : '#7fd8ff'); }
+  drawCash(f, x, rules.n === 1 && slim ? by + 18 : y + (slim ? 62 : 76));
   const t = clock, my = v.y + v.h * 0.36;
   if (breakT > 0 || ending >= 0) { if (breakT <= 0) label('Race over!', mx, my, clamp(v.w * 0.08, 22, 44), 'center'); }
   else if (t < READY + 0.8) {
@@ -7616,6 +7916,7 @@ function digFx(f, t, got) {
   if (mine && kind) {
     d.k = d.kT > 0 ? d.k + 1 : 0; d.kT = 1.3; sfx.sweetie(d.k);
     bits.push({ x, y: y - 8, vx: 0, vy: -52, t: 0, life: 0.95, size: [0, 13, 15, 19, 13, 26][kind], text: '+' + bigNum(got), kind: 'text' });
+    if (kind === 3) payOut(f, COIN.jar, 'Coins in the jar', 'found'); else if (kind === 5) payOut(f, COIN.heart, 'Sugar Heart', 'found');
   }
   if (kind === 3 || kind === 5) sfx.party(x, y);
   if (kind === 5) bits.push({ x, y, vx: 0, vy: 0, t: 0, life: 0.7, size: 190, color: '#ff8fc0', kind: 'ring' });
@@ -7643,7 +7944,12 @@ function digLooks(dt) {
     const m = Math.min(DROWS, digRow(f.y - 1) + 1);
     if (breakT <= 0 && m > d.deep) {
       d.deep = m;
-      if (layerOf(m - 1) > d.layer) { d.layer = layerOf(m - 1); d.newT = 2.8; if (f.human >= 0) sfx.gate(); }
+      if (layerOf(m - 1) > d.layer) {
+        const was = d.layer;
+        d.layer = layerOf(m - 1); d.newT = 2.8;
+        // Every new layer pays candy coins, the deeper the more
+        if (f.human >= 0) { sfx.gate(); for (let L = was + 1; L <= d.layer; L++) payOut(f, COIN.layer * L, LAYERS[L].name, 'found'); if (was < 3 && d.layer > 2) goalStep('dig', f); }
+      }
     }
     if (d.lv[3]) { const p = d.path, z = p[p.length - 1]; if (!z || Math.hypot(z.x - f.x, z.y - f.y) > 14) { p.push({ x: f.x, y: f.y, face: f.face }); if (p.length > 12) p.shift(); } }
   }
@@ -8019,6 +8325,7 @@ function drawDigHud(v, f, now) {
     });
   }
 
+  drawCash(f, x, (solo ? digCards.reduce((low, c) => Math.max(low, c.y + c.h), y + bh) : y + bh) + 6);
   const say = clamp(v.w / 32, 11, 15), hy = v.y + v.h * (solo && W <= H ? 0.36 : 0.24);
   if (breakT > 0) { /* the scoreboard says it all, see drawResults */ }
   else if (ending >= 0) {
@@ -8410,6 +8717,7 @@ function drawHud(v, f, now) {
   const inHand = u.w.name;
   if (f.shown !== inHand) { f.shown = inHand; f.shownAt = now; }
   if (now - f.shownAt < 2400 && f.dead <= 0) { g.globalAlpha = clamp((2400 - now + f.shownAt) / 400, 0, 1); label(inHand + (u.w.tier ? ' ' + stars(u.w.tier) : ''), x + 4, below + 9, slim ? 12 : 14, 'left', u.w.tier ? TIERS[u.w.tier].color : INK); g.globalAlpha = 1; }
+  drawCash(f, x, below + 22);
 
   const mx = v.x + v.w / 2, my = v.y + v.h * 0.42;
   if (beatSay && f.dead <= 0 && breakT <= 0 && ending < 0) pill(beatSay.text, mx, v.y + v.h * 0.21, clamp(v.w / 30, 12, 17) * (calm || !beatSay.hot ? 1 : 1 + 0.05 * Math.sin(now / 80)), '#ffffff', beatSay.hot && map.beat.kind === 'oven' ? '#d6213c' : '#7a3fd0');
@@ -8521,16 +8829,16 @@ function toolPic(n) {
 }
 // The scoreboard at the end of every match, for the whole screen: everybody in order, then which level comes next.
 function drawResults(now) {
-  const plan = breakPlan(), R = plan.board, t = BREAK_TIME - breakT, list = standings(), team = rules.mode === 'team', w = Math.min(R.w, 500), room = R.h, rh = clamp((room - 132) / Math.max(1, list.length), 17, 34), most = Math.max(1, Math.min(list.length, Math.floor((room - 132) / rh)));
+  const plan = breakPlan(), R = plan.board, t = BREAK_TIME - breakT, list = standings(), team = rules.mode === 'team', w = Math.min(R.w, 500), room = R.h, cs = coinsWon ? 22 : 0, rh = clamp((room - 132 - cs) / Math.max(1, list.length), 17, 34), most = Math.max(1, Math.min(list.length, Math.floor((room - 132 - cs) / rh))); // cs: room for the line with your coins
   const rows = list.slice(0, most), me = fighters[0];
   if (rules.n === 1 && me && !rows.includes(me)) rows[rows.length - 1] = me;
-  const h = 126 + rows.length * rh, come = calm ? 1 : ease(clamp(t / 0.35, 0, 1)), x = R.x + (R.w - w) / 2, y = R.y + Math.max(0, (room - h) / 2) + (1 - come) * 60, mid = x + w / 2, fine = clamp(rh * 0.42, 10, 13), big = clamp(rh * 0.52, 11, 16), slim = w < 420;
+  const h = 126 + cs + rows.length * rh, come = calm ? 1 : ease(clamp(t / 0.35, 0, 1)), x = R.x + (R.w - w) / 2, y = R.y + Math.max(0, (room - h) / 2) + (1 - come) * 60, mid = x + w / 2, fine = clamp(rh * 0.42, 10, 13), big = clamp(rh * 0.52, 11, 16), slim = w < 420;
   g.save(); g.globalAlpha = come; g.fillStyle = 'rgba(60,10,50,0.28)'; g.fillRect(0, 0, W, H);
   stamp(mid, y + h / 2, w * 0.75, h * 0.7, '#ffd0e6', 0.8);
   panel(x, y, w, h, 22, '#ffb3d4'); g.save(); roundBox(x, y, w, h, 22); g.clip(); g.fillStyle = '#d92c7a'; g.fillRect(x, y, w, 52); g.fillStyle = 'rgba(255,255,255,0.14)'; for (let k = -2; k < w / 34; k++) { g.beginPath(); g.moveTo(x + k * 34, y + 52); g.lineTo(x + k * 34 + 52, y); g.lineTo(x + k * 34 + 69, y); g.lineTo(x + k * 34 + 17, y + 52); g.fill(); } g.restore();
   g.lineJoin = 'round'; for (const k of [-1, 1]) bow(mid + k * (w / 2 - 6), y + 6, 15, HOT);
   { const ts = Math.round(clamp(w / 18, 17, 25)); plain(cutTo(roundTitle || 'Match over!', w - 40, ts), mid, y + 20, ts, 'center', '#ffffff'); }
-  plain(cutTo(levelName(MAPS.indexOf(map)) + (team && !map.race ? '   Pink ' + tally(teamScore[0]) + ' : ' + tally(teamScore[1]) + ' Blue' : '') + (coinsWon ? '   +' + coinsWon + ' coins' : ''), w - 24, 12), mid, y + 40, 12, 'center', '#ffd9ea');
+  plain(cutTo(levelName(MAPS.indexOf(map)) + (team && !map.race ? '   Pink ' + tally(teamScore[0]) + ' : ' + tally(teamScore[1]) + ' Blue' : ''), w - 24, 12), mid, y + 40, 12, 'center', '#ffd9ea');
   const c1 = x + w - (slim ? 92 : 134), c2 = x + w - (slim ? 48 : 72), c3 = x + w - 20, cy0 = y + 64;
   plain(map.race ? 'Time' : map.dig ? 'Sweeties' : 'Pops', c1, cy0, 10.5, 'center', '#a0708f'); plain(map.race ? 'Way' : map.dig ? 'Depth' : slim ? 'Out' : 'Popped', c2, cy0, 10.5, 'center', '#a0708f'); plain(slim ? 'Won' : 'Wins', c3, cy0, 10.5, 'center', '#a0708f');
   rows.forEach((f, i) => {
@@ -8549,6 +8857,11 @@ function drawResults(now) {
     plain(map.race ? Math.floor(wayOf(f) * 100) + '%' : map.dig ? digDepth(f) : String(f.falls), c2, cy, fine, 'center', col); plain(f.crowns ? String(f.crowns) : '-', c3, cy, fine, 'center', mine ? '#ffe27a' : '#a86a00');
     g.restore();
   });
+  if (cs) {
+    // What this level paid, and from what
+    const cy = y + h - 55, sum = '+' + coinsWon + ' coins', wide = wideOf(sum, 13), from = cutTo(haulText(), w - wide - 74, 11), x0 = mid - (28 + wide + wideOf(from, 11)) / 2;
+    coinAt(x0 + 8, cy, 8, 0, 0); plain(sum, x0 + 21, cy + 0.5, 13, 'left', '#a86a00'); plain(from, x0 + 29 + wide, cy + 1, 11, 'left', '#6b3a5c');
+  }
   const next = (!hosting() && net.next) || nextMap(), by = y + h - 24;
   roundBox(x + 14, by - 15, w - 28, 30, 15); g.fillStyle = 'rgba(217,44,122,0.14)'; g.fill(); roundBox(x + 14, by - 15, Math.max(30, (w - 28) * clamp(1 - breakT / BREAK_TIME, 0, 1)), 30, 15); g.fillStyle = '#ffc4dd'; g.fill();
   { const ns = Math.round(clamp(w / 34, 11, 14)); plain(cutTo('In ' + Math.ceil(breakT) + ': ' + levelName(MAPS.indexOf(next)), w - 50, ns), mid, by + 0.5, ns, 'center', '#8f2560'); }
@@ -9027,6 +9340,17 @@ const REEL_ART = [
   () => { star(0, 1, 23, '#ffcf3f'); disc(-5, -1, 2.4, INK); disc(5, -1, 2.4, INK); g.beginPath(); g.arc(0, 2, 4.4, 0.3, Math.PI - 0.3); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); },
   () => { const s = newSeal(0, 0); s.face = s.a.turn = 1; s.a.lx = 0.4; g.translate(-1, 21); g.scale(0.66, 0.66); drawSeal(s, 0); },
 ];
+// Every way to earn, for the Goals page of the coin card and for the i. The pictures stay within 25 of the middle.
+const COIN_WAYS = [
+  ['Pops', POP_COINS + ' each, and more for quick pops, for 3 or more in a row, for ending a long run, and for popping whoever wears the golden bow.', () => { coinPic(0, 0, 18); bow(0, -19, 8, HOT); }],
+  ['Coin ribbons', 'Nine coins on a pink ribbon, a new one every few seconds. Catch all nine for ' + COIN.ribbon + ' more.', () => { g.beginPath(); g.moveTo(-20, 12); g.quadraticCurveTo(0, -30, 20, 12); g.strokeStyle = '#ff9cc6'; g.lineWidth = 4; g.stroke(); for (const [x, y] of [[-18, 9], [-10, -4], [0, -9], [10, -4], [18, 9]]) coinPic(x, y, 5.5); }],
+  ['Loose coins', 'Popped rivals and star pinatas scatter them. They come to you when you get close.', () => { for (const [x, y] of [[-12, 10], [3, 13], [15, 6], [-2, -4], [9, -14]]) coinPic(x, y, 7); }],
+  ['Coin rain', 'Every ' + RAIN_EVERY + ' seconds it rains coins for a moment, in every level with pops.', () => { for (const [x, y] of [[-14, 4], [0, 14], [14, -2]]) { g.beginPath(); g.moveTo(x, y - 20); g.lineTo(x, y - 8); tube(3, '#7fd8ff'); coinPic(x, y, 7); } }],
+  ['Big candy coin', 'One in every level with pops, and one between the swinging lollipops of Sprinkle Dash. Worth ' + COIN.big + '.', () => { stamp(0, 0, 26, 26, '#ffd23f', 1); coinPic(0, 0, 21); }],
+  ['Race and dig', 'Sprinkle Dash pays for the coins on the course, checkpoints and the finish. Sweetie Dig pays for every new layer, for jars and for Sugar Hearts.', () => { g.save(); g.rotate(0.7); g.scale(0.8, 0.8); g.translate(-15, 0); drawSpade(4, 0); g.restore(); coinPic(12, -12, 8); }],
+  ['The end of a level', COIN.prize.join(', ') + ' for the first three, ' + COIN.team[0] + ' for the winning team, less with fewer than four. Spicy rivals add a quarter, Savage ones half. Your first level of the day pays ' + COIN.day + ' more.', () => star(0, 0, 21, '#ffcf3f')],
+  ['Goals', 'Three at a time, in the coin card of the menu and when paused. Each pays 50 to 80 and makes way for a new one.', () => { for (const y of [-13, 0, 13]) { heartPath(-13, y, 5); g.fillStyle = '#ff5fa2'; g.fill(); part(-4, y - 3, 24, 6, '#ffd0e4', 3); } }],
+];
 const reelPic = (n) => cached('reel' + n, -27, -27, 54, 54, 4, REEL_ART[n]);
 // s: the picture that has to come up three times (-1: any two the same), p: the chance, coins: what it pays. hat: a prize hat, and the coins only
 // once every hat is won. On average a spin pays back a little less than it costs, also with every hat in the wardrobe. big: how much fuss.
@@ -9046,8 +9370,102 @@ const REEL_STOP = calm ? [0.25, 0.5, 0.75] : [1, 1.5, 2.1], REEL_STEP = 76;
 const slot = { on: false, at: -1e9, was: 0, endAt: -1e9, strips: [[1, 5, 0], [2, 5, 3], [0, 5, 4]], stopped: 3, tick: 0, win: null, coins: 0, hat: -1, meter: 0, show: 0, bits: [], card: null };
 function markPurse() { $('slotCoins').textContent = bigNum(purse.c) + ' coins'; }
 function slotSay(text) { $('slotSay').textContent = text; }
+// The card has three pages: the machine, the shop and the goals.
+let coinPage = 'slots';
+function showCoins(id) {
+  if (slot.on && id !== 'slots') endSpin(performance.now(), true);
+  coinPage = id;
+  for (const p of ['slots', 'shop', 'goals']) $('c-' + p).hidden = p !== id;
+  if (id === 'slots') slot.show = purse.c;
+  if (id === 'shop') { buildShop(); shop.key = 'tr'; shop.n = flairOf({ human: editing }, 'tr'); markShop(); }
+  if (id === 'goals') { $('goalSay').textContent = 'You have ' + purse.c + ' coins. Three goals at a time, and they count in every match.'; goalRows($('goalList'), true); }
+}
+// The three goals as rows with a bar. swap: with a button that trades one for another, which starts from nothing.
+function goalRows(into, swap) {
+  into.textContent = '';
+  purse.g.forEach((q, i) => {
+    const G = GOALS[q[0]], row = document.createElement('div'), words = document.createElement('div'), name = document.createElement('b'), bar = document.createElement('i'), fill = document.createElement('b'), pays = document.createElement('strong');
+    row.className = 'goal'; name.textContent = G.text; fill.style.width = Math.round(q[1] / G.need * 100) + '%'; bar.append(fill); words.append(name, bar, q[1] + ' of ' + G.need); pays.textContent = '+' + G.pay; row.append(words, pays);
+    if (swap) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = 'Swap'; b.setAttribute('aria-label', 'Swap this goal: ' + G.text);
+      b.addEventListener('click', () => { purse.g[i] = [newGoal(purse.g.map((o) => o[0])), 0]; keepPurse(); audio(); sfx.swap(); goalRows(into, true); });
+      row.append(b);
+    }
+    into.appendChild(row);
+  });
+}
+// ----- The shop: jet trails and pop styles -----
+// key and n: what somebody is looking at, 'tr' or 'bg' and its number. bits: the bits of the little show on top, popT: until the next pop in it.
+const shop = { key: 'tr', n: 0, bits: [], f: null, at: 0, popT: 1.5, btns: [] };
+function buildShop() {
+  if (shop.btns.length) return;
+  for (const [key, list] of [['tr', TRAILS], ['bg', BURSTS]]) list.forEach((o, n) => {
+    const b = document.createElement('button'), c = blank(150, 92), small = document.createElement('small');
+    b.type = 'button'; b.append(c, o.name, small);
+    paint(c.getContext('2d'), 0, 0, 150, 92, () => {
+      g.lineJoin = g.lineCap = 'round';
+      const some = [];
+      if (key === 'tr') for (let i = 0; i < 9; i++) { const q = trailBit(n, { x: 0, y: 0, vx: 0, an: { t: i / 9 } }); some.push(Object.assign(q, { x: 14 + i * 15.5, y: 46 + Math.sin(i * 1.1) * 14, t: o.life * (0.45 - i * 0.05), size: o.size[1] * 1.3 })); }
+      else { popBurst(n, 75, 46, some); for (const q of some) { q.x = clamp(q.x + q.vx * 0.12, 8, 142); q.y = clamp(q.y + q.vy * 0.08, 8, 84); q.t = 0.05; } }
+      for (const q of some) drawBit(q);
+    });
+    // Looking costs nothing. What you own already goes on at once.
+    b.addEventListener('click', () => { audio(); sfx.click(); shop.key = key; shop.n = n; shop.bits = []; shop.popT = 0.5; if (hasFlair(key, n)) { setup.players[editing][key] = n; keep(); } markShop(); });
+    $('s-' + key).appendChild(b); shop.btns.push({ b, small, key, n, o });
+  });
+}
+function markShop(text) {
+  const p = setup.players[editing], o = (shop.key === 'tr' ? TRAILS : BURSTS)[shop.n], mine = hasFlair(shop.key, shop.n);
+  for (const q of shop.btns) {
+    const on = flairOf({ human: editing }, q.key) === q.n, own = hasFlair(q.key, q.n);
+    q.b.setAttribute('aria-pressed', String(on)); q.b.classList.toggle('eyed', q.key === shop.key && q.n === shop.n); q.small.textContent = on ? 'Wearing it' : own ? 'Yours' : q.o.price + ' coins';
+  }
+  const who = rules.n > 1 ? 'Player ' + (editing + 1) + ': ' : '';
+  $('shopSay').textContent = who + (text || (mine ? o.name + (p[shop.key] === shop.n ? ' is on.' : ' is yours.') : purse.c >= o.price ? o.name + '. Like it?' : o.name + ' needs ' + (o.price - purse.c) + ' more coins. Try the goals!'));
+  $('shopBuy').hidden = mine; $('shopBuy').textContent = 'Buy for ' + o.price + ' coins';
+}
+function buyFlair() {
+  const o = (shop.key === 'tr' ? TRAILS : BURSTS)[shop.n];
+  if (hasFlair(shop.key, shop.n)) return;
+  audio();
+  if (purse.c < o.price) { sfx.empty(); markShop(); return; }
+  purse.c -= o.price; purse[shop.key] |= 1 << shop.n; keepPurse();
+  setup.players[editing][shop.key] = shop.n; keep();
+  shop.popT = 0.1; sfx.win(3); markPurse(); markShop(o.name + ' is yours, and already on!');
+}
+// You in flight with the trail you are looking at, popping a rival every two seconds.
+function drawShop(now) {
+  const dt = clamp((now - shop.at) / 1000, 0, 0.034), p = setup.players[editing], skin = skinOf(editing), t = calm ? 0 : now / 1000, me = { human: editing };
+  shop.at = now;
+  if (!shop.f || shop.f.skin !== skin) shop.f = makeFighter(skin, -2, 0, gunById(p.main, MAINS), gunById(p.side, SIDES));
+  const f = shop.f, tr = shop.key === 'tr' ? shop.n : flairOf(me, 'tr'), bg = shop.key === 'bg' ? shop.n : flairOf(me, 'bg');
+  Object.assign(f, { x: 104, y: 112 + Math.sin(t * 2.2) * 9, vx: calm ? 0 : 300, vy: Math.cos(t * 2.2) * 20, jet: true, on: false, aim: Math.sin(t) * 0.12, wind: calm ? 0 : -1500, color: skin.color, fit: readFit(p.fit) });
+  animate(f, dt);
+  if (Math.random() < dt * 40) shop.bits.push(Object.assign(trailBit(tr, f), { drift: true }));
+  shop.popT -= dt;
+  if (shop.popT <= 0) { shop.popT = 2; popBurst(bg, 282, 74, shop.bits); }
+  for (const b of shop.bits) { ageOne(b, dt); if (b.drift && !calm) b.x -= 130 * dt; }
+  shop.bits = shop.bits.filter((b) => b.t < b.life);
+  paint($('shopArt').getContext('2d'), 0, 0, 720, 300, () => {
+    g.scale(2, 2); g.lineJoin = g.lineCap = 'round';
+    const q = g.createLinearGradient(0, 0, 0, 150); q.addColorStop(0, '#a9d8ff'); q.addColorStop(1, '#ffd9ea'); g.fillStyle = q; g.fillRect(0, 0, 360, 150);
+    for (let i = 0; i < 5; i++) { const x = ((i * 97 - t * (14 + i * 5)) % 440 + 440) % 440 - 40; stamp(x, 26 + i * 27, 46, 15, '#ffffff', 0.8); }
+    if (shop.popT < 1.2) { const s = 38 * Math.min(1, (1.2 - shop.popT) / 0.15), rival = BUILT_IN[skin === BUILT_IN[1] ? 2 : 1]; g.drawImage(rival.img, 282 - s / 2, 74 - s / 2, s, s); }
+    for (const b of shop.bits) drawBit(b);
+    drawFighter(f, now);
+    panel(8, 8, wideOf(String(purse.c), 14) + 38, 26, 13, '#ffc93d'); coinAt(23, 21, 8.5, 0, 0); plain(String(purse.c), 36, 21.5, 14, 'left');
+  });
+}
+$('shopBuy').addEventListener('click', buyFlair);
 function openSlots(text) {
   audio(); sfx.click();
+  chips($('coinTabs'), [['slots', 'Slots'], ['shop', 'Shop'], ['goals', 'Goals']], 'slots', showCoins); showCoins('slots');
+  if (!$('coinWays').children.length) for (const [name, words, body] of COIN_WAYS) {
+    const row = document.createElement('div'), c = blank(104), box2 = document.createElement('div'), b = document.createElement('b');
+    row.className = 'helprow'; b.textContent = name; box2.append(b, words);
+    paint(c.getContext('2d'), 0, 0, 104, 104, () => { g.scale(2, 2); g.translate(26, 26); g.lineJoin = g.lineCap = 'round'; body(); });
+    row.append(c, box2); $('coinWays').appendChild(row);
+  }
   if (!$('slotPays').children.length) for (const w of WINS) {
     const row = document.createElement('div'), c = blank(104), words = document.createElement('div'), b = document.createElement('b');
     row.className = 'helprow'; b.textContent = w.name;
@@ -9057,7 +9475,7 @@ function openSlots(text) {
   }
   Object.assign(slot, { show: purse.c, meter: purse.m, bits: [], card: null, hat: -1, win: null });
   $('wearBtn').hidden = true; $('slotPop').hidden = false; $('slotPop').scrollTop = 0;
-  slotSay(text || (purse.c < SPIN_COST ? 'Every pop pays ' + POP_COINS + ' coins. Go and pop somebody!' : 'Every pop pays ' + POP_COINS + ' coins. Pull the lever!'));
+  slotSay(text || (purse.c < SPIN_COST ? 'Not enough for a spin. The goals pay best!' : 'Pull the lever, or have a look in the shop!'));
   $('spinBtn').focus({ preventScroll: true });
 }
 function closeSlots() {
@@ -9067,9 +9485,9 @@ function closeSlots() {
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
 }
 function spin() {
-  if (slot.on || $('slotPop').hidden) return;
+  if (slot.on || $('slotPop').hidden || coinPage !== 'slots') return;
   audio();
-  if (purse.c < SPIN_COST) { sfx.empty(); slotSay('A spin costs ' + SPIN_COST + ' coins and you have ' + purse.c + '. Every pop pays ' + POP_COINS + '.'); return; }
+  if (purse.c < SPIN_COST) { sfx.empty(); slotSay('A spin costs ' + SPIN_COST + ' coins and you have ' + purse.c + '. The goals pay best!'); return; }
   const left = hatsLeft(), any = () => Math.floor(Math.random() * REEL_ART.length), mixed = shuffle(REEL_ART.map((_, n) => n));
   // A hat turns up after LUCKY_AT spins at the latest, for as long as there are hats to win
   let r = Math.random();
@@ -9200,8 +9618,10 @@ function buildHelp() {
   const ways = make('div'), table = make('table'); ways.id = 'helpWays'; ways.className = 'row'; table.id = 'helpKeys'; table.className = 'keys';
   make('p', 'Pop your rivals. First to 15 pops wins the level, and in teams the first to 25. After every level comes the scoreboard, where you pick one of three accessories, then the next level. Collect 6 hearts for a Sugar Rush: endless flying, more speed and harder hits.').className = 'note';
   const marker = (kind) => () => { g.scale(1.2, 1.2); drawMark({ popMark: kind === 'pop' ? 0.36 : 0, mark: kind === 'heavy' ? 0.26 : 0.18, markKind: kind, markBig: 0.4, markOn: { x: 0, y: 32 }, human: -1 }, (x) => x, (y) => y); };
-  rows('Candy coins and the slot machine', [
-    ['Candy coins', 'Every pop pays ' + POP_COINS + ', on every level and online too. You keep them for good, in one purse for everybody on this screen.', () => coinPic(0, 0, 18)],
+  rows('Candy coins, slots and shop', [
+    ['Candy coins', 'You earn them in every level, online too, and keep them for good, in one purse for everybody on this screen. Everybody catches their own: nobody can take yours.', () => coinPic(0, 0, 18)],
+    ...COIN_WAYS,
+    ['Shop', 'Behind the Slots button. Jet trails and pop styles, only for looks. Friends in a room see them too.', () => { for (const [x, y, k] of [[-14, 8, '#ff9cc6'], [0, -8, '#ffd23f'], [14, 6, '#7fd8ff']]) star(x, y, 9, k); }],
     ['Slots', 'In the menu, beside Online. A spin costs ' + SPIN_COST + '. Match pictures to win coins. The machine shows what everything pays.', () => reelPic(0)],
     ['Prize hats', 'Three bows win one of ' + (HATS.length - FIRST_PRIZE) + ' hats that are found nowhere else. After ' + LUCKY_AT + ' spins at most you get one for sure, until you own them all.', () => reelPic(3)],
   ]);
@@ -9540,13 +9960,17 @@ function step(dt, now, muse) {
   clock += dt; growLoot();
   if (clock >= MATCH_TIME) { ending = 1.8; sfx.end(); tell('e'); }
 }
-function ageBits(dt) {
-  for (const b of bits) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.kind === 'confetti') b.vy += 500 * dt; else if (b.kind === 'curl') { b.vx *= Math.exp(-2.2 * dt); b.vy = Math.min(110, b.vy + 620 * dt); b.x += Math.sin(b.t * 8 + b.size) * 40 * dt; } else if (b.kind === 'shell' || b.kind === 'bow' || b.kind === 'crumb' || b.kind === 'drop') b.vy += 900 * dt; else if (b.kind === 'dust') b.vx *= Math.exp(-3 * dt);
+function ageOne(b, dt) {
+  { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.kind === 'confetti') b.vy += 500 * dt; else if (b.kind === 'curl') { b.vx *= Math.exp(-2.2 * dt); b.vy = Math.min(110, b.vy + 620 * dt); b.x += Math.sin(b.t * 8 + b.size) * 40 * dt; } else if (b.kind === 'shell' || b.kind === 'bow' || b.kind === 'crumb' || b.kind === 'drop' || b.kind === 'coin') b.vy += 900 * dt; else if (b.kind === 'dust') b.vx *= Math.exp(-3 * dt);
     else if (b.kind === 'smoke' || b.kind === 'fire') { const k = Math.exp(-2.6 * dt); b.vx *= k; b.vy = b.vy * k - 26 * dt; } else if (b.kind === 'petal') { b.vx = b.vx * Math.exp(-2 * dt) + Math.sin(b.t * 9 + b.size) * 160 * dt; b.vy = Math.min(70, b.vy + 260 * dt); } else if (b.kind === 'spark') b.vy += 420 * dt; }
+}
+function ageBits(dt) {
+  for (const b of bits) ageOne(b, dt);
   bits = bits.filter((b) => b.t < b.life);
   for (const p of map.pinatas) p.sway = Math.max(0, p.sway - dt * 1.6);
   wobbleSeal(dt);
   if (map.race) { moveRaceShots(dt); raceClock(); } else if (map.dig) digLooks(dt); else { moveTools(dt); moveLevel(dt); }
+  moveCoins(dt);
   runHerald(dt);
   for (const f of feed) f.t += dt;
   feed = feed.filter((f) => f.t < 6);
@@ -9563,7 +9987,7 @@ function draw(now) {
     const s = Math.max(0.2, Math.sqrt(W * H / 700000)), w = W / s, h = H / s;
     const cam = { x: hold((calm ? 0.3 : 0.5 + Math.sin(now / 16000) * 0.5) * (WW - w), w, WW), y: hold(GH - h - 60, h, GH), s };
     if (back) paint(main, 0, 0, W, H, () => drawScene(W, H, cam, now));
-    if (!$('slotPop').hidden) { drawSlots(now); return; }
+    if (!$('slotPop').hidden) { if (coinPage === 'slots') drawSlots(now); else if (coinPage === 'shop') drawShop(now); return; }
     drawPreview(now);
     if ($('menu').scrollTop < 240) drawTitle(now);
     return;
@@ -9745,7 +10169,7 @@ function addPeer(id, name) {
 }
 // Introduce yourself: emote, weapons, gadget and clothes. An emote made from a picture goes along as a small copy.
 function sayHi(to) {
-  const p = setup.players[0], s = skinOf(0), hi = { k: 'hi', skin: s.custom ? '' : s.id, main: p.main, side: p.side, tool: p.tool, fit: p.fit, tal: p.tal, sp: spoons[0] };
+  const p = setup.players[0], s = skinOf(0), hi = { k: 'hi', skin: s.custom ? '' : s.id, main: p.main, side: p.side, tool: p.tool, fit: p.fit, tal: p.tal, sp: spoons[0], tr: hasFlair('tr', p.tr) ? p.tr : 0, bg: hasFlair('bg', p.bg) ? p.bg : 0 };
   if (s.custom) hi.pic = smallPicture(s);
   roomSendTo(hi, to);
 }
@@ -9765,7 +10189,7 @@ function hearPeer(from, d) {
   const p = net.peers.get(from);
   if (!d || typeof d !== 'object' || !p) return;
   if (d.k === 'hi') {
-    p.hi = { main: gunById(d.main, MAINS).id, side: gunById(d.side, SIDES).id, tool: readTool(d.tool), fit: fitText(readFit(d.fit)), tal: readTal(d.tal), sp: readSpoons(d.sp) };
+    p.hi = { main: gunById(d.main, MAINS).id, side: gunById(d.side, SIDES).id, tool: readTool(d.tool), fit: fitText(readFit(d.fit)), tal: readTal(d.tal), sp: readSpoons(d.sp), tr: readFlair(d.tr, TRAILS), bg: readFlair(d.bg, BURSTS) };
     const built = BUILT_IN.find((s) => s.id === d.skin);
     if (built) p.skin = built;
     else if (typeof d.pic === 'string' && d.pic.startsWith('data:image/') && d.pic.length < 16000) {
@@ -9880,7 +10304,7 @@ function enterWorld(d) {
     for (const l of map.lamps) l.lit = 0;
     for (const v of views) v.race = null;
     if (m.dig) freshPit(Number.isInteger(d.sd) ? d.sd : 1);
-    thumbs(); clock = 0; loot = 0; coinsWon = 0; ending = -1; breakT = 0; teamScore = [0, 0];
+    thumbs(); clock = 0; loot = 0; freshCoins(); ending = -1; breakT = 0; teamScore = [0, 0];
     shots = []; items = []; bits = []; nums = []; feed = [];
     for (const t of map.turrets) t.user = null;
     freshToys(); seal = null;
