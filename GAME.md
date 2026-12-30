@@ -14,12 +14,14 @@ Everything is in `index.html`.
 
 - **Match:** free for all (first to 15 pops) or Pink team vs Blue team (first to 25), 5 minutes at most.
   In teams, the people playing are together on Pink; with no computer rivals they are split up.
-- **Rounds:** never stop by default. After a round there is a 7 second break (nobody can be hurt), then
-  the next arena starts by itself. Round winners earn crowns, kept until someone goes back to the menu.
-- **Setting up a match** (`openSetup`): Play and Make a room both open one card. The arena comes first, as pictures painted by the
-  game itself (`arenaPic`). Below it: what comes after each round (next arena, same arena again, or stop after one match; a room never stops), players on
-  this screen, and folded away: rivals, their toughness and teams. For a room its Start button opens the room.
-- **Pause screen:** Keep playing, Restart round (scores reset, crowns stay), sound and menu. Folded away: a player count, so people on the same
+- **Level by level, no story.** Seven numbered levels in the order of `LADDER` (see Levels). In the code and here a "round" is one match on one level.
+  Matches never stop by default: after each one comes a scoreboard of 11 seconds (`drawResults`, `BREAK_TIME`; nobody can be hurt) with places, pops,
+  times popped, wins and what the next level is, then that level starts by itself. After the last level comes the first. Winners earn crowns, kept until
+  someone goes back to the menu.
+- **Setting up a match:** the Level page of the menu. Levels come first, as pictures painted by the game itself (`arenaPic`). Below them: what comes after
+  each match (next level, same level again, or stop after one; a room never stops), players on this screen, rivals, their toughness and teams.
+  Play and Make a room both start at once with what is picked there.
+- **Pause screen:** Keep playing, Restart level (scores reset, crowns stay), sound and menu. Folded away: a player count, so people on the same
   screen can join or leave in the middle of a round, three sound levels (effects, voices, music) and the camera settings (how close, screen shake on or off).
 - **Fighter:** 100 health, jet boots with fuel that refills (faster on the ground), a main weapon, a
   sidearm, and one gadget at a time. Popped fighters come back after 2.6 seconds and cannot be hurt until they move,
@@ -35,14 +37,20 @@ Everything is in `index.html`.
   shove. Counts for 1.3x in the air, less when ducking. Shooting the floor with a heavy gun is a jump. Never past `RECOIL_TOP`. Keep it useful, not over the top.
 - **Flying stamina:** a slim curved bar beside your own fighter (`drawStamina`), only visible while some fuel is gone. Blue, honey, pink; a pale piece
   shows what was just used, and it blinks when empty. It is the only place that shows fuel.
-- **Gadget:** cupcake bombs (3) or the ribbon hook, switched at any moment with one press.
+- **Gadgets** (`TOOLS`, `useTool`): everybody always carries all four and steps through them with one press. The one picked in the menu is out first.
+  *Cupcake bombs* (3), *Ribbon hook*, *Jelly pop-up* (throw down a trampoline that bounces everybody, 8 seconds, ready again after 7), *Fizzy bottle* (shoots you
+  off where you aim and bowls rivals over, ready again after 3.2).
+- **Movement skill, keep it rewarding:** every trick has a moment to hit, and a small word or sound when you do.
+  - *Perfect swing:* letting go while the ribbon carries you up and forwards adds speed and fuel. Hooking on keeps the speed you came with.
+  - *Stomp jump:* jumping within 0.38 seconds after a slam lands shoots you up twice as high.
+  - *Wall kick:* press fly again right after touching a wall in the air. *Late jump:* a jump still counts for 0.1 seconds after leaving an edge (`coy`).
 - **Ribbon hook:** grabs isles, waffle blocks, clouds and sky rings, never the ground. The ribbon passes through everything, so
   whole circles round the hook are possible. Left or right pushes you round, over the top and on. Holding fly (jump) reels in, and a shorter
   ribbon spins faster: half the length is twice the speed (angular momentum). Down lets out. The gadget button lets go and keeps the speed. See `swing`.
   About 3 in 10 rivals carry it.
 - **Fireball mode:** only with the hook. Going faster than `BLAZE_AT` while swinging (moving on the ribbon is enough to get there), or in the
   air just after, sets the fighter alight; touching a rival then hurts and knocks them away. A bar under the fighter shows swing speed.
-- **Slam:** Ctrl (or C) in the air lets go of the hook and shoots you straight down, through clouds and through rivals, who are hurt on
+- **Slam:** Ctrl (or C) in the air lets go of the hook, curls up for a blink (0.13 seconds) and shoots you straight down, through clouds and through rivals, who are hurt on
   the way. Landing makes a shock wave that hurts everyone near; the higher the drop, the bigger (`startSlam`, `dive`, `slamLand`).
 - **Sugar Rush (our own twist):** popped fighters drop 3 hearts. Each heals a little; 6 hearts give
   7 seconds of endless flying, more speed and 1.5x damage. Hearts are lost when popped.
@@ -57,7 +65,7 @@ Everything is in `index.html`.
 
 ## Talents
 
-A small talent tree on the Talents page of the menu, for each player on the screen, remembered on the device and sent along to a room. Five points, three
+A small talent tree under Loadout in the menu, with ready-made trees on top, for each player on the screen, remembered on the device and sent along to a room. Five points, three
 branches of four talents (`BRANCHES`, `TALENTS`, `buildTal`). The first of a branch opens the two in the middle, one of those opens the last. A tree is one
 number with a bit per talent (`readTal` refuses impossible ones), so new branches go at the END. Keep every talent small: skill decides, not the tree.
 
@@ -94,7 +102,7 @@ Few and special on purpose: two poles, two rings and one pinata per arena (none 
 
 ## Fluffle the seal
 
-One cute, shy, cream-coloured seal with huge eyes and a bow lives in every arena, starting each round at a random spot away from everybody (`moveSeal`, `drawSeal`). It wobbles about, naps,
+One cute, shy, cream-coloured seal with huge eyes and a bow lives in every arena except the race, starting each round at a random spot away from everybody (`moveSeal`, `drawSeal`). It wobbles about, naps,
 barks and paddles in the cocoa. When a fighter, a shot or a bang comes near it squeaks, sheds tears and bounces away; cornered, it hides its eyes behind its
 flippers and then makes a dash for it. It cannot be hurt and never scores for anybody. Keep it that way. Our own design.
 
@@ -103,7 +111,7 @@ flippers and then makes a dash for it. It cannot be hurt and never scores for an
 Eight funny wearables lie about in starry circles. Always optional: press down beside one (or X, B for player 2, left stick
 click, or the Wear it button) to put it on; the same button takes it off. One at a time. Each is drawn on the fighter, gets
 plasters, cracks and flickering as it wears out, and falls apart after 60 seconds. A popped wearer drops it with the time
-that is left. The Silly loot page in the menu explains them; in play there is a name and tip, a ring with seconds, and a
+that is left. The i explains them; in play there is a name and tip, a ring with seconds, and a
 badge beside rivals who wear one. All in `GEAR`, `GEAR_ART` and `useGear`. Our own jokes: do not copy items from a book or game.
 
 - **Lonely Moon Boot:** holding fly rockets you left or right (the arrow on the boot), very fast, and no other way.
@@ -159,6 +167,8 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
   open air, castle hall or tunnel with echoes.
 - **Weapons** are layered (snap, crack, body, deep punch, tail) by family (`VOICES`), plus one signature sound per weapon (`SPICE`). Higher tiers hit harder.
   Steps differ on cake, waffle and cloud. Jet boots, fast swings, syrup and the jawbreaker have running sounds.
+- **Every sound has an end:** tails fade out, and running sounds stop when their cause does. `hushAll` lets everything trail off at the end of a match, on the way
+  to the menu and when sound is turned off; with the page out of sight the sound sleeps (not for a host). Any new running sound must be ended there too.
 - One voice machine (`utter`) speaks for the narrator and the emotes, which now really say their lines, spelled out by `spellOut`.
 - **Voices:** every emote babbles in its own made-up voice with its own lines (`VOICE`) when hit, popping, picking up, popped or slamming. Quiet,
   one line at a time with a pause between, and only for the person who plays that fighter, in a little bubble beside the head. Never for others.
@@ -172,8 +182,8 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
 
 ## Combat feedback, screen and camera
 
-- **Landing hits:** hit marker (on the crosshair, or on the target without a mouse; bigger with a heart for a pop),
-  damage numbers that add up, a tick that gets higher as the target weakens, "Blocked" on a shield.
+- **Landing hits:** four hit markers (`drawMark`; on the crosshair, or on the target without a mouse): thin ticks for a hit, thick wedges for a heavy hit, a blue
+  shield for blocked, red with a heart for a pop. Plus damage numbers that add up, a tick that gets higher as the target weakens, "Blocked" on a shield.
 - **Taking hits:** red arcs around you point at the attacker, pink screen edges, a heartbeat glow at low health.
   Nearly popped fighters leak little hearts. After a pop: who did it, with what, and the view glides to them.
 - **Pops:** "You popped ..." for yourself; multi pops and streaks are the narrator's.
@@ -189,7 +199,7 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
   top 5 (3 on low screens), always including you, with crowns and a soft bar for how far everybody is. Your own row
   is a solid hot pink bar with white letters and a YOU tag (P1 to P4 on a shared screen).
 - **After a pop:** who did it, with what, and a ring that closes until you are back.
-- **Your name:** always in your top left corner with your emote, and above your fighter. Typed on the Emote page or in the
+- **Your name:** always in your top left corner with your emote, and above your fighter. Typed on the Emote page (under Fighter) or in the
   Online card (the same name); when empty it is the name of your emote.
 - **Help:** the yellow i. Top right in the menu; while playing in the bottom right corner with pause beside it, or next to the scoreboard on touch screens. Rest the
   mouse on it to look, click or H to keep it open. The controls come first, for one way of playing at a time (`BUTTONS`); the arena, tricks, treats, weapons and
@@ -199,23 +209,40 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
   ahead of movement, dips on hard landings, gets a shove from recoil, and zooms out at speed, with snipers and for a rival just out of view. Shake is a smooth
   rumble. Close, Normal or Wide and shake on or off are on the pause card. See `aimCamera`.
 
-## Arenas
+## Levels (arenas)
+
+Order of play (`LADDER`): 1 Macaron Hills, 2 Teacup Towers, 3 Moonbow Valley, 4 Biscuit Lane, 5 Gingerdread Cage, 6 Taffy Tunnels, 7 Sprinkle Dash.
+A new one goes at the END of `MAPS` (saves and rooms name them by number) and anywhere in `LADDER`. Each level has a look and one thing of its own that it does.
+Three have a "beat" (`beat`, `beatNow`, `moveLevel`): something that happens every so often, with a warning first.
 
 Sized like a classic 2D jetpack shooter: about 3 to 4 screens wide and 2 to 3 tall (4000 x 1700, 3600 x 1900,
 4400 x 1920; only the cage is small and only the tunnels are longer), with the camera pulled back and leaning towards where you aim. All mirrored left to right, except the tunnels.
 The layouts are our own; do not copy another game's maps.
 
-- **Macaron Hills:** rolling hills, a tunnel under the middle hill, floating hills above. Cannon on the hill.
-- **Teacup Towers:** two hollow towers with floors, windows and roof holes, a bridge over a moat. Cannon on it.
-- **Moonbow Valley:** caves under both cliffs with a shaft each, a great arch over a wide pool. Cannon on top.
-- **Gingerdread Cage:** a locked fighting cage in an old castle cellar, tiny on purpose (1680 x 980) and pitch dark (`dim` in `TH`). Everybody holds up a candle,
-  which lights a small circle, and has a lamp on the gun, which lights a cone where they aim. Walls stop the light; shots, fire and bangs light things up for a
+- **Macaron Hills:** rolling hills, a tunnel under the middle hill, floating hills above. Cannon on the hill. A sugar breeze blows
+  through every 26 seconds and carries everybody who is in the air.
+- **Teacup Towers:** two hollow towers with floors, windows and roof holes, a bridge over a moat. Cannon on it. The bubble lifts boil over
+  every 24 seconds and shoot people up twice as fast.
+- **Moonbow Valley:** caves under both cliffs with a shaft each, a great arch over a wide pool. Cannon on top. Lighter gravity (`float`), so everybody jumps higher and floats.
+- **Biscuit Lane:** a gingerbread street at dusk, lit by its own windows: iced houses to go into, rooftops, street lamps and icing firs. Every 30 seconds the oven
+  under the street heats up (3.5 seconds of warning), and for 6 seconds the street burns whoever stands on it. Get onto a roof.
+- **Gingerdread Cage:** a locked fighting cage in an old gingerbread castle cellar, tiny on purpose (1680 x 980) and dark (`dim` in `TH`). Everybody holds up a candle,
+  which gives soft, warm light around them that creeps a little round corners (`CANDLE`), and has a lamp on the gun, which lights a cone where they aim. Wall
+  lanterns (`lamps`) light up for 8 seconds when somebody comes near, and show everybody there. Keep the light soft and warm: candles, not torches. Walls stop the light; shots, fire and bangs light things up for a
   moment (`drawGloom`). Nothing gives away somebody you cannot see: no names, arrows or automatic aim, and rivals need their light too (`spotted`). Far-off
   candles are tiny sparks. Harmless spooks: eyes in the dark (`watchers`), chains, creaks, gingerbread graves, the two creepy bands. Spooky and cute, never gory.
 - **Taffy Tunnels:** one endless slide (6600 x 2460). Three tunnels run downhill, split and meet again, and syrup carries everybody to the right (`slick`, `flowFor`).
   Steering left brakes, right races, flying is the way into another tunnel. Pink boost strips throw forwards, purple ones up; giant gumballs bounce people away;
   the doughnut portal at the bottom end leads back to the top at the same speed. Every 14 to 22 seconds a siren sounds and a giant jawbreaker rolls down one
   tunnel and flattens whoever is in its way. Shots push it, and the pop goes to whoever shot it last. All under "The slide" in the code (`rideSlide`, `rollBall`, `moveSlide`, `drawSlide`).
+- **Sprinkle Dash:** the odd one out: a 3D race seen from behind over a candy obstacle course in the sky. Our own take on wobbly obstacle races, own art and names.
+  Spinning lollipops, floating and wandering biscuits, rows of biscuit doors (only the cracked ones burst), a hill with rolling gumballs, a narrow candy cane with
+  swinging lollipops, jelly pads, then the finish. Falling in the cocoa brings you back to the last checkpoint.
+  - What makes it ours: jet boots to hover for a moment, a dive that bowls people over, a shove, and a gun whose shots make people stumble or, fired behind you,
+    kick you forwards. Nobody is popped. Body parts and talents that are about moving count here too.
+  - Starts after a 3.4 second countdown, closes 25 seconds after the first finisher, 170 seconds at most. First over the line wins; in teams, the team of that person.
+  - Code: "The race" (`COURSE`, `runRacer`, `thinkRace`, `drawRace`, `drawRaceHud`). Fighters use `z` for the way along the course and `-y` for height. All obstacles hang
+    on `clock` alone, so every device sees them in the same place. No items, seal, gadgets or loot.
 
 Pieces: solid ground, solid "isles" (floating masses with slopes, also cave roofs) and waffle blocks, cream
 clouds (fly up through, press down to drop), jelly pads (big bounce with a somersault), bubble lifts (carry
@@ -226,25 +253,41 @@ In the code only the left half of an arena is written down in `MAPS`; `makeMap` 
 **How to read an arena, never break this:** a thick dark edge means solid. A warm golden glow means it does something (`useful`). Pale and
 misty means scenery only (`mist`), and nothing is ever drawn in front of the fighters except the see-through cocoa.
 
-## Dress up
+## The menu
 
-The Dress up page in the menu: 10 heads (`HATS`), 8 body outfits (`OUTFITS`), 9 outfit colours (`PAINTS`; teams wear their own colour) and 12 accessories
-(`ACCS`, up to 3 at once), and a Surprise me button. Each player on the screen has their own, it is remembered on the device as a
-short text (`fitText`, `readFit`), and friends in a room see it. New things go at the END of these lists, or saved outfits change.
+One screen, few steps. Your fighter stands on the left (on top on a phone), always shows what you have now, zooms in on what you are changing and does a trick when
+tapped. Three tabs beside it (`PAGES`, `SUBS`, `showPage`), then Play, Play online, Surprise me and Sound, which are always there.
+
+- **Fighter:** Emote, Hat, Outfit, Body parts. **Loadout:** Weapon, Sidearm, Gadget, Talents. **Level:** which one, and the rules of the match.
+- The arrows beside the fighter, or Left and Right on the keyboard, go to the next one of whatever is open (`flick`); 1, 2 and 3 pick a tab. The words under the
+  fighter say what it is and does (`sayLook`). Play starts at once, without a card in between. Keep it that way: no new pages, no steps before playing.
+
+## Dress up and body parts
+
+10 hats (`HATS`), 8 outfits (`OUTFITS`), 9 outfit colours (`PAINTS`; teams wear their own colour), all only for looks, and 9 body parts (`PARTS`) that do something.
+Everyone picks at most 2 parts, one for each place. They replaced the accessories. Each player on the screen has their own, it is remembered on the device as a
+short text (`fitText`, `readFit`), and friends in a room see it. New things go at the END of these lists, or saved outfits change. Keep the effects small.
+
+- **Legs:** Bunny legs (jump higher), Roller skates (8% faster on the ground), Frog legs (a second hop in the air).
+- **Back:** Sugar wings (glide on an empty tank), Soda tank (boots refill 35% faster), Fluffy tail (turn sharper in the air, reel in faster).
+- **Arm:** Rolling-pin arm (slashes and shoves hit harder), Oven mitts (fire, cocoa and hot streets hurt half).
+- **Body:** Marshmallow belly (less damage, a bit slower).
 
 ## Controls
 
 - **Touch:** left thumb moves (push up to fly, down to drop, duck or use a cannon), right thumb aims and shoots (just holding
-  aims by itself), Bomb / Hook, Swap, Melee and gadget switch buttons. Slam is only there in the air, Wear it only beside loot.
+  aims by itself), a button with the name of your gadget, Next gadget, Swap and Melee. Slam is only there in the air, Wear it only beside loot.
+- **In the race:** WASD or the left thumb runs, Space or the right thumb jumps and hovers when held, C dives, V shoves, F shoots. Player 2: arrows, Enter, L, K, Period.
+  Controller: left stick, A, left bumper, right bumper, right trigger. Touch has Dive, Shove and Shoot buttons (`steerRace`).
 - **Melee:** V, player 2 K, controller right bumper, touch Melee. **Slide:** down while running fast.
 - **Silly loot:** down beside it, or X (player 2: B, controller: left stick click, touch: the Wear it button).
 - **Keyboard and mouse:** A D move, hold W or Space to fly, S drop, duck or use a cannon, mouse aims and shoots, right click
-  or G bomb or hook, T switches between them, Q / E / wheel swap, R reload, Ctrl or C slam, H help. F shoots with automatic aim, so no mouse is
+  or G uses the gadget, T takes the next one, Q / E / wheel swap, R reload, Ctrl or C slam, H help. F shoots with automatic aim, so no mouse is
   needed. Alone, the arrows with period, slash and comma also work. P or Esc pauses.
 - Ctrl with W closes a browser page, so the page asks first when Ctrl was pressed just before. C does the same slam without that.
-- **Player 2:** arrows, period or Enter shoots, slash bomb or hook, N switches, comma swap, M reload, right Ctrl or L slam.
-- **Controllers:** left stick, right stick aims, right trigger shoots, A or left trigger flies, B bomb or hook, left bumper slam,
-  Back or right stick click switches, Y swap, right bumper melee, X reload, Start pauses.
+- **Player 2:** arrows, period or Enter shoots, slash uses the gadget, N takes the next one, comma swap, M reload, right Ctrl or L slam.
+- **Controllers:** left stick, right stick aims, right trigger shoots, A or left trigger flies, B uses the gadget, left bumper slam,
+  Back or right stick click takes the next gadget, Y swap, right bumper melee, X reload, Start pauses.
 
 ## Multiplayer
 
@@ -262,7 +305,10 @@ someone chooses to play online or opens such a link.
   what they hear, gliding between messages (`glide`). Anything new that happens in the game needs both sides: `packFighter` with `unpackFighter`,
   `roomState` with `hearState`, `tell` with `hearEvent`.
 - Newer events: `l` slide (0 boost, 1 gumball, 2 portal, 3 jawbreaker warning), `w` better loot, `r` encore. The jawbreaker goes along as `g` in the state, the
-  talent tree as `tal` in the hello. Letters in use: h j b e q y o x v p f c a g i n k u t z l w r.
+  talent tree as `tal` in the hello. Letters in use: h j b e q y o x v p f c a g i n k u t z l w r d m.
+- `d` is a gadget at work (who, what, where) and `m` something in the race (what, who, which). In the state `j` holds the jelly pop-ups and `d` the broken race
+  doors. `packFighter` has gadget, bottle and slam values from place 38 on, and only in the race its own eight from 42 on. In `sendKeys` `z` is forwards and bit 16 is
+  jump, both for the race. The clock is nudged, not jerked, because the race obstacles hang on it.
 - The host's menu settings count. Each friend who joins replaces a rival. Rounds never stop online. In team
   matches newcomers join the smaller team.
 - When the host leaves, the next one carries on from the last state (`becomeHost`). The game does not stop for the
@@ -275,6 +321,8 @@ someone chooses to play online or opens such a link.
 One style only: candy toys lit like real ones. Sponge and waffle with a real surface, wet icing, soft shadows, glossy cocoa that mirrors people, light
 from the upper left, glow from shots and fire. It grew out of the Sticker Book style when Preg-B asked for hyper realistic graphics. Still all pink and
 cute, with thin dark outlines so fighters stay easy to see. No other styles should be added. Each arena has its own colours (`TH`).
+"Hyper realistic" means about a fifth more real than the plain candy look (Preg-B): light, shine and shadow, never a photo look. Effects are over the top but
+quick and subtle, and made of what is in this world: icing, sugar, hearts, crumbs, steam.
 
 - The still parts of an arena are painted once into square pictures (`drawTiles`); anything that moves is drawn in `drawMoving` and `drawToys`.
 - `ink` with a top and bottom lights a shape, `stamp` is soft light or shadow, `drawLit` lights a whole fighter, `texture` makes the materials.
@@ -283,9 +331,10 @@ cute, with thin dark outlines so fighters stay easy to see. No other styles shou
 
 Fighters are not drawn from a list of frames. Everything is worked out from how they really move (`animate`, `footPose`,
 `drawFighter`), so running, sprinting, braking, backing away, ducking, jumping, falling, flying, landing, rolling, swinging, climbing, slamming, flinching, cheering, being bored,
-zapped or bubbled all look different and flow into each other.
+zapped or bubbled all look different and flow into each other. Turning round takes a few frames, the head follows a moment later, and the free hand travels
+from one job to the next instead of jumping (`a.pose`, `a.hand`). Nothing may snap from one pose to another.
 
-**Menu:** the big title is drawn in code (`drawTitle`): letters crash down one by one, dance on the beat, and every few seconds an emote rockets through
+**Title:** the big title is drawn in code (`drawTitle`): letters crash down one by one, dance on the beat, and every few seconds an emote rockets through
 them. Below it the fighter shows off on a little stage. Over the top on purpose. It keeps still for people who ask their device for less motion.
 
 ## Skins
@@ -319,6 +368,10 @@ them. Below it the fighter shows off on a little stage. Over the top on purpose.
   with less ground in view, consolidated and tidier screens with the controls behind an i bubble (score feed and scoreboard stay where they are), and more and finer destruction.
 - Preg-B, the audio and power update: all sound reworked like a game audio engineer would, a slide arena with crossing tunnels, diverse weapons that get stronger
   as time goes on with a rare chance of early loot, and a talent tree when choosing a character.
+- Preg-B, level by level: no story (it was an accident), just numbered levels with a scoreboard after each. A new gingerbread level, every level its own style and
+  interaction, softer candle light that shows more, about 20% more realism, smoother movement with more frames, sounds that end when they should, effects in the style
+  of the game (over the top but subtle), four polished gadgets, a skilful hook and slam, one level as a 3D obstacle race, polished hit markers and screens, and a
+  menu with fewer steps that shows your fighter as you change it, with 1 or 2 body parts that do something instead of accessories.
 - Tactic-Al: a cute seal that roams every arena and gets scared when you come near.
 - Tactic-Al: a gadget switch between bombs and a swinging hook that cannot hold the ground, fireball mode from
   swing speed, and the scoreboard above the pop messages. Your own name always clear and highlighted, different music
@@ -331,4 +384,4 @@ them. Below it the fighter shows off on a little stage. Over the top on purpose.
 
 ## Ideas for later
 
-- More arenas. A capture mode. Balance of weapons, tiers, talents and the speed of the slide after playing.
+- More levels, a second race course. A capture mode. Balance of weapons, tiers, talents, body parts, gadgets, the race and the speed of the slide after playing.
