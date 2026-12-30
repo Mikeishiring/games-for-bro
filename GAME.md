@@ -121,9 +121,19 @@ Few and special on purpose: two poles, two rings and one pinata per arena (none 
 
 ## Fluffle the seal
 
-One cute, shy, cream-coloured seal with huge eyes and a bow lives in every arena except the race, starting each round at a random spot away from everybody (`moveSeal`, `drawSeal`). It wobbles about, naps,
-barks and paddles in the cocoa. When a fighter, a shot or a bang comes near it squeaks, sheds tears and bounces away; cornered, it hides its eyes behind its
-flippers and then makes a dash for it. It cannot be hurt and never scores for anybody. Keep it that way. Our own design.
+One cute, shy seal pup lives in every arena except the race, starting each round at a random spot away from everybody. She cannot be hurt and never scores for anybody.
+Keep it that way. Our own design. Rebuilt from scratch when Tactic-Al said the first one was no good, so the bar is high: cute, detailed, smooth and clever.
+
+- **Look** (`drawSeal`): plump and fluffy, cream fur with heart-shaped spots, a heart for a nose, huge wet eyes with lashes, worried brows, whiskers, a bow with ribbon tails.
+  The head is always drawn from the front and the face slides over it, so she can look anywhere, also over her shoulder.
+- **Animation** (`wobbleSeal`): no fixed poses. Everything is a weight in `s.a` that glides, with springs for squash and head nods. She moves in waves, lies along slopes, blinks,
+  breathes, flaps in the air and lands with a bump. Nothing may snap.
+- **Calm** (`sealMind`, `sealDecide`): she picks real places to go to (a treat to sniff at, a pool, another ledge), stops at edges, and plans hops that really land
+  (`sealHops`, `sealArc`), up and down isles and clouds. In between she naps, looks about, claps, rolls over or bounces a ball on her nose. In cocoa she swims and leaps.
+- **Shy:** somebody in sight but not close makes her sit up and stare with a "?". Closer than that and she squeaks, cries and takes the best way out (`sealFlee`): left, right or a hop,
+  whichever ends farthest from everybody. With no way out she hides behind her flippers, peeks, then dashes past. Shots, the jawbreaker and loose cliffs scare her too, and she hops
+  off the street in Biscuit Lane when the oven heats up. Ducking gets you closer, and asleep she notices you late.
+- Moods 0 to 7 are listed above `newSeal`. In a room the host thinks and moves, every device does the looks and sounds itself.
 
 ## Silly loot (things to wear)
 
@@ -421,7 +431,7 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
   menu with fewer steps that shows your fighter as you change it, with 1 or 2 body parts that do something instead of accessories.
 - Preg-B, the character creator and the big tidy of every screen: a whole fighter made on one page, one random accessory out of three after every level, and
   menu, level page, card in play, pause, scoreboard, room, help and touch buttons all polished.
-- Tactic-Al: a cute seal that roams every arena and gets scared when you come near.
+- Tactic-Al: a cute seal that roams every arena and gets scared when you come near. Later: make her better, so she got a new look, new animation and a mind of her own.
 - Tactic-Al: a gadget switch between bombs and a swinging hook that cannot hold the ground, fireball mode from
   swing speed, and the scoreboard above the pop messages. Your own name always clear and highlighted, different music
   every round, and no harm after coming back until you move. The ribbon passes through terrain for full circles, holding jump reels in and spins you

@@ -1947,9 +1947,10 @@ const sfx = {
   // Melee: the swing (hz: small blades hiss, big ones whoosh), then a chop when it lands
   slice(x, y, hz) { const v = near(x, y), long = hz < 800 ? 0.34 : 0.15; hiss(long, hz * rand(0.92, 1.08), 0.2 * v, { type: 'bandpass', q: 1.1, to: hz * 2.6 }); if (hz > 1500) tone(hz * 1.4, hz * 1.9, 0.09, 'triangle', 0.045 * v, 0.02); else tone(hz * 0.3, hz * 0.16, long, 'sine', 0.12 * v); },
   chop(x, y) { const v = near(x, y); hiss(0.05, 3200, 0.22 * v, { type: 'bandpass', q: 0.9 }); hiss(0.1, 700, 0.18 * v, { delay: 0.015, to: 240 }); thump(290, 130, 74, 0.14, 0.26 * v); },
-  // The seal: a frightened squeak, and a happy little bark
+  // The seal: a frightened squeak, a happy double bark, and a curious coo
   yelp(x, y) { const v = near(x, y); tone(620, 1380, 0.09, 'triangle', 0.15 * v); tone(1380, 760, 0.17, 'triangle', 0.13 * v, 0.09); tone(900, 1500, 0.1, 'sine', 0.07 * v, 0.3); },
-  arf(x, y) { const v = near(x, y); tone(430, 300, 0.09, 'sawtooth', 0.04 * v); tone(450, 310, 0.1, 'sawtooth', 0.04 * v, 0.17); },
+  arf(x, y) { const v = near(x, y); for (const d of [0, 0.19]) { tone(370, 640, 0.05, 'triangle', 0.09 * v, d); tone(640, 330, 0.11, 'triangle', 0.1 * v, d + 0.045); tone(1240, 700, 0.09, 'sine', 0.035 * v, d + 0.045); hiss(0.05, 1500, 0.035 * v, { type: 'bandpass', q: 1.4, delay: d }); } },
+  coo(x, y) { const v = near(x, y); tone(720, 1010, 0.14, 'sine', 0.07 * v); tone(1010, 840, 0.2, 'sine', 0.06 * v, 0.14); },
   // The dark cage: drops, chains, a creaking door, and something far away that hums
   spook(n) {
     if (n === 0) for (let i = 0; i < 3; i++) tone(1500 - i * 130, 700, 0.07, 'sine', 0.06, i * 0.5, true);
@@ -2018,7 +2019,7 @@ const sfx = {
 };
 // Everything that happens somewhere is heard from there, a hair off its usual pitch every time. The same sound twice in the
 // same instant would only be louder, so it is made once.
-for (const name of ['shot', 'boom', 'step', 'crack', 'creak', 'crash', 'poof', 'chip', 'tick', 'toss', 'hop', 'honk', 'zing', 'plop', 'bonk', 'boost', 'warp', 'suck', 'whoosh', 'slam', 'paper', 'party', 'halo', 'slice', 'chop', 'yelp', 'arf', 'whip', 'blaze', 'pop', 'boing', 'bell', 'lamp', 'jelly', 'fizz']) {
+for (const name of ['shot', 'boom', 'step', 'crack', 'creak', 'crash', 'poof', 'chip', 'tick', 'toss', 'hop', 'honk', 'zing', 'plop', 'bonk', 'boost', 'warp', 'suck', 'whoosh', 'slam', 'paper', 'party', 'halo', 'slice', 'chop', 'yelp', 'arf', 'coo', 'whip', 'blaze', 'pop', 'boing', 'bell', 'lamp', 'jelly', 'fizz']) {
   const make = sfx[name], n = name === 'shot' ? 1 : 0;
   let last = -1;
   sfx[name] = (...a) => {
@@ -3453,75 +3454,313 @@ function ringFx(r) {
 }
 
 // ---------- Fluffle the seal ----------
-// One shy seal lives in every arena. It wobbles about, naps and swims in the cocoa, and panics as soon as anybody comes near:
-// it squeaks, bounces away, and when it is cornered it hides behind its own flippers. Nothing can hurt it.
-// mood: 0 strolling, 1 napping, 2 running away, 3 hiding its eyes. think: seconds until it changes its mind.
+// One shy seal lives in every arena. She picks places to go to, hops from isle to isle, swims, naps, plays and sniffs at treats, and
+// panics as soon as anybody comes near: she squeaks, picks the best way out, and hides behind her own flippers when there is none.
+// Nothing can hurt her. Thinking (sealMind) and moving (sealBody) happen on the device that decides, looks (wobbleSeal) on every one.
+// mood: 0 on her way, 1 napping, 2 running away, 3 hiding her eyes, 4 sitting and looking about, 5 playing (act: 0 clapping,
+// 1 rolling over, 2 a ball on her nose), 6 watching somebody who is a little too close, 7 crouching for a hop.
+// think: seconds until she changes her mind, plan: until she looks round again, gx: where she is going, hop: in the air on a planned
+// hop, ready: the hop she crouches for, hopT and leap: until the next one, on land and out of the water, fx: where the last fright was.
 let seal = null;
-const SHY = 200;
+const SHY = 200, SEAL_G = 1150;
+const sealScared = (mood) => mood === 2 || mood === 3;
 function freshSeal() {
   if (map.race) { seal = null; return; } // no place for a shy seal
   let s = goodSpot();
   for (let i = 0; i < 12 && fighters.some((f) => Math.hypot(f.x - s.x, f.y - s.y) < 420); i++) s = goodSpot();
   seal = newSeal(s.x, s.y);
 }
-const newSeal = (x, y) => ({ x, y, tx: x, ty: y, vx: 0, vy: 0, on: true, face: Math.random() < 0.5 ? -1 : 1, mood: 0, think: 2, blocked: 0, brave: 0, ph: 0, startle: 0, arf: 6 });
-// What everybody sees and hears when its mood changes.
-function sealMood(s, mood) {
+function newSeal(x, y) {
+  const face = Math.random() < 0.5 ? -1 : 1;
+  return { x, y, tx: x, ty: y, vx: 0, vy: 0, on: true, face, mood: 0, act: 0, think: 0.8, plan: 0, blocked: 0, brave: 0, used: 0, gx: null, hop: false, ready: null, hopT: 1, leap: 1, fx: x, ph: 0, startle: 0, huh: 0, arf: 6,
+    // The moving parts, which all glide towards what they should be, so she never snaps from one pose to another. sq: squashed flat or
+    // stretched, turn: which way she faces, lx ly: where she looks, f1 f2: her flippers, hx hy: her head, trailing behind the body.
+    a: { t: rand(0, 9), on: true, vy: 0, sq: 0, sqv: 0, turn: face, tilt: 0, hx: 0, hy: 0, hyv: 0, lx: face * 0.7, ly: 0, f1: 0.4, f2: 0.4, nod: 0, mouth: 0, bark: 0, shut: 0, blinkT: 2, blink: 0, move: 0, run: 0, nap: 0, hide: 0, sit: 0, joy: 0, ball: 0, swim: 0, crouch: 0, fear: 0, air: 0, roll: 0, actT: 0 } };
+}
+// What everybody sees and hears when her mood changes.
+function sealMood(s, mood, act) {
   if (s.mood === mood) return;
-  const calmBefore = s.mood < 2;
-  s.mood = mood;
-  if (mode === 'menu' || mood < 2 || !calmBefore) return;
+  const was = s.mood;
+  s.mood = mood; s.act = act || 0; s.a.actT = 0;
+  if (mode === 'menu') return;
+  if (mood === 5) s.arf = 0.3;
+  if (mood === 6) { s.huh = 0.9; sfx.coo(s.x, s.y); }
+  if (!sealScared(mood) || sealScared(was)) return;
   s.startle = 0.9; sfx.yelp(s.x, s.y); dust(s.x, s.y, 4, 110, 9);
-  for (let i = 0; i < 4 && bits.length < 340; i++) bits.push({ x: s.x + s.face * 18, y: s.y - 34, vx: rand(-130, 130), vy: rand(-240, -120), t: 0, life: 0.6, size: 3.2, color: '#8fd8ff', kind: 'drop' });
+  for (let i = 0; i < 4 && bits.length < 340; i++) bits.push({ x: s.x + s.face * 18, y: s.y - 40, vx: rand(-130, 130), vy: rand(-240, -120), t: 0, life: 0.6, size: 3.2, color: '#8fd8ff', kind: 'drop' });
+}
+// ----- Finding her way -----
+// What she can stand (or swim) on at or below y.
+function sealFloor(x, y) {
+  const fl = floorBelow(x, y), p = map.pools.find((o) => x > o.x && x < o.x + o.w && o.y + 5 >= y && o.y + 5 < fl);
+  return p ? p.y + 5 : fl;
+}
+// How far she gets on foot in one direction, over steps she can hop up, until a wall or a drop deeper than she likes.
+function sealWalk(s, dir, far, drop) {
+  let x = s.x, y = s.y, d = 0;
+  while (d < far) {
+    const nx = x + dir * 20;
+    if (nx < 44 || nx > WW - 44) break;
+    let from = y - 30;
+    if (solidAt(nx, from)) { from = y - 90; if (solidAt(nx, from)) break; }
+    const fl = sealFloor(nx, from);
+    if (fl > y + drop) break;
+    x = nx; y = fl; d += 20;
+  }
+  return { x, y, d };
+}
+// The hop that lands her on a spot, or null when it is too far or something is in the way.
+function sealArc(s, x, y) {
+  const rise = Math.max(0, s.y - y) + 34, fall = rise + y - s.y;
+  if (rise > 270 || fall > 340) return null;
+  const vy = -Math.sqrt(2 * SEAL_G * rise), T = -vy / SEAL_G + Math.sqrt(2 * fall / SEAL_G), vx = (x - s.x) / T, dir = Math.sign(vx);
+  if (Math.abs(vx) > 430) return null;
+  for (let i = 1, last = s.y; i < 14; i++) {
+    const t = T * i / 14, px = s.x + vx * t, py = s.y + vy * t + SEAL_G * t * t / 2;
+    if (py < 70 || solidAt(px, py - 15) || solidAt(px, py - 44) || solidAt(px + dir * 18, py - 28)) return null;
+    if (py > last && map.clouds.some((c) => c.y < y - 4 && c.y >= last && c.y <= py && px >= c.x && px <= c.x + c.w)) return null; // a cloud would catch her on the way down
+    last = py;
+  }
+  return { x, y, vx, vy };
+}
+// Every ledge above or below that one good hop would reach.
+function sealHops(s) {
+  const out2 = [];
+  for (const side of [-1, 1]) for (let dx = 80; dx <= 280; dx += 50) {
+    const x = s.x + side * dx;
+    if (x < 44 || x > WW - 44) continue;
+    const tops = [sealFloor(x, groundY(x) - 60)];
+    for (const m of islesNear(x)) if (x > m.x + 18 && x < m.x + m.w - 18) tops.push(topAt(m, x));
+    for (const c of map.clouds) if (x > c.x && x < c.x + c.w) tops.push(c.y);
+    for (const y of tops) {
+      if (Math.abs(y - s.y) < 44 || y < s.y - 236 || y > s.y + 300 || solidAt(x, y - 8) || solidAt(x, y - 48) || solidAt(x - 14, y - 27) || solidAt(x + 14, y - 27)) continue;
+      const h = sealArc(s, x, y);
+      if (h) out2.push(h);
+    }
+  }
+  return out2;
+}
+function sealLaunch(s, h, wait) {
+  Object.assign(s, { vx: h.vx, vy: h.vy, on: false, hop: true, face: Math.sign(h.vx) || s.face, ready: null, gx: null, blocked: 0, hopT: wait });
+}
+// Set off for a place on foot, if she can get there.
+function sealTo(s, x) {
+  const dir = Math.sign(x - s.x) || 1, want = Math.abs(x - s.x), w = sealWalk(s, dir, want, 64);
+  if (w.d < want - 30 || w.d < 40) return false;
+  s.gx = w.x; s.face = dir; s.think = w.d / 45 + 1.5; sealMood(s, 0);
+  return true;
+}
+// ----- Making up her mind -----
+// Who scares her? Somebody close by, a rolling jawbreaker, a shot whizzing past, or a cliff that is about to come down on her.
+// You can sneak up on her: ducking helps, and asleep she notices you much later.
+function sealFear(s) {
+  let who = null, low = sealScared(s.mood) ? SHY * 1.6 : s.mood === 1 ? SHY * 0.65 : SHY;
+  for (const f of fighters) { if (f.dead > 0) continue; const d = Math.hypot(f.x - s.x, f.y - s.y) * (f.low > 0.6 && !f.slide ? 1.5 : 1); if (d < low) { low = d; who = f; } }
+  if (who) return who;
+  if (ball && Math.hypot(ball.x - s.x, ball.y - s.y) < 360) return ball;
+  for (const q of shots) if (Math.hypot(q.x - s.x, q.y - s.y + 16) < 80) return q;
+  const loose = looseAbove(s);
+  return loose ? { x: loose.x + loose.w / 2, y: loose.y } : null;
+}
+// The best way out: left, right, or a hop to another ledge, whichever ends farthest from everybody. With no way out she hides her eyes.
+function sealFlee(s, who) {
+  const safe = (x, y) => { let d = Math.min(900, Math.hypot(who.x - x, who.y - y)); for (const f of fighters) if (f.dead <= 0) d = Math.min(d, Math.hypot(f.x - x, f.y - y)); return d; };
+  let best = -1e9, go = 0, hop = null;
+  for (const dir of [-1, 1]) {
+    const w = sealWalk(s, dir, 340, 900);
+    let v = safe(w.x, w.y) + w.d * 0.35 + (dir === s.face ? 60 : 0);
+    if (w.d < 80) v -= 500;
+    if (fighters.some((f) => f.dead <= 0 && (f.x - s.x) * dir > 0 && (f.x - s.x) * dir < w.d + 40 && Math.abs(f.y - s.y) < 90)) v -= 420; // somebody stands in that way
+    if (v > best) { best = v; go = dir; }
+  }
+  if (s.hopT <= 0 && !map.slick) for (const h of sealHops(s)) { const v = safe(h.x, h.y) + (h.y < s.y ? 130 : 90); if (v > best) { best = v; hop = h; } }
+  if (best < Math.min(120, safe(s.x, s.y))) { sealMood(s, 3); s.think = 1.4; }
+  else if (hop) sealLaunch(s, hop, 1.3);
+  else s.face = go;
+}
+// Out of the corner after all, wherever there is most room, right past whoever stands there.
+function sealDash(s) {
+  const l = sealWalk(s, -1, 360, 900), r = sealWalk(s, 1, 360, 900), w = l.d > r.d ? l : r, list = w.d < 60 ? sealHops(s) : [];
+  if (w.d < 60 && !list.length) { s.think = 1; return; }
+  sealMood(s, 2); s.think = 1.1; s.brave = 1.1; s.plan = 0.4; s.blocked = 0;
+  if (list.length) sealLaunch(s, pick(list), 1.3); else { s.face = w === l ? -1 : 1; s.vy = -430; s.on = false; }
+}
+function sealMind(s) {
+  const who = sealFear(s);
+  if (who) {
+    s.fx = who.x;
+    if (!sealScared(s.mood)) {
+      sealMood(s, 2); Object.assign(s, { plan: 0, blocked: 0, brave: 0, ready: null, gx: null });
+      if (!s.hop) { s.face = s.x >= who.x ? 1 : -1; if (s.on) { s.vy = -290; s.on = false; } } // jumps out of her skin first
+    }
+    if (s.mood === 2) { s.think = 1.1; if (s.on && s.plan <= 0 && s.brave <= 0) { s.plan = 0.3; sealFlee(s, who); } }
+    else if (s.think <= 0 && s.on) sealDash(s);
+    return;
+  }
+  if (!s.on || s.hop) return;
+  // The oven under the street heats up: off to a roof, if there is one in reach
+  if (map.beat && map.beat.kind === 'oven' && s.hopT <= 0 && s.y > groundY(s.x) - 12 && beatNow()) {
+    s.hopT = 0.8;
+    const up = sealHops(s).filter((h) => h.y < s.y);
+    if (up.length) { sealMood(s, 0); s.think = 1; sealLaunch(s, pick(up), 2); return; }
+  }
+  // Somebody in sight, but not close enough to run yet: she sits up and stares
+  if ((s.mood === 0 || s.mood === 4 || s.mood === 5) && s.used <= 0 && s.plan <= 0) {
+    s.plan = 0.25;
+    const f = fighters.find((o) => o.dead <= 0 && Math.hypot(o.x - s.x, o.y - s.y) < SHY * 1.8 && clearLine(s.x, s.y - 34, o.x, o.y - 30));
+    if (f) { sealMood(s, 6); s.fx = f.x; s.think = rand(1.1, 2); s.gx = null; s.used = rand(4.5, 8); }
+  }
+  if (s.mood === 6 && Math.abs(s.fx - s.x) > 20) s.face = Math.sign(s.fx - s.x);
+  if (s.mood === 0 && s.gx !== null && Math.abs(s.gx - s.x) < 14) s.think = 0; // there she is
+  if (s.think > 0) return;
+  if (s.mood === 7 && s.ready) { const h = s.ready; sealMood(s, 0); s.think = 1; sealLaunch(s, h, rand(2, 4)); return; }
+  if (sealScared(s.mood)) { sealMood(s, 4); s.face = Math.sign(s.fx - s.x) || s.face; s.think = rand(1.5, 2.5); return; } // is it gone?
+  if (s.mood === 6) { const dir = s.x > s.fx ? 1 : -1; if (sealTo(s, s.x + dir * rand(180, 360))) return; } // better go somewhere else
+  sealDecide(s);
+}
+// Something new: after a walk something to do, after that another walk.
+function sealDecide(s) {
+  const r = Math.random(), alone = !fighters.some((f) => f.dead <= 0 && Math.hypot(f.x - s.x, f.y - s.y) < 560), wet = !!poolAt(s.x, s.y);
+  s.gx = null; s.ready = null;
+  if (map.slick) { // everything glides downhill anyway, on her belly, even asleep
+    if (r < 0.45) sealMood(s, 0); else if (r < 0.6) sealMood(s, 1); else if (r < 0.8) sealMood(s, 4); else sealMood(s, 5, 1);
+    s.think = rand(2, 4); if (Math.random() < 0.4) s.face = -s.face;
+    return;
+  }
+  if (s.mood === 0 && Math.random() < 0.72 && !(wet && r < 0.5)) {
+    if (r < 0.26 && alone) { sealMood(s, 1); s.think = rand(5, 9); }
+    else if (r < 0.58 || wet) { sealMood(s, 4); s.think = rand(1.6, 3.2); }
+    else { sealMood(s, 5, Math.floor(rand(0, 3))); s.think = rand(2.6, 4); }
+    return;
+  }
+  // A treat to sniff at, a swim, another ledge, or just a stroll
+  const treat2 = r < 0.4 && items.find((o) => !o.gone && Math.abs(o.x - s.x) < 480 && Math.abs(o.x - s.x) > 90 && Math.abs(o.y + 14 - s.y) < 50);
+  if (treat2 && sealTo(s, treat2.x - Math.sign(treat2.x - s.x) * 40)) return;
+  const pool = !wet && Math.random() < 0.4 && map.pools.find((p) => Math.abs(p.x + p.w / 2 - s.x) < 900);
+  if (pool && sealTo(s, pool.x + pool.w * rand(0.35, 0.65))) return;
+  const far = () => { const dir = Math.random() < 0.65 ? s.face : -s.face; return sealTo(s, s.x + dir * rand(180, 520)) || sealTo(s, s.x - dir * rand(120, 420)); };
+  if (Math.random() > 0.42 && far()) return;
+  const list = s.hopT <= 0 ? sealHops(s) : [];
+  if (list.length) { s.ready = pick(list); s.face = Math.sign(s.ready.vx) || s.face; sealMood(s, 7); s.think = 0.45; return; }
+  if (far()) return;
+  const l = sealWalk(s, -1, 160, 64), w = sealWalk(s, 1, 160, 64); // a tiny ledge: wander along it
+  if (Math.max(l.d, w.d) > 40 && sealTo(s, (l.d > w.d ? l : w).x)) return;
+  if (s.mood === 4) sealMood(s, 5, Math.floor(rand(0, 3))); else sealMood(s, 4);
+  s.think = rand(1.6, 3);
 }
 function moveSeal(dt) {
   const s = seal;
   if (!s) return;
-  s.think -= dt; s.brave -= dt;
-  // Who is close? Shots and bangs near by are just as scary.
-  let who = null, low = s.mood >= 2 ? SHY * 1.6 : SHY;
-  for (const f of fighters) { if (f.dead > 0) continue; const d = Math.hypot(f.x - s.x, f.y - s.y); if (d < low) { low = d; who = f; } }
-  if (!who) for (const q of shots) if (Math.hypot(q.x - s.x, q.y - s.y + 16) < 80) { who = q; break; }
-  if (who) {
-    if (s.mood < 2) { sealMood(s, 2); if (s.on) { s.vy = -300; s.on = false; } s.blocked = 0; s.brave = 0; }
-    if (s.mood === 2) { s.think = 1.1; if (s.brave <= 0) s.face = s.x >= who.x ? 1 : -1; }
-    else if (s.think <= 0) { sealMood(s, 2); s.think = 1.1; s.brave = 1.1; s.face = s.x > who.x ? -1 : 1; s.vy = -460; s.on = false; s.blocked = 0; } // out of the corner, right past them
-  } else if (s.think <= 0) {
-    if (s.mood >= 2) { sealMood(s, 0); s.think = rand(2, 4); }
-    else if (s.mood === 0 && Math.random() < 0.35) { sealMood(s, 1); s.think = rand(2.5, 5); }
-    else { sealMood(s, 0); s.think = rand(2, 5); if (Math.random() < 0.5) s.face = -s.face; }
-  }
-  const speed = s.mood === 2 ? 370 : s.mood === 0 ? 62 : 0;
-  s.vx += clamp(s.face * speed + (map.slick ? 210 : 0) - s.vx, -1500 * dt, 1500 * dt); // on a slide it goes down on its belly, even asleep
-  if (map.warp && s.x > WW - map.warp.x) { s.x = map.warp.out; s.y = 1000; s.on = false; s.vy = 0; s.blocked = 0; return; }
-  const nx = s.x + s.vx * dt, ahead = nx + s.face * 26;
-  const wall = ahead < 12 || ahead > WW - 12 || solidAt(ahead, s.y - 24);
+  s.think -= dt; s.plan -= dt; s.brave -= dt; s.used -= dt; s.hopT -= dt; s.leap -= dt;
+  sealMind(s); sealBody(s, dt);
+}
+function sealBody(s, dt) {
+  const run = s.mood === 2, speed = run ? 370 : s.mood === 0 ? 84 * (0.5 + 0.8 * Math.max(0, Math.sin(s.ph))) : 0; // a push with every wave of her belly
+  if (!s.hop) { const most = (run ? 1500 : 620) * dt; s.vx += clamp(s.face * speed + (map.slick ? 210 : 0) - s.vx, -most, most); }
+  if (map.warp && s.x > WW - map.warp.x) { s.x = map.warp.out; s.y = 1000; s.on = s.hop = false; s.vy = 0; s.blocked = 0; return; }
+  const nx = s.x + s.vx * dt, ahead = nx + s.face * 26, end = ahead < 12 || ahead > WW - 12, wall = !s.hop && (end || solidAt(ahead, s.y - 30));
   if (speed && wall) {
-    // A step or a wall: hop, and turn round or give up when that does not help
-    s.blocked += dt; s.vx *= 0.6;
-    if (s.on && s.blocked < 0.5 && ahead > 12 && ahead < WW - 12) { s.vy = -470; s.on = false; }
-    if (s.blocked > 0.7) { s.blocked = 0; if (s.mood === 2 && s.brave <= 0) { sealMood(s, 3); s.think = 1.5; s.vx = 0; } else { s.face = -s.face; s.brave = Math.max(0, s.brave - 1); } }
+    s.blocked += dt;
+    const step2 = s.on && !end && s.blocked < 0.5 && !solidAt(ahead, s.y - 92);
+    if (step2) {
+      // Just high enough for the step. After a few tries that lead nowhere it counts as a wall.
+      const rise = Math.max(6, s.y - floorBelow(ahead, s.y - 92)), gx = s.gx, tried = s.blocked + 0.15;
+      sealLaunch(s, { vx: s.face * (run ? 370 : 150), vy: -Math.sqrt(2 * SEAL_G * (rise + 26)) }, Math.max(0, s.hopT)); s.gx = gx; s.blocked = tried;
+    }
+    else {
+      s.vx *= Math.exp(-30 * dt);
+      if (s.blocked > 0.5) {
+        s.blocked = 0;
+        if (run) { if (s.brave > 0) s.face = -s.face; else { sealMood(s, 3); s.think = 1.4; } } else { s.gx = null; s.think = 0; s.face = -s.face; }
+      }
+    }
   } else if (!solidAt(nx, s.y - 14)) { s.x = clamp(nx, 30, WW - 30); if (s.on) s.blocked = 0; }
   const pool = map.pools.find((p) => s.x > p.x && s.x < p.x + p.w && s.y > p.y - 4 && s.y < p.y + 90);
-  if (pool && s.vy >= 0) { s.y = pool.y + 5; s.vy = 0; s.on = true; } // paddles along on top of the cocoa
-  else if (s.on) {
+  if (pool && s.vy >= 0) {
+    // Paddles along on top of the cocoa, and jumps out of it now and then like a little dolphin
+    s.y = pool.y + 5; s.vy = 0; s.on = true; sealLanded(s);
+    if ((run || s.mood === 0) && s.leap <= 0) { s.leap = rand(1.2, 2.8); s.vy = run ? -330 : -290; s.on = false; }
+  } else if (s.on) {
     const fl = floorBelow(s.x, s.y - 15);
-    if (fl > s.y + 14) s.on = false; else { s.y = fl; s.vy = s.mood === 2 && !wall ? -190 : 0; if (s.vy) s.on = false; } // panics in little bounces
+    if (fl > s.y + 14) s.on = false; else { s.y = fl; s.vy = run && !wall ? -190 : 0; if (s.vy) s.on = false; } // panics in little bounces
   } else {
     const was = s.y;
-    s.vy = Math.min(900, s.vy + 1150 * dt); s.y += s.vy * dt;
+    s.vy = Math.min(900, s.vy + SEAL_G * dt); s.y += s.vy * dt;
     if (s.vy < 0) { if (s.y < 60 || solidAt(s.x, s.y - 38)) { s.y = was; s.vy = 40; } }
-    else { const fl = floorBelow(s.x, was - 15); if (s.y >= fl) { s.y = fl; s.vy = 0; s.on = true; } }
+    else { const fl = floorBelow(s.x, was - 15); if (s.y >= fl) { s.y = fl; s.vy = 0; s.on = true; sealLanded(s); } }
   }
 }
-// The parts that only matter for looks, on every device.
+function sealLanded(s) {
+  if (!s.hop) return;
+  s.hop = false; s.plan = 0;
+  if (s.mood === 0 && s.gx === null) s.think = Math.min(s.think, 0.3); // a step further, then something new
+}
+// Everything that only matters for looks and sound, on every device.
 function wobbleSeal(dt) {
   const s = seal;
   if (!s) return;
-  s.ph += dt * (3 + Math.abs(s.vx) * 0.045); s.startle = Math.max(0, s.startle - dt); s.arf -= dt;
-  if (s.arf <= 0) { s.arf = rand(7, 15); if (s.mood === 0) sfx.arf(s.x, s.y); }
-  if (s.mood === 2 && s.on && Math.random() < dt * 14) dust(s.x - s.face * 20, s.y, 1, 60, 9, '#ffe3ef');
-  if (s.mood === 1 && Math.random() < dt * 1.2) bits.push({ x: s.x + s.face * 26, y: s.y - 40, vx: 10, vy: -26, t: 0, life: 1.4, size: 11, text: 'z', kind: 'text' });
+  const a = s.a, go = (k, v, quick) => { a[k] += (v - a[k]) * (1 - Math.exp(-quick * dt)); }, still = calm ? 0 : 1;
+  const run = s.mood === 2, hide = s.mood === 3, nap = s.mood === 1, joy = s.mood === 5, own = Math.abs(s.vx - (map.slick ? 210 : 0)), move = clamp(own / 130, 0, 1);
+  const pool = poolAt(s.x, s.y), swim = !!pool && s.y < pool.y + 30;
+  a.t += dt; a.actT += dt; s.ph = (s.ph + dt * (2.6 + Math.min(own, 380) * 0.05)) % (TAU * 10);
+  s.startle = Math.max(0, s.startle - dt); s.huh = Math.max(0, s.huh - dt); s.arf -= dt; a.bark = Math.max(0, a.bark - dt);
+  if (s.arf <= 0) { s.arf = rand(6, 13); if (s.mood === 0 || s.mood > 3) { a.bark = 0.36; sfx.arf(s.x, s.y); } }
+  // Landing squashes her flat and makes her head nod, taking off stretches her
+  const down = (s.on && !a.on) || (!s.on && !a.on && a.vy > 60 && s.vy < 0), up = !s.on && (a.on || (a.vy > 60 && s.vy < 0));
+  if (down) {
+    a.sqv += clamp(a.vy * 0.0085, 0.5, 3.4); a.hyv += clamp(a.vy * 0.25, 10, 100);
+    if (swim) { if (a.vy > 90) { sfx.plop(s.x, s.y); for (let i = 0; i < 8 && bits.length < 340; i++) bits.push({ x: s.x + rand(-18, 18), y: s.y - 4, vx: rand(-130, 130), vy: rand(-300, -120), t: 0, life: 0.6, size: rand(2.4, 4.4), color: i % 3 ? '#b0603f' : '#ffd9bf', kind: 'drop' }); } }
+    else if (a.vy > 90) dust(s.x - s.face * 10, s.y, a.vy > 330 ? 5 : 2, 90, 9, '#ffe3ef');
+  }
+  if (up) { a.sqv -= clamp(-s.vy * 0.0055, 0, 3); if (s.vy < -400) sfx.hop(s.x, s.y); }
+  a.on = s.on; a.vy = s.on ? 0 : s.vy;
+  a.sqv += (-260 * a.sq - 15 * a.sqv) * dt; a.sq = clamp(a.sq + a.sqv * dt, -0.2, 0.22);
+  a.hyv += (-170 * a.hy - 14 * a.hyv) * dt; a.hy = clamp(a.hy + a.hyv * dt, -7, 7);
+  go('hx', clamp(-s.vx * 0.013, -5, 5), 9);
+  a.turn += clamp(s.face - a.turn, -8 * dt, 8 * dt);
+  // Lies along the slope she is on, and points where she is flying
+  let tilt = 0;
+  if (!s.on) tilt = clamp(s.vy * 0.0008, -0.45, 0.45) * s.face;
+  else if (!swim) { const l = floorBelow(s.x - 15, s.y - 22), r = floorBelow(s.x + 15, s.y - 22); if (Math.abs(l - s.y) < 22 && Math.abs(r - s.y) < 22) tilt = clamp(Math.atan2(r - l, 30), -0.6, 0.6); }
+  go('tilt', tilt, s.on ? 12 : 9);
+  go('move', s.on || run ? move : move * 0.3, 10); go('run', run ? 1 : 0, 10); go('nap', nap ? 1 : 0, 4); go('hide', hide ? 1 : 0, 13); go('joy', joy ? 1 : 0, 8);
+  go('sit', s.mood === 4 || s.mood === 6 ? 1 : joy && s.act !== 1 ? 0.7 : 0, 7); go('swim', swim && s.on ? 1 : 0, 9); go('crouch', s.mood === 7 ? 1 : 0, 12);
+  go('air', s.on ? 0 : 1, 14); go('ball', joy && s.act === 2 ? 1 : 0, 10); go('fear', sealScared(s.mood) || s.startle > 0 ? 1 : s.mood === 6 ? 0.45 : 0, 10);
+  // Her eyes find people and treats by themselves, the head follows
+  let lx = s.face * 0.75, ly = 0;
+  if (run) { if (Math.sin(a.t * 2.6) > 0.5) lx = -s.face * 0.8; } // a glance over her shoulder
+  else if (nap) { lx = s.face * 0.5; ly = 0.4; }
+  else if (s.mood === 7) ly = -0.6;
+  else if (joy) { lx = s.act === 2 ? Math.sin(a.t * 2.5) * 0.25 : s.face * 0.3; ly = s.act === 2 ? -0.9 : 0; }
+  else if (s.mood === 4 || s.mood === 6) {
+    let to = null, low = 620;
+    for (const f of fighters) { if (f.dead > 0) continue; const d = Math.hypot(f.x - s.x, f.y - s.y); if (d < low) { low = d; to = f; } }
+    const o = low > 380 && items.find((q) => Math.abs(q.x - s.x) < 80 && Math.abs(q.y - s.y) < 60);
+    if (o) to = o;
+    if (to) { const dx = to.x - s.x, dy = to.y + (o ? 30 : 8) - s.y, d = Math.hypot(dx, dy) || 1; lx = dx / d; ly = dy / d; }
+    else lx = [-0.9, 0.2, 0.95, -0.3][Math.floor(a.t / 1.2) % 4];
+  }
+  go('lx', lx, 9); go('ly', ly, 9); go('nod',s.mood === 6 ? 0.2 : s.mood === 4 ? 0.14 * Math.sin(a.t * 0.9) : 0, 6);
+  a.blinkT -= dt; a.blink = Math.max(0, a.blink - dt);
+  if (a.blinkT <= 0) { a.blinkT = Math.random() < 0.2 ? 0.3 : rand(1.6, 4.4); a.blink = 0.13; }
+  go('shut', nap || a.blink > 0 || (joy && s.act !== 2) ? 1 : 0, 38);
+  go('mouth', (sealScared(s.mood) || s.startle > 0) ? 1 : a.bark > 0 ? 0.35 + 0.65 * Math.abs(Math.sin(a.bark * 17)) : joy ? 0.75 : 0, 20);
+  // Flippers: they row, paddle, clap, hang down, or flap like mad in the air. 0 hangs straight down, minus is forwards.
+  let f1 = 0.45 + Math.sin(s.ph) * 0.6 * move * still, f2 = 0.45 + Math.sin(s.ph + 0.7) * 0.6 * move * still;
+  if (swim && s.on) { f1 = 0.9 + Math.sin(a.t * 6) * 0.5 * still; f2 = 0.9 + Math.sin(a.t * 6 + 0.6) * 0.5 * still; }
+  else if (!s.on) { f1 = -1.2 + Math.sin(a.t * 25) * 0.6 * still; f2 = -1.5 + Math.sin(a.t * 25 + 1) * 0.6 * still; }
+  else if (joy && s.act === 0) { const c = 0.6 * Math.abs(Math.sin(a.t * 9)) * still; f1 = -1.4 + c; f2 = -1.6 - c; }
+  else if (joy) f1 = f2 = -0.9 + Math.sin(a.t * 7) * 0.2 * still;
+  else if (s.mood === 4 || s.mood === 6) { f1 = 0.12; f2 = -0.1; }
+  else if (nap) f1 = f2 = 1; else if (s.mood === 7) f1 = f2 = 1.1;
+  go('f1', f1, 28); go('f2', f2, 28);
+  // Rolling over, and always all the way round
+  if (joy && s.act === 1 && still) a.roll = TAU * ease(clamp((a.actT % 1.7) / 1.05, 0, 1));
+  else if (a.roll > 0) { a.roll += (a.roll > Math.PI ? 11 : -11) * dt; if (a.roll <= 0 || a.roll >= TAU) a.roll = 0; }
+  if (bits.length > 330) return;
+  if (run && Math.random() < dt * 9) bits.push({ x: s.x - s.face * 4, y: s.y - 44, vx: -s.face * rand(40, 150), vy: rand(-130, -40), t: 0, life: 0.5, size: rand(1.8, 2.8), color: '#8fd8ff', kind: 'drop' });
+  if (nap && Math.random() < dt * 1.2) bits.push({ x: s.x + s.face * 26, y: s.y - 40, vx: 10, vy: -26, t: 0, life: 1.4, size: 11, text: 'z', kind: 'text' });
+  if (joy && Math.random() < dt * 1.6) bits.push({ x: s.x + rand(-22, 22), y: s.y - 60, vx: rand(-14, 14), vy: -46, t: 0, life: 1, size: rand(6, 9), color: pick(['#ff5fa2', '#ff9cc6']), kind: 'heart' });
 }
 
 // ---------- One-off weapons ----------
@@ -6362,34 +6601,92 @@ function drawItem(o, now) {
   if (T) label(stars(tier), 0, 34, 11, 'center', T.color, '#fff');
   g.restore();
 }
-// Fluffle: a round, cream-coloured seal with huge wet eyes and a pink bow. Our own design, facing right, belly at 0,0.
+// Fluffle: a plump, fluffy, cream-coloured seal pup with huge wet eyes, a heart for a nose and a pink bow. Our own design, belly at 0,0.
+// The body is drawn facing right and turned round, the head always from the front: eyes and snout slide over it to wherever she looks,
+// so she can turn round and look over her shoulder. Every pose is a mix of the weights in s.a, see wobbleSeal.
+// The colour of her coat, lit from above: white, warm cream, and a rosy shade at the bottom.
+const furs = new Map();
+function furry(y0, y1) {
+  let q = furs.get(y0 + '|' + y1);
+  if (!q) { q = g.createLinearGradient(0, y0, 0, y1); q.addColorStop(0, '#ffffff'); q.addColorStop(0.38, '#fff4e9'); q.addColorStop(0.76, '#ffdfd8'); q.addColorStop(1, '#e3adba'); furs.set(y0 + '|' + y1, q); }
+  g.fillStyle = q; g.fill(); g.strokeStyle = ST.ink; g.lineWidth = ST.out; g.stroke();
+}
+// A flipper, hanging down from x y. turn: 0 straight down, up to a half turn either way.
+function sealFin(x, y, turn, big) {
+  if (big < 0.05) return;
+  g.save(); g.translate(x, y); g.rotate(turn); g.scale(big, big);
+  cached('sealfin', -10, -6, 20, 29, 4, () => {
+    g.beginPath(); g.moveTo(-3.6, -2.5); g.bezierCurveTo(-7.5, 4, -7, 13, -3.6, 17); g.quadraticCurveTo(-2, 20, 0, 17.8); g.quadraticCurveTo(2, 20, 3.4, 16.8); g.quadraticCurveTo(5.4, 17.6, 5.8, 14); g.bezierCurveTo(7, 8, 5.6, 3, 3.6, -2.5); g.closePath(); furry(-6, 19);
+    g.strokeStyle = 'rgba(150,70,100,0.5)'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(-0.2, 16.4); g.lineTo(-0.6, 12); g.moveTo(3, 15.6); g.lineTo(2.2, 11.6); g.stroke();
+  });
+  g.restore();
+}
 function drawSeal(s, now) {
-  const run = s.mood === 2, hide = s.mood === 3, nap = s.mood === 1, w = calm ? 0 : Math.sin(s.ph), move = clamp(Math.abs(s.vx) / 200, 0, 1), fur = '#fff1e4', dim2 = '#efcdbd';
-  g.save(); g.translate(s.x + ((hide || s.startle > 0) && !calm ? Math.sin(now / 24) * 1.5 : 0), s.y); g.scale(s.face * 1.08, 1.08); g.lineJoin = 'round'; g.lineCap = 'round';
-  if (!s.on) g.rotate(clamp(s.vy * 0.0007, -0.35, 0.35));
-  const sq = w * (0.03 + 0.07 * move); g.scale(1 + sq, 1 - sq);
-  g.save(); g.translate(-30, -9); g.rotate(-0.2 + w * (0.12 + 0.35 * move)); oval(-9, -5, 11, 4.8, dim2, 0.5); oval(-10, 3, 11, 4.8, dim2, -0.35); g.restore();
-  g.beginPath(); g.moveTo(-34, -8); g.bezierCurveTo(-28, -27, -8, -35, 10, -33); g.bezierCurveTo(29, -31, 35, -5, 22, 0); g.lineTo(-25, 0); g.quadraticCurveTo(-35, 0, -34, -8); g.closePath(); ink(fur, -36, 3);
-  g.fillStyle = 'rgba(214,150,130,0.45)'; for (const [x, y, r] of [[-20, -17, 3.4], [-11, -23, 2.6], [-8, -14, 2]]) { g.beginPath(); g.ellipse(x, y, r * 1.3, r, -0.4, 0, TAU); g.fill(); }
-  // Head: tucked down when napping, thrown up when it runs
-  g.save(); g.translate(21, nap ? -21 : -35 - (run ? 4 : 0)); g.rotate(run ? -0.16 + w * 0.08 : nap ? 0.16 : w * 0.05);
-  dot(0, 0, 18, fur);
-  for (const x of [-7, 11]) {
-    if (nap) { g.beginPath(); g.arc(x, -1, 4, 0.2, Math.PI - 0.2); g.strokeStyle = '#3a1a35'; g.lineWidth = 2.2; g.stroke(); continue; }
-    const r = run || s.startle > 0 ? 6.6 : 5.2; g.beginPath(); g.ellipse(x, -3, r * 0.88, r, 0, 0, TAU); g.fillStyle = '#24101f'; g.fill();
-    disc(x - 1.6, -5.4, r * 0.36, '#ffffff'); disc(x + 1.8, -0.8, r * 0.2, '#ffffff'); g.beginPath(); g.arc(x, -2, r * 0.8, 0.5, 2.6); g.strokeStyle = '#8fd8ff'; g.lineWidth = 1.3; g.stroke(); // brimming with tears
+  const a = s.a, still = calm ? 0 : 1, w = Math.sin(s.ph) * a.move * still, late = Math.sin(s.ph - 0.9) * a.move * still, breath = Math.sin(a.t * (a.nap > 0.5 ? 2 : 2.8)) * still;
+  const up = 10 * a.sit - 8 * a.nap - 7 * a.crouch - 4 * a.hide + breath * (0.6 + 1.2 * a.nap), dir = a.turn < 0 ? -1 : 1, thin = Math.max(0.5, Math.abs(a.turn));
+  const shiver = still * ((a.hide * 1.2 + (s.startle > 0 ? 1.4 : 0) + (s.mood === 6 ? 0.5 : 0)) * Math.sin(now / 24) + a.crouch * Math.sin(a.t * 26) * 1.6);
+  if (a.swim > 0.3) for (const k of [0, 0.5]) { const u = (a.t * 0.6 + k) % 1; g.beginPath(); g.ellipse(s.x, s.y - 1, 26 + u * 28, 3 + u * 4, 0, 0, TAU); g.strokeStyle = 'rgba(255,225,205,' + ((1 - u) * 0.6 * a.swim).toFixed(2) + ')'; g.lineWidth = 2; g.stroke(); } // rings on the cocoa
+  g.save(); g.translate(s.x + shiver, s.y + a.swim * (13 + Math.sin(a.t * 2.2) * 2 * still) - Math.max(0, w) * 3 * (1 - a.air) * (1 - a.swim)); g.lineJoin = 'round'; g.lineCap = 'round';
+  g.rotate(a.tilt + w * 0.06 * dir * (1 - a.air)); g.scale(1.12 * (1 + a.sq + w * 0.03), 1.12 * (1 - a.sq - w * 0.03));
+  if (a.roll > 0) { g.translate(0, -22 - Math.sin(a.roll / 2) * 14); g.rotate(a.roll * dir); g.translate(0, 22); }
+  // ----- Tail, body and flippers -----
+  g.save(); g.scale(dir * thin, 1);
+  const wag = (Math.sin(a.t * 3) * 0.1 + a.joy * Math.sin(a.t * 14) * 0.28) * still + late * 0.35 - a.air * 0.15;
+  sealFin(-30, -9, 1.92 + wag, 0.82); sealFin(-30, -7, 1.32 + wag * 0.8, 0.82);
+  sealFin(16 + 7 * a.joy, -13 - up * 0.4, a.f2, 0.9 * (1 - a.hide));
+  const wave = w * 4, back = -33 - up;
+  g.beginPath(); g.moveTo(-36, -9); g.bezierCurveTo(-31, -23 - wave * 0.5, -14, -31 - up * 0.6 - wave, 5, back);
+  g.bezierCurveTo(24, back - 1, 33, -9, 24, -2); g.quadraticCurveTo(19, 1.5, 9, 0.5); g.lineTo(-22, 0.5); g.quadraticCurveTo(-35, 1.5, -36, -9); g.closePath(); furry(-42, 3);
+  stamp(9, -10, 13, 9, '#ffffff', 0.9);
+  g.fillStyle = 'rgba(240,130,165,0.5)'; for (const [x, y, r] of [[-22, -14, 3], [-13, -21 - wave * 0.7, 2.5], [-9.5, -11, 2]]) { heartPath(x, y, r); g.fill(); } // her spots are hearts
+  g.strokeStyle = 'rgba(190,110,130,0.55)'; g.lineWidth = 1.2; g.beginPath(); for (const [x, y] of [[21, -13], [16, -9], [-2, -26 - up * 0.7], [-27, -8]]) { g.moveTo(x - 2.6, y); g.quadraticCurveTo(x - 1, y + 2.8, x + 1.6, y + 2.2); } g.stroke(); // tufts
+  sealFin(8 + 5 * a.joy, -12 - up * 0.45, a.f1, 1 - a.hide);
+  g.restore();
+  // ----- Head -----
+  g.save(); g.translate(a.turn * (19 + 6 * a.nap + 3 * a.run) + a.hx, -38 - up + 13 * a.nap + 5 * a.hide + a.hy - late * 2); g.rotate(a.lx * 0.05 + a.nod * dir + a.nap * 0.14 * dir - a.run * 0.08 * dir + late * 0.05);
+  cached('sealhead', -27, -27, 54, 48, 4, () => {
+    g.beginPath(); g.moveTo(-5, -15); g.quadraticCurveTo(-5, -23, 0, -23.5); g.quadraticCurveTo(-1.4, -20.6, 1, -19.4); g.quadraticCurveTo(3, -23, 7, -21.6); g.quadraticCurveTo(4, -19, 5.4, -15); g.closePath(); furry(-24, -8);
+    g.beginPath(); g.moveTo(0, -18.4); g.bezierCurveTo(12, -18.8, 20.4, -9, 20.4, 1); g.quadraticCurveTo(24.6, 4.6, 21, 6.6); g.quadraticCurveTo(22.6, 10.6, 17.4, 10.8); g.quadraticCurveTo(11, 17.2, 0, 17.2);
+    g.quadraticCurveTo(-11, 17.2, -17.4, 10.8); g.quadraticCurveTo(-22.6, 10.6, -21, 6.6); g.quadraticCurveTo(-24.6, 4.6, -20.4, 1); g.bezierCurveTo(-20.4, -9, -12, -18.8, 0, -18.4); g.closePath(); furry(-20, 21);
+    stamp(-5, -9, 11, 6, '#ffffff', 0.9);
+  });
+  const fx = a.lx * 4.6, fy = a.ly * 3.4, big = 1 + 0.2 * a.fear, mx = a.lx * 6.6, my = 6.6 + a.ly * 3.6;
+  for (const k of [-1, 1]) stamp(k * 13.5 + a.lx * 3, 6.2 + a.ly * 2, 6, 4.6, '#ff6f9f', 0.85);
+  for (const k of [-1, 1]) {
+    // The eye on the side she looks to is further away, so it is a little narrower
+    const x = k * 7.8 + fx, y = -1.6 + fy, rx = 5.1 * big * (1 - 0.13 * k * a.lx), ry = 6 * big * (1 - a.shut);
+    if (a.shut > 0.8) { g.beginPath(); if (a.joy > 0.5) g.arc(x, y + 2.4, 4.3, Math.PI + 0.3, TAU - 0.3); else g.arc(x, y - 0.6, 4.3, 0.3, Math.PI - 0.3); g.strokeStyle = '#3a1a35'; g.lineWidth = 2.2; g.stroke(); }
+    else {
+      g.beginPath(); g.ellipse(x, y, rx, Math.max(0.6, ry), 0, 0, TAU); g.fillStyle = '#1f0d1c'; g.fill();
+      if (ry > 3) {
+        g.beginPath(); g.ellipse(x, y + ry * 0.42, rx * 0.68, ry * 0.42, 0, 0, TAU); g.fillStyle = 'rgba(150,80,125,0.75)'; g.fill();
+        disc(x - 1.5 + a.lx * 0.7, y - ry * 0.4, 2 * big, '#ffffff'); disc(x + 1.9 + a.lx * 0.7, y + ry * 0.28, 1 * big, '#ffffff'); disc(x - 1.9, y + ry * 0.5, 0.6, '#ffd6ea');
+        if (a.fear > 0.6) { g.beginPath(); g.arc(x, y + 0.6, rx * 0.92, 0.45, Math.PI - 0.45); g.strokeStyle = '#8fd8ff'; g.lineWidth = 1.7; g.stroke(); } // brimming with tears
+      }
+    }
+    g.strokeStyle = '#3a1a35'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x + k * rx * 0.82, y - ry * 0.5); g.lineTo(x + k * (rx + 2.6), y - ry * 0.5 - 2); g.moveTo(x + k * rx, y - ry * 0.1); g.lineTo(x + k * (rx + 2.8), y - ry * 0.1 - 0.8); g.stroke(); // lashes
+    g.beginPath(); g.ellipse(x - k * 0.6, y - 9.6 - 1.4 * a.fear, 2.7, 1.5, k * (0.15 + 0.5 * a.fear), 0, TAU); g.fillStyle = '#e2a99f'; g.fill(); // brows, worried ones slant
   }
-  stamp(-11, 5, 6, 5, '#ff7aa8', 0.8); stamp(15, 5, 6, 5, '#ff7aa8', 0.8);
-  g.beginPath(); g.ellipse(3, 5, 7, 4.8, 0, 0, TAU); g.fillStyle = '#ffffff'; g.fill(); g.beginPath(); g.ellipse(3, 2.4, 2.8, 2, 0, 0, TAU); g.fillStyle = '#4a2036'; g.fill();
-  if (run || s.startle > 0) { g.beginPath(); g.ellipse(3, 10, 3, 4.2, 0, 0, TAU); g.fillStyle = '#8a2f4c'; g.fill(); }
-  else { g.beginPath(); g.moveTo(-1, 7); g.quadraticCurveTo(1, 9.4, 3, 7); g.quadraticCurveTo(5, 9.4, 7, 7); g.strokeStyle = '#4a2036'; g.lineWidth = 1.4; g.stroke(); }
-  g.strokeStyle = 'rgba(90,40,70,0.55)'; g.lineWidth = 1; g.beginPath(); for (const k of [-1, 1]) for (const y of [4, 7]) { g.moveTo(3 + k * 7, y); g.lineTo(3 + k * 16, y + (y - 5.5) * 1.6); } g.stroke();
-  bow(-8, -17, 7, HOT);
-  if (hide) for (const x of [-6, 10]) oval(x, -2, 6, 10, dim2, x < 0 ? 0.35 : -0.35); // if it cannot see you, you cannot see it
+  g.strokeStyle = 'rgba(90,40,70,0.5)'; g.lineWidth = 0.9; g.beginPath(); { const twitch = Math.sin(a.t * 11) * 0.8 * still * a.sit; for (const k of [-1, 1]) for (const d of [-1, 0.3, 1.6]) { g.moveTo(mx + k * 6, my + d); g.quadraticCurveTo(mx + k * 12, my + d * 1.8 - 1, mx + k * 17, my + d * 3 + twitch * k); } } g.stroke();
+  if (a.mouth > 0.12) { const h = 5.4 * a.mouth, wide = 2.8 + 1.2 * a.joy; g.beginPath(); g.ellipse(mx, my + 2.6 + h * 0.5, wide, h * 0.72, 0, 0, TAU); g.fillStyle = '#8a2f4c'; g.fill(); g.strokeStyle = ST.ink; g.lineWidth = 1; g.stroke(); g.beginPath(); g.ellipse(mx, my + 2.8 + h * 0.8, wide * 0.62, h * 0.3, 0, 0, TAU); g.fillStyle = '#ff8fb0'; g.fill(); }
+  for (const k of [-1, 1]) { g.beginPath(); g.ellipse(mx + k * 3.3, my, 4.2, 3.6, 0, 0, TAU); g.fillStyle = '#ffffff'; g.fill(); }
+  g.strokeStyle = '#6a3450'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(mx - 5.4, my + 2.4); g.quadraticCurveTo(mx - 2.6, my + 5, mx, my + 2); g.quadraticCurveTo(mx + 2.6, my + 5, mx + 5.4, my + 2.4); g.moveTo(mx, my + 2); g.lineTo(mx, my - 0.6); g.stroke();
+  heartPath(mx, my - 2.8, 2.9); g.fillStyle = '#4a2036'; g.fill(); disc(mx - 1.3, my - 3.8, 0.8, '#ffc2d8');
+  g.save(); g.translate(-a.turn * 10.5, -15.5 - 1.5 * (1 - Math.abs(a.turn))); g.rotate(-a.turn * 0.3 + a.hy * 0.05 + a.hx * 0.03);
+  cached('sealbow', -14, -12, 28, 28, 4, () => { for (const k of [-1, 1]) { g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(k * 3, 5, k * 6, 12); g.lineTo(k * 2.2, 10); g.quadraticCurveTo(k * 0.6, 5, 0, 0); g.closePath(); ink('#ff4f98', 0, 12); } bow(0, 0, 8, HOT); disc(-6, -3, 1.2, '#ffffff'); disc(6, -3, 1.2, '#ffffff'); });
   g.restore();
-  if (!hide) { g.save(); g.translate(9, -8); g.rotate(run ? 0.5 + w * 0.9 : 0.5 + w * 0.2 * move); oval(3, 7, 5, 10, dim2, 0.2); g.restore(); }
-  g.restore();
-  if (s.startle > 0) label('!', s.x + s.face * 24, s.y - 72 - (calm ? 0 : Math.sin(s.startle * 9) * 5), 24, 'center', '#d92c7a', '#fff');
+  if (a.hide > 0.05) { const peek = Math.max(0, Math.sin(a.t * 2.4) - 0.4) * 11 * still; for (const k of [-1, 1]) sealFin(k * 17, 12 + (k === dir ? peek : 0), k * 2.42, 1.12 * a.hide); } // if she cannot see you, you cannot see her
+  if (a.nap > 0.6 && s.mood === 1) { const r = 3.4 + 2.8 * breath; g.beginPath(); g.arc(mx + dir * (3 + r), my - 3 - r * 0.5, r, 0, TAU); g.fillStyle = 'rgba(200,236,255,0.6)'; g.fill(); g.strokeStyle = 'rgba(90,120,170,0.7)'; g.lineWidth = 1; g.stroke(); disc(mx + dir * (3 + r) - r * 0.35, my - 3 - r * 0.85, r * 0.2, '#ffffff'); }
+  if (s.mood === 6) { const u = clamp(a.actT * 1.4, 0, 1) * 5; g.beginPath(); g.moveTo(-dir * 16, -15 + u); g.quadraticCurveTo(-dir * 16 - 4, -7 + u, -dir * 16, -6.4 + u); g.quadraticCurveTo(-dir * 16 + 4, -7 + u, -dir * 16, -15 + u); g.fillStyle = '#8fd8ff'; g.fill(); } // a drop of sweat
+  if (a.ball > 0.05) {
+    g.save(); g.translate(fx, -29 - Math.abs(Math.sin(a.actT * 5)) * 24 * still); g.rotate(a.t * 4 * still); g.scale(a.ball, a.ball);
+    cached('sealball', -11, -11, 22, 22, 4, () => { dot(0, 0, 9.4, '#ff8fc0'); g.fillStyle = '#ffffff'; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 8.4, i * TAU / 3, i * TAU / 3 + TAU / 6); g.closePath(); g.fill(); } dot(0, 0, 2, '#ffd23f'); });
+    g.restore();
+  }
+  g.restore(); g.restore();
+  const hopY = (k) => (calm ? 0 : Math.sin(k * 9) * 5);
+  if (s.startle > 0) label('!', s.x + s.face * 26, s.y - 86 - hopY(s.startle), 24, 'center', '#d92c7a', '#fff');
+  else if (s.huh > 0) label('?', s.x + s.face * 24, s.y - 96 - hopY(s.huh), 22, 'center', '#8a4fe8', '#fff');
 }
 // Every kind of treat has a shape, a colour and a badge of its own. Used in the arena, above whoever just picked it up,
 // in the score feed and in the help panel.
@@ -8115,7 +8412,7 @@ function buildHelp() {
     ['Warning sign', 'This piece is about to fall. Get out from under it.', () => warnSign(0, 2, 1.3)],
     ['Bites and craters', 'Every bang digs a hole. Hide in one, or keep digging until the whole piece comes down.', () => { g.beginPath(); g.moveTo(-23, -8); g.lineTo(-14, -8); g.quadraticCurveTo(-9, 9, 0, 8); g.quadraticCurveTo(10, 9, 13, -8); g.lineTo(23, -8); g.lineTo(23, 20); g.lineTo(-23, 20); g.closePath(); g.fillStyle = sheen('#d9925f', -8, 20); g.fill(); g.strokeStyle = SOLID; g.lineWidth = 3.4; g.lineJoin = 'round'; g.stroke(); }],
     ['In the dark cage', 'You see by your candle, and further where you aim. Wall lanterns light up when somebody comes near. Shots and fire give everybody away.', () => { g.beginPath(); g.moveTo(-16, 4); g.lineTo(24, -14); g.lineTo(24, 20); g.closePath(); g.fillStyle = 'rgba(255,201,61,0.55)'; g.fill(); stamp(-16, -8, 16, 16, '#ff9a3d', 0.9); part(-20, -4, 8, 20, '#ffffff', 2); oval(-16, -10, 3, 6, '#ffb02e'); }],
-    ['Fluffle the seal', 'Lives in every level but the race. Gets a terrible fright when you come near. Cannot be hurt.', () => { const s = newSeal(0, 0); s.on = true; g.translate(-2, 20); g.scale(0.72, 0.72); drawSeal(s, 0); }],
+    ['Fluffle the seal', 'Hops, swims, naps and plays in every level but the race. Gets a terrible fright when you come near, so duck if you want a closer look. Cannot be hurt.', () => { const s = newSeal(0, 0); s.face = s.a.turn = 1; s.a.lx = 0.4; g.translate(-1, 21); g.scale(0.68, 0.68); drawSeal(s, 0); }],
   ]);
   rows('Tricks', [
     ['Loop the loop', 'Hook on, hold left or right and go right over the top.', () => { g.beginPath(); g.arc(0, 0, 17, 0.6, 5.6); tube(6, '#ffd0e4'); bow(0, 0, 8, HOT); }],
@@ -8719,7 +9016,7 @@ function roomState() {
     p: breakT > 0 ? fighters.map((f) => [f.nid, f.trin, f.pick].concat(f.offer || [])) : 0, // the accessories, only in the break
     j: jellies.map((o) => [q(o.x), q(o.y), q(o.t * 10), o.by ? o.by.nid : 0]), d: doorsOut,
     x: [map.pinatas.map((p) => Math.max(0, Math.ceil(p.hp))), map.rings.map((o) => Math.ceil(o.t * 10))],
-    n: MAPS.indexOf(nextMap()), z: seal ? [q(seal.x), q(seal.y), q(seal.vx), q(seal.vy), seal.face, seal.mood, seal.on ? 1 : 0] : 0, g: ball ? [q(ball.x), q(ball.y), q(ball.v), q(ball.vy), q(ball.t * 10) / 10] : 0 };
+    n: MAPS.indexOf(nextMap()), z: seal ? [q(seal.x), q(seal.y), q(seal.vx), q(seal.vy), seal.face, seal.mood, seal.on ? 1 : 0, seal.act] : 0, g: ball ? [q(ball.x), q(ball.y), q(ball.v), q(ball.vy), q(ball.t * 10) / 10] : 0 };
   net.ev = [];
   let text = JSON.stringify({ data: d });
   if (text.length > 15000) { d.i = d.i.slice(-40); d.e = d.e.filter((e) => e[0] !== 'f').slice(-60); text = JSON.stringify({ data: d }); }
@@ -8828,9 +9125,9 @@ function hearState(d) {
   }
   net.next = MAPS[d.n] || null;
   if (Array.isArray(d.z) && d.z.every(Number.isFinite)) {
-    const [x, y, vx, vy, face2, mood, on] = d.z;
-    if (!seal || Math.hypot(seal.x - x, seal.y - y) > 260) seal = newSeal(x, y);
-    Object.assign(seal, { tx: x, ty: y, vx, vy, face: face2 < 0 ? -1 : 1, on: !!on }); sealMood(seal, clamp(mood, 0, 3));
+    const [x, y, vx, vy, face2, mood, on, act] = d.z;
+    if (!seal) seal = newSeal(x, y); else if (Math.hypot(seal.x - x, seal.y - y) > 260) { seal.x = x; seal.y = y; }
+    Object.assign(seal, { tx: x, ty: y, vx, vy, face: face2 < 0 ? -1 : 1, on: !!on }); sealMood(seal, clamp(Math.round(mood), 0, 7), clamp(Math.round(act || 0), 0, 2));
   }
   for (const e of d.e) hearEvent(e);
 }
@@ -8950,7 +9247,14 @@ function followHost(dt, now) {
   }
   for (const t of map.turrets) if (t.user) t.a = t.user.aim;
   for (const o of items) { o.t += dt; o.x += (o.tx - o.x) * Math.min(1, dt * 14); o.y += (o.ty - o.y) * Math.min(1, dt * 14); }
-  if (seal && fresh) { const k = Math.min(1, dt * 14); seal.tx = clamp(seal.tx + seal.vx * dt, 30, WW - 30); seal.x += (seal.tx - seal.x) * k; seal.y += (seal.ty - seal.y) * k; }
+  if (seal && fresh) {
+    // Between two messages the seal carries on along her own curve, just like the fighters
+    const s = seal, k = 1 - Math.exp(-14 * dt), x = s.tx, y = s.ty;
+    if (!solidAt(x + s.vx * dt, y - 14)) s.tx = clamp(x + s.vx * dt, 30, WW - 30);
+    if (!s.on) { s.vy = Math.min(900, s.vy + SEAL_G * dt); s.ty = Math.min(y + s.vy * dt, Math.max(y, sealFloor(s.tx, y - 15))); }
+    else { const fl = sealFloor(s.tx, y - 15); if (Math.abs(fl - y) < 16) s.ty = fl; }
+    s.x += s.tx - x; s.y += s.ty - y; s.x += (s.tx - s.x) * k; s.y += (s.ty - s.y) * k;
+  }
   moveShots(dt); moveSlide(dt); crumble(dt);
   if (breakT > 0) breakT = Math.max(0.01, breakT - dt); else if (ending < 0) clock += dt;
 }
