@@ -21,21 +21,36 @@ Everything is in `index.html`.
   screen can join or leave in the middle of a round.
 - **Fighter:** 100 health, jet boots with fuel that refills (faster on the ground), a main weapon, a
   sidearm, and one gadget at a time. Popped fighters come back after 2.6 seconds and cannot be hurt until they move,
-  shoot or throw (`safe`, a pink bubble with hearts); after that the bubble lasts one more second.
+  shoot, throw or slam (`safe`, a pink bubble with hearts); after that the bubble lasts one more second.
   Everybody runs and flies 25% faster than in the first versions (`SWIFT`).
-- **Gadget:** cupcake bombs (3) or the ribbon hook, switched at any moment with one press. The hook grabs isles,
-  waffle blocks and clouds, never the ground. While it holds: left and right swing, up pulls in (which speeds
-  the swing up), down lets out, the gadget button lets go. Speed is kept until landing. About 3 in 10 rivals carry it.
-- **Fireball mode:** only with the hook. Going faster than `BLAZE_AT` while swinging, or in the air just after,
-  sets the fighter alight; touching a rival then hurts and knocks them away. A bar under the fighter shows swing speed.
+- **Sprint:** running on for half a second without shooting builds up to 20% more speed (`f.dash`). Fast landings end in a roll.
+- **Gadget:** cupcake bombs (3) or the ribbon hook, switched at any moment with one press.
+- **Ribbon hook:** grabs isles, waffle blocks, clouds and sky rings, never the ground. The ribbon passes through everything, so
+  whole circles round the hook are possible. Left or right pushes you round, over the top and on. Holding fly (jump) reels in, and a shorter
+  ribbon spins faster: half the length is twice the speed (angular momentum). Down lets out. The gadget button lets go and keeps the speed. See `swing`.
+  About 3 in 10 rivals carry it.
+- **Fireball mode:** only with the hook. Going faster than `BLAZE_AT` while swinging (moving on the ribbon is enough to get there), or in the
+  air just after, sets the fighter alight; touching a rival then hurts and knocks them away. A bar under the fighter shows swing speed.
+- **Slam:** Ctrl (or C) in the air lets go of the hook and shoots you straight down, through clouds and through rivals, who are hurt on
+  the way. Landing makes a shock wave that hurts everyone near; the higher the drop, the bigger (`startSlam`, `dive`, `slamLand`).
 - **Sugar Rush (our own twist):** popped fighters drop 3 hearts. Each heals a little; 6 hearts give
   7 seconds of endless flying, more speed and 1.5x damage. Hearts are lost when popped.
 - **Ducking:** hold down on solid ground: smaller, slower, steadier aim.
 - **Reloading:** a bar with the seconds left sits right above your own fighter ("Cooling" on a cannon).
-- **Pickups:** cake heals, gift gives a random main weapon, cupcakes give bombs. White doilies on the map
-  always bring back the same treat 12 to 17 seconds after it is taken; a few extras appear at random.
-- **Rivals:** 0, 1, 3, 5 or 7 computer rivals; Sweet, Spicy or Savage. They change weapons each life, find
-  their way through caves and towers, and sometimes use the cannons.
+- **Pickups:** every kind has its own shape and colour (`TREAT`, `treat`): cake is a mint plate with a plus, bombs an orange triangle, a
+  weapon a lilac present with that very weapon floating on it, a one-off weapon a dark hexagon with golden rays, loot a cream star circle. Picking up
+  holds it high above your head with a burst of its own, plus a card with name and explanation for yourself.
+  White doilies always bring back the same treat 12 to 17 seconds after it is taken; a few extras appear at random.
+- **Rivals:** 0, 1, 3, 5 or 7 computer rivals; Sweet, Spicy or Savage. They change weapons and clothes, find
+  their way through caves and towers, use the cannons, slam now and then and use one-off weapons.
+
+## Toys in the arenas
+
+Few and special on purpose: two poles, two rings and one pinata per arena. Do not add lots of them.
+
+- **Candy pole:** hold up to climb (costs no fuel, refills it), down slides, left or right leaps off, the top flings you up with a somersault.
+- **Sky ring:** flying through gives a full tank and a push; then it rests 5 seconds. The hook can hold it.
+- **Star pinata:** hangs from balloons near the top. Shoot it open for a one-off weapon, cake and hearts. Back after 25 seconds.
 
 ## Breakable arenas
 
@@ -46,7 +61,7 @@ Everything is in `index.html`.
 - **Falling pieces** pop whoever is underneath ("Falling Cliff"); the pop goes to whoever damaged it last. They shatter on
   the first hard floor and damage that too. People standing on top just drop.
 - Clouds burst and drift back after 28 seconds. The ground sinks in dents, at most 48 deep, except under pools, lifts,
-  jelly pads and the towers. Cannons and doilies drop to the next floor when theirs is gone. Hooks let go.
+  jelly pads and the towers. Cannons, poles and doilies drop to the next floor when theirs is gone. Hooks let go.
 - Rivals run out from under loose pieces. Speed of wear: `hp` in `addSections`, and the 0.45 in `chipAt`.
 
 ## Silly loot (things to wear)
@@ -65,29 +80,53 @@ badge beside rivals who wear one. All in `GEAR`, `GEAR_ART` and `useGear`. Our o
 - **Rental Snail Shell:** ducking hides you from shots (not while shooting) and rolls you away fast.
 - Rivals wear them too, except the boot and the shell.
 
+## Weapons (28 to choose: 20 main, 8 sidearms, plus 5 one-offs)
+
+Real-life weapon types with cute names and pastel colours: SMGs, drum gun, assault rifles, bullpup,
+burst, battle rifle, carbine, pump / automatic / double-barrel shotguns, lever-action, two snipers,
+machine gun, minigun, grenade launcher, rocket launcher, flamethrower; pistol, revolver, twin pistols,
+derringer, machine pistol, sawn-off, hand crossbow, flare gun. All in the `GUNS` table.
+
+- Every weapon looks like its name: decorations in `CHARM`, and in `LOOKS` its own shots (swirls, petals, carrots, notes, candles and
+  so on, with four pictures each), its own muzzle flash and its own mark where it hits (`HEADS`, `drawFlash`, `splat`).
+- **Bloom:** holding the trigger opens up the aim, short bursts and ducking keep it sharp (`aimWide`).
+- **One-off weapons** (`SPECIALS`, `moveOdd`): found in the arena only, a few shots, no reloading, then gone and your main weapon comes back.
+  Jitterbug (a zapping bug that bounces off walls and freezes whoever it hits), Bubble Trouble (traps in a floating bubble; holding fly gets
+  you out sooner, a hit bursts it), Croissant Comeback (flies out and back), Black Forest Hole (drags everyone in, then bursts), Big Boop (a spring mitten that
+  punches people far away, or you off a wall).
+
 ## Sound and music
 
 - All sound is made in code and goes through one limiter. Weapons sound by family (`VOICES`) with a pitch of their own;
   far ones are duller. Steps differ on cake, waffle and cloud. Jet boots and fast swings have a running sound.
+- **Voices:** every emote babbles in its own made-up voice with its own lines (`VOICE`) when hit, popping, picking up, popped or slamming. Quiet,
+  one line at a time with a pause between, and only for the person who plays that fighter, in a little bubble beside the head. Never for others.
 - **Realistic moments:** about every 15 to 30 seconds, for a second or two, shots, explosions, steps, eating, reloading and
   pops sound startlingly real (`real`). Just for fun, asked for by Preg-B.
 - **Music:** ten bands in `TUNES`, each with its own speed, scale, chords, beat and instruments. A new melody is made up for
   every round and the band always changes, so two rounds in a row never sound alike. Its name shows as the round starts.
   Everyone in a room hears the same tune. The last 30 seconds go a little faster.
+- **Menu theme:** one fixed, written-out tune (`THEME`). It starts with the first touch or key, because browsers do not allow it earlier.
+  There is a Sound button in the menu.
 
-## Combat feedback and camera
+## Combat feedback, screen and camera
 
 - **Landing hits:** hit marker (on the crosshair, or on the target without a mouse; bigger with a heart for a pop),
   damage numbers that add up, a tick that gets higher as the target weakens, "Blocked" on a shield.
 - **Taking hits:** red arcs around you point at the attacker, pink screen edges, a heartbeat glow at low health.
   Nearly popped fighters leak little hearts. After a pop: who did it, with what, and the view glides to them.
-- **Pops:** "You popped ...", double / triple / quad pops and streaks. Your own pops are pink in the pop messages.
-- **Aiming:** the crosshair opens with spread and recoil; its ring shows ammo or reloading. "Low ammo" under you.
-  Cupcake bombs close to you get a ring and an exclamation mark. Pickups say what they gave.
-- **Scoreboard:** top right corner, above the pop messages: top 5 (3 on low screens), always including you. Your own row
+- **Pops:** "You popped ...", double / triple / quad pops and streaks.
+- **Score feed** (`drawFeed`): under the scoreboard. Emote and name of who scored, a picture of the weapon or cause (with its name on wide screens), emote
+  and name of who was popped. Lines with you in them are pink.
+- **Aiming:** the crosshair opens with spread, bloom and recoil; its ring shows ammo or reloading. "Low ammo" under you.
+  Cupcake bombs close to you get a ring and an exclamation mark.
+- **Your card:** top left on a frosted panel: emote, name, health, fuel, hearts, weapon picture, ammo, gadget, loot, time.
+- **Scoreboard:** top right corner, above the score feed: top 5 (3 on low screens), always including you. Your own row
   is a solid hot pink bar with white letters and a YOU tag (P1 to P4 on a shared screen).
 - **Your name:** always in your top left corner with your emote, and above your fighter. Typed on the Emote page or in the
   Online card (the same name); when empty it is the name of your emote.
+- **Help:** the yellow ? in the corner. Hover to look, click or H to keep it open. Explains the arena, all buttons, tricks, treats, one-off weapons and
+  toys (`buildHelp`). Offline the game waits while it is open. Keep it up to date with every new thing.
 - **Camera:** hugs the fighter, leans far towards the crosshair (or stick, or auto-aimed rival), runs ahead of
   movement, gets a shove from recoil, and zooms out at speed and with snipers. See `aimCamera`.
 
@@ -101,30 +140,33 @@ The layouts are our own; do not copy another game's maps.
 - **Teacup Towers:** two hollow towers with floors, windows and roof holes, a bridge over a moat. Cannon on it.
 - **Moonbow Valley:** caves under both cliffs with a shaft each, a great arch over a wide pool. Cannon on top.
 
-Pieces: solid ground, solid "isles" (floating masses with slopes, also cave roofs) and waffle blocks, white
+Pieces: solid ground, solid "isles" (floating masses with slopes, also cave roofs) and waffle blocks, cream
 clouds (fly up through, press down to drop), jelly pads (big bounce with a somersault), bubble lifts (carry
 you up and refill the boots, hold down to sink), hot cocoa pools (hurt while you are in them) and Sprinkle
 Cannons (press down beside one to hold it; moving, flying or swapping lets go; it cools instead of running out).
 In the code only the left half of an arena is written down in `MAPS`; `makeMap` mirrors it and adds scenery.
 
-## Weapons (28: 20 main, 8 sidearms)
+**How to read an arena, never break this:** a thick dark edge means solid. A warm golden glow means it does something (`useful`). Pale and
+misty means scenery only (`mist`), and nothing is ever drawn in front of the fighters except the see-through cocoa.
 
-Real-life weapon types with cute names and pastel colours: SMGs, drum gun, assault rifles, bullpup,
-burst, battle rifle, carbine, pump / automatic / double-barrel shotguns, lever-action, two snipers,
-machine gun, minigun, grenade launcher, rocket launcher, flamethrower; pistol, revolver, twin pistols,
-derringer, machine pistol, sawn-off, hand crossbow, flare gun. All in the `GUNS` table.
+## Dress up
+
+The Dress up page in the menu: 10 heads (`HATS`), 8 body outfits (`OUTFITS`), 9 outfit colours (`PAINTS`; teams wear their own colour) and 12 accessories
+(`ACCS`, up to 3 at once), and a Surprise me button. Each player on the screen has their own, it is remembered on the device as a
+short text (`fitText`, `readFit`), and friends in a room see it. New things go at the END of these lists, or saved outfits change.
 
 ## Controls
 
 - **Touch:** left thumb moves (push up to fly, down to drop, duck or use a cannon), right thumb aims and shoots (just holding
-  aims by itself), Bomb / Hook, Swap and gadget switch buttons.
+  aims by itself), Bomb / Hook, Swap, Slam and gadget switch buttons.
 - **Silly loot:** down beside it, or X (player 2: B, controller: left stick click, touch: the Wear it button).
 - **Keyboard and mouse:** A D move, hold W or Space to fly, S drop, duck or use a cannon, mouse aims and shoots, right click
-  or G bomb or hook, T switches between them, Q / E / wheel swap, R reload. F shoots with automatic aim, so no mouse is needed. Alone,
-  the arrows with period, slash and comma also work. P or Esc pauses.
-- **Player 2:** arrows, period or Enter shoots, slash bomb or hook, N switches, comma swap, M reload.
-- **Controllers:** left stick, right stick aims, right trigger shoots, A or left trigger flies, B bomb or hook,
-  Back or right stick click switches, Y swap, X reload, Start pauses.
+  or G bomb or hook, T switches between them, Q / E / wheel swap, R reload, Ctrl or C slam, H help. F shoots with automatic aim, so no mouse is
+  needed. Alone, the arrows with period, slash and comma also work. P or Esc pauses.
+- Ctrl with W closes a browser page, so the page asks first when Ctrl was pressed just before. C does the same slam without that.
+- **Player 2:** arrows, period or Enter shoots, slash bomb or hook, N switches, comma swap, M reload, right Ctrl or L slam.
+- **Controllers:** left stick, right stick aims, right trigger shoots, A or left trigger flies, B bomb or hook, left bumper slam,
+  Back or right stick click switches, Y or right bumper swap, X reload, Start pauses.
 
 ## Multiplayer
 
@@ -138,7 +180,8 @@ someone chooses to play online or opens such a link.
 - All devices talk through one relay (`RELAY`), which only passes messages on. The host's device runs the whole
   game and sends it about 15 times a second (`roomState`); one-time things such as shots, hits and sounds go along as
   events (`tell` on the host, `hearEvent` on the others). Damage to the arena is one letter per section (`wearText`). The others send only what they press (`sendKeys`) and draw
-  what they hear, gliding between messages (`glide`). Anything new that happens in the game needs both sides.
+  what they hear, gliding between messages (`glide`). Anything new that happens in the game needs both sides: `packFighter` with `unpackFighter`,
+  `roomState` with `hearState`, `tell` with `hearEvent`.
 - The host's menu settings count. Each friend who joins replaces a rival. Rounds never stop online. In team
   matches newcomers join the smaller team.
 - When the host leaves, the next one carries on from the last state (`becomeHost`). The game does not stop for the
@@ -148,14 +191,21 @@ someone chooses to play online or opens such a link.
 
 ## Art style
 
-One style only, Sticker Book: thick outlines, flat candy colours, all pink. Preg-B chose it so there is a single look
-to improve; Pocket Pixel and Neon Dream were removed, and no other styles should be added. Each arena has its own colours (`TH`), layered cake ground with dripping
-icing, moving skies with three layers of scenery. The still parts of an arena are painted once into square
-pictures (`drawTiles`) so phones keep up; anything that moves is drawn in `drawMoving`.
+One style only: candy toys lit like real ones. Sponge and waffle with a real surface, wet icing, soft shadows, glossy cocoa that mirrors people, light
+from the upper left, glow from shots and fire. It grew out of the Sticker Book style when Preg-B asked for hyper realistic graphics. Still all pink and
+cute, with thin dark outlines so fighters stay easy to see. No other styles should be added. Each arena has its own colours (`TH`).
 
-Fighters are not drawn from a list of frames. Legs, arms, skirt, ribbons, leaning and squashing are worked
-out from how they really move (`animate`, `footPose`, `drawFighter`), so running, backing away, ducking,
-jumping, falling, flying, landing, throwing and reloading all look different and flow into each other.
+- The still parts of an arena are painted once into square pictures (`drawTiles`); anything that moves is drawn in `drawMoving` and `drawToys`.
+- `ink` with a top and bottom lights a shape, `stamp` is soft light or shadow, `drawLit` lights a whole fighter, `texture` makes the materials.
+- Devices that cannot keep up switch to `lite` by themselves: no materials, reflections or extra light, same game.
+- Text on the canvas goes through `label`.
+
+Fighters are not drawn from a list of frames. Everything is worked out from how they really move (`animate`, `footPose`,
+`drawFighter`), so running, sprinting, braking, backing away, ducking, jumping, falling, flying, landing, rolling, swinging, climbing, slamming, flinching, cheering, being bored,
+zapped or bubbled all look different and flow into each other.
+
+**Menu:** the big title is drawn in code (`drawTitle`): letters crash down one by one, dance on the beat, and every few seconds an emote rockets through
+them. Below it the fighter shows off on a little stage. Over the top on purpose. It keeps still for people who ask their device for less motion.
 
 ## Skins
 
@@ -173,14 +223,19 @@ jumping, falling, flying, landing, throwing and reloading all look different and
 
 - Zap Zap Zac: the server's emotes as character skins (via the + tile).
 - Preg-B: a jetpack shooter with twice as many weapons as usual, multiplayer, big idea first and
-  details later. One art style, Sticker Book. Rounds that never stop but can be
+  details later. One art style. Rounds that never stop but can be
   restarted. Arenas with the size, spacing and interaction of a classic 2D jetpack shooter, themed and
   polished; fluid movement. Combat indicators, hit markers and a camera in the spirit of that genre, 25% more speed.
-  Real online play (now built). Arenas that slowly break, with cliffs that fall on people. More and finer sounds with
+  Real online play. Arenas that slowly break, with cliffs that fall on people. More and finer sounds with
   the odd hyper realistic one. Funny optional wearables that change how you play and last 60 seconds.
+- Preg-B, the big polish: hyper realistic light on the candy look, solid things and items clear against the background, clearer screens,
+  score feed with names and item, a few unique arena toys, bullets and effects with a style and several pictures each, many more movements, the help
+  corner, one-off weapons with little ammo, tiny voice lines for the player alone, pickups that show what they are, retuned weapons
+  and movement, dress up with head, body and 3 accessories, a menu theme and an over the top title.
 - Tactic-Al: a gadget switch between bombs and a swinging hook that cannot hold the ground, fireball mode from
   swing speed, and the scoreboard above the pop messages. Your own name always clear and highlighted, different music
-  every round, and no harm after coming back until you move.
+  every round, and no harm after coming back until you move. The ribbon passes through terrain for full circles, holding jump reels in and spins you
+  faster, moving on the ribbon is enough for fireball mode, and Ctrl lets go and slams down with damage on the way and around.
 - Big City Egg: super pink and girly, kawaii.
 - chum bucket pikky: jet boots, side view, loads of real-life weapon types, but clearly its own thing.
   A reload bar with the time left next to your fighter.
@@ -188,4 +243,4 @@ jumping, falling, flying, landing, throwing and reloading all look different and
 
 ## Ideas for later
 
-- More detail in the Sticker Book style. More arenas. A capture mode. Weapon balance after playing.
+- More arenas. A capture mode. Weapon balance after playing.
