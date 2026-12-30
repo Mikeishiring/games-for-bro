@@ -16,9 +16,11 @@ Everything is in `index.html`.
   In teams, the people playing are together on Pink; with no computer rivals they are split up.
 - **Rounds:** never stop by default. After a round there is a 7 second break (nobody can be hurt), then
   the next arena starts by itself. Round winners earn crowns, kept until someone goes back to the menu.
-  "One match" in the menu gives the old single match with a results card.
-- **Pause screen:** Restart round (scores reset, crowns stay) and a player count, so people on the same
-  screen can join or leave in the middle of a round.
+- **Setting up a match** (`openSetup`): Play and Make a room both open one card. The arena comes first, as pictures painted by the
+  game itself (`arenaPic`). Below it: what comes after each round (next arena, same arena again, or stop after one match; a room never stops), players on
+  this screen, and folded away: rivals, their toughness and teams. For a room its Start button opens the room.
+- **Pause screen:** Keep playing, Restart round (scores reset, crowns stay), sound and menu. Folded away: a player count, so people on the same
+  screen can join or leave in the middle of a round, and the camera settings (how close, screen shake on or off).
 - **Fighter:** 100 health, jet boots with fuel that refills (faster on the ground), a main weapon, a
   sidearm, and one gadget at a time. Popped fighters come back after 2.6 seconds and cannot be hurt until they move,
   shoot, throw or slam (`safe`, a pink bubble with hearts); after that the bubble lasts one more second.
@@ -32,7 +34,7 @@ Everything is in `index.html`.
 - **Recoil:** every shot pushes the shooter the other way, by `recoil` in `GUNS`: light guns barely, heavy ones (shotguns, snipers, launchers) a real
   shove. Counts for 1.3x in the air, less when ducking. Shooting the floor with a heavy gun is a jump. Never past `RECOIL_TOP`. Keep it useful, not over the top.
 - **Flying stamina:** a slim curved bar beside your own fighter (`drawStamina`), only visible while some fuel is gone. Blue, honey, pink; a pale piece
-  shows what was just used, and it blinks when empty. The fuel meter in your card is still there.
+  shows what was just used, and it blinks when empty. It is the only place that shows fuel.
 - **Gadget:** cupcake bombs (3) or the ribbon hook, switched at any moment with one press.
 - **Ribbon hook:** grabs isles, waffle blocks, clouds and sky rings, never the ground. The ribbon passes through everything, so
   whole circles round the hook are possible. Left or right pushes you round, over the top and on. Holding fly (jump) reels in, and a shorter
@@ -72,6 +74,18 @@ Few and special on purpose: two poles, two rings and one pinata per arena. Do no
 - Clouds burst and drift back after 28 seconds. The ground sinks in dents, at most 48 deep, except under pools, lifts,
   jelly pads and the towers. Cannons, poles and doilies drop to the next floor when theirs is gone. Hooks let go.
 - Rivals run out from under loose pieces. Speed of wear: `hp` in `addSections`, and the 0.45 in `chipAt`.
+- **Bites and craters:** explosions, slams, hard shots and falling pieces dig real hollows, each with a rough edge of its own: craters in the ground,
+  bites out of the top or bottom of isles and blocks (`gouge` on the device that decides, `carve` everywhere). They add up, people walk through them, and a
+  piece that is nearly bitten through gives way sooner. At most 220 a round. Ground under pools, lifts, pads and towers stays whole (`m.soft`).
+- **Coming down:** a piece breaks into two to four jagged shards, cut near the spot that was hit (`shards`, `drawShard`). Each tips, falls and
+  shatters for itself. The neighbours lose a fifth of their strength, so a long isle can come down piece after piece.
+- Cracks spread from where a piece was hit. Clouds are rows of puffs that burst one by one, and grow back.
+
+## Fluffle the seal
+
+One cute, shy, cream-coloured seal with huge eyes and a bow lives in every arena, starting each round at a random spot away from everybody (`moveSeal`, `drawSeal`). It wobbles about, naps,
+barks and paddles in the cocoa. When a fighter, a shot or a bang comes near it squeaks, sheds tears and bounces away; cornered, it hides its eyes behind its
+flippers and then makes a dash for it. It cannot be hurt and never scores for anybody. Keep it that way. Our own design.
 
 ## Silly loot (things to wear)
 
@@ -143,25 +157,37 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
   and name of who was popped. Lines with you in them are pink.
 - **Aiming:** the crosshair opens with spread, bloom and recoil; its ring shows ammo or reloading. "Low ammo" under you.
   Cupcake bombs close to you get a ring and an exclamation mark.
-- **Your card:** top left on a frosted panel: emote, name, health, fuel, hearts, weapon picture, ammo, gadget, loot, time.
-- **Scoreboard:** top right corner, above the score feed: top 5 (3 on low screens), always including you. Your own row
+- **Clean screen, keep it that way:** every fact is shown in one place only, and things that matter for a moment show for a moment. Hints are small rounded
+  tags (`pill`) and come one at a time. All buttons are explained behind the i, nothing of that is written across the screen.
+- **Your card:** top left, small, on a frosted panel (`panel`): emote, name, health, hearts, weapon picture, ammo, melee weapon if you found one, gadget. The name
+  of a weapon shows for two seconds when you take it out, and what you wear has a ring with seconds below the card.
+- **Scoreboard:** top right corner, above the score feed. A bar on top with time left, round and pops to win, in teams a pink and blue bar below it, then the
+  top 5 (3 on low screens), always including you, with crowns and a soft bar for how far everybody is. Your own row
   is a solid hot pink bar with white letters and a YOU tag (P1 to P4 on a shared screen).
+- **After a pop:** who did it, with what, and a ring that closes until you are back.
 - **Your name:** always in your top left corner with your emote, and above your fighter. Typed on the Emote page or in the
   Online card (the same name); when empty it is the name of your emote.
-- **Help:** the yellow ? in the corner. Hover to look, click or H to keep it open. Explains the arena, all buttons, tricks, treats, one-off weapons and
-  toys (`buildHelp`). Offline the game waits while it is open. Keep it up to date with every new thing.
-- **Camera:** hugs the fighter, leans far towards the crosshair (or stick, or auto-aimed rival), runs ahead of
-  movement, gets a shove from recoil, and zooms out at speed and with snipers. See `aimCamera`.
+- **Help:** the yellow i. Top right in the menu; while playing in the bottom right corner with pause beside it, or next to the scoreboard on touch screens. Rest the
+  mouse on it to look, click or H to keep it open. The controls come first, for one way of playing at a time (`BUTTONS`); the arena, tricks, treats, weapons and
+  toys are folded away below (`buildHelp`). Offline the game waits while it is open. Keep it up to date with every new thing.
+- **Camera:** hugs the fighter, who stands a little below the middle. The ground is only a strip along the bottom (`strip`: 16% of the height, 25% on touch screens
+  because of the thumbs), never half the screen. It leans towards the crosshair (not for small moves near the middle), the stick or the auto-aimed rival, runs gently
+  ahead of movement, dips on hard landings, gets a shove from recoil, and zooms out at speed, with snipers and for a rival just out of view. Shake is a smooth
+  rumble. Close, Normal or Wide and shake on or off are on the pause card. See `aimCamera`.
 
 ## Arenas
 
 Sized like a classic 2D jetpack shooter: about 3 to 4 screens wide and 2 to 3 tall (4000 x 1700, 3600 x 1900,
-4400 x 1920), with the camera pulled back and leaning towards where you aim. All mirrored left to right.
+4400 x 1920; only the cage is small), with the camera pulled back and leaning towards where you aim. All mirrored left to right.
 The layouts are our own; do not copy another game's maps.
 
 - **Macaron Hills:** rolling hills, a tunnel under the middle hill, floating hills above. Cannon on the hill.
 - **Teacup Towers:** two hollow towers with floors, windows and roof holes, a bridge over a moat. Cannon on it.
 - **Moonbow Valley:** caves under both cliffs with a shaft each, a great arch over a wide pool. Cannon on top.
+- **Gingerdread Cage:** a locked fighting cage in an old castle cellar, tiny on purpose (1680 x 980) and pitch dark (`dim` in `TH`). Everybody holds up a candle,
+  which lights a small circle, and has a lamp on the gun, which lights a cone where they aim. Walls stop the light; shots, fire and bangs light things up for a
+  moment (`drawGloom`). Nothing gives away somebody you cannot see: no names, arrows or automatic aim, and rivals need their light too (`spotted`). Far-off
+  candles are tiny sparks. Harmless spooks: eyes in the dark (`watchers`), chains, creaks, gingerbread graves, the two creepy bands. Spooky and cute, never gory.
 
 Pieces: solid ground, solid "isles" (floating masses with slopes, also cave roofs) and waffle blocks, cream
 clouds (fly up through, press down to drop), jelly pads (big bounce with a somersault), bubble lifts (carry
@@ -181,7 +207,7 @@ short text (`fitText`, `readFit`), and friends in a room see it. New things go a
 ## Controls
 
 - **Touch:** left thumb moves (push up to fly, down to drop, duck or use a cannon), right thumb aims and shoots (just holding
-  aims by itself), Bomb / Hook, Swap, Melee, Slam and gadget switch buttons.
+  aims by itself), Bomb / Hook, Swap, Melee and gadget switch buttons. Slam is only there in the air, Wear it only beside loot.
 - **Melee:** V, player 2 K, controller right bumper, touch Melee. **Slide:** down while running fast.
 - **Silly loot:** down beside it, or X (player 2: B, controller: left stick click, touch: the Wear it button).
 - **Keyboard and mouse:** A D move, hold W or Space to fly, S drop, duck or use a cannon, mouse aims and shoots, right click
@@ -203,7 +229,8 @@ someone chooses to play online or opens such a link.
 
 - All devices talk through one relay (`RELAY`), which only passes messages on. The host's device runs the whole
   game and sends it about 15 times a second (`roomState`); one-time things such as shots, hits and sounds go along as
-  events (`tell` on the host, `hearEvent` on the others). Damage to the arena is one letter per section (`wearText`). The others send only what they press (`sendKeys`) and draw
+  events (`tell` on the host, `hearEvent` on the others). Damage to the arena is one letter per section (`wearText`), and every bite or crater
+  is an `x` event; newcomers get the whole list (`c` in `sendWorld`). The seal goes along as `z`, the next arena as `n`. The others send only what they press (`sendKeys`) and draw
   what they hear, gliding between messages (`glide`). Anything new that happens in the game needs both sides: `packFighter` with `unpackFighter`,
   `roomState` with `hearState`, `tell` with `hearEvent`.
 - The host's menu settings count. Each friend who joins replaces a rival. Rounds never stop online. In team
@@ -222,7 +249,7 @@ cute, with thin dark outlines so fighters stay easy to see. No other styles shou
 - The still parts of an arena are painted once into square pictures (`drawTiles`); anything that moves is drawn in `drawMoving` and `drawToys`.
 - `ink` with a top and bottom lights a shape, `stamp` is soft light or shadow, `drawLit` lights a whole fighter, `texture` makes the materials.
 - Devices that cannot keep up switch to `lite` by themselves: no materials, reflections or extra light, same game.
-- Text on the canvas goes through `label`.
+- Text on the canvas goes through `label` (with an edge, over the arena) or `plain` (on a panel or tag).
 
 Fighters are not drawn from a list of frames. Everything is worked out from how they really move (`animate`, `footPose`,
 `drawFighter`), so running, sprinting, braking, backing away, ducking, jumping, falling, flying, landing, rolling, swinging, climbing, slamming, flinching, cheering, being bored,
@@ -258,6 +285,9 @@ them. Below it the fighter shows off on a little stage. Over the top on purpose.
   and movement, dress up with head, body and 3 accessories, a menu theme and an over the top title.
 - Preg-B, moving about: recoil for each gun that can be used to move but is not over the top, a subtle polished stamina bar for flying, a melee button with a
   knife and game-meme weapons (a hero sword that shoots you forwards), and more to play with in flying, falling, sliding and running.
+- Preg-B, the tidy-up: an arena picker when setting up a match, a small dark medieval brawl cage with candle and gun light and a horror mood, a better camera
+  with less ground in view, consolidated and tidier screens with the controls behind an i bubble (score feed and scoreboard stay where they are), and more and finer destruction.
+- Tactic-Al: a cute seal that roams every arena and gets scared when you come near.
 - Tactic-Al: a gadget switch between bombs and a swinging hook that cannot hold the ground, fireball mode from
   swing speed, and the scoreboard above the pop messages. Your own name always clear and highlighted, different music
   every round, and no harm after coming back until you move. The ribbon passes through terrain for full circles, holding jump reels in and spins you
