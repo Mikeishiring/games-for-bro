@@ -14,6 +14,11 @@ Everything is in `index.html`.
 
 - **Match:** free for all (first to 15 pops) or Pink team vs Blue team (first to 25), 5 minutes at most.
   In teams, the people playing are together on Pink; with no computer rivals they are split up.
+- **Rounds:** never stop by default. After a round there is a 7 second break (nobody can be hurt), then
+  the next arena starts by itself. Round winners earn crowns, kept until someone goes back to the menu.
+  "One match" in the menu gives the old single match with a results card.
+- **Pause screen:** Restart round (scores reset, crowns stay) and a player count, so people on the same
+  screen can join or leave in the middle of a round.
 - **Fighter:** 100 health, jet boots with fuel that refills (faster on the ground), a main weapon, a
   sidearm, 3 cupcake bombs. Popped fighters come back after 2.6 seconds with a short shield.
 - **Sugar Rush (our own twist):** popped fighters drop 3 hearts. Each heals a little; 6 hearts give
@@ -45,7 +50,9 @@ derringer, machine pistol, sawn-off, hand crossbow, flare gun. All in the `GUNS`
 
 Up to 4 people on ONE screen, split into a view each. Players 1 and 2 can share a keyboard; 3 and 4
 need controllers. Playing online from separate devices is NOT built: the game is a plain static page
-with no server. Do not tell the group it is online.
+with no server. Do not tell the group it is online. Preg-B asked for an always-on hosted game everyone
+joins from their own device; that needs a server, so never-ending rounds with a restart button and
+drop-in players on one screen were built instead.
 
 ## Art styles
 
@@ -68,7 +75,8 @@ Pixel, Neon Dream. All are pink. The group has not chosen a favourite yet; ask w
 
 - Zap Zap Zac: the server's emotes as character skins (via the + tile).
 - Preg-B: a jetpack shooter with twice as many weapons as usual, multiplayer, big idea first and
-  details later; also three distinct art styles to choose from.
+  details later; also three distinct art styles to choose from. Rounds that never stop but can be
+  restarted. Still wants real online play (not possible on this page).
 - Big City Egg: super pink and girly, kawaii.
 - chum bucket pikky: jet boots, side view, loads of real-life weapon types, but clearly its own thing.
 - Cool Piss Guy小便: a cartoon sitcom dad emote (built as Sofa Dad).
