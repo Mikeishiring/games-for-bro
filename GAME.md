@@ -49,12 +49,14 @@ Everything is in `index.html`.
   - *Wall kick:* press fly again right after touching a wall in the air. *Late jump:* a jump still counts for 0.1 seconds after leaving an edge (`coy`).
 - **Ribbon hook:** grabs isles, waffle blocks, clouds and sky rings, never the ground. The ribbon passes through everything, so
   whole circles round the hook are possible. Left or right pushes you round, over the top and on. Holding fly (jump) reels in, and a shorter
-  ribbon spins faster: half the length is twice the speed (angular momentum). Down lets out. The gadget button lets go and keeps the speed. See `swing`.
+  ribbon spins faster: half the length is twice the speed (angular momentum). The length is set the moment the hook lands and never gets longer, by nothing at
+  all; holding jump is the only thing that changes it. The jet boots are off from the throw until the ribbon is gone. The gadget button lets go and keeps the speed. See `swing`.
   About 3 in 10 rivals carry it.
 - **Fireball mode:** only with the hook. Going faster than `BLAZE_AT` while swinging (moving on the ribbon is enough to get there), or in the
   air just after, sets the fighter alight; touching a rival then hurts and knocks them away. A bar under the fighter shows swing speed.
-- **Slam:** Ctrl (or C) in the air lets go of the hook, curls up for a blink (0.13 seconds) and shoots you straight down, through clouds and through rivals, who are hurt on
-  the way. Landing makes a shock wave that hurts everyone near; the higher the drop, the bigger (`startSlam`, `dive`, `slamLand`).
+- **Slam:** Ctrl (or C) in the air lets go of the hook, winds up for 0.8 seconds (`WIND_UP`) and then shoots you straight down, through clouds and through rivals, who are hurt on
+  the way. The wind-up: hanging in the air, curled up, two somersaults, a closing ring and a rising sound; you can still drift a little to pick the spot.
+  Being zapped or bubbled, throwing the hook or a fizzy bottle calls it off. Landing makes a shock wave that hurts everyone near; the higher the drop, the bigger (`startSlam`, `dive`, `slamLand`).
 - **Sugar Rush (our own twist):** popped fighters drop 3 hearts. Each heals a little; 6 hearts give
   7 seconds of endless flying, more speed and 1.5x damage. Hearts are lost when popped.
 - **Ducking:** hold down on solid ground: smaller, slower, steadier aim.
@@ -424,6 +426,8 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
   swing speed, and the scoreboard above the pop messages. Your own name always clear and highlighted, different music
   every round, and no harm after coming back until you move. The ribbon passes through terrain for full circles, holding jump reels in and spins you
   faster, moving on the ribbon is enough for fireball mode, and Ctrl lets go and slams down with damage on the way and around.
+- Tactic-Al, later: the ribbon's length is fixed when the hook lands and only holding jump shortens it (letting out with down is gone), no jet boots
+  while the ribbon is out, and a 0.8 second wind-up before the slam.
 - Tactic-Al and Preg-B, the speed pass: as close to a steady 60 frames a second as each device allows, at low cost and with the quality kept (see Speed).
 - Big City Egg: super pink and girly, kawaii.
 - chum bucket pikky: jet boots, side view, loads of real-life weapon types, but clearly its own thing.

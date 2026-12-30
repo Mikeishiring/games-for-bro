@@ -1991,7 +1991,8 @@ const sfx = {
   // The ribbon bites: a snap, a small bell and the stretch of the cloth. Letting go: a twang that flies off, brighter when timed well.
   latch() { hiss(0.02, 5200, 0.12, { type: 'highpass' }); thump(240, 130, 80, 0.12, 0.2); tone(1320, 1310, 0.22, 'sine', 0.05, 0.01, true); tone(210, 260, 0.16, 'triangle', 0.06, 0.03); },
   fling(k) { hiss(0.26, 800, 0.12 + 0.08 * (k || 0), { type: 'bandpass', q: 1, to: 3600 }); tone(300, 620 + 200 * (k || 0), 0.18, 'triangle', 0.08); if (k) [988, 1319, 1760].forEach((f, i) => tone(f, f * 1.01, 0.16, 'sine', 0.06, 0.03 + i * 0.045, true)); },
-  windup() { hiss(0.16, 500, 0.12, { type: 'bandpass', q: 1.2, to: 2200 }); tone(260, 640, 0.13, 'triangle', 0.08); },
+  // As long as WIND_UP: a rising whirr, turns that come quicker and quicker, and a small ping just before the drop
+  windup() { hiss(0.78, 400, 0.11, { type: 'bandpass', q: 1.2, to: 3200 }); tone(170, 700, 0.76, 'triangle', 0.07); [0, 0.23, 0.41, 0.54, 0.63].forEach((d, i) => hiss(0.12, 600 + i * 260, 0.12, { type: 'bandpass', q: 1.3, to: 1500 + i * 500, delay: d })); tone(1175, 1320, 0.1, 'sine', 0.08, 0.68); },
   heavy() { thump(210, 120, 78, 0.12, 0.2); tone(880, 700, 0.09, 'square', 0.035); hiss(0.05, 3400, 0.08, { type: 'bandpass', q: 1 }); }, // on top of hit, for the big ones
   bell(x, y) { const v = near(x, y); [880, 1318, 2093].forEach((f, i) => tone(f, f * 0.995, 1.5 - i * 0.35, 'sine', (0.12 - i * 0.03) * v, 0, true)); hiss(0.02, 5000, 0.08 * v, { type: 'highpass' }); },
   breeze() { hiss(2.4, 420, 0.1, { type: 'bandpass', q: 0.8, to: 1500, wet: true }); hiss(1.8, 1400, 0.05, { type: 'bandpass', q: 1.4, to: 600, delay: 1.2, wet: true }); },
@@ -3144,6 +3145,8 @@ function honkFx(f) {
 // The hook grabs platforms, clouds, blocks and sky rings but never the ground. While it holds, the fighter swings on it like
 // on a rope. The ribbon itself passes through everything, so whole circles round the hook are possible. Letting go keeps
 // the speed until landing, and enough speed sets the fighter alight.
+// Its length (len) is set the moment the hook lands. After that it never gets longer, only shorter, by holding jump. The jet
+// boots stay off for as long as the ribbon is out.
 const HOOK_RANGE = 640, HOOK_SPEED = 2600, BLAZE_AT = 620, TOP_SPEED = 1080, SWING_G = 760, SWING_PUSH = 820;
 const ringAt = (x, y) => map.rings.find((r) => Math.hypot(x - r.x, y - r.y) < 27) || null;
 function gripAt(x, y) {
@@ -3164,6 +3167,7 @@ function reaches(x, y, a) {
 }
 function throwHook(f) {
   if (f.mount) leaveCannon(f);
+  if (f.slam > 0) { f.slam = 0; f.slamT = 0.8; } // catching yourself calls the slam off
   const x = f.x, y = f.y - shoulder(f), easy = !!f.bot || f.free;
   // Without aiming, it goes up and forwards. Either way it bends a little towards something it can hold.
   const dir = Math.sign(f.in.mx) || (Math.abs(f.vx) > 60 ? Math.sign(f.vx) : f.face), base = easy ? (dir > 0 ? -0.85 : 0.85 - Math.PI) : f.aim;
@@ -3194,6 +3198,7 @@ function moveHook(f, dt) {
       if (r) { h.x = r.x; h.y = r.y; }
       h.on = true; h.len = Math.max(50, r ? Math.hypot(h.x - f.x, h.y - f.y + 30) : d); h.fresh = true; f.swung = 0; f.an.sqv -= 4; chime(f, 'latch');
       if (!f.bot && f.tips > 0) { f.tips--; shout(f, 'Hold left or right to loop, hold jump to reel in!'); }
+      swing(f, h, dt); // tight at once, so the speed they came with cannot stretch it
       return;
     }
     if (hit || d > HOOK_RANGE + 40 || h.x < 0 || h.x > WW) {
@@ -3207,9 +3212,8 @@ function moveHook(f, dt) {
 function swing(f, h, dt) {
   const i = f.in, old = h.len, rx = f.x - h.x, ry = f.y - 30 - h.y, now = Math.hypot(rx, ry) || 1, ux = rx / now, uy = ry / now;
   f.swung += dt;
-  if (i.up) h.len = Math.max(54, h.len - (hasPart(f, 'tail') ? 430 : 330) * dt);
-  else if (i.down && !f.on) h.len = Math.min(HOOK_RANGE, h.len + 260 * dt);
-  h.len = Math.max(h.len, now - 12); // never yank somebody who is stuck behind something
+  // Only ever shorter. Somebody stuck behind something does not reel in any further, so nothing yanks them once they are free.
+  if (i.up && now < h.len + 12) h.len = Math.min(h.len, Math.max(54, h.len - (hasPart(f, 'tail') ? 430 : 330) * dt));
   const out = f.vx * ux + f.vy * uy - (h.pull || 0);
   let round = f.vy * ux - f.vx * uy;
   h.pull = 0;
@@ -3220,8 +3224,8 @@ function swing(f, h, dt) {
   if (!push) h.turn = 0; else if (h.push !== push || !h.turn) h.turn = push * (uy >= 0 ? -1 : 1);
   h.push = push;
   if (!f.on && h.turn) round += h.turn * SWING_PUSH * dt;
-  // A slack ribbon does not pull, and without enough speed they drop out of the top of the circle.
-  const slack = now + out * dt < h.len - 1.5, falls = !f.on && round * round / h.len < -uy * SWING_G;
+  // A slack ribbon does not pull, and without enough speed they drop out of the top of the circle (inwards, never past its length).
+  const slack = now + out * dt < h.len - 1.5, falls = !f.on && now + out * dt <= h.len && round * round / h.len < -uy * SWING_G;
   if (slack || falls) { f.vx = ux * out - uy * round; f.vy = uy * out + ux * round; return; }
   // Half the ribbon, twice the speed: like a skater pulling in their arms.
   if (h.len < old) round *= old / h.len;
@@ -3248,12 +3252,14 @@ function heat(f, dt) {
 }
 
 // ---------- Slam ----------
-// Straight down through clouds, ribbon and rivals alike, and a shock wave where it lands: the longer the drop, the bigger.
+// First a wind-up, then straight down through clouds, ribbon and rivals alike, and a shock wave where it lands: the longer the
+// drop, the bigger. WIND_UP: seconds from the press until the drop. The spinning itself is in animate (wind, spin).
+const WIND_UP = 0.8;
 function startSlam(f) {
   if (f.slam > 0 || f.slamT > 0 || f.mount) return;
   if (f.on && !f.cloud) { chime(f, 'empty'); shout(f, 'Slam works in the air'); return; }
-  // slamW: a breath of hanging in the air first, curled up, so the drop has something to drop from. Steer in it to pick your spot.
-  Object.assign(f, { hook: null, pole: null, fling: 0, blaze: 0, zip: 0, slam: 2.7, slamW: 0.13, slamY: f.y, slamHit: [], on: false, cloud: null, fizz: 0 });
+  // slamW: seconds left of the wind-up, hanging in the air. Steer in it to pick your spot.
+  Object.assign(f, { hook: null, pole: null, fling: 0, blaze: 0, zip: 0, slam: WIND_UP + 2.57, slamW: WIND_UP, slamY: f.y, slamHit: [], on: false, cloud: null, fizz: 0 });
   f.an.flip = 0; f.vy = -150; f.an.sqv += 5;
   chime(f, 'windup');
   speak(f, 'slam', 0.5);
@@ -3261,9 +3267,9 @@ function startSlam(f) {
 function dive(f, dt) {
   f.slam = Math.max(0, f.slam - dt);
   if (f.slamW > 0) {
-    f.slamW -= dt; f.vx = f.vx * Math.exp(-6 * dt) + f.in.mx * 900 * dt; f.vy = -150 * clamp(f.slamW / 0.13, 0, 1);
+    f.slamW -= dt; f.vx = f.vx * Math.exp(-6 * dt) + f.in.mx * 900 * dt; f.vy = -150 * Math.pow(clamp(f.slamW / WIND_UP, 0, 1), 2); // floats up a little, slower and slower
     if (f.slamW > 0) return;
-    f.an.sqv -= 9; sfx.whoosh(f.x, f.y); tell('q', 'whoosh', Math.round(f.x), Math.round(f.y));
+    f.slamY = f.y; f.an.sqv -= 9; sfx.whoosh(f.x, f.y); tell('q', 'whoosh', Math.round(f.x), Math.round(f.y));
   }
   f.vx *= Math.exp(-14 * dt); f.vy = 1520;
   for (const o of fighters) {
@@ -3785,6 +3791,8 @@ function newAnim() {
     // cheer: seconds of waving after a pop. turn: how far the body is rolled, on the ribbon. idle: seconds of standing still. clph: climbing hands.
     // slide: sitting back with a leg out. dive: falling fast, legs trailing above.
     slide: 0, dive: 0,
+    // wind: how far into the wind-up of a slam, 0 to 1. spin: how far round they are in it.
+    wind: 0, spin: 0, spinDir: 1,
     // face: turns from -1 to 1 instead of jumping. curl: rolled up before a slam. rush: stretched out on a fizzy bottle. hx, hy: the head
     // lags a little behind the body. hand, off, pose: when the free hand gets something else to do it glides there, see drawFighter.
     face: 1, curl: 0, rush: 0, glide: 0, hx: 0, hy: 0, hvx: 0, hvy: 0, vy: 0, hand: [0, 0], off: [0, 0], pose: '', handAt: 0,
@@ -3818,7 +3826,14 @@ function animate(f, dt) {
   toward('hang', held ? 1 : 0, 12); toward('climb', f.pole ? 1 : 0, 16); toward('slam', f.slam > 0 ? 1 : 0, 26);
   if (f.pole) a.clph += f.vy * dt / 26;
   a.face += clamp(fc - a.face, -dt * 15, dt * 15);
-  toward('curl', f.slam > 0 && f.slamW > 0 ? 1 : 0, 40); toward('rush', f.fizz > 0 ? 1 : 0, 22);
+  // Winding up for a slam: curl into a ball, two somersaults that get faster and faster, then unfold with one heel down, trembling
+  const winding = f.slam > 0 && f.slamW > 0;
+  if (winding) {
+    if (a.wind <= 0) a.spinDir = fc;
+    a.wind = Math.min(1, a.wind + dt / WIND_UP);
+    a.spin = 2 * TAU * ease(Math.min(1, a.wind / 0.8)) * a.spinDir;
+  } else { a.wind = 0; a.spin = turnTo(0, a.spin) * (1 - k(16)); }
+  toward('curl', winding && a.wind < 0.78 ? 1 : 0, 24); toward('rush', f.fizz > 0 ? 1 : 0, 22);
   toward('glide', !f.on && !f.jet && f.in.up && f.vy > 60 && hasPart(f, 'wings') ? 1 : 0, 10);
   // The head is on a soft spring: it stays behind when the body shoots off and nods after a landing
   { const px = clamp((f.vx - a.vxOld || 0) * -0.012, -4, 4), py = clamp((f.vy - a.vy) * -0.008, -5, 5); a.vxOld = f.vx; a.vy = f.vy;
@@ -3832,7 +3847,8 @@ function animate(f, dt) {
   a.air += ((f.on ? 0 : 1) - a.air) * k(17);
   a.jet += ((f.jet ? 1 : 0) - a.jet) * k(11);
   toward('lean', held || f.pole ? 0 : f.fizz > 0 ? clamp(f.vx * 0.0013, -1.2, 1.2) : f.slide ? -Math.sign(f.vx) * 0.62 : a.dive > 0.3 ? clamp(f.vx * 0.0016, -0.75, 0.75) : f.on ? clamp(f.vx * 0.0009, -0.24, 0.24) + Math.sign(f.vx) * (a.sprint * 0.16 - a.skid * 0.42) : clamp(f.vx * (f.jet ? 0.0016 : 0.0009), -0.42, 0.42), 11);
-  a.sqv += (-a.sq * 420 - a.sqv * 20) * dt; a.sq = clamp(a.sq + a.sqv * dt, -0.2, 0.26);
+  // Squeezed like a spring in a wind-up
+  a.sqv += ((winding ? (a.wind < 0.78 ? 70 : -45) * a.wind : 0) - a.sq * 420 - a.sqv * 20) * dt; a.sq = clamp(a.sq + a.sqv * dt, -0.2, 0.26);
   a.skv += ((clamp(-f.vx * 0.02, -6, 6) - a.sk) * 170 - a.skv * 13) * dt; a.sk += a.skv * dt;
   a.fl += ((f.on ? a.run * 0.25 : clamp(f.vy * 0.0012, -0.2, 0.4)) - a.fl) * k(10);
   a.flip = Math.max(0, a.flip - dt / 0.55); a.throwT = Math.max(0, a.throwT - dt);
@@ -3858,6 +3874,8 @@ function cool(f, dt) {
 function glitter(f, dt) {
   const often = (n) => Math.random() < dt * n;
   if (f.rush > 0 && often(25)) puff(f.x, f.y - rand(5, 50), pick(['#ff5fa2', '#ffd23f', '#a9d8ff']), 60, 8, 'heart');
+  // Sparks rush in from all sides while somebody winds up for a slam
+  if (f.slam > 0 && f.slamW > 0 && bits.length < 340 && often(55)) { const q = rand(0, TAU), r = rand(60, 95); bits.push({ x: f.x + Math.cos(q) * r, y: f.y - 28 + Math.sin(q) * r, vx: -Math.cos(q) * r * 3.6, vy: -Math.sin(q) * r * 3.6, t: 0, life: 0.24, size: 3, color: pick(['#ffd23f', '#ff5fa2', '#ffffff']), kind: 'spark' }); }
   if (f.burn > 0 && often(20)) puff(f.x + rand(-9, 9), f.y - rand(10, 45), '#ffa24d', 50, 8);
   if (f.wear && f.wear.t < 20 && often(f.wear.t < 8 ? 9 : 3)) puff(f.x + rand(-12, 12), f.y - rand(10, 60), GEAR[f.wear.g].color, 50, 7, 'confetti'); // bits falling off
   if (f.blaze > 0 && often(55)) puff(f.x + rand(-16, 16), f.y - rand(8, 48), pick(['#ff7a3d', '#ffd36b', '#ff5fa2']), 90, 13);
@@ -4008,7 +4026,7 @@ function updateFighter(f, dt) {
     chime(f, 'jump');
   }
   if (f.dry && (!i.up || f.fuel > 0.35)) f.dry = false;
-  if (i.up && !f.on && !hanging && !diving && !f.pole && f.jumpT <= 0 && !f.dry && (f.fuel > 0 || f.rush > 0)) {
+  if (i.up && !f.on && !f.hook && !diving && !f.pole && f.jumpT <= 0 && !f.dry && (f.fuel > 0 || f.rush > 0)) {
     f.jet = true;
     if (!jetting && !booted && f.vy > 380 && Math.abs(i.mx) > 0.3) {
       // Pulling out of a dive: the fall turns into speed forwards.
@@ -4043,7 +4061,7 @@ function updateFighter(f, dt) {
   }
   // Hot cocoa hurts for as long as you stand in it.
   if (poolAt(f.x, f.y - 6)) {
-    if (f.slam > 0) slamLand(f); // a belly flop
+    if (f.slam > 0 && f.slamW <= 0) slamLand(f); // a belly flop
     f.vy = Math.min(f.vy, 130); f.vx *= Math.exp(-3 * dt);
     if (Math.random() < dt * 22) dust(f.x, f.y - 14, 1, 30, 9, '#ffe9dc');
     if (f.shield <= 0 && ending < 0 && !tub) {
@@ -4058,6 +4076,7 @@ function updateFighter(f, dt) {
   const steps = clamp(Math.ceil(Math.hypot(f.vx, f.vy) * dt / 8), 1, 4);
   // Clouds are in nobody's way on the ribbon, on a pole or in a slam.
   for (let n = 0; n < steps; n++) moveFighter(f, dt / steps, i.down || hanging || !!f.pole || f.slam > 0);
+  if (f.slam > 0 && f.slamW > 0) { f.on = false; f.cloud = null; } // brushing a floor does not cut the wind-up short
   if (f.on && !f.hook) f.fling = 0;
   if (f.on && f.pole && !i.up) { f.pole = null; f.poleT = 0.3; }
   if (f.on && f.slam > 0) slamLand(f);
@@ -4340,11 +4359,12 @@ function think(f, dt) {
   i.mx = mx; i.up = up && (b.rest <= 0 || !!f.mount);
   // A rival high above somebody sometimes comes down on them.
   if (foe && b.see && !f.on && f.slamT <= 0 && !f.pole && Math.abs(foe.x - f.x) < 46 && foe.y - f.y > 130 && foe.y - f.y < 560 && Math.random() < dt * (1 + rules.skill * 1.5)) i.slam = true;
+  if (f.slam > 0) i.mx = foe && Math.abs(foe.x - f.x) > 8 ? Math.sign(foe.x - f.x) : 0; // and drifts over their head while winding up
   // Some rivals carry the hook and take a quick swing on the way.
   if (f.gad === 1) {
     b.hang -= dt;
     if (f.hook) { if (f.hook.on && b.hang <= 0) i.nade = true; }
-    else if (mx && !f.mount && b.hang < -1 && Math.random() < dt * 0.8) { i.nade = true; b.hang = rand(0.6, 1.2); }
+    else if (mx && !f.mount && f.slam <= 0 && b.hang < -1&& Math.random() < dt * 0.8) { i.nade = true; b.hang = rand(0.6, 1.2); }
   }
 
   // Aim and shoot, and slash at whoever comes close.
@@ -4355,7 +4375,7 @@ function think(f, dt) {
     i.fire = b.react <= 0 && Math.abs(off) < 0.22 && d < w.far && (!w.boom || d > w.boom);
     if (f.load > 1 && f.cur < 2 && f.guns[1 - f.cur].ammo > 0 && Math.random() < dt * 2.5) i.swap = true;
     if (d > 170 && d < 430 && b.react <= 0 && f.nades > 0 && f.gad === 0 && Math.random() < dt * 0.16) i.nade = true;
-    if (f.gad === 3 && f.gadT <= 0 && !f.mount && d > 130 && d < 420 && b.react <= 0 && Math.abs(off) < 0.3 && Math.random() < dt * 0.5) i.nade = true;
+    if (f.gad === 3 && f.gadT <= 0 && !f.mount && f.slam <= 0 && d > 130 && d < 420 && b.react <= 0 && Math.abs(off) < 0.3 && Math.random() < dt * 0.5) i.nade = true;
   } else {
     // Nobody in sight: look ahead, and in the dark wave the lamp up and down in search of somebody
     const scan = map.th.dim ? Math.sin(clock * 1.7 + f.nid * 2) * 0.75 : 0;
@@ -5069,6 +5089,14 @@ function drawAura(f, now, front) {
     if (f.blaze > 0) { stamp(0, -28, 130, 130, '#ff7a3d', 0.6, true); drawBlaze(f, now); }
     if (f.rush > 0) { const r = 1 + (calm ? 0 : Math.sin(now / 80) * 0.1); stamp(0, -30, 74 * r, 74 * r, '#ff5fa2', 0.8); stamp(0, -30, 46 * r, 46 * r, '#ffd23f', 0.8, true); }
     if (f.slam > 0 && !(f.slamW > 0)) for (const [k, c] of [[1, '#ffb3d4'], [0.55, '#ffffff']]) { const q = g.createLinearGradient(0, -170 * k, 0, 0); q.addColorStop(0, fade(c, 0)); q.addColorStop(1, fade(c, 0.75)); g.fillStyle = q; g.beginPath(); g.moveTo(-26 * k, 0); g.lineTo(0, -170 * k); g.lineTo(26 * k, 0); g.fill(); }
+    if (f.slam > 0 && f.slamW > 0) {
+      // Winding up: a ring that closes round them while the glow inside grows, and three streaks racing round it
+      const u = f.an.wind, r = 80 - 46 * u, t = calm ? 0 : u * u * 16 * f.an.spinDir;
+      stamp(0, -28, 46 + 46 * u, 46 + 46 * u, '#ffd23f', 0.25 + 0.5 * u, true);
+      g.beginPath(); g.arc(0, -28, r, 0, TAU); g.strokeStyle = fade('#ff5fa2', Math.round((0.25 + 0.5 * u) * 10) / 10); g.lineWidth = 2 + 4 * u; g.stroke();
+      g.strokeStyle = '#ffffff'; g.lineWidth = 3;
+      for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(0, -28, r, t + k * TAU / 3, t + k * TAU / 3 + 0.4 + 0.7 * u); g.stroke(); }
+    }
     if (f.jet) stamp(0, 12, 34, 40, '#ff9cc6', 0.7, true);
     if (f.burn > 0) stamp(0, -26, 50, 54, '#ff8a3d', 0.55, true);
   } else {
@@ -5153,11 +5181,11 @@ function drawFighter(f, now) {
   const bob = Math.sin(a.t * 2.6) * 0.7 * (1 - a.run) * (1 - a.air) - Math.abs(Math.sin(a.ph * TAU)) * (2.6 + 1.8 * a.sprint) * a.run - (a.cheer > 0 && f.on ? Math.abs(Math.sin(a.cheer * 14)) * 4 : 0);
   const hipY = -19 + 8 * f.low + bob * (1 - a.slide) + (a.land * 6 + a.skid * 3) * (1 - a.air) * (1 - a.slide);
   // How far the whole body is rolled: somersaults, swinging round the hook, tumbling in a bubble
-  const turn = a.turn + (a.flip > 0 ? ease(1 - a.flip) * TAU * a.flipDir : 0) + (f.trap > 0 ? Math.sin(a.t * 2.2) * 0.6 : 0) + a.curl * 0.55 * face2 + a.glide * Math.sin(a.t * 3.2) * 0.13;
+  const turn = a.turn + a.spin + (a.flip > 0 ? ease(1 - a.flip) * TAU * a.flipDir : 0) + (f.trap > 0 ? Math.sin(a.t * 2.2) * 0.6 : 0) + a.curl * 0.55 * face2 + a.glide * Math.sin(a.t * 3.2) * 0.13;
   // Turning round takes a few frames: the body goes narrow, like a real one seen from the side, and opens up again
   const thin = 0.42 + 0.58 * Math.abs(a.face), leg = PARTS[fit.a.find((k) => PARTS[k].slot === 'legs')], arm = PARTS[fit.a.find((k) => PARTS[k].slot === 'arms')];
   const glove = (x, y, r) => { if (arm) { g.save(); g.translate(x, y); arm.hand(face2); g.restore(); } else dot(x, y, r, '#ffffff'); };
-  g.save(); g.translate(f.x + (f.stun > 0 && !calm ? Math.sin(a.t * 80) * 1.8 : 0), f.y); g.lineJoin = 'round'; g.lineCap = 'round';
+  g.save(); g.translate(f.x + (calm ? 0 : f.stun > 0 ? Math.sin(a.t * 80) * 1.8 : a.wind > 0.5 ? Math.sin(a.t * 75) * 1.8 * a.wind : 0), f.y); g.lineJoin = 'round'; g.lineCap = 'round';
   const wn = f.wear ? f.wear.g : 0, wid = f.wear ? GEAR[wn].id : '', worn = f.wear ? f.wear.t / GEAR_TIME : 0, wo = { t: a.t, on: wid === 'goose' ? f.honk > 0 : f.jet };
   const look = { c: cloth, trim, fc: face2, a, wide: 14 + a.fl * 4, hem: 6 - a.fl * 4, sw: a.sk }, wearing = (at) => { for (const k of fit.a) if (PARTS[k].at === at) { g.save(); PARTS[k].draw(look); g.restore(); } };
   // Ribbons that trail behind, then the body, which squashes and stretches as one
@@ -8091,10 +8119,10 @@ function buildHelp() {
   ]);
   rows('Tricks', [
     ['Loop the loop', 'Hook on, hold left or right and go right over the top.', () => { g.beginPath(); g.arc(0, 0, 17, 0.6, 5.6); tube(6, '#ffd0e4'); bow(0, 0, 8, HOT); }],
-    ['Reel in', 'Hold fly on the hook. A shorter ribbon spins you faster.', () => { g.beginPath(); g.moveTo(-14, 16); g.lineTo(9, -11); tube(6, '#ffd0e4'); bow(12, -14, 8, HOT); }],
+    ['Reel in', 'Hold fly on the hook. The ribbon only ever gets shorter, and a shorter one spins you faster. Your jet boots rest while it is out.', () => { g.beginPath(); g.moveTo(-14, 16); g.lineTo(9, -11); tube(6, '#ffd0e4'); bow(12, -14, 8, HOT); }],
     ['Fireball', 'Swing fast enough and you catch fire. Fly into rivals!', small(1.4, () => causePic('Fireball'))],
     ['Perfect swing', 'Let go of the ribbon while it carries you up and forwards. You fly off faster and get some fuel back.', () => { g.beginPath(); g.arc(-4, -8, 20, 0.3, 2.2); tube(6, '#ffd0e4'); poly([[10, -14], [22, -20], [20, -6]], '#ffc21f'); }],
-    ['Slam', 'In the air: straight down, through rivals and clouds. Higher is harder.', small(1.5, () => causePic('Slam'))],
+    ['Slam', 'In the air: a short wind-up, in which you can still steer, then straight down through rivals and clouds. Higher is harder.', small(1.5, () => causePic('Slam'))],
     ['Slam and bounce', 'Jump right as a slam lands and you shoot up much higher.', () => { poly([[-13, -14], [-7, -14], [-7, 0], [-2, 0], [-10, 11], [-18, 0], [-13, 0]], '#ff8fc0'); poly([[7, 12], [13, 12], [13, -6], [18, -6], [10, -18], [2, -6], [7, -6]], '#ffc21f'); }],
     ['Wall kick', 'Fly into a wall and press fly again to kick off it.', () => { g.fillStyle = '#d9925f'; g.fillRect(12, -22, 9, 44); g.strokeStyle = SOLID; g.lineWidth = 3; g.strokeRect(12, -22, 9, 44); g.save(); g.translate(2, 6); g.rotate(-0.9); g.scale(1.2, 1.2); boot(); g.restore(); poly([[-6, -18], [-21, -14], [-10, -4]], '#ffc21f'); }],
     ['Slide', 'Press down while running. Hills make it faster, and a jump out of it keeps the speed.', () => { g.beginPath(); g.moveTo(-22, 4); g.lineTo(22, 20); g.strokeStyle = SOLID; g.lineWidth = 4; g.stroke(); g.save(); g.translate(2, 4); g.rotate(0.35); g.scale(1.4, 1.4); boot(); g.restore(); for (const y of [-12, -5]) { g.beginPath(); g.moveTo(-22, y); g.lineTo(-10, y + 4); tube(4, '#ffffff'); } }],
