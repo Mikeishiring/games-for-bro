@@ -22,7 +22,8 @@ Everything is in `index.html`.
   each match (next level, same level again, or stop after one; a room never stops), players on this screen, rivals, their toughness and teams.
   Play and Make a room both start at once with what is picked there.
 - **Pause screen:** Keep playing, Restart level (scores reset, crowns stay), sound and menu. Folded away: a player count, so people on the same
-  screen can join or leave in the middle of a round, three sound levels (effects, voices, music) and the camera settings (how close, screen shake on or off).
+  screen can join or leave in the middle of a round, three sound levels (effects, voices, music) and "Camera and picture" (how close, screen shake on or
+  off, picture By itself / Best / Fastest, and a small frame counter in the bottom left corner, off by default).
 - **Fighter:** 100 health, jet boots with fuel that refills (faster on the ground), a main weapon, a
   sidearm, and one gadget at a time. Popped fighters come back after 2.6 seconds and cannot be hurt until they move,
   shoot, throw or slam (`safe`, a pink bubble with hearts); after that the bubble lasts one more second.
@@ -326,7 +327,7 @@ quick and subtle, and made of what is in this world: icing, sugar, hearts, crumb
 
 - The still parts of an arena are painted once into square pictures (`drawTiles`); anything that moves is drawn in `drawMoving` and `drawToys`.
 - `ink` with a top and bottom lights a shape, `stamp` is soft light or shadow, `drawLit` lights a whole fighter, `texture` makes the materials.
-- Devices that cannot keep up switch to `lite` by themselves: no materials, reflections or extra light, same game.
+- Devices that cannot keep up lower the picture step by step by themselves, see "Speed". The lowest steps are `lite`: no materials, reflections or extra light, same game.
 - Text on the canvas goes through `label` (with an edge, over the arena) or `plain` (on a panel or tag).
 
 Fighters are not drawn from a list of frames. Everything is worked out from how they really move (`animate`, `footPose`,
@@ -336,6 +337,23 @@ from one job to the next instead of jumping (`a.pose`, `a.hand`). Nothing may sn
 
 **Title:** the big title is drawn in code (`drawTitle`): letters crash down one by one, dance on the beat, and every few seconds an emote rockets through
 them. Below it the fighter shows off on a little stage. Over the top on purpose. It keeps still for people who ask their device for less motion.
+
+## Speed
+
+The goal is a steady 60 frames a second with the look kept as it is. The rule for anything new: whatever looks the same every time is painted once and copied
+after that. No gradient, shadow or edged text on every frame if a picture can do it.
+
+- **Paint once:** `cached` (small things by name), `label` (texts that keep coming back), `sheen` (gradients), `drape` (soft colour over a whole view), `streakPic`, `headPic`.
+  A sprite is kept by its key, so everything that changes how it looks has to be in the key.
+- **Sky:** the light is a half-size picture painted again about 7 times a second, the scenery three long strips that only slide by (`skyLight`, `skyStrip`).
+- **Arena:** square pictures painted in pieces, at most two a frame (`drawTiles`, `patch`). A crater or crack repaints only the patch round it (`spoil`, `inkCracks`);
+  until a new picture is ready a rough one of the whole arena stands in (`drawSketch`).
+- **Fighters:** with more than 3 in view, rivals get a new pose every second frame while still gliding on every one (`drawLit`). Your own is painted every frame.
+- **Rules:** "is this solid?" looks only at the isles in that column (`islesNear`). Rivals think once a frame and look for a way at different moments.
+- **Keeping up** (`keepPace`, `QUALITY`): while playing, too slow twice in a row goes one of five steps down (sharpness first, then light), a good while without trouble
+  tries one step up. The step is remembered on the device. A screen that shows fewer than 60 by itself (a power saver) keeps the best picture. Never fewer than 0.7 pixels for each step of the screen, so names stay readable.
+- **Not measured yet:** the builder cannot run the game, so there are no numbers from before or after. The frame counter on the pause card gives them; ask for the
+  device and the arena with any report of slowness.
 
 ## Skins
 
@@ -377,6 +395,7 @@ them. Below it the fighter shows off on a little stage. Over the top on purpose.
   swing speed, and the scoreboard above the pop messages. Your own name always clear and highlighted, different music
   every round, and no harm after coming back until you move. The ribbon passes through terrain for full circles, holding jump reels in and spins you
   faster, moving on the ribbon is enough for fireball mode, and Ctrl lets go and slams down with damage on the way and around.
+- Tactic-Al and Preg-B, the speed pass: as close to a steady 60 frames a second as each device allows, at low cost and with the quality kept (see Speed).
 - Big City Egg: super pink and girly, kawaii.
 - chum bucket pikky: jet boots, side view, loads of real-life weapon types, but clearly its own thing.
   A reload bar with the time left next to your fighter. A global narrator for multi pops and streaks, in the spirit of arena shooters.

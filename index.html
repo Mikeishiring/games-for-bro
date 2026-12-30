@@ -25,13 +25,13 @@
     box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.6), inset 0 -4px 7px rgba(110, 5, 65, 0.35), 0 5px 14px rgba(130, 20, 85, 0.35);
   }
   .big::after {
-    content: ""; position: absolute; top: -20%; bottom: -20%; left: -45%; width: 30%; transform: skewX(-20deg); pointer-events: none;
+    content: ""; position: absolute; top: -20%; bottom: -20%; left: -45%; width: 30%; transform: skewX(-20deg); pointer-events: none; will-change: transform;
     background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent); animation: sweep 3.6s ease-in-out infinite;
   }
   .big:active { transform: translateY(2px); }
   .soft { min-height: 44px; padding: 8px 20px; border-radius: 22px; background: linear-gradient(#ffe0ee, #ffb9d7); box-shadow: inset 0 1px 0 #fff, 0 2px 5px rgba(130, 20, 85, 0.2); }
   .soft:active { background: #ffaccf; }
-  @keyframes sweep { 0%, 55% { left: -45%; } 100% { left: 135%; } }
+  @keyframes sweep { 0%, 55% { transform: translateX(0) skewX(-20deg); } 100% { transform: translateX(600%) skewX(-20deg); } }
   @keyframes throb { 0%, 100% { transform: scale(1) rotate(0); } 40% { transform: scale(1.05) rotate(-1.2deg); } 70% { transform: scale(1.02) rotate(1.2deg); } }
   @keyframes dropin { 0% { opacity: 0; transform: translateY(60px) scale(0.94); } 60% { opacity: 1; transform: translateY(-8px) scale(1.01); } 100% { transform: none; } }
   @keyframes swap { 0% { opacity: 0; transform: translateX(26px); } 100% { opacity: 1; transform: none; } }
@@ -339,9 +339,11 @@
       <h3>Voices and narrator</h3><div id="o-talk" class="row"></div>
       <h3>Music</h3><div id="o-band" class="row"></div>
     </details>
-    <details class="more"><summary>Camera</summary>
+    <details class="more"><summary>Camera and picture</summary>
       <h3>How close?</h3><div id="o-cam" class="row"></div>
       <h3>Screen shake</h3><div id="o-shake" class="row"></div>
+      <h3>Picture</h3><div id="o-pic" class="row"></div>
+      <h3>Show frames a second</h3><div id="o-fps" class="row"></div>
     </details>
   </div>
 </div>
@@ -702,8 +704,21 @@ function groundY(x) {
   const G = map.G, u = clamp(x / 8, 0, G.length - 1), i = Math.min(Math.floor(u), G.length - 2);
   return G[i] + (G[i + 1] - G[i]) * (u - i);
 }
+// Which isles stand in which column of the arena. "Is this solid?" is asked thousands of times a frame, so it only looks at the few
+// that can matter. Made again by itself whenever the list of isles is a new one.
+const COL = 128;
+let colFor = null, colLen = -1, cols1 = [];
+function isleCols() {
+  if (map.isles === colFor && colFor.length === colLen) return cols1;
+  colFor = map.isles; colLen = colFor.length;
+  const last = Math.ceil(map.W / COL);
+  cols1 = Array.from({ length: last + 1 }, () => []);
+  for (const m of colFor) for (let c = clamp(Math.floor(m.x / COL), 0, last), z = clamp(Math.floor((m.x + m.w) / COL), 0, last); c <= z; c++) cols1[c].push(m);
+  return cols1;
+}
+const islesNear = (x) => { const c = isleCols(); return c[clamp(Math.floor(x / COL), 0, c.length - 1)] || c[0]; };
 function isleAt(x, y) {
-  for (const m of map.isles) {
+  for (const m of islesNear(x)) {
     if (x <= m.x || x >= m.x + m.w || y <= m.y || y >= m.y + m.h) continue;
     if (y > topAt(m, x) && y < botAt(m, x)) return m;
   }
@@ -714,11 +729,12 @@ const poolAt = (x, y) => map.pools.find((p) => x > p.x && x < p.x + p.w && y > p
 // The first thing to stand on at or below y.
 function floorBelow(x, y) {
   let best = groundY(x);
-  for (const list of [map.isles, map.clouds]) for (const p of list) {
+  for (const p of islesNear(x)) {
     if (x < p.x || x > p.x + p.w) continue;
     const t = topAt(p, x);
     if (t >= y - 2 && t < best) best = t;
   }
+  for (const p of map.clouds) if (x >= p.x && x <= p.x + p.w && p.y >= y - 2 && p.y < best) best = p.y;
   return best;
 }
 
@@ -905,7 +921,7 @@ function reshape(light) {
 }
 // As good as new, for the next round.
 function mend() {
-  for (const s of map.secs) Object.assign(s, { dmg: 0, state: 0, was: 0, seen: 0, dent: 0, t: 0, by: null, art: null, pic: null, hx: undefined, blast: false });
+  for (const s of map.secs) Object.assign(s, { dmg: 0, state: 0, was: 0, seen: 0, dent: 0, t: 0, by: null, art: null, pic: null, hx: undefined, blast: false, inked: 0, inkArt: null });
   for (const b of map.base) { b.T = b.T0.slice(); b.B = b.B0.slice(); b.bit = false; }
   map.dig.fill(0); map.pits = []; map.fresh = []; map.redo = false;
   map.chunks = []; map.wearText = ''; map.hush = false;
@@ -915,7 +931,7 @@ function mend() {
 // The first solid thing at or below y. Clouds do not count.
 function hardBelow(x, y) {
   let best = groundY(x);
-  for (const p of map.isles) { if (x < p.x || x > p.x + p.w) continue; const t = topAt(p, x); if (t >= y - 6 && t < best) best = t; }
+  for (const p of islesNear(x)) { if (x < p.x || x > p.x + p.w) continue; const t = topAt(p, x); if (t >= y - 6 && t < best) best = t; }
   return best;
 }
 // x: where it was hit. Cracks spread from there, and that is where the piece breaks apart.
@@ -1241,8 +1257,11 @@ function route(f, gx, gy) {
   const sides = (n) => { const c = n % cols; return [c > 0 ? n - 1 : -1, c < cols - 1 ? n + 1 : -1, n - cols, n + cols]; };
   dist.fill(-1); dist[to] = 0; line[0] = to;
   for (let head = 0, tail = 1; head < tail && dist[from] < 0; head++) {
-    const n = line[head];
-    for (const o of sides(n)) if (o >= 0 && o < size && free[o] && dist[o] < 0) { dist[o] = dist[n] + 1; line[tail++] = o; }
+    const n = line[head], c = n % cols, d = dist[n] + 1; // left, right, up, down, written out: this runs thousands of times
+    if (c > 0 && free[n - 1] && dist[n - 1] < 0) { dist[n - 1] = d; line[tail++] = n - 1; }
+    if (c < cols - 1 && free[n + 1] && dist[n + 1] < 0) { dist[n + 1] = d; line[tail++] = n + 1; }
+    if (n >= cols && free[n - cols] && dist[n - cols] < 0) { dist[n - cols] = d; line[tail++] = n - cols; }
+    if (n + cols < size && free[n + cols] && dist[n + cols] < 0) { dist[n + cols] = d; line[tail++] = n + cols; }
   }
   if (dist[from] < 0) return null;
   let at = from, way = null;
@@ -1408,7 +1427,7 @@ const SKILLS = [
   { name: 'Savage', err: 0.05, turn: 10, react: 0.2, lead: 1, dmg: 1 },
 ];
 // stay: every round on the same arena. cam: how close the view is, see CAM_SIZES. shake: whether bangs move the view.
-const setup = { lv: 1, n: 1, bots: 5, skill: 0, mode: 'ffa', party: true, map: 0, stay: false, cam: 1, shake: true, players: [] };
+const setup = { lv: 1, n: 1, bots: 5, skill: 0, mode: 'ffa', party: true, map: 0, stay: false, cam: 1, shake: true, pic: 0, fps: false, players: [] }; // pic: 0 the game finds its own pace, 1 always the best picture, 2 always the fastest
 // The room this device is in, if any. See "Online play" further down.
 const net = { on: false, ready: false, ws: null, code: '', id: 0, host: 0, peers: new Map(), mode: 'ffa', bots: 0, skill: 0,
   ev: [], cnt: [0, 0, 0, 0, 0, 0, 0], sendT: 0, heard: 0, wait: 0, back: '', ticker: null, next: null }; // next: the arena after this one, as the host says
@@ -1433,6 +1452,8 @@ const rules = {
   if (MAPS[s.map] && s.lv === 1) setup.map = s.map; // lv: saved since the arenas became levels
   setup.stay = s.stay === true; setup.shake = s.shake !== false;
   if ([0, 1, 2].includes(s.cam)) setup.cam = s.cam;
+  if ([0, 1, 2].includes(s.pic)) setup.pic = s.pic;
+  setup.fps = s.fps === true;
   const oldPick = load('pick', '');
   for (let i = 0; i < 4; i++) {
     const p = (Array.isArray(s.players) && s.players[i]) || {};
@@ -1883,11 +1904,12 @@ for (const name of ['shot', 'boom', 'step', 'crack', 'creak', 'crash', 'poof', '
     try { make(...a); } finally { bus = null; drift = 1; }
   };
 }
-let spookAt = 0;
+let spookAt = 0, airAt = 0;
 // Jet boots, swinging wind and sliding for the people on this device, a jawbreaker rolling by, a heartbeat for the nearly
 // popped, and noises in the dark.
 function ambience() {
-  if (!hum) return;
+  if (!hum || (ac.currentTime - airAt < 0.04 && ac.currentTime >= airAt)) return; // the faders glide by themselves, so 25 times a second is plenty
+  airAt = ac.currentTime;
   let jet = 0, fast = 0, weak = false, slide = 0, roll = 0, side = 0;
   if (running() && ball) { roll = near(ball.x, ball.y); for (const f of fighters) if (f.human === 0) side = clamp((ball.x - f.x) / 700, -0.7, 0.7); }
   if (running()) for (const f of fighters) {
@@ -4067,7 +4089,7 @@ function think(f, dt) {
   gx = clamp(gx, 30, WW - 30);
   // Straight there when nothing is in the way, otherwise round the scenery.
   b.wayT -= dt;
-  if (b.wayT <= 0 || (b.way && Math.hypot(b.way.x - f.x, b.way.y - f.y + 26) < 24)) { b.wayT = 0.3; b.way = roomy(f, gx, gy) ? null : route(f, gx, gy); }
+  if (b.wayT <= 0 || (b.way && Math.hypot(b.way.x - f.x, b.way.y - f.y + 26) < 24)) { b.wayT = rand(0.24, 0.38); b.way = roomy(f, gx, gy) ? null : route(f, gx, gy); }
   if (b.way) { gx = b.way.x; gy = b.way.y; }
   const dx = Math.abs(gx - f.x), climb = f.y - 26 - gy;
   let mx = dx > (b.way ? 10 : 26) ? Math.sign(gx - f.x) : 0, up = climb > (f.on ? 30 + dx * 0.55 : 14);
@@ -4368,10 +4390,54 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------- Drawing helpers (g is whatever canvas is being painted) ----------
-const main = stage.getContext('2d');
+const main = stage.getContext('2d', { alpha: false }) || stage.getContext('2d'); // nothing shows through it, which is cheaper to put on the screen
 let g = main, W = 0, H = 0, views = [], inset = { t: 0, r: 0, l: 0 }; // inset: room for the notch of a phone
 
+// ----- Paint once, stamp after that -----
+// Anything that looks the same every time is painted onto a small canvas of its own the first time, and copied from then on, which
+// costs next to nothing. key: its name, l t w h: the box round it, k: how many pixels for each step.
+const sprites = new Map();
+function cached(key, l, t, w, h, k, body) {
+  let c = sprites.get(key);
+  if (!c) {
+    const old = g;
+    c = blank(Math.ceil(w * k), Math.ceil(h * k)); g = c.getContext('2d'); g.scale(k, k); g.translate(-l, -t); g.lineJoin = 'round'; g.lineCap = 'round';
+    try { body(); } finally { g = old; }
+    sprites.set(key, c);
+  }
+  g.drawImage(c, l, t, c.width / k, c.height / k);
+}
+// How wide a text is, remembered, because measuring is slow.
+const widths = new Map();
+function wideOf(text, size) {
+  let m = widths.get(size);
+  if (!m) { if (widths.size > 60) widths.clear(); widths.set(size, m = new Map()); }
+  let w = m.get(text);
+  if (w === undefined) { if (m.size > 300) m.clear(); g.font = '800 ' + size + 'px ' + FONT; w = g.measureText(text).width; m.set(text, w); }
+  return w;
+}
+// Text with an edge is the most expensive thing to write. One that keeps coming back (names, signs) turns into a picture after a while.
+const labels = new Map(), LK = 2;
 function label(text, x, y, size, align, color, halo) {
+  text = String(text);
+  if (size <= 34) {
+    const key = text + '|' + size + '|' + (color || '') + '|' + (halo || '');
+    let o = labels.get(key);
+    if (!o) {
+      if (labels.size > 400) { let n = 150; for (const k of labels.keys()) { labels.delete(k); if (!--n) break; } }
+      labels.set(key, o = { n: 0, c: null, w: 0, h: 0 });
+    }
+    if (!o.c && ++o.n > 24) {
+      const old = g, wide = wideOf(text, size), pad = Math.ceil(size * 0.35) + 3;
+      o.c = blank(Math.ceil((wide + pad * 2) * LK), Math.ceil((size * 1.5 + pad * 2) * LK)); o.w = o.c.width / LK; o.h = o.c.height / LK; o.wide = wide; o.pad = pad;
+      g = o.c.getContext('2d'); g.scale(LK, LK);
+      try { write(text, pad, o.h / 2, size, 'left', color, halo); } finally { g = old; }
+    }
+    if (o.c) { g.drawImage(o.c, x - o.pad - (align === 'center' ? o.wide / 2 : align === 'right' ? o.wide : 0), y - o.h / 2, o.w, o.h); return; }
+  }
+  write(text, x, y, size, align, color, halo);
+}
+function write(text, x, y, size, align, color, halo) {
   g.font = '800 ' + size + 'px ' + FONT; g.textAlign = align; g.textBaseline = 'middle';
   g.lineJoin = 'round'; g.lineWidth = Math.max(2.6, size * 0.24); g.strokeStyle = halo || ST.halo; g.strokeText(text, x, y);
   g.fillStyle = color || ST.text; g.fillText(text, x, y);
@@ -4379,14 +4445,13 @@ function label(text, x, y, size, align, color, halo) {
 // Text without an edge, for on a panel of its own. Tells how wide it was.
 function plain(text, x, y, size, align, color) {
   g.font = '800 ' + size + 'px ' + FONT; g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = color || INK; g.fillText(text, x, y);
-  return g.measureText(text).width;
+  return wideOf(text, size);
 }
 // As much of a text as fits.
 function cutTo(text, wide, size) {
-  g.font = '800 ' + size + 'px ' + FONT;
-  if (g.measureText(text).width <= wide) return text;
+  if (wideOf(text, size) <= wide) return text;
   let n = text.length;
-  while (n > 1 && g.measureText(text.slice(0, n) + '…').width > wide) n--;
+  while (n > 1 && wideOf(text.slice(0, n) + '…', size) > wide) n--;
   return text.slice(0, n) + '…';
 }
 // The one frosted glass everything on the screen sits on.
@@ -4395,8 +4460,7 @@ function panel(x, y, w, h, r, edge2) {
 }
 // A few words on a small rounded tag, for hints that come and go.
 function pill(text, x, y, size, color, fill) {
-  g.font = '800 ' + size + 'px ' + FONT;
-  const w = g.measureText(text).width + size * 1.5, h = size * 1.75;
+  const w = wideOf(text, size) + size * 1.5, h = size * 1.75;
   roundBox(x - w / 2, y - h / 2, w, h, h / 2); g.fillStyle = fill || 'rgba(255,245,250,0.92)'; g.fill(); g.strokeStyle = 'rgba(90,31,69,0.22)'; g.lineWidth = 1.2; g.stroke();
   plain(text, x, y + size * 0.04, size, 'center', color);
 }
@@ -4417,13 +4481,26 @@ function ink(fill, y0, y1) {
   g.fillStyle = y1 > y0 ? sheen(fill, y0, y1) : fill; g.fill();
   g.strokeStyle = ST.ink; g.lineWidth = ST.out; g.stroke();
 }
+// Every body, button and biscuit asks for this many times a frame, so both the seven colours and the finished gradients are kept:
+// for each colour a list of gradients by where they begin and end, rounded to a quarter of a step, which nobody can see.
+const sheens = new Map();
+let sheenN = 0;
 function sheen(fill, y0, y1) {
   if (fill[0] !== '#') return fill;
-  const q = g.createLinearGradient(0, y0, 0, y1);
+  let s = sheens.get(fill);
   // A wet highlight, the colour itself, a core shadow, and at the very bottom a little light thrown back up by the floor
-  q.addColorStop(0, mix(fill, '#ffffff', 0.4)); q.addColorStop(0.1, mix(fill, '#ffffff', 0.62)); q.addColorStop(0.2, mix(fill, '#ffffff', 0.16)); q.addColorStop(0.36, fill); q.addColorStop(0.68, mix(fill, '#3a0a45', 0.16)); q.addColorStop(0.9, mix(fill, '#3a0a45', 0.44)); q.addColorStop(1, mix(fill, '#7a2a58', 0.32));
+  if (!s) sheens.set(fill, s = { c: [mix(fill, '#ffffff', 0.4), mix(fill, '#ffffff', 0.62), mix(fill, '#ffffff', 0.16), fill, mix(fill, '#3a0a45', 0.16), mix(fill, '#3a0a45', 0.44), mix(fill, '#7a2a58', 0.32)], q: new Map() });
+  const a = Math.round(y0 * 4), b = Math.max(a + 1, Math.round(y1 * 4)), key = (a + 40000) * 100000 + b + 40000;
+  let q = s.q.get(key);
+  if (!q) {
+    if (++sheenN > 4000) { for (const o of sheens.values()) o.q.clear(); sheenN = 0; }
+    q = g.createLinearGradient(0, a / 4, 0, b / 4);
+    for (let i = 0; i < 7; i++) q.addColorStop(SHEEN_AT[i], s.c[i]);
+    s.q.set(key, q);
+  }
   return q;
 }
+const SHEEN_AT = [0, 0.1, 0.2, 0.36, 0.68, 0.9, 1];
 // A hex colour with some see-through. Only ever called with a few fixed amounts, so the answers are kept.
 const fades = new Map();
 function fade(h, a) {
@@ -4710,7 +4787,8 @@ function footPose(f, a, j, fc) {
   if (j && a.idle > 2.5 && a.idle % 6 < 2) v = [v[0] + 1.5, v[1], -0.3 * Math.max(0, Math.sin(a.t * 13))];
   return [v[0] * fc, v[1], v[2]];
 }
-function boot() {
+function boot() { cached('boot', -17, -10, 32, 20, 4, paintBoot); }
+function paintBoot() {
   g.beginPath(); g.moveTo(-4, 0); g.quadraticCurveTo(-11, -8, -14, -3); g.quadraticCurveTo(-12, 2, -4, 3); g.closePath(); ink('#fff');
   g.beginPath(); g.moveTo(-5, -4); g.lineTo(4.5, -4); g.quadraticCurveTo(5, 0, 8.5, 0.8); g.quadraticCurveTo(12, 2.4, 11, 6); g.lineTo(-6, 6); g.closePath(); ink(HOT);
   part(-5.8, -6, 11, 4, '#fff', 2);
@@ -4730,6 +4808,11 @@ function frill(xr, xl, y, n, drop) {
 }
 // A bubble of any size: nearly clear in the middle, with a rainbow rim and two glints.
 function drawBubble(x, y, r, tint) {
+  // Painted once in a small and a large size, then blown up or shrunk a little
+  const R = r < 14 ? 9 : 42, s = r / R, k = R === 9 ? 6 : 3;
+  g.save(); g.translate(x, y); g.scale(s, s); cached('bubble' + tint + R, -R - 3, -R - 3, R * 2 + 6, R * 2 + 6, k, () => paintBubble(0, 0, R, tint)); g.restore();
+}
+function paintBubble(x, y, r, tint) {
   const q = g.createRadialGradient(x - r * 0.25, y - r * 0.3, r * 0.1, x, y, r);
   q.addColorStop(0, 'rgba(255,255,255,0.05)'); q.addColorStop(0.7, fade(tint, 0.14)); q.addColorStop(0.9, fade(tint, 0.4)); q.addColorStop(1, 'rgba(255,255,255,0.75)');
   g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = q; g.fill(); g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = Math.max(1.4, r * 0.05); g.stroke();
@@ -4764,28 +4847,43 @@ function star(x, y, r, color) { g.beginPath(); for (let k = 0; k < 10; k++) { co
 // A fighter goes onto a small canvas of their own first, so light from above and shade from below can be laid over the
 // whole body at once. That picture is also what the cocoa pools mirror. k: pixels for each step in the world.
 const BOX = { x: 100, up: 124, w: 200, h: 152 };
+// Painting somebody is by far the most work of all, so in a crowd the others get a new pose on every second frame (every third on
+// a slow device), taking turns. They still glide along on every frame. Your own fighter is painted every time.
+let frameNo = 0, crowded = 0;
+// The steps a device goes down when it cannot keep up, and up again when it can, see keepPace. px: how much of the full sharpness,
+// lite: without the extra light, skip: rivals get a new pose on every so many frames. The rules of the game are the same on all of them.
+const QUALITY = [{ px: 1, lite: false, skip: 1 }, { px: 0.85, lite: false, skip: 2 }, { px: 0.7, lite: false, skip: 2 }, { px: 0.7, lite: true, skip: 2 }, { px: 0.55, lite: true, skip: 3 }];
+let quality = 0;
 function drawLit(f, now, k) {
-  if (lite) { f.pic = null; drawFighter(f, now); return; }
-  k = Math.min(3, Math.ceil(k * 2) / 2);
+  const every = f.human >= 0 ? 1 : Math.max(QUALITY[quality].skip, crowded > 3 ? 2 : 1);
+  if (lite && every === 1) { f.pic = null; drawFighter(f, now); return; }
+  k = Math.min(lite ? 2 : 2.5, Math.ceil(k * 2) / 2);
   const pw = Math.ceil(BOX.w * k), ph = Math.ceil(BOX.h * k), old = g;
-  if (!f.pic) f.pic = blank(pw, ph);
-  if (f.pic.width !== pw || f.pic.height !== ph) { f.pic.width = pw; f.pic.height = ph; }
+  if (!f.pic) { f.pic = blank(pw, ph); f.picAt = -9; }
+  if (f.pic.width !== pw || f.pic.height !== ph) { f.pic.width = pw; f.pic.height = ph; f.picAt = -9; }
   f.picW = pw / k; f.picH = ph / k;
+  // On a shared screen every view shows the same picture of them
+  if (f.picAt === frameNo || (every > 1 && frameNo - f.picAt < every && (frameNo + f.nid) % every)) { g.drawImage(f.pic, f.x - BOX.x, f.y - BOX.up, f.picW, f.picH); return; }
+  f.picAt = frameNo;
   g = f.pic.getContext('2d');
   try {
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, pw, ph);
     g.setTransform(k, 0, 0, k, (BOX.x - f.x) * k, (BOX.up - f.y) * k);
     drawFighter(f, now);
     g.globalCompositeOperation = 'source-atop';
-    const q = g.createLinearGradient(f.x - 24, f.y - 76, f.x + 20, f.y + 5);
-    q.addColorStop(0, 'rgba(255,246,214,0.36)'); q.addColorStop(0.4, 'rgba(255,255,255,0)'); q.addColorStop(0.62, 'rgba(80,20,110,0.07)'); q.addColorStop(1, 'rgba(45,6,80,0.42)');
-    g.fillStyle = q; g.fillRect(f.x - BOX.x, f.y - BOX.up, BOX.w, BOX.h);
-    // A rim of sky light down the back, and the colour of the floor on the legs, so they really stand in this place
-    const rim = g.createLinearGradient(f.x + 10, 0, f.x + 24, 0); rim.addColorStop(0, 'rgba(255,255,255,0)'); rim.addColorStop(1, fade(map.th.sun, 0.34)); g.fillStyle = rim; g.fillRect(f.x + 8, f.y - 92, 40, 92);
-    stamp(f.x, f.y + 2, 34, 22, map.th.frost, 0.3); stamp(f.x - 8, f.y - 60, 9, 6, '#ffffff', 0.45);
-    if (f.blaze > 0 || f.jet) { g.globalAlpha = f.blaze > 0 ? 0.5 : 0.3; stamp(f.x, f.y + 2, 46, 34, f.blaze > 0 ? '#ffb14d' : '#ffc4e2', 1); }
+    // All the light that never changes in this arena is one picture
+    if (!lite) { g.save(); g.translate(f.x, f.y); cached('light' + map.name, -BOX.x, -BOX.up, BOX.w, BOX.h, 1, bodyLight); g.restore(); }
+    if (!lite && (f.blaze > 0 || f.jet)) { g.globalAlpha = f.blaze > 0 ? 0.5 : 0.3; stamp(f.x, f.y + 2, 46, 34, f.blaze > 0 ? '#ffb14d' : '#ffc4e2', 1); }
   } finally { g = old; }
   g.drawImage(f.pic, f.x - BOX.x, f.y - BOX.up, f.picW, f.picH);
+}
+function bodyLight() {
+  const q = g.createLinearGradient(-24, -76, 20, 5);
+  q.addColorStop(0, 'rgba(255,246,214,0.36)'); q.addColorStop(0.4, 'rgba(255,255,255,0)'); q.addColorStop(0.62, 'rgba(80,20,110,0.07)'); q.addColorStop(1, 'rgba(45,6,80,0.42)');
+  g.fillStyle = q; g.fillRect(-BOX.x, -BOX.up, BOX.w, BOX.h);
+  // A rim of sky light down the back, and the colour of the floor on the legs, so they really stand in this place
+  const rim = g.createLinearGradient(10, 0, 24, 0); rim.addColorStop(0, 'rgba(255,255,255,0)'); rim.addColorStop(1, fade(map.th.sun, 0.34)); g.fillStyle = rim; g.fillRect(8, -92, 40, 92);
+  stamp(0, 2, 34, 22, map.th.frost, 0.3); stamp(-8, -60, 9, 6, '#ffffff', 0.45);
 }
 // The flash at the tip of the barrel. Every family of weapons has its own, it grows and fades over a few frames, and no two are quite the same.
 function drawFlash(f) {
@@ -4841,7 +4939,7 @@ function drawFighter(f, now) {
       }
       g.globalAlpha = 1;
     }
-    if (wid === 'boot' && j) { g.scale(face2 * f.wear.dir * 0.95, 0.95); g.translate(1, -7); drawGear(wn, worn, wo); } else if (leg) leg.foot(); else boot();
+    if (wid === 'boot' && j) { g.scale(face2 * f.wear.dir * 0.95, 0.95); g.translate(1, -7); drawGear(wn, worn, wo); } else if (leg) cached(leg.id, -15, -13, 36, 26, 4, leg.foot); else boot();
     g.restore();
   }
   if (!lite) stamp(0, hipY + 6, 11, 5, '#3a0a45', 0.4); // the outfit keeps the light off the legs
@@ -5095,16 +5193,83 @@ function cellar(w, h, cam, now) {
   g.restore();
 }
 function heartBolt(x, y) { heartPath(x, y, 7); g.fillStyle = '#c04a7c'; g.fill(); g.strokeStyle = '#1c0f26'; g.lineWidth = 2; g.stroke(); }
-function candySky(w, h, cam, now, slide) {
+// The sky is the largest thing on the screen and hardly changes, so it is not painted anew on every frame. The light in it (colours, sun,
+// shafts, rainbow) is a soft picture at half size, painted again a few times a second and moved along in between. The three
+// layers of scenery are long strips, painted once for a level and a size of view, that only slide by.
+// home: where the picture of the light is kept, one for every view.
+const skyHome = {}, skyStrips = new Map();
+let posing = false; // painting a small picture for the menu: nothing is kept
+function candySky(w, h, cam, now, slide, home) {
   if (map.th.dim) { cellar(w, h, cam, now); return; }
   const T = map.th, u = clamp(h / 700, 0.35, 1.5), rise = Math.max(0, (GH + 60 - h / cam.s - cam.y) * cam.s), t = calm ? 0 : now;
-  let q = g.createLinearGradient(0, 0, 0, h);
-  T.sky.forEach((c, i) => q.addColorStop(i / 2, c));
-  g.fillStyle = q; g.fillRect(0, 0, w, h);
+  const sx = w * 0.72 - slide * 0.03 + 30, sy = h * 0.2 + rise * 0.02, r = Math.min(w, h) * 0.09, EDGE = 12;
+  if (posing) skyLight(w, h, t, slide, rise, u);
+  else {
+    const o = (home || skyHome).sky || ((home || skyHome).sky = { c: blank(2), key: '', x: 0, y: 0, at: 0 }), k = Math.min(0.5, 960 / w), key = map.name + Math.round(w) + 'x' + Math.round(h) + lite;
+    if (o.key !== key || Math.abs(sx - o.x) > EDGE - 1 || Math.abs(sy - o.y) > EDGE - 1 || now < o.at || now - o.at > 140) {
+      const cw = Math.ceil((w + EDGE * 2) * k), ch = Math.ceil((h + EDGE * 2) * k), old = g;
+      if (o.c.width !== cw || o.c.height !== ch) { o.c.width = cw; o.c.height = ch; }
+      g = o.c.getContext('2d');
+      try { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.setTransform(k, 0, 0, k, EDGE * k, EDGE * k); skyLight(w, h, t, slide, rise, u); } finally { g = old; }
+      Object.assign(o, { key, x: sx, y: sy, at: now, w: cw / k, h: ch / k });
+    }
+    g.drawImage(o.c, sx - o.x - EDGE, sy - o.y - EDGE, o.w, o.h);
+  }
   if (T.night) {
-    for (let i = 0; i < 44; i++) { g.globalAlpha = 0.45 + 0.45 * Math.sin(t / 700 + i * 2); const x = noise1(i) * w, y = noise1(i + 40) * h * 0.55; if (i % 6) disc(x, y, 0.8 + noise1(i + 7) * 1.4, '#fff'); else { heartPath(x, y, 4 * u); g.fillStyle = '#ffd9ec'; g.fill(); } }
+    for (let i = 0; i < 44; i++) {
+      const s = STARS[i], x = s[0] * w, y = s[1] * h * 0.55;
+      if (Math.abs(x - sx) < r && Math.abs(y - sy) < r) continue; // not in front of the moon
+      g.globalAlpha = 0.45 + 0.45 * Math.sin(t / 700 + i * 2); if (i % 6) disc(x, y, 0.8 + s[2] * 1.4, '#fff'); else { heartPath(x, y, 4 * u); g.fillStyle = '#ffd9ec'; g.fill(); }
+    }
     g.globalAlpha = 1;
   }
+  // Drifting clouds
+  for (let i = 0; i < 7; i++) {
+    const span = w + 320 * u, x = ((noise1(i + 3) * span - slide * 0.07 + t * 0.006 * (1 + i % 3)) % span + span) % span - 160 * u, y = h * (0.08 + noise1(i + 20) * 0.42) + rise * 0.05, z = (0.6 + noise1(i + 9) * 0.6) * u, c = cloudPic(i % 3, T.puff);
+    g.globalAlpha = 0.8; g.drawImage(c, x - 95 * z, y - 52 * z, 190 * z, 95 * z);
+  }
+  g.globalAlpha = 1;
+  // Three layers of scenery, each sliding at its own speed and fading into mist
+  const strips = posing ? null : skyStrip(w, h, u, cam);
+  SCENERY.forEach(([wide, sp, base], k) => {
+    const y = h * base + rise * sp * 0.55, off = slide * sp;
+    if (!strips) { skyLayer(k, off, y, w, h, u); return; }
+    const c = strips[k];
+    g.drawImage(c.pic, -off - STRIP_PAD, y - 400 * u, c.w, c.h);
+    if (y + 126 * u < h) { g.fillStyle = T.fog; g.fillRect(0, y + 126 * u, w, h - y - 126 * u); }
+  });
+}
+const STARS = Array.from({ length: 44 }, (_, i) => [noise1(i), noise1(i + 40), noise1(i + 7)]);
+const SCENERY = [[190, 0.09, 0.7], [160, 0.17, 0.82], [130, 0.28, 0.97]], STRIP_PAD = 80;
+// One layer: hills, towers or lollipops in a row, off steps along, with their feet at y.
+function skyLayer(k, off, y, w, h, u) {
+  const [wide] = SCENERY[k], [color, kind] = map.th.layers[k], step = wide * u, q = g.createLinearGradient(0, y - 210 * u, 0, y + 130 * u);
+  q.addColorStop(0, color); q.addColorStop(1, map.th.fog); g.fillStyle = q;
+  for (let i = Math.floor(off / step) - 1; (i - 1) * step < off + w; i++) skyline(kind, i * step - off, y, noise1(i * 3.7 + wide), step, u);
+  g.fillRect(0, y, w, Math.max(0, h - y));
+}
+// The three strips for this level and this size of view, as long as anybody can ever look along them.
+function skyStrip(w, h, u, cam) {
+  const key = map.name + Math.round(w) + 'x' + Math.round(h) + (cam.b || cam.s).toFixed(2);
+  let s = skyStrips.get(key);
+  if (s) return s;
+  if (skyStrips.size > 1) for (const [n, o] of skyStrips) { for (const c of o) c.pic.width = 0; skyStrips.delete(n); if (skyStrips.size < 2) break; }
+  const far = map.race ? 1500 : WW * (cam.b || cam.s), high = 530 * u;
+  s = SCENERY.map(([, sp], k) => {
+    const long = Math.ceil(w + far * sp + STRIP_PAD * 2), z = Math.min(sharp, 1.25, 4000 / long), pic = blank(Math.ceil(long * z), Math.ceil(high * z)), old = g;
+    g = pic.getContext('2d'); g.scale(z, z);
+    try { skyLayer(k, -STRIP_PAD, 400 * u, long, high, u); } finally { g = old; }
+    return { pic, w: pic.width / z, h: pic.height / z };
+  });
+  skyStrips.set(key, s);
+  return s;
+}
+// The colours of the sky with the rainbow, the sun or moon and its shafts of light.
+function skyLight(w, h, t, slide, rise, u) {
+  const T = map.th;
+  let q = g.createLinearGradient(0, 0, 0, h);
+  T.sky.forEach((c, i) => q.addColorStop(i / 2, c));
+  g.fillStyle = q; g.fillRect(-20, -20, w + 40, h + 40);
   if (T.bow) {
     const cx = w * 0.42 - slide * 0.03 + 50, cy = h * 0.95 + rise * 0.05, R = Math.max(w * 0.42, h * 0.75), th = 11 * u;
     g.lineWidth = th + 1; g.globalAlpha = 0.5;
@@ -5122,20 +5287,7 @@ function candySky(w, h, cam, now, slide) {
     q = g.createRadialGradient(sx, sy, r, sx, sy, l); q.addColorStop(0, fade(T.sun, 0.3)); q.addColorStop(1, fade(T.sun, 0));
     g.globalAlpha = 0.7; g.fillStyle = q; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + Math.cos(a - wd) * l, sy + Math.sin(a - wd) * l); g.lineTo(sx + Math.cos(a + wd) * l, sy + Math.sin(a + wd) * l); g.fill();
   }
-  // Drifting clouds
-  for (let i = 0; i < 7; i++) {
-    const span = w + 320 * u, x = ((noise1(i + 3) * span - slide * 0.07 + t * 0.006 * (1 + i % 3)) % span + span) % span - 160 * u, y = h * (0.08 + noise1(i + 20) * 0.42) + rise * 0.05, z = (0.6 + noise1(i + 9) * 0.6) * u, c = cloudPic(i % 3, T.puff);
-    g.globalAlpha = 0.8; g.drawImage(c, x - 95 * z, y - 52 * z, 190 * z, 95 * z);
-  }
   g.globalAlpha = 1;
-  // Three layers of scenery, each sliding at its own speed and fading into mist
-  [[190, 0.09, 0.7], [160, 0.17, 0.82], [130, 0.28, 0.97]].forEach(([wide, sp, base], k) => {
-    const [color, kind] = T.layers[k], step = wide * u, y = h * base + rise * sp * 0.55, off = slide * sp;
-    q = g.createLinearGradient(0, y - 210 * u, 0, y + 130 * u); q.addColorStop(0, color); q.addColorStop(1, T.fog);
-    g.fillStyle = q;
-    for (let i = Math.floor(off / step) - 1; (i - 1) * step < off + w; i++) skyline(kind, i * step - off, y, noise1(i * 3.7 + wide), step, u);
-    g.fillRect(0, y, w, Math.max(0, h - y));
-  });
 }
 
 // Big scenery behind the fighters.
@@ -5469,6 +5621,7 @@ function drawMap(x0, x1, y0, y1) {
     roundBox(c.x - 2, c.y, c.w + 4, 11, 5); g.fillStyle = q; g.fill();
     g.beginPath(); g.moveTo(c.x + 3, c.y + 0.5); g.lineTo(c.x + c.w - 3, c.y + 0.5); g.strokeStyle = '#ff7fb4'; g.lineWidth = 3; g.stroke(); g.beginPath(); g.moveTo(c.x + 4, c.y + 2.6); g.lineTo(c.x + c.w - 4, c.y + 2.6); g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.stroke();
   }
+  for (const s of map.secs) if (s.inked && s.inkArt && s.x < x1 + 10 && s.x + s.w > x0 - 10) paintCracks(s.inkArt, s.inked, 0);
 }
 // Cover what has been painted so far in the colour of the far mist.
 function mist(x0, y0, x1, y1) { g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = fade(map.th.fog, 0.5); g.fillRect(x0 - 5, y0 - 5, x1 - x0 + 10, y1 - y0 + 10); g.restore(); }
@@ -5485,7 +5638,8 @@ function paintPole(p) {
   roundBox(x, p.top, w, h, 6); g.strokeStyle = ST.ink; g.lineWidth = 2; g.stroke();
   part(p.x - 15, p.y - 7, 30, 9, '#ffcf3f', 4); golden(p.x, p.top - 4, 12); bow(p.x, p.top + 13, 9, HOT);
 }
-function golden(x, y, r) {
+function golden(x, y, r) { g.save(); g.translate(x, y); cached('golden' + r, -r - 2, -r - 2, r * 2 + 4, r * 2 + 4, 4, () => paintGolden(0, 0, r)); g.restore(); }
+function paintGolden(x, y, r) {
   const q = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.05, x, y, r);
   q.addColorStop(0, '#fffbe0'); q.addColorStop(0.3, '#ffdf6a'); q.addColorStop(0.75, '#e79a1c'); q.addColorStop(1, '#8f4a10');
   g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = q; g.fill(); g.strokeStyle = ST.ink; g.lineWidth = 1.8; g.stroke();
@@ -5493,46 +5647,93 @@ function golden(x, y, r) {
 
 // The arena is painted once into square pictures and reused, so it can be detailed and still run on phones.
 const CH = 420, CM = 2;
-let tiles = new Map(), tileKey = '', tileStamp = 0, dpr = 1;
+// A picture is painted in pieces, so no single frame ever has much of it to do. todo: the pieces of this picture still waiting, each
+// [left, top, right, bottom]. A new one waits for four quarters; a crater only has the patch round it painted again. As long as a
+// picture is not ready, a rough one of the whole arena (sketch) stands in for it.
+// dpr: pixels on the canvas for each step of the screen right now. sharp: the same on a device that keeps up, which the pictures are made for.
+// tileLite: whether this level was painted without the extra light. That stays as it is until the next one, so that a change of
+// quality in the middle of a fight never has to paint everything again.
+let tiles = new Map(), tileKey = '', tileFrame = -1, tileLite = false, freshAt = -1, dpr = 1, sharp = 1, sketch = null, patches = 0;
+const SIDE = CH + CM * 2;
+function newTile(cx, cy, k) {
+  const x = cx * CH - CM, y = cy * CH - CM, h = SIDE / 2;
+  return { c: blank(Math.ceil(SIDE * k)), at: tileFrame, x, y, ready: false, todo: [[x, y, x + h, y + h], [x + h, y, x + SIDE, y + h], [x, y + h, x + h, y + SIDE], [x + h, y + h, x + SIDE, y + SIDE]] };
+}
+// Paint the next waiting piece of a picture, cut off at whole pixels so that no seam shows.
+function patch(t, k) {
+  const [x0, y0, x1, y1] = t.todo.shift(), size = t.c.width, old = g, was = lite;
+  const a = clamp(Math.floor((x0 - t.x) * k), 0, size), b = clamp(Math.floor((y0 - t.y) * k), 0, size), c = clamp(Math.ceil((x1 - t.x) * k), 0, size), d = clamp(Math.ceil((y1 - t.y) * k), 0, size);
+  if (c > a && d > b) {
+    g = t.c.getContext('2d'); g.save(); paintK = k; lite = tileLite;
+    try {
+      g.setTransform(1, 0, 0, 1, 0, 0); g.beginPath(); g.rect(a, b, c - a, d - b); g.clip(); g.clearRect(a, b, c - a, d - b);
+      g.setTransform(k, 0, 0, k, -t.x * k, -t.y * k); g.globalAlpha = 1;
+      drawMap(t.x + a / k, t.x + c / k, t.y + b / k, t.y + d / k);
+    } finally { g.restore(); g = old; lite = was; }
+  }
+  if (!t.todo.length) t.ready = true;
+}
+function drawSketch() {
+  const k = Math.min(0.42, 2200 / WW), old = g, was = lite, c = blank(Math.ceil(WW * k), Math.ceil((GH + 60) * k));
+  g = c.getContext('2d'); g.scale(k, k); paintK = k; lite = true;
+  try { drawMap(0, WW, 0, GH + 60); } finally { g = old; lite = was; }
+  if (sketch) sketch.c.width = 0;
+  sketch = { c, k };
+}
 function drawTiles(cam, x0, x1, y0, y1) {
   // Painted for the resting zoom (cam.b), so zooming in and out does not repaint everything.
-  const k = Math.min((cam.b || cam.s) * dpr, 2.2), key = map.name + k.toFixed(3);
-  if (key !== tileKey) { for (const t of tiles.values()) t.c.width = 0; tiles.clear(); tileKey = key; }
-  tileStamp++;
-  let budget = 1; // pictures that went out of date are repainted one at a time, so a falling cliff never stalls the game
-  const fill = (t) => {
-    const old = g;
-    g = t.c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, t.c.width, t.c.height); g.setTransform(k, 0, 0, k, -t.x * k, -t.y * k);
-    g.globalAlpha = 1; t.old = false; paintK = k;
-    try { drawMap(t.x, t.x + CH + CM * 2, t.y, t.y + CH + CM * 2); } finally { g = old; }
-  };
-  for (let cx = Math.floor(x0 / CH); cx * CH < x1; cx++) for (let cy = Math.floor(y0 / CH); cy * CH < y1; cy++) {
-    const id = cx + ',' + cy, X = cx * CH - CM, Y = cy * CH - CM;
-    let t = tiles.get(id);
-    if (!t) {
-      t = { c: blank(Math.ceil((CH + CM * 2) * k)), at: 0, x: X, y: Y, old: false };
-      fill(t); tiles.set(id, t);
-    } else if (t.old && budget > 0) { budget--; fill(t); }
-    t.at = tileStamp;
-    g.drawImage(t.c, X, Y, t.c.width / k, t.c.height / k);
+  const size = () => Math.min((cam.b || cam.s) * Math.min(sharp, tileLite ? 1.25 : 2), 2.2), name = (n) => map.name + n.toFixed(3);
+  let k = size();
+  if (name(k) !== tileKey) {
+    tileLite = lite; k = size(); tileKey = name(k); freshAt = frameNo;
+    for (const t of tiles.values()) t.c.width = 0;
+    tiles.clear(); drawSketch();
   }
-  // With time to spare, paint one picture just outside the view, so fast flying does not have to wait for it.
-  if (budget > 0 && mode === 'play') {
-    const c0 = Math.floor(x0 / CH) - 1, c1 = Math.floor(x1 / CH) + 1, r0 = Math.max(0, Math.floor(y0 / CH) - 1), r1 = Math.floor(y1 / CH) + 1;
-    for (let cx = Math.max(-1, c0); cx <= c1 && budget > 0; cx++) for (let cy = r0; cy <= r1 && budget > 0; cy++) {
-      const id = cx + ',' + cy, had = tiles.get(id);
-      if (cx * CH > WW || cy * CH > GH + 60) continue;
-      if (had) { had.at = tileStamp; continue; }
-      const t = { c: blank(Math.ceil((CH + CM * 2) * k)), at: tileStamp, x: cx * CH - CM, y: cy * CH - CM, old: false };
-      budget--; fill(t); tiles.set(id, t);
+  const fresh = freshAt === frameNo;
+  // One piece on every frame, for all the views together, and a second one when something in sight is waiting and the first was quick
+  if (tileFrame !== frameNo) { tileFrame = frameNo; patches = mode === 'menu' ? 1 : 2; }
+  const began = performance.now(), work = (t, seen) => {
+    while (t.todo.length && patches > (seen ? 0 : 1) && performance.now() - began < 4) { patches--; patch(t, k); }
+  };
+  const c0 = Math.floor(x0 / CH), c1 = Math.ceil(x1 / CH), r0 = Math.floor(y0 / CH), r1 = Math.ceil(y1 / CH);
+  for (let cx = c0; cx < c1; cx++) for (let cy = r0; cy < r1; cy++) {
+    const id = cx + ',' + cy;
+    let t = tiles.get(id);
+    if (!t) tiles.set(id, t = newTile(cx, cy, k));
+    if (fresh) while (t.todo.length) patch(t, k); // a new level: whatever is in sight has to be there at once
+    else work(t, true);
+    t.at = frameNo;
+    if (t.ready) g.drawImage(t.c, t.x, t.y, t.c.width / k, t.c.height / k);
+    else {
+      const l = Math.max(0, cx * CH), u = Math.max(0, cy * CH), r = Math.min(WW, (cx + 1) * CH), b = Math.min(GH + 60, (cy + 1) * CH), s = sketch.k;
+      if (r > l && b > u) g.drawImage(sketch.c, l * s, u * s, (r - l) * s, (b - u) * s, l, u, r - l, b - u);
     }
   }
+  // With time to spare, a piece of a picture just outside the view, so fast flying does not have to wait for it.
+  if (mode === 'play') for (let cx = Math.max(-1, c0 - 1); cx <= c1 && cx * CH <= WW; cx++) for (let cy = Math.max(0, r0 - 1); cy <= r1 && cy * CH <= GH + 60; cy++) {
+    if (cx >= c0 && cx < c1 && cy >= r0 && cy < r1) continue;
+    const id = cx + ',' + cy;
+    let t = tiles.get(id);
+    if (!t) { if (patches < 2) continue; tiles.set(id, t = newTile(cx, cy, k)); }
+    work(t, false); t.at = frameNo;
+  }
   const most = 36 * Math.max(1, views.length);
-  if (tiles.size > most) for (const [id, t] of tiles) if (t.at < tileStamp - views.length * 2) { t.c.width = 0; tiles.delete(id); }
+  if (tiles.size > most) for (const [id, t] of tiles) if (t.at < frameNo - 4) { t.c.width = 0; tiles.delete(id); }
 }
 
-// The arena changed here, so the pictures of this part need painting again.
-function spoil(x0, y0, x1, y1) { for (const t of tiles.values()) if (t.x < x1 && t.x + CH + CM * 2 > x0 && t.y < y1 && t.y + CH + CM * 2 > y0) t.old = true; }
+// The arena changed here, so this part of the pictures needs painting again. Patches that touch become one.
+function spoil(x0, y0, x1, y1) {
+  for (const t of tiles.values()) {
+    let a = Math.max(x0 - 24, t.x), b = Math.max(y0 - 24, t.y), c = Math.min(x1 + 24, t.x + SIDE), d = Math.min(y1 + 24, t.y + SIDE);
+    if (c <= a || d <= b) continue;
+    if (t.ready) t.todo = t.todo.filter((o) => {
+      if (o[0] > c || o[2] < a || o[1] > d || o[3] < b) return true;
+      a = Math.min(a, o[0]); b = Math.min(b, o[1]); c = Math.max(c, o[2]); d = Math.max(d, o[3]);
+      return false;
+    });
+    t.todo.push([a, b, c, d]);
+  }
+}
 
 // ----- Damage to the arena -----
 // Cracks of one section: more and longer ones as it gets worse, and little holes along the edge.
@@ -5556,8 +5757,8 @@ function crackArt(s, st) {
   if (st > 1) for (let i = 0; i < st * 2; i++) { const x = s.x + s.w * (0.08 + 0.84 * noise1(s.id * 3 + i * 11)), y = top(x) + 5 + noise1(s.id + i) * 9, r = 2.5 + noise1(s.id * 5 + i) * 3.5; holes.moveTo(x + r, y); holes.arc(x, y, r, 0, TAU); }
   return { lines, holes };
 }
-function drawCracks(s, st, hot) {
-  const a = s.art || (s.art = crackArt(s, st));
+function drawCracks(s, st, hot) { paintCracks(s.art || (s.art = crackArt(s, st)), st, hot); }
+function paintCracks(a, st, hot) {
   g.fillStyle = 'rgba(90,31,69,0.6)'; g.fill(a.holes);
   g.save(); g.translate(1.4, 1.4); g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 1.4 + st * 0.7; g.stroke(a.lines); g.restore();
   if (hot > 0) { g.globalAlpha = hot; g.strokeStyle = '#ff2e5e'; g.lineWidth = 7; g.stroke(a.lines); g.globalAlpha = 1; }
@@ -5608,12 +5809,21 @@ function drawShard(c) {
   }
   g.restore();
 }
+// Cracks that only sit there belong to the pictures of the arena. s.inked: the stage they were painted in at, s.inkArt: their lines.
+function inkCracks(s, ink) {
+  if (map.redo || (ink === (s.inked || 0) && (!ink || s.art))) return; // nothing new, or a hollow is still to be worked in first
+  if (ink && !s.art) s.art = crackArt(s, ink);
+  s.inked = ink; s.inkArt = ink ? s.art : null;
+  if (s.kind === 'ground') { const a = groundY(s.x), b = groundY(s.x + s.w / 2), c = groundY(s.x + s.w); spoil(s.x, Math.min(a, b, c), s.x + s.w, Math.max(a, b, c) + 80); }
+  else spoil(s.x, s.y, s.x + s.w, s.y + (s.kind === 'cloud' ? 26 : s.h));
+}
 // Worn pieces: cracks, then a flashing glow with a sign, then shaking with the danger zone marked below.
 function drawWear(x0, x1, y0, y1, now) {
   g.lineJoin = 'round'; g.lineCap = 'round';
   const flash = calm ? 0.45 : 0.35 + 0.3 * Math.sin(now / 130);
   for (const s of map.secs) {
-    const st = s.state ? 3 : stageOf(s), cx = s.x + s.w / 2;
+    const st = s.state ? 3 : stageOf(s), cx = s.x + s.w / 2, still = !s.state && (st < 3 || s.kind === 'ground');
+    if (st || s.inked) inkCracks(s, still ? st : 0);
     if (!st || s.state === 2 || s.x > x1 || s.x + s.w < x0) continue;
     if (s.state === 1) {
       const b = botAt(s.b, cx), fl = hardBelow(cx, b + 8), shake2 = calm ? 0 : 2.4;
@@ -5623,10 +5833,9 @@ function drawWear(x0, x1, y0, y1, now) {
       warnSign(cx, b + 26, calm ? 1.2 : 1.15 + 0.2 * Math.sin(now / 70));
       continue;
     }
-    const low = s.kind === 'ground' ? groundY(cx) + 80 : s.y + s.h;
-    if (s.y > y1 + 40 || low < y0 - 50) continue;
-    drawCracks(s, st, st === 3 && s.kind !== 'ground' ? flash : 0);
-    if (st === 3 && s.kind === 'isle') warnSign(cx, botAt(s.b, cx) + 20, 0.8);
+    if (still || s.y > y1 + 40 || s.y + s.h < y0 - 50) continue;
+    drawCracks(s, st, flash);
+    if (s.kind === 'isle') warnSign(cx, botAt(s.b, cx) + 20, 0.8);
   }
 }
 
@@ -5672,6 +5881,7 @@ function drawToys(x0, x1, y0, y1, now) {
     for (const [k, c] of [[-1, '#5fb4f5'], [1, '#ff5f8f']]) { g.beginPath(); g.moveTo(0, 48); g.lineTo(k * 15, 6); g.strokeStyle = '#fff6fb'; g.lineWidth = 1.6; g.stroke(); const bx = k * 17 + Math.sin(t / 1100 + k) * 2; oval(bx, -10, 14, 17, c); g.beginPath(); g.ellipse(bx - 5, -16, 2.6, 5, 0.4, 0, TAU); g.fillStyle = 'rgba(255,255,255,0.8)'; g.fill(); }
     g.translate(0, 48); g.rotate(swing); g.translate(0, 36);
     // A star of fringed paper, and it frays as it is hit
+    cached('pinata' + (left < 0.4 ? 2 : left < 0.7 ? 1 : 0), -42, -42, 84, 84, 4, () => {
     const outline = (r) => { g.beginPath(); for (let k = 0; k < 10; k++) { const a = k * TAU / 10 - Math.PI / 2, d = k % 2 ? r * 0.56 : r; g.lineTo(Math.cos(a) * d, Math.sin(a) * d); } g.closePath(); };
     outline(35); ink('#ff5fa2', -35, 32); g.save(); outline(33.5); g.clip();
     ['#ff5fa2', '#ffcf3f', '#5fd0b4', '#6fb8ff', '#b98cff', '#ff8a4f'].forEach((c, i) => {
@@ -5681,6 +5891,7 @@ function drawToys(x0, x1, y0, y1, now) {
     g.restore();
     disc(-8, -3, 3.4, INK); disc(8, -3, 3.4, INK); disc(-9, -4.4, 1.2, '#fff'); disc(7, -4.4, 1.2, '#fff'); g.beginPath(); g.arc(0, 2, 5, 0.2, Math.PI - 0.2); g.strokeStyle = INK; g.lineWidth = 2.2; g.stroke();
     if (left < 0.7) { g.beginPath(); g.moveTo(-20, 8); g.lineTo(-12, 14); g.lineTo(-15, 22); if (left < 0.4) { g.moveTo(14, -16); g.lineTo(10, -8); g.lineTo(18, 2); g.lineTo(12, 12); } g.strokeStyle = INK; g.lineWidth = 2.6; g.stroke(); }
+    });
     g.restore();
   }
 }
@@ -5865,9 +6076,12 @@ function drawItem(o, now) {
   const tier = tierOf(o.kind, o.w || 0), T = TIERS[tier];
   g.save(); g.translate(o.x, y - 8);
   if (tier > 2) {
-    const tall = tier > 3 ? 230 : 150, q = g.createLinearGradient(0, 14, 0, -tall), k = 0.5 + (calm ? 0 : 0.14 * Math.sin(now / 260));
-    q.addColorStop(0, fade(T.color, 0.7)); q.addColorStop(1, fade(T.color, 0)); g.globalAlpha = k; g.fillStyle = q;
-    g.beginPath(); g.moveTo(-13, 16); g.lineTo(-24, -tall); g.lineTo(24, -tall); g.lineTo(13, 16); g.closePath(); g.fill(); g.globalAlpha = 1;
+    const tall = tier > 3 ? 230 : 150; g.globalAlpha = 0.5 + (calm ? 0 : 0.14 * Math.sin(now / 260));
+    cached('beam' + tier, -26, -tall, 52, tall + 18, 2, () => {
+      const q = g.createLinearGradient(0, 14, 0, -tall); q.addColorStop(0, fade(T.color, 0.7)); q.addColorStop(1, fade(T.color, 0)); g.fillStyle = q;
+      g.beginPath(); g.moveTo(-13, 16); g.lineTo(-24, -tall); g.lineTo(24, -tall); g.lineTo(13, 16); g.closePath(); g.fill();
+    });
+    g.globalAlpha = 1;
   }
   stamp(0, 0, 58, 58, T ? T.color : TREAT[o.kind], 0.8, !lite); treat(o.kind, o.w, 0, 0, 1, now);
   if (T) label(stars(tier), 0, 34, 11, 'center', T.color, '#fff');
@@ -5908,30 +6122,30 @@ function treat(kind, n, x, y, s, now) {
   const t = calm ? 0 : now;
   g.save(); g.translate(x, y); g.scale(s, s); g.lineJoin = 'round'; g.lineCap = 'round';
   if (kind === 'heart') { const k = 1 + (calm ? 0 : Math.max(0, Math.sin(t / 170)) * 0.14); heartPath(0, 0, 9.5 * k); ink('#ff2e7e', -9, 10); g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.ellipse(-4, -4, 2.6, 1.6, -0.6, 0, TAU); g.fill(); }
-  else if (kind === 'cake') {
+  else if (kind === 'cake') cached('cake', -29, -29, 58, 58, 4, () => {
     // Health: a round mint plate, a slice with a strawberry, and a white plus
     dot(0, 0, 21, '#4fcf9a'); g.beginPath(); g.arc(0, 0, 17, 0, TAU); g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 1.6; g.stroke();
     poly([[-14, 9], [12, 9], [12, -3], [-14, -1]], '#fff0d9'); poly([[-14, 5], [12, 5], [12, 1.4], [-14, 2.4]], '#ff5f7d'); poly([[-14, -1], [12, -3], [12, -8], [-2, -9]], '#ff9fcb'); dot(4, -12, 4.6, '#ff2e4e'); leafy(5, -16, 0.2);
     dot(14, 13, 7.6, '#ffffff'); g.fillStyle = '#1fa06a'; g.fillRect(12.6, 8.6, 2.8, 8.8); g.fillRect(9.6, 11.6, 8.8, 2.8);
-  } else if (kind === 'bombs') {
+  }); else if (kind === 'bombs') {
     // Bombs: an orange warning triangle with two lit cupcakes
-    poly([[0, -23], [24, 17], [-24, 17]], '#ff9a3d'); cupcake(-7, 5); cupcake(8, 5);
+    cached('bombs', -29, -29, 58, 52, 4, () => { poly([[0, -23], [24, 17], [-24, 17]], '#ff9a3d'); cupcake(-7, 5); cupcake(8, 5); });
     for (const k of [-7, 8]) { stamp(k + 3, -12, 9, 9, '#fff27a', 0.7 + (calm ? 0 : 0.3 * Math.sin(t / 60 + k)), true); disc(k + 3, -12, 1.6, '#fffbe0'); }
   } else if (kind === 'gift' || kind === 'special') {
     const odd = kind === 'special', w = (odd ? SPECIALS : GUNS)[n] || GUNS[0], long = gunLength(w), k = Math.min(1, 40 / (long + 12));
     if (odd) {
       // One-off weapon: golden rays round a dark hexagon
       g.save(); g.rotate(t / 1500); g.fillStyle = '#ffd23f'; for (let i = 0; i < 8; i++) { g.rotate(TAU / 8); g.beginPath(); g.moveTo(-6, -20); g.lineTo(0, -37); g.lineTo(6, -20); g.fill(); } g.restore();
-      g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(Math.cos(i * TAU / 6) * 28, Math.sin(i * TAU / 6) * 28); g.closePath(); ink('#5a2a86', -26, 26); g.strokeStyle = '#ffd23f'; g.lineWidth = 3; g.stroke();
-    } else {
+      cached('odd', -32, -30, 64, 60, 4, () => { g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(Math.cos(i * TAU / 6) * 28, Math.sin(i * TAU / 6) * 28); g.closePath(); ink('#5a2a86', -26, 26); g.strokeStyle = '#ffd23f'; g.lineWidth = 3; g.stroke(); });
+    } else cached('gift', -31, -23, 62, 48, 4, () => {
       // Weapon: an open lilac present, with the very weapon that is in it floating on top
       part(-17, 4, 34, 17, '#a77bff', 3); part(-3.5, 4, 7, 17, '#ff5fa2', 0); part(-20, 1, 40, 6, '#c3a3ff', 2); bow(0, 14, 6, '#ff5fa2');
       g.beginPath(); g.ellipse(0, -7, 27, 12, 0, 0, TAU); g.fillStyle = 'rgba(255,255,255,0.78)'; g.fill();
-    }
+    });
     g.save(); g.translate(-(long - 9) / 2 * k * 1.15, odd ? 3 : -3 + (calm ? 0 : Math.sin(t / 330) * 1.5)); g.scale(k * 1.15, k * 1.15); g.rotate(odd ? -0.12 : -0.08); drawGun(w); g.restore();
   } else if (kind === 'blade') {
     // Melee weapon: a sky blue shield with the blade across it
-    g.beginPath(); g.moveTo(0, -27); g.quadraticCurveTo(12, -20, 24, -21); g.quadraticCurveTo(26, 11, 0, 28); g.quadraticCurveTo(-26, 11, -24, -21); g.quadraticCurveTo(-12, -20, 0, -27); g.closePath(); ink('#4fb8ff', -27, 28); g.strokeStyle = '#ffffff'; g.lineWidth = 2.4; g.stroke();
+    cached('shield', -30, -32, 60, 64, 4, () => { g.beginPath(); g.moveTo(0, -27); g.quadraticCurveTo(12, -20, 24, -21); g.quadraticCurveTo(26, 11, 0, 28); g.quadraticCurveTo(-26, 11, -24, -21); g.quadraticCurveTo(-12, -20, 0, -27); g.closePath(); ink('#4fb8ff', -27, 28); g.strokeStyle = '#ffffff'; g.lineWidth = 2.4; g.stroke(); });
     g.save(); g.rotate(-0.8 + (calm ? 0 : Math.sin(t / 420) * 0.08)); showBlade(BLADES[n] ? n : 1, 58); g.restore();
   } else if (kind === 'gear') { dot(0, 0, 25, '#fff0b8'); g.scale(n && n.dir < 0 ? -1 : 1, 1); drawGear(n ? n.g : 0, 1, { t: t / 1000, on: false }); }
   g.restore();
@@ -5989,6 +6203,20 @@ function headPic(w, k) {
   }
   return c;
 }
+// The streak behind a shot, one picture for every colour, pulled to the right length and turned the right way.
+const streaks = new Map();
+function streakPic(color, slow) {
+  const key = color + slow;
+  let c = streaks.get(key);
+  if (!c) {
+    c = blank(128, 20);
+    const p = c.getContext('2d'), q = p.createLinearGradient(0, 0, 118, 0); q.addColorStop(0, fade(color, 0)); q.addColorStop(1, fade(color, 0.85));
+    p.lineCap = 'round'; p.beginPath(); p.moveTo(10, 10); p.lineTo(118, 10); p.strokeStyle = q; p.lineWidth = 20; p.stroke();
+    if (!slow) { p.beginPath(); p.moveTo(50, 10); p.lineTo(118, 10); p.strokeStyle = 'rgba(255,253,235,0.9)'; p.lineWidth = 7; p.stroke(); }
+    streaks.set(key, c);
+  }
+  return c;
+}
 function drawShot(s, now) {
   const v = Math.hypot(s.vx, s.vy) || 1, ux = s.vx / v, uy = s.vy / v, w = s.w, L = lookOf(w);
   if (s.kind === 'flame') {
@@ -6006,12 +6234,10 @@ function drawShot(s, now) {
   }
   const frames = calm ? 0 : Math.floor((s.t * 22 + s.roll) % 4), slow = s.kind === 'bonbon' || s.kind === 'crescent', wide = clamp(2.4 + s.dmg * 0.05, 2.6, 7);
   // A coloured streak that thins out, with a white-hot core, as long as the shot is fast
-  const len = Math.min(v * (slow ? 0.03 : 0.036), v * s.t + 3), x1 = s.x - ux * len, y1 = s.y - uy * len, glowC = L[1] === '#ffffff' ? L[2] : L[1];
+  const len = Math.min(v * (slow ? 0.03 : 0.036), v * s.t + 3), glowC = L[1] === '#ffffff' ? L[2] : L[1];
   g.lineCap = 'round';
   if (s.kind !== 'rocket') {
-    const q = g.createLinearGradient(x1, y1, s.x, s.y); q.addColorStop(0, fade(glowC, 0)); q.addColorStop(1, fade(glowC, 0.85));
-    g.beginPath(); g.moveTo(x1, y1); g.lineTo(s.x, s.y); g.strokeStyle = q; g.lineWidth = wide * 1.5; g.stroke();
-    if (!slow) { g.beginPath(); g.moveTo(s.x - ux * len * 0.6, s.y - uy * len * 0.6); g.lineTo(s.x, s.y); g.strokeStyle = 'rgba(255,253,235,0.9)'; g.lineWidth = wide * 0.5; g.stroke(); }
+    g.save(); g.translate(s.x, s.y); g.rotate(Math.atan2(uy, ux)); g.drawImage(streakPic(glowC, slow), -len, -wide * 0.75, len + wide * 0.75, wide * 1.5); g.restore();
   } else stamp(s.x - ux * 18, s.y - uy * 18, 30, 30, '#ffb14d', 0.9, true);
   if (!lite) stamp(s.x, s.y, wide * 4, wide * 4, glowC, 0.55, true);
   if (s.kind === 'flare') { const k = 1 + Math.sin(s.t * 60) * 0.2; stamp(s.x, s.y, 44 * k, 44 * k, '#ff8a3d', 0.8, true); stamp(s.x, s.y, 14 * k, 14 * k, '#ffffff', 1, true); return; }
@@ -6138,7 +6364,7 @@ function watchers(f, now) {
 
 function drawScene(w, h, cam, now, v) {
   if (map.race) { drawRace(w, h, v, now); return; }
-  candySky(w, h, cam, now, cam.x * (cam.b || cam.s));
+  candySky(w, h, cam, now, cam.x * (cam.b || cam.s), v);
   g.save(); g.scale(cam.s, cam.s); g.translate(-cam.x, -cam.y);
   const x0 = cam.x - 40, x1 = cam.x + w / cam.s + 40, y0 = cam.y - 10, y1 = cam.y + h / cam.s + 10;
   drawTiles(cam, cam.x, cam.x + w / cam.s, cam.y, cam.y + h / cam.s);
@@ -6150,9 +6376,11 @@ function drawScene(w, h, cam, now, v) {
     const inView = fighters.filter((f) => f.dead <= 0 && f.x > x0 - 60 && f.x < x1 + 60 && f.y > y0 - 60 && f.y < y1 + 130);
     // Soft shadows on the floor below, fainter the higher something is above it
     const under = (x, y, wide) => { const fl = floorBelow(x, y - 6), d = fl - y; if (d < 320) stamp(x, fl + 2, wide * (1 + d / 260), 8 + d * 0.012, '#24041f', 0.75 * (1 - d / 330)); };
-    for (const o of items) if (o.x > x0 && o.x < x1) under(o.x, o.y + 12, 20);
+    crowded = inView.length;
+    const lying = items.filter((o) => o.x > x0 && o.x < x1 && o.y > y0 - 60 && o.y < y1 + 250); // below the view there may still be a beam of light standing up into it
+    for (const o of lying) under(o.x, o.y + 12, 20);
     for (const f of inView) under(f.x, f.y, 25);
-    for (const o of items) if (o.x > x0 && o.x < x1) drawItem(o, now);
+    for (const o of lying) drawItem(o, now);
     for (const f of fighters) if (f.hook && f.dead <= 0) drawHook(f, now);
     if (seal && seal.x > x0 - 60 && seal.x < x1 + 60) { under(seal.x, seal.y, 30); drawSeal(seal, now); }
     for (const f of inView) { drawAura(f, now, false); drawLit(f, now, cam.s * dpr); if (f.slash) drawSlash(f); drawAura(f, now, true); }
@@ -6161,7 +6389,7 @@ function drawScene(w, h, cam, now, v) {
     for (const s of shots) if (s.x > x0 - 30 && s.x < x1 + 30 && s.y > y0 - 60 && s.y < y1 + 60) drawShot(s, now);
     for (const f of inView) if (f.flash > 0) drawFlash(f);
     for (const c of map.chunks) if (c.s.x < x1 + 70 && c.s.x + c.s.w > x0 - 70) drawShard(c);
-    for (const b of bits) if (b.x > x0 - 60 && b.x < x1 + 60) drawBit(b);
+    for (const b of bits) { const far = 60 + (b.size || 0); if (b.x > x0 - far && b.x < x1 + far && b.y > y0 - far && b.y < y1 + far) drawBit(b); }
     for (const f of inView) if (f.got) drawGot(f, now);
   }
   drawCocoa(x0, x1, now, true);
@@ -6176,10 +6404,27 @@ function drawScene(w, h, cam, now, v) {
   g.globalAlpha = 1;
   if (map.th.dim) return;
   // Warm light from the sky side and darker corners, like through a lens
-  const sun = g.createRadialGradient(w * 0.75, -h * 0.1, 0, w * 0.75, -h * 0.1, Math.max(w, h) * 0.9);
-  sun.addColorStop(0, 'rgba(255,238,190,0.24)'); sun.addColorStop(1, 'rgba(255,238,190,0)'); g.fillStyle = sun; g.fillRect(0, 0, w, h);
-  const lens = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.45, w / 2, h / 2, Math.hypot(w, h) * 0.56);
-  lens.addColorStop(0, 'rgba(50,5,60,0)'); lens.addColorStop(1, 'rgba(50,5,60,0.34)'); g.fillStyle = lens; g.fillRect(0, 0, w, h);
+  drape('lens', w, h, () => {
+    const sun = g.createRadialGradient(w * 0.75, -h * 0.1, 0, w * 0.75, -h * 0.1, Math.max(w, h) * 0.9);
+    sun.addColorStop(0, 'rgba(255,238,190,0.24)'); sun.addColorStop(1, 'rgba(255,238,190,0)'); g.fillStyle = sun; g.fillRect(0, 0, w, h);
+    const lens = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.45, w / 2, h / 2, Math.hypot(w, h) * 0.56);
+    lens.addColorStop(0, 'rgba(50,5,60,0)'); lens.addColorStop(1, 'rgba(50,5,60,0.34)'); g.fillStyle = lens; g.fillRect(0, 0, w, h);
+  });
+}
+// Soft colour over a whole view, which would otherwise be worked out for every pixel on every frame: painted once, quite small, and
+// spread out. name: which one, w h: the size of the view.
+const drapes = new Map();
+function drape(name, w, h, body) {
+  const key = name + Math.round(w) + 'x' + Math.round(h);
+  let c = drapes.get(key);
+  if (!c) {
+    if (drapes.size > 8) { for (const o of drapes.values()) o.width = 0; drapes.clear(); }
+    const old = g;
+    c = blank(Math.max(2, Math.ceil(w / 4)), Math.max(2, Math.ceil(h / 4))); g = c.getContext('2d'); g.scale(c.width / w, c.height / h);
+    try { body(); } finally { g = old; }
+    drapes.set(key, c);
+  }
+  g.drawImage(c, 0, 0, w, h);
 }
 // Paint something into a box on a canvas.
 function paint(ctx, x, y, w, h, body) {
@@ -6465,7 +6710,8 @@ function drawRace(w, h, v, now) {
   const c = (v && v.race) || { x: RC, h: 40, z: 380 + (calm ? 0 : Math.sin(now / 9000) * 260) }, F = Math.min(h * 0.98, w * 1.06), eye = c.h + 178, cz = c.z - 345, cx = c.x, hy = h * 0.31, far = lite ? 1700 : 2700;
   const sh = v && !calm && setup.shake ? shake * 0.5 * Math.sin(now / 14) : 0;
   g.fillStyle = map.th.sky[1]; g.fillRect(0, 0, w, h);
-  candySky(w, hy * 1.25, { x: 0, y: 2000, s: 1, b: 1 }, now, 600 + (cx - RC) * 0.6 + cz * 0.02);
+  candySky(w, hy * 1.25, { x: 0, y: 2000, s: 1, b: 1 }, now, 600 + (cx - RC) * 0.6 + cz * 0.02, v);
+  crowded = fighters.length;
   // The sea of cocoa far below
   const lake = g.createLinearGradient(0, hy, 0, h);
   lake.addColorStop(0, '#ffe3f0'); lake.addColorStop(0.16, '#f0b9a6'); lake.addColorStop(1, '#8f5546'); g.fillStyle = lake; g.fillRect(0, hy, w, h - hy);
@@ -6541,8 +6787,10 @@ function drawRace(w, h, v, now) {
   list.sort((a, b) => b[0] - a[0]);
   for (const o of list) o[1]();
   if (lite) return;
-  const sun = g.createRadialGradient(w * 0.75, -h * 0.1, 0, w * 0.75, -h * 0.1, Math.max(w, h) * 0.9);
-  sun.addColorStop(0, 'rgba(255,238,190,0.26)'); sun.addColorStop(1, 'rgba(255,238,190,0)'); g.fillStyle = sun; g.fillRect(0, 0, w, h);
+  drape('sun', w, h, () => {
+    const sun = g.createRadialGradient(w * 0.75, -h * 0.1, 0, w * 0.75, -h * 0.1, Math.max(w, h) * 0.9);
+    sun.addColorStop(0, 'rgba(255,238,190,0.26)'); sun.addColorStop(1, 'rgba(255,238,190,0)'); g.fillStyle = sun; g.fillRect(0, 0, w, h);
+  });
 }
 // Place, the whole course as a bar with everybody on it, the countdown, and what is left of the boots.
 function drawRaceHud(v, f, now) {
@@ -6586,11 +6834,23 @@ function layout() {
     return { x: c[0] * W, y: c[1] * H, w, h, fx: o ? o.fx : 0, fy: o ? o.fy : 0, lx: 0, ly: 0, mx: 0, my: 0, px: 0, py: 0, floor: o ? o.floor : 0, bump: 0, wasOn: true, wasVy: 0, cam: { x: o ? o.cam.x : 0, y: o ? o.cam.y : 0, s, b: s, z: 1 } };
   });
 }
+// How many pixels the game is painted with. Huge screens are held to about five million of them (nine with the picture on Best),
+// and a slow device gets fewer still, but never so few that names cannot be read.
+let redraw = true; // the canvas was wiped, so the menu has to paint its background again
+function fitStage() {
+  sharp = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt((setup.pic === 1 ? 9e6 : 5e6) / (W * H)));
+  dpr = Math.max(Math.min(sharp, 0.7), sharp * QUALITY[quality].px);
+  const w = Math.max(1, Math.round(W * dpr)), h = Math.max(1, Math.round(H * dpr));
+  if (stage.width !== w || stage.height !== h) { stage.width = w; stage.height = h; }
+  main.setTransform(dpr, 0, 0, dpr, 0, 0); redraw = true;
+}
+function setQuality(n) {
+  quality = clamp(n, 0, QUALITY.length - 1); lite = QUALITY[quality].lite;
+  if (W) fitStage();
+}
 function resize() {
-  const k = Math.min(window.devicePixelRatio || 1, 2);
   W = Math.max(1, innerWidth); H = Math.max(1, innerHeight);
-  stage.width = Math.round(W * k); stage.height = Math.round(H * k);
-  main.setTransform(k, 0, 0, k, 0, 0); dpr = k;
+  fitStage();
   const pad = getComputedStyle($('safe'));
   inset = { t: parseFloat(pad.paddingTop) || 0, r: parseFloat(pad.paddingRight) || 0, l: parseFloat(pad.paddingLeft) || 0 };
   layout();
@@ -6649,9 +6909,13 @@ const short = (text, n) => (text.length > n ? text.slice(0, n - 1) + '…' : tex
 function drawSting(v, f, now) {
   const weak = f.dead <= 0 && f.hp < 35 ? 0.24 + (calm ? 0 : 0.1 * Math.sin(now / 160)) : 0, k = Math.max(f.sting * 0.55, weak);
   if (k < 0.02) return;
-  const x = v.x + v.w / 2, y = v.y + v.h / 2, r = Math.hypot(v.w, v.h) / 2, q = g.createRadialGradient(x, y, r * 0.5, x, y, r);
-  q.addColorStop(0, 'rgba(255,45,110,0)'); q.addColorStop(1, 'rgba(255,45,110,' + k.toFixed(3) + ')');
-  g.fillStyle = q; g.fillRect(v.x, v.y, v.w, v.h);
+  g.save(); g.translate(v.x, v.y); g.globalAlpha = Math.min(1, k);
+  drape('sting', v.w, v.h, () => {
+    const x = v.w / 2, y = v.h / 2, r = Math.hypot(v.w, v.h) / 2, q = g.createRadialGradient(x, y, r * 0.5, x, y, r);
+    q.addColorStop(0, 'rgba(255,45,110,0)'); q.addColorStop(1, 'rgba(255,45,110,1)');
+    g.fillStyle = q; g.fillRect(0, 0, v.w, v.h);
+  });
+  g.restore();
 }
 // Everything that answers "did I hit, who is hitting me, what is about to go off".
 function drawFight(v, f, sx, sy, now) {
@@ -6987,13 +7251,11 @@ function drawFeed(y0) {
   const slim = W < 480, size = slim ? 11 : 12.5, rh = slim ? 21 : 25, team = rules.mode === 'team';
   feed.slice(0, H < 480 ? 3 : 5).forEach((f, i) => {
     const come = calm ? 1 : ease(clamp(f.t / 0.2, 0, 1)), y = y0 + rh / 2 + i * (rh + 4), cells = [];
-    const words = (text, s, color) => { g.font = '800 ' + s + 'px ' + FONT; cells.push([g.measureText(text).width + 6, (x) => plain(text, x, y + 0.5, s, 'left', color)]); };
+    const words = (text, s, color) => { cells.push([wideOf(text, s) + 6, (x) => plain(text, x, y + 0.5, s, 'left', color)]); };
     // Your own name is white on pink here as well, just like on the scoreboard
     const who = (o) => {
       cells.push([rh - 2, (x) => g.drawImage(o.img, x, y - (rh - 5) / 2, rh - 5, rh - 5)]);
-      const name = short(o.name, slim ? 8 : 14);
-      g.font = '800 ' + size + 'px ' + FONT;
-      const wide2 = g.measureText(name).width;
+      const name = short(o.name, slim ? 8 : 14), wide2 = wideOf(name, size);
       if (o.mine) cells.push([wide2 + 14, (x) => { roundBox(x, y - size * 0.75, wide2 + 9, size * 1.5, size * 0.75); g.fillStyle = team && o.team ? '#2f6fd0' : '#d92c7a'; g.fill(); plain(name, x + 4.5, y + 0.5, size, 'left', '#ffffff'); }]);
       else words(name, size, team ? (o.team ? '#2f6fd0' : '#d92c7a') : INK);
     };
@@ -7071,6 +7333,7 @@ function drawOverlay() {
     if (!s) continue;
     g.globalAlpha = 0.28; disc(s.ox, s.oy, STICK, INK); g.globalAlpha = 0.9; disc(s.x, s.y, 22, '#fff'); heartPath(s.x, s.y, 9); g.fillStyle = HOT; g.fill(); g.globalAlpha = 1;
   }
+  if (setup.fps) { const text = pace.text || 'Counting...'; pill(text, 10 + inset.l + wideOf(text, 11) / 2 + 9, H - 18, 11, '#8f2560'); }
 }
 
 // ---------- Menu ----------
@@ -7387,7 +7650,7 @@ function markArenas() { for (const b of $('arenas').children) b.setAttribute('ar
 // A small picture of a whole arena, painted by the same code as the real thing.
 function arenaPic(m) {
   const c = blank(448, 252), s = Math.max(448 / m.W, 252 / m.H), w = 448 / s, h = 252 / s, cam = { x: (m.W - w) / 2, y: (m.H - h) / 2, s }, was = [map, lite, paintK];
-  lite = true; paintK = s; setMap(m);
+  lite = posing = true; paintK = s; setMap(m);
   try {
     paint(c.getContext('2d'), 0, 0, 448, 252, () => {
       if (m.race) { drawRace(448, 252, null, 5200); return; }
@@ -7399,13 +7662,15 @@ function arenaPic(m) {
       g.fillStyle = q; g.fillRect(0, 0, 448, 252); stamp(215, 150, 170, 150, '#ff9a3d', 0.4, true);
       for (const [x, y, r] of [[70, 74, 5], [378, 104, 6]]) for (const k of [-1, 1]) { disc(x + k * r * 1.8, y, r, '#ffd23f'); disc(x + k * r * 1.8, y, r * 0.35, '#1a0818'); }
     });
-  } finally { lite = was[1]; paintK = was[2]; setMap(was[0]); }
+  } finally { posing = false; lite = was[1]; paintK = was[2]; setMap(was[0]); }
   return c;
 }
 // The camera settings on the pause card
 function buildCam() {
   chips($('o-cam'), [[0, 'Close'], [1, 'Normal'], [2, 'Wide']], setup.cam, (n) => { setup.cam = n; keep(); layout(); for (const v of views) aimCamera(v, 0); });
   chips($('o-shake'), [[true, 'On'], [false, 'Off']], setup.shake, (on) => { setup.shake = on; keep(); });
+  chips($('o-pic'), [[0, 'By itself'], [1, 'Best'], [2, 'Fastest']], setup.pic, (n) => { setup.pic = n; keep(); firstQuality(); });
+  chips($('o-fps'), [[true, 'On'], [false, 'Off']], setup.fps, (on) => { setup.fps = on; keep(); });
 }
 function buildMatch() {
   const help = () => {
@@ -7597,10 +7862,11 @@ function drawTitle(now) {
 }
 
 // ---------- Main loop ----------
-function step(dt, now) {
+// muse: the time since the rivals last made up their minds. They do that once a frame, in the first of its two steps.
+function step(dt, now, muse) {
   if (!hosting()) { followHost(dt, now); return; }
   for (const f of fighters) {
-    if (f.human >= 0) { steer(f, now); if (mode !== 'play' && !net.on) return; } else if (f.bot) { if (map.race) thinkRace(f, dt); else think(f, dt); }
+    if (f.human >= 0) { steer(f, now); if (mode !== 'play' && !net.on) return; } else if (f.bot) { if (map.race) thinkRace(f, dt); else if (muse) think(f, muse); }
   }
   if (map.race) { moveRace(dt); return; }
   for (const f of fighters) updateFighter(f, dt);
@@ -7629,11 +7895,14 @@ function ageBits(dt) {
   shake = Math.max(0, shake - dt * 26);
 }
 function draw(now) {
-  g = main;
+  g = main; frameNo++;
   if (mode === 'menu') {
+    // On a slow device the background behind the menu, which only drifts, is painted every other frame
+    const back = redraw || quality === 0 || frameNo % 2 === 0;
+    redraw = false;
     const s = Math.max(0.2, Math.sqrt(W * H / 700000)), w = W / s, h = H / s;
     const cam = { x: hold((calm ? 0.3 : 0.5 + Math.sin(now / 16000) * 0.5) * (WW - w), w, WW), y: hold(GH - h - 60, h, GH), s };
-    paint(main, 0, 0, W, H, () => drawScene(W, H, cam, now));
+    if (back) paint(main, 0, 0, W, H, () => drawScene(W, H, cam, now));
     drawPreview(now);
     if ($('menu').scrollTop < 240) drawTitle(now);
     return;
@@ -7656,19 +7925,57 @@ function tick(now) {
   ambience();
   if (mode === 'menu') { if (song !== THEME) playTheme(); music(); }
   if (dt <= 0 || !running()) return;
-  for (let i = 0; i < 2 && running(); i++) step(dt / 2, now);
+  for (let i = 0; i < 2 && running(); i++) step(dt / 2, now, i ? 0 : dt);
   ageBits(dt);
   for (const v of views) aimCamera(v, dt);
   roomSend(dt);
   music();
 }
-let frameAt = 0, slowness = 16;
+// ----- Keeping up: 60 frames a second -----
+// While somebody plays, the time between frames is looked at fifty at a time. Twice in a row too slow and the picture goes one step
+// down in QUALITY, a good while without trouble and it tries one step up again. goal: the time a frame may take, wait: how many
+// lots to let go by after a change, need: how many good lots before trying the next step up, first: how slow it was on top.
+const pace = { gaps: [], busy: 0, goal: 16.7, wait: 1, slow: 0, good: 0, need: 14, tried: 99, first: 0, text: '' };
+function firstQuality() {
+  const was = load('level', 0);
+  Object.assign(pace, { gaps: [], busy: 0, goal: 16.7, wait: 1, slow: 0, good: 0, need: 14, tried: 99, first: 0 });
+  setQuality(setup.pic === 1 ? 0 : setup.pic === 2 ? 3 : [0, 1, 2, 3].includes(was) ? was : 0);
+}
+function newQuality(n) { setQuality(n); save('level', Math.min(3, quality)); pace.wait = 1; pace.slow = pace.good = 0; }
+// gap: since the frame before, work: how long the game itself was busy with that one.
+function keepPace(gap, work) {
+  const p = pace;
+  if (mode !== 'play') { p.gaps.length = p.busy = 0; p.wait = 1; return; }
+  if (gap <= 0 || gap > 250) return; // the page was out of sight
+  p.gaps.push(gap); p.busy += work;
+  if (p.gaps.length < 50) return;
+  const list = p.gaps.sort((a, b) => a - b), mean = list.slice(2, 48).reduce((s, x) => s + x, 0) / 46, quick = list[5], busy = p.busy / 50;
+  p.text = Math.round(1000 / mean) + ' frames a second, longest ' + Math.round(list[49]) + ' ms' + (dpr < sharp - 0.01 ? ', picture at ' + Math.round(dpr / sharp * 100) + '%' : '');
+  p.gaps = []; p.busy = 0; p.tried++;
+  if (p.wait > 0) { p.wait--; return; }
+  if (setup.pic) return;
+  if (mean < p.goal * 0.8) p.goal = 16.7;
+  if (mean <= p.goal * 1.08) {
+    p.slow = 0;
+    if (quality > 0 && ++p.good >= p.need) { newQuality(quality - 1); p.tried = 0; }
+    return;
+  }
+  p.good = 0;
+  if (++p.slow < 2 && mean < p.goal * 1.5) return;
+  if (p.tried < 12) p.need = Math.min(400, p.need * 2); // the step up was too much: wait longer before the next try
+  if (quality === 0) p.first = mean;
+  if (quality < QUALITY.length - 1) { newQuality(quality + 1); return; }
+  // Nothing helped, even the quickest frames are slow and the game itself has time to spare: then the screen shows no more than this
+  // (a power saver, for one), and there is no reason to go without a good picture.
+  if (p.first && mean > p.first * 0.9 && quick > p.goal * 1.1 && busy < p.goal * 0.5) { p.goal = mean; p.first = 0; newQuality(0); }
+}
+let frameAt = 0, workT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  // On a device that cannot keep up, the costly light and shadow is switched off for good.
-  const gap = now - frameAt; frameAt = now;
-  if (gap > 0 && gap < 200 && !lite) { slowness += (gap - slowness) * 0.015; if (slowness > 36) { lite = true; tileKey = ''; } }
+  const gap = now - frameAt, began = performance.now(); frameAt = now;
+  keepPace(gap, workT);
   tick(now); draw(now);
+  workT = performance.now() - began;
 }
 
 // ---------- Online play ----------
@@ -8118,7 +8425,7 @@ say(HINT);
 chips($('tabs'), PAGES, 'you', showPage);
 buildWho(); buildMatch(); buildCam(); buildMix(); buildTal(); buildGuns(); buildGrid(); buildDress(); buildHelp(); showPage('you');
 playTheme(); soundLabel(); thumbs();
-resize();
+firstQuality(); resize();
 requestAnimationFrame(frame);
 loadCustoms().catch(() => {}).then(openLink); // after the pictures, so an emote of your own can come along
 </script>
