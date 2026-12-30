@@ -134,6 +134,13 @@
   #netMsg { color: #b8225f; overflow-wrap: anywhere; }
   #roomNote { font-size: 14px; overflow-wrap: anywhere; }
   #onlineBtn { background: linear-gradient(#b46be0, #9040c0 55%, #7a2fa8); text-shadow: 0 1px 2px #4e1a70; padding: 10px 28px; }
+  #slotBtn { background: linear-gradient(#ffe99a, #ffc93d 55%, #f0a92a); color: var(--ink); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6); padding: 10px 28px; }
+  #slotArt { display: block; width: min(100%, max(240px, 58vh)); height: auto; cursor: pointer; touch-action: manipulation; }
+  #slotSay { font-weight: 800; min-height: 1.35em; }
+  #slotPays { padding-bottom: 10px; }
+  #slotPays .helprow { text-align: left; }
+  .guns button.locked { background: #f0e4ff; }
+  .guns button.locked canvas { opacity: 0.4; }
   #playBtn { animation: throb 1.62s ease-in-out infinite; }
 
   #menu { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; padding: calc(4px + env(safe-area-inset-top)) 14px 0; }
@@ -161,6 +168,8 @@
     #pvSay b { font-size: 16px; }
     .sheet .go { gap: 6px; padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
     .sheet .go .big { flex: 1 1 40%; padding: 7px 8px !important; font-size: 20px; }
+    .sheet .go #onlineBtn, .sheet .go #slotBtn { flex: 1 1 24%; padding: 7px 2px !important; font-size: 17px; }
+    .sheet .go #onlineBtn small, .sheet .go #slotBtn small { font-size: 11px; }
     .tell { gap: 4px; }
     .tile { font-size: 12px; }
     .tile small { display: none; }
@@ -363,7 +372,7 @@
       </div>
     </div>
     <div class="go">
-      <button id="playBtn" class="big" type="button">Play<small id="playSay"></small></button><button id="onlineBtn" class="big" type="button">Online<small>with friends</small></button>
+      <button id="playBtn" class="big" type="button">Play<small id="playSay"></small></button><button id="onlineBtn" class="big" type="button">Online<small>with friends</small></button><button id="slotBtn" class="big" type="button">Slots<small id="slotCoins"></small></button>
     </div>
   </div>
   <button id="menuSound" class="soft" type="button">Sound: on</button>
@@ -388,6 +397,18 @@
       </div>
     </div>
     <button id="onlineBack" class="soft" type="button">Back</button>
+  </div>
+</div>
+
+<div id="slotPop" class="pop" hidden>
+  <div class="card" role="dialog" aria-labelledby="slotTitle">
+    <h2 id="slotTitle" class="sr">Slot machine</h2>
+    <canvas id="slotArt" width="720" height="560" aria-hidden="true"></canvas>
+    <p id="slotSay" aria-live="polite"></p>
+    <button id="wearBtn" class="soft" type="button" hidden>Wear it now</button>
+    <button id="spinBtn" class="big" type="button">Spin<small>30 coins</small></button>
+    <details class="more"><summary>What can I win?</summary><div id="slotPays"></div></details>
+    <button id="slotBack" class="soft" type="button">Back</button>
   </div>
 </div>
 
@@ -1413,6 +1434,15 @@ const HATS = [
   { name: 'Strawberry cap', draw() { g.beginPath(); g.moveTo(-19, -9); g.quadraticCurveTo(-18, -34, 0, -35); g.quadraticCurveTo(18, -34, 19, -9); g.quadraticCurveTo(0, -15, -19, -9); g.closePath(); ink('#ff3d5e', -35, -9); for (const [x, y] of [[-11, -18], [-4, -25], [5, -20], [12, -17], [8, -28]]) disc(x, y, 1.3, '#ffe9a8'); poly([[-8, -33], [0, -37], [8, -33], [3, -31], [0, -27], [-3, -31]], '#4fbf6a'); } },
   { name: 'Lucky sprout', draw(o) { const w = clamp(o.sw * 0.8, -5, 5); g.beginPath(); g.moveTo(0, -18); g.quadraticCurveTo(0, -26, w, -31); tube(5, '#5fbf5a'); oval(w - 7, -34, 8, 4.4, '#7fdc6a', 0.4); oval(w + 7, -34, 8, 4.4, '#7fdc6a', -0.4); } },
   { name: 'Just the emote', draw() {} },
+  // From here on they are prizes: only the slot machine gives them, see FIRST_PRIZE
+  { name: 'Cherry on top', draw(o) { const w = clamp(o.sw * 0.4, -3, 3); oval(0, -17, 17, 6, '#ffffff'); oval(w * 0.4, -23, 12, 5.4, '#fff0f7'); oval(w * 0.7, -28, 7, 4.4, '#ffffff'); g.beginPath(); g.moveTo(w, -37); g.quadraticCurveTo(w + 1, -43, w + 6, -45); tube(3.4, '#5fbf5a'); dot(w, -35, 5.6, '#ff3d5e'); disc(w - 1.8, -37, 1.4, '#ffffff'); } },
+  { name: 'Unicorn horn', draw(o) { for (const [x, y, c] of [[18, -5, '#7fd8ff'], [14, -13, '#c9a7ff'], [7, -18, '#ff8fc0']]) dot(-o.fc * x, y, 6.4, c); const x = o.fc * 5; poly([[x - 5, -16], [x + 5, -16], [x + o.fc * 3, -44]], '#ffd23f'); g.strokeStyle = '#c98a1a'; g.lineWidth = 1.5; g.beginPath(); for (const [y, r] of [[-22, 3.6], [-28, 2.6], [-34, 1.7]]) { g.moveTo(x + o.fc - r, y + 1.5); g.lineTo(x + o.fc * 1.4 + r, y - 1.5); } g.stroke(); } },
+  { name: 'Doughnut hat', draw() { g.beginPath(); g.ellipse(0, -20, 14, 6, 0, 0, TAU); tube(13, '#ff8fc0'); for (const [x, y, c] of [[-15, -20, '#ffe27a'], [-9, -15, '#ffffff'], [0, -13.5, '#7fd8ff'], [9, -15, '#ffe27a'], [15, -20, '#ffffff'], [-6, -26, '#8ff0c8'], [7, -26, '#7fd8ff']]) disc(x, y, 1.5, c); } },
+  { name: 'Rainbow mohawk', draw(o) { const w = clamp(o.sw * 0.05, -0.3, 0.3); ['#ff5f7a', '#ff9a3d', '#ffd23f', '#5fcf7a', '#5fb4f5'].forEach((c, i) => oval((i - 2) * 7, [-20, -26, -28, -26, -20][i], 4.8, 11, c, (i - 2) * 0.26 + w)); } },
+  { name: 'Disco ball', draw(o) { dot(0, -29, 13, '#c9d4ff'); g.save(); g.beginPath(); g.arc(0, -29, 12, 0, TAU); g.clip(); g.strokeStyle = 'rgba(90,60,140,0.5)'; g.lineWidth = 1.1; g.beginPath(); for (const y of [-36, -29, -22]) { g.moveTo(-13, y); g.lineTo(13, y); } for (const r of [3.5, 9]) { g.moveTo(r, -29); g.ellipse(0, -29, r, 13, 0, 0, TAU); } g.stroke(); const n = calm ? 0 : Math.floor(o.a.t * 5); for (let i = 0; i < 4; i++) disc([-7, 5, -2, 8][(i + n) % 4], [-33, -26, -21, -35][i], 2.2, ['#ff8fc0', '#ffe27a', '#8ff0c8', '#ffffff'][(i + n) % 4]); g.restore(); } },
+  { name: 'Teapot', draw(o) { const f = o.fc; g.beginPath(); g.arc(-f * 14, -24, 6, 0, TAU); tube(4, '#ffffff'); poly([[f * 10, -20], [f * 22, -33], [f * 25, -30], [f * 12, -15]], '#a9d8ff'); oval(0, -23, 14, 10, '#a9d8ff'); oval(0, -32, 7.5, 3, '#ffffff'); dot(0, -36, 2.8, '#ff5fa2'); heartPath(0, -23, 4.4); g.fillStyle = '#ff5fa2'; g.fill(); } },
+  { name: 'Baby Fluffle', draw(o) { for (const k of [-1, 1]) oval(k * 13, -15, 6, 3.4, '#fff0dc', k * 0.5); oval(0, -25, 14, 11, '#fff4e6'); for (const k of [-1, 1]) { disc(k * 5 + o.fc, -26, 2.7, '#2b1b2e'); disc(k * 5 + o.fc - 0.9, -27, 0.9, '#ffffff'); disc(k * 9 + o.fc, -21.5, 1.9, '#ffb3cd'); } heartPath(o.fc, -22, 2.2); g.fillStyle = '#ff5f8f'; g.fill(); bow(-o.fc * 8, -35, 4.4, o.trim); } },
+  { name: 'Jackpot crown', draw() { stamp(0, -28, 32, 26, '#ffd23f', 0.6); poly([[-17, -13], [-22, -36], [-11, -26], [0, -45], [11, -26], [22, -36], [17, -13]], '#ffc93d'); part(-17.5, -17, 35, 6, '#ff5fa2', 2.4); for (const [x, y] of [[-22, -37], [0, -46], [22, -37]]) dot(x, y, 3, '#ffffff'); heartPath(0, -26, 5); ink('#ff2e6e', -31, -21); } },
 ];
 const chest = (fill) => { g.beginPath(); g.moveTo(-7, 0); g.lineTo(-8, -11); g.quadraticCurveTo(0, -16, 8, -11); g.lineTo(7, 0); g.closePath(); ink(fill, -14, 0); };
 const shorts = (o, fill) => poly([[-8, -4], [8, -4], [9.5 + o.sw * 0.25, 5], [1.4, 5.5], [0, 1.5], [-1.4, 5.5], [-9.5 + o.sw * 0.25, 5]], fill);
@@ -1488,6 +1518,19 @@ function readFit(v) {
     a: (q[3] || '')[0] === 'p' ? twoParts(q[3].slice(1).split('-').map((s) => parseInt(s, 10))) : [] };
 }
 const randomFit = () => ({ h: Math.floor(Math.random() * HATS.length), b: Math.floor(Math.random() * OUTFITS.length), c: Math.floor(Math.random() * PAINTS.length), a: twoParts(shuffle(PARTS.map((_, i) => i))) });
+
+// ---------- Candy coins ----------
+// Every pop pays POP_COINS, on every level and in rooms too. One purse for this device, shared by everybody on the screen, kept for good and
+// spent on the slot machine in the menu (see "The slot machine"). c: coins, p: a bit for every prize hat won, m: spins since the last hat.
+const FIRST_PRIZE = 10, POP_COINS = 10, SPIN_COST = 30, LUCKY_AT = 10;
+const purse = (() => {
+  const was = load('purse', null), num = (v, top) => clamp(Math.floor(Number(v) || 0), 0, top);
+  return was && typeof was === 'object' ? { c: num(was.c, 1e9), p: num(was.p, (1 << (HATS.length - FIRST_PRIZE)) - 1), m: num(was.m, LUCKY_AT - 1) } : { c: SPIN_COST * 3, p: 0, m: 0 }; // three spins to begin with
+})();
+const keepPurse = () => save('purse', purse);
+const hasHat = (n) => n < FIRST_PRIZE || (purse.p >> (n - FIRST_PRIZE) & 1) === 1;
+const myHats = () => HATS.map((_, n) => n).filter((n) => hasHat(n)), hatsLeft = () => HATS.map((_, n) => n).filter((n) => !hasHat(n));
+let coinsWon = 0; // on this level, for the scoreboard after it
 
 // ---------- Gadgets: one at a time, switched with one press ----------
 // n: how many you start with, 0 for a gadget that never runs out but has to rest for `rest` seconds. New ones go at the END.
@@ -2040,6 +2083,11 @@ const sfx = {
   // The dig: one stab of a spade, harder and brighter the deeper it is, and sweeties dropping into your bag, higher every time
   dig(x, y, L) { const v = near(x, y), q = v * v; if (q < 0.12) return; hiss(0.05, 520 + L * 330, 0.12 * q, { type: 'bandpass', q: 1.2 }); thump(200 + L * 12, 115, 72, 0.07, 0.15 * q); if (L > 3) tone(1000 + L * 170, 800 + L * 120, 0.04, 'triangle', 0.03 * q); },
   sweetie(k) { const f = 659 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24][Math.min(10, k)] / 12); tone(f, f * 1.01, 0.08, 'triangle', 0.07); tone(f * 2, f * 2, 0.05, 'sine', 0.025, 0.02); },
+  // The slot machine: the lever, a reel rattling by, a reel that stops (n: which), and a win (n: 0 small to 4 the jackpot)
+  lever() { hiss(0.16, 700, 0.13, { type: 'bandpass', q: 1.2, to: 2600 }); clack(0.1, 1300, 0.11); tone(260, 180, 0.12, 'triangle', 0.07); },
+  rattle() { hiss(0.014, 2700, 0.055, { type: 'bandpass', q: 4 }); },
+  reel(n) { const f = [523, 659, 784][n] || 523; thump(220, 120, 75, 0.12, 0.24); tone(f, f * 1.01, 0.14, 'triangle', 0.09); },
+  win(n) { [523, 659, 784, 1047, 1319, 1568, 2093].slice(0, 3 + n).forEach((f, i) => { tone(f, f * 1.01, 0.22, 'triangle', 0.1, i * 0.07, true); if (n > 1) tone(f * 2, f * 2, 0.12, 'sine', 0.03, 0.03 + i * 0.07, true); }); if (n > 1) thump(120, 70, 45, 0.35, 0.26); if (n > 2) for (let i = 0; i < 12; i++) tone(rand(1800, 3000), 2400, 0.05, 'sine', 0.035, 0.5 + i * 0.06); },
   // The race: beeps before the start, a checkpoint, the finish
   beep(last) { tone(last ? 1047 : 523, last ? 1047 : 523, last ? 0.5 : 0.16, 'triangle', 0.13, 0, true); },
   gate() { [659, 880, 1319].forEach((f, i) => tone(f, f * 1.01, 0.18, 'triangle', 0.09, i * 0.06, true)); },
@@ -2551,7 +2599,7 @@ function beginRound() {
   if (map.worn) mend();
   for (const l of map.lamps) l.lit = 0;
   hushAll(); newTune(); hushHerald(); beatWas = 0; beatSay = null; thumbs();
-  clock = 0; itemT = 6; gearT = 2.5; bladeT = 4; ending = -1; breakT = 0; teamScore = [0, 0]; shake = 0; loot = 0;
+  clock = 0; itemT = 6; gearT = 2.5; bladeT = 4; ending = -1; breakT = 0; teamScore = [0, 0]; shake = 0; loot = 0; coinsWon = 0;
   for (const t of map.turrets) { t.user = null; t.u.ammo = TURRET.mag; }
   for (const s of map.spots) { s.item = null; s.t = rand(0.5, 3); }
   freshToys();
@@ -2589,12 +2637,13 @@ function setMode(m) {
   roomNote();
   if (m === 'pause' && !net.on) chips($('joinRow'), [[1, '1'], [2, '2'], [3, '3'], [4, '4']], rules.n, setPlayers);
   if (m === 'pause') fillPause();
+  if (m === 'menu') markPurse(); else closeSlots();
   if (m === 'menu') { breakT = 0; hushAll(true); fighters = []; shots = []; items = []; bits = []; feed = []; nums = []; jellies = []; raceShots = []; seal = null; freshPit(1); setMap(MAPS[setup.map]); for (const t of map.turrets) t.user = null; freshToys(); hushHerald(); playTheme(); titleAt = 0; }
 }
 // The top of the pause card: where you are and how it is going, and every accessory you picked with what it does.
 function fillPause() {
   const list = standings(), people = fighters.filter((f) => f.human >= 0), bag = $('bagList');
-  $('pauseNow').textContent = map.name + '. ' + people.map((f) => (rules.n > 1 ? 'P' + (f.human + 1) : 'You') + ': ' + nth(list.indexOf(f) + 1) + ' of ' + list.length + (map.race ? '' : map.dig ? ', ' + bigNum(f.score) + ' sweeties, ' + spoons[f.human] + ' golden spoons' : ', ' + f.score + (f.score === 1 ? ' pop' : ' pops'))).join('. ');
+  $('pauseNow').textContent = map.name + '. ' + people.map((f) => (rules.n > 1 ? 'P' + (f.human + 1) : 'You') + ': ' + nth(list.indexOf(f) + 1) + ' of ' + list.length + (map.race ? '' : map.dig ? ', ' + bigNum(f.score) + ' sweeties, ' + spoons[f.human] + ' golden spoons' : ', ' + f.score + (f.score === 1 ? ' pop' : ' pops'))).join('. ') + '. ' + bigNum(purse.c) + ' candy coins for the slot machine in the menu.';
   bag.textContent = '';
   let n = 0;
   for (const f of people) for (const e of bagOf(f)) {
@@ -2637,7 +2686,7 @@ function finish() {
     return;
   }
   $('overTitle').textContent = title;
-  $('overSay').textContent = levelName(MAPS.indexOf(map)) + (rules.mode === 'team' && !map.race ? '. Pink ' + tally(teamScore[0]) + ', Blue ' + tally(teamScore[1]) : '');
+  $('overSay').textContent = levelName(MAPS.indexOf(map)) + (rules.mode === 'team' && !map.race ? '. Pink ' + tally(teamScore[0]) + ', Blue ' + tally(teamScore[1]) : '') + (coinsWon ? '. You earned ' + coinsWon + ' candy coins' : '');
   const board = $('board');
   board.textContent = '';
   const row = (cells, tag, mine) => {
@@ -2750,9 +2799,11 @@ function popFx(f, from, how) {
   from.streak++; from.multi = from.multiT > 0 ? from.multi + 1 : 1; from.multiT = 3.5;
   from.an.cheer = 0.9;
   if (from.human < 0) return;
+  // Every device pays its own people, so this works for guests in a room as well
+  purse.c += POP_COINS; coinsWon += POP_COINS; keepPurse();
   speak(from, 'pop', 0.75);
   from.popMark = 0.45; from.mark = 0; from.markOn = f;
-  from.call = { t: 0, a: 'You popped ' + f.name, b: from.multi < 2 && from.streak > 2 && !STREAKS[from.streak] ? from.streak + ' in a row!' : '' }; // the big moments belong to the narrator
+  from.call = { t: 0, a: 'You popped ' + f.name + (rules.n > 2 ? '' : '   +' + POP_COINS + ' coins'), b: from.multi < 2 && from.streak > 2 && !STREAKS[from.streak] ? from.streak + ' in a row!' : '' }; // the big moments belong to the narrator
   sfx.popped(from.multi);
 }
 function boomFx(x, y, rad) {
@@ -4911,6 +4962,12 @@ addEventListener('keydown', (e) => {
   if (!$('onlinePop').hidden) {
     if (e.code === 'Escape') $('onlineBack').click();
     else if (e.code === 'Enter' && !e.repeat && e.target && e.target.tagName === 'INPUT') { e.preventDefault(); $(cleanCode($('codeIn').value) ? 'joinBtn' : 'makeBtn').click(); }
+    return;
+  }
+  if (!$('slotPop').hidden) {
+    const go = ['Enter', 'NumpadEnter', 'Space'].includes(e.code);
+    if (e.code === 'Escape') closeSlots();
+    else if (go && (e.repeat || !onButton)) { e.preventDefault(); if (!e.repeat) spin(); } // holding the key down never spends coins
     return;
   }
   if (e.target && e.target.tagName === 'INPUT' && e.code !== 'Escape') return;
@@ -8473,7 +8530,7 @@ function drawResults(now) {
   panel(x, y, w, h, 22, '#ffb3d4'); g.save(); roundBox(x, y, w, h, 22); g.clip(); g.fillStyle = '#d92c7a'; g.fillRect(x, y, w, 52); g.fillStyle = 'rgba(255,255,255,0.14)'; for (let k = -2; k < w / 34; k++) { g.beginPath(); g.moveTo(x + k * 34, y + 52); g.lineTo(x + k * 34 + 52, y); g.lineTo(x + k * 34 + 69, y); g.lineTo(x + k * 34 + 17, y + 52); g.fill(); } g.restore();
   g.lineJoin = 'round'; for (const k of [-1, 1]) bow(mid + k * (w / 2 - 6), y + 6, 15, HOT);
   { const ts = Math.round(clamp(w / 18, 17, 25)); plain(cutTo(roundTitle || 'Match over!', w - 40, ts), mid, y + 20, ts, 'center', '#ffffff'); }
-  plain(cutTo(levelName(MAPS.indexOf(map)) + (team && !map.race ? '   Pink ' + tally(teamScore[0]) + ' : ' + tally(teamScore[1]) + ' Blue' : ''), w - 24, 12), mid, y + 40, 12, 'center', '#ffd9ea');
+  plain(cutTo(levelName(MAPS.indexOf(map)) + (team && !map.race ? '   Pink ' + tally(teamScore[0]) + ' : ' + tally(teamScore[1]) + ' Blue' : '') + (coinsWon ? '   +' + coinsWon + ' coins' : ''), w - 24, 12), mid, y + 40, 12, 'center', '#ffd9ea');
   const c1 = x + w - (slim ? 92 : 134), c2 = x + w - (slim ? 48 : 72), c3 = x + w - 20, cy0 = y + 64;
   plain(map.race ? 'Time' : map.dig ? 'Sweeties' : 'Pops', c1, cy0, 10.5, 'center', '#a0708f'); plain(map.race ? 'Way' : map.dig ? 'Depth' : slim ? 'Out' : 'Popped', c2, cy0, 10.5, 'center', '#a0708f'); plain(slim ? 'Won' : 'Wins', c3, cy0, 10.5, 'center', '#a0708f');
   rows.forEach((f, i) => {
@@ -8783,7 +8840,7 @@ function shuffleLook() {
   if (free('tal')) p.tal = randomTal(POINTS);
   partNews = '';
   setFit((t) => {
-    if (free('head')) t.h = r.h;
+    if (free('head')) t.h = pick(myHats());
     if (free('body')) t.b = r.b;
     if (free('color')) t.c = r.c;
     t.a = twoParts(t.a.filter((k) => !at(k)).concat(r.a.filter(at)));
@@ -8877,7 +8934,7 @@ function flick(dir) {
   const p = setup.players[editing], turn = (list, now) => list[(list.indexOf(now) + dir + list.length) % list.length], count = (n) => Array.from({ length: n }, (_, i) => i);
   if ($('pvNext').disabled) return;
   if (sub === 'emote') choose(turn(allSkins(), skinOf(editing)));
-  else if (sub === 'head') setFit((t) => { t.h = turn(count(HATS.length), t.h); });
+  else if (sub === 'head') setFit((t) => { t.h = turn(myHats(), t.h); });
   else if (sub === 'body') setFit((t) => { t.b = turn(count(OUTFITS.length), t.b); });
   else if (sub === 'color') setFit((t) => { t.c = turn(count(PAINTS.length), t.c); });
   else if (slotNow()) {
@@ -8909,7 +8966,9 @@ function buildDress() {
     const b = document.createElement('button'), c = blank(150, 126), n = i + (from || 0);
     b.type = 'button'; b.append(c, o.name);
     if (kind === 'a') { const tip = document.createElement('small'); tip.textContent = o.tip; b.append(tip); }
+    if (kind === 'h' && n >= FIRST_PRIZE) b.append(document.createElement('small')); // whether it is won yet, see markDress
     b.addEventListener('click', () => {
+      if (kind === 'h' && !hasHat(n)) { openSlots(HATS[n].name + ' is a prize hat. Three bows win one!'); return; }
       if (kind === 'a') setPart(slotNow(), b.getAttribute('aria-pressed') === 'true' ? -1 : n); else setFit((t) => { t[kind] = n; });
       audio(); sfx.click();
     });
@@ -8938,6 +8997,7 @@ function markDress() {
     if (kind !== open) continue;
     if (kind === 'a') b.hidden = n >= 0 && PARTS[n].slot !== slot; // only what fits the open slot
     if (b.hidden) continue;
+    if (kind === 'h' && n >= FIRST_PRIZE) { b.classList.toggle('locked', !hasHat(n)); b.lastElementChild.textContent = hasHat(n) ? 'Prize hat' : 'Win it on the slots'; }
     b.setAttribute('aria-pressed', String(kind !== 'a' ? t[kind] === n : n < 0 ? !t.a.some((k) => PARTS[k].slot === slot) : t.a.includes(n)));
     const f = makeFighter(skin, -2, 0, MAINS[0], SIDES[0]), x = c.getContext('2d');
     f.bare = true; f.on = true; f.color = skin.color; f.fit = kind === 'h' ? { h: n, b: t.b, c: t.c, a: [] } : kind === 'b' ? { h: 9, b: n, c: t.c, a: [] } : { h: 9, b: t.b, c: t.c, a: n < 0 ? [] : [n] };
@@ -8954,6 +9014,153 @@ function markDress() {
     b.prepend(s);
   });
 }
+
+// ----- The slot machine -----
+// Opened from the menu. A spin costs SPIN_COST candy coins. What comes out is drawn first, with the chances in WINS, which the card under the
+// machine shows too; the reels then roll to it. Everything is paid and saved the moment the lever goes, so leaving halfway loses nothing.
+// The coins cannot be bought and are worth nothing outside the game. Keep it that way.
+const REEL_ART = [
+  () => { g.beginPath(); g.moveTo(-9, 2); g.quadraticCurveTo(-5, -13, 4, -18); g.moveTo(10, 0); g.quadraticCurveTo(9, -11, 4, -18); tube(4.4, '#5fbf5a'); dot(-9, 9, 10, '#ff3d5e'); dot(10, 7, 10, '#ff3d5e'); disc(-12.5, 5.5, 2.4, '#ffffff'); disc(6.5, 3.5, 2.4, '#ffffff'); oval(11, -18, 8, 4, '#7fdc6a', 0.3); },
+  () => { g.beginPath(); g.moveTo(-8, 21); g.lineTo(-8, -9); g.arc(2, -9, 10, Math.PI, 0); g.lineTo(12, -4); tube(12, '#ffffff'); g.save(); g.lineCap = 'butt'; g.setLineDash([6, 6]); g.strokeStyle = '#ff3d5e'; g.lineWidth = 8.4; g.stroke(); g.restore(); },
+  () => { g.scale(1.8, 1.8); cupcake(0, 3); },
+  () => bow(0, 0, 17, HOT),
+  () => { star(0, 1, 23, '#ffcf3f'); disc(-5, -1, 2.4, INK); disc(5, -1, 2.4, INK); g.beginPath(); g.arc(0, 2, 4.4, 0.3, Math.PI - 0.3); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); },
+  () => { const s = newSeal(0, 0); s.face = s.a.turn = 1; s.a.lx = 0.4; g.translate(-1, 21); g.scale(0.66, 0.66); drawSeal(s, 0); },
+];
+const reelPic = (n) => cached('reel' + n, -27, -27, 54, 54, 4, REEL_ART[n]);
+// s: the picture that has to come up three times (-1: any two the same), p: the chance, coins: what it pays. hat: a prize hat, and the coins only
+// once every hat is won. On average a spin pays back a little less than it costs, also with every hat in the wardrobe. big: how much fuss.
+const WINS = [
+  { s: 5, p: 0.005, coins: 1000, big: 4, name: 'Three Fluffles', say: 'JACKPOT! Three Fluffles!' },
+  { s: 4, p: 0.007, coins: 400, big: 3, name: 'Three stars', say: 'Three stars!' },
+  { s: 3, p: 0.06, coins: 60, big: 3, hat: true, name: 'Three bows', say: 'Three bows!' },
+  { s: 2, p: 0.02, coins: 200, big: 2, name: 'Three cupcakes', say: 'Three cupcakes!' },
+  { s: 1, p: 0.06, coins: 90, big: 1, name: 'Three candy canes', say: 'Three candy canes!' },
+  { s: 0, p: 0.1, coins: 60, big: 1, name: 'Three cherries', say: 'Three cherries!' },
+  { s: -1, p: 0.28, coins: 10, big: 0, name: 'Any two the same', say: 'Two the same.' },
+];
+// When each reel stops, in seconds, and how far one picture is from the next.
+const REEL_STOP = calm ? [0.25, 0.5, 0.75] : [1, 1.5, 2.1], REEL_STEP = 76;
+// strips: the pictures on each reel; the last but one is where it stops. win, coins, hat: what this spin brings. meter and show: the hearts and the
+// number of coins on the machine, which only move once the reels have stopped. card: a picture of you in the hat you just won.
+const slot = { on: false, at: -1e9, was: 0, endAt: -1e9, strips: [[1, 5, 0], [2, 5, 3], [0, 5, 4]], stopped: 3, tick: 0, win: null, coins: 0, hat: -1, meter: 0, show: 0, bits: [], card: null };
+function markPurse() { $('slotCoins').textContent = bigNum(purse.c) + ' coins'; }
+function slotSay(text) { $('slotSay').textContent = text; }
+function openSlots(text) {
+  audio(); sfx.click();
+  if (!$('slotPays').children.length) for (const w of WINS) {
+    const row = document.createElement('div'), c = blank(104), words = document.createElement('div'), b = document.createElement('b');
+    row.className = 'helprow'; b.textContent = w.name;
+    words.append(b, (w.hat ? 'A prize hat you do not have yet, or ' + w.coins + ' coins once you own them all' : w.coins + ' coins') + '. ' + +(w.p * 100).toFixed(1) + '% of spins.');
+    paint(c.getContext('2d'), 0, 0, 104, 104, () => { g.scale(2, 2); g.translate(26, 26); if (w.s >= 0) { g.scale(0.92, 0.92); reelPic(w.s); } else for (const x of [-12, 12]) { g.save(); g.translate(x, 0); g.scale(0.44, 0.44); reelPic(0); g.restore(); } });
+    row.append(c, words); $('slotPays').appendChild(row);
+  }
+  Object.assign(slot, { show: purse.c, meter: purse.m, bits: [], card: null, hat: -1, win: null });
+  $('wearBtn').hidden = true; $('slotPop').hidden = false; $('slotPop').scrollTop = 0;
+  slotSay(text || (purse.c < SPIN_COST ? 'Every pop pays ' + POP_COINS + ' coins. Go and pop somebody!' : 'Every pop pays ' + POP_COINS + ' coins. Pull the lever!'));
+  $('spinBtn').focus({ preventScroll: true });
+}
+function closeSlots() {
+  if ($('slotPop').hidden) return;
+  if (slot.on) endSpin(performance.now(), true);
+  $('slotPop').hidden = true;
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+}
+function spin() {
+  if (slot.on || $('slotPop').hidden) return;
+  audio();
+  if (purse.c < SPIN_COST) { sfx.empty(); slotSay('A spin costs ' + SPIN_COST + ' coins and you have ' + purse.c + '. Every pop pays ' + POP_COINS + '.'); return; }
+  const left = hatsLeft(), any = () => Math.floor(Math.random() * REEL_ART.length), mixed = shuffle(REEL_ART.map((_, n) => n));
+  // A hat turns up after LUCKY_AT spins at the latest, for as long as there are hats to win
+  let r = Math.random();
+  const win = left.length && purse.m + 1 >= LUCKY_AT ? WINS.find((w) => w.hat) : WINS.find((w) => (r -= w.p) < 0) || null;
+  const hat = win && win.hat && left.length ? pick(left) : -1, coins = win && hat < 0 ? win.coins : 0;
+  const row = !win ? mixed.slice(0, 3) : win.s < 0 ? shuffle([mixed[0], mixed[0], mixed[1]]) : [win.s, win.s, win.s];
+  purse.c += coins - SPIN_COST;
+  if (hat >= 0) { purse.p |= 1 << (hat - FIRST_PRIZE); purse.m = 0; } else if (left.length) purse.m++;
+  keepPurse();
+  slot.strips = slot.strips.map((s, i) => s.slice(-3).concat(Array.from({ length: 9 + i * 5 }, any), row[i], any()));
+  Object.assign(slot, { on: true, at: performance.now(), stopped: 0, tick: 0, win, coins, hat, card: null });
+  $('wearBtn').hidden = true; slotSay('Round and round...'); sfx.lever();
+}
+// The reels have stopped, or somebody closed the machine before they did (quiet).
+function endSpin(now, quiet) {
+  const w = slot.win;
+  Object.assign(slot, { on: false, stopped: 3, endAt: now, meter: purse.m });
+  markPurse();
+  if (slot.hat >= 0) {
+    const skin = skinOf(editing), t = readFit(setup.players[editing].fit), f = makeFighter(skin, -2, 0, MAINS[0], SIDES[0]);
+    f.bare = f.on = true; f.color = skin.color; f.fit = { h: slot.hat, b: t.b, c: t.c, a: [] };
+    slot.card = blank(240, 240);
+    paint(slot.card.getContext('2d'), 0, 0, 240, 240, () => { g.translate(120, 226); g.scale(2.3, 2.3); drawFighter(f, 0); });
+    $('wearBtn').hidden = false; markDress();
+  }
+  slotSay(slot.hat >= 0 ? 'New hat: ' + HATS[slot.hat].name + '!' : w ? w.say + ' +' + slot.coins + ' coins' : 'No match. ' + (hatsLeft().length ? 'One more heart for the hat, though!' : 'Next time!'));
+  if (quiet || !w) return;
+  sfx.win(w.big);
+  if (!calm) for (let i = 0; i < 6 + w.big * 14; i++) slot.bits.push({ x: 161 + rand(-90, 90), y: 130, vx: rand(-150, 150), vy: rand(-330, -120), t: 0, life: rand(0.8, 1.7), size: rand(4, 8), kind: i % 3, color: pick(['#ff5fa2', '#7fd8ff', '#ffffff', '#c9a7ff']) });
+}
+function coinPic(x, y, r) { dot(x, y, r, '#ffd23f'); heartPath(x, y + r * 0.06, r * 0.48); g.fillStyle = '#d98a00'; g.fill(); }
+function drawSlots(now) {
+  const dt = clamp((now - slot.was) / 1000, 0, 0.04), t = Math.max(0, (now - slot.at) / 1000);
+  slot.was = now;
+  // Where every reel is: the picture with this number is in the middle of the window
+  const at = slot.strips.map((s, i) => { const end = s.length - 2, u = clamp(t / REEL_STOP[i], 0, 1); return !slot.on || u >= 1 ? end : calm ? 1 : 1 + (end - 1) * (1 - (1 - u) * (1 - u)); });
+  if (slot.on) {
+    while (slot.stopped < 3 && t >= REEL_STOP[slot.stopped]) sfx.reel(slot.stopped++);
+    if (slot.stopped > 2) endSpin(now);
+    else { const k = Math.floor(at[slot.stopped]); if (k !== slot.tick) { slot.tick = k; sfx.rattle(); } }
+  }
+  const goal2 = slot.on ? purse.c - slot.coins : purse.c, since = (now - slot.endAt) / 1000, won = !slot.on && !!slot.win;
+  slot.show = Math.abs(goal2 - slot.show) < 1 ? goal2 : slot.show + (goal2 - slot.show) * Math.min(1, dt * 9);
+  for (const b of slot.bits) { b.t += dt; b.vy += 620 * dt; b.x += b.vx * dt; b.y += b.vy * dt; }
+  slot.bits = slot.bits.filter((b) => b.t < b.life);
+  paint($('slotArt').getContext('2d'), 0, 0, 720, 560, () => {
+    g.clearRect(0, 0, 720, 560); g.scale(2, 2); g.lineJoin = 'round'; g.lineCap = 'round';
+    stamp(161, 264, 160, 13, '#3a0a35', 0.45);
+    // The lever goes down and springs back up
+    const pull = slot.on && !calm ? Math.sin(clamp(t / 0.55, 0, 1) * Math.PI) : 0, ky = 82 + pull * 92;
+    part(302, 128, 22, 40, '#c9a7ff', 8); g.beginPath(); g.moveTo(318, 148); g.lineTo(334, ky); tube(8, '#e8ecfa'); dot(334, ky, 12, '#ff3d5e'); disc(330, ky - 4, 3, '#ffffff');
+    part(14, 34, 294, 228, '#ff8fc0', 30); part(24, 62, 274, 134, '#8f2560', 16);
+    part(44, 6, 234, 44, '#d92c7a', 20); label('LUCKY LOLLY', 161, 29, 24, 'center', '#fff6b8', '#8f1050');
+    for (const k of [-1, 1]) bow(161 + k * 117, 14, 13, '#ffc93d');
+    // Light bulbs above and below the window: a slow chase, a quick one while it spins, all together after a win
+    for (let i = 0; i < 12; i++) for (const y of [56, 202]) { const lit = calm || (won && since < 2.5 ? Math.floor(now / 130) % 2 === 0 : Math.floor(now / (slot.on ? 70 : 240)) % 3 === i % 3); if (lit) stamp(34 + i * 23.1, y, 9, 9, '#ffe27a', 0.8); disc(34 + i * 23.1, y, 3.2, lit ? '#fffbe0' : '#d96a9c'); }
+    const row = slot.strips.map((s) => s[s.length - 2]), shade = g.createLinearGradient(0, 70, 0, 188);
+    shade.addColorStop(0, 'rgba(70,10,60,0.55)'); shade.addColorStop(0.28, 'rgba(70,10,60,0)'); shade.addColorStop(0.72, 'rgba(70,10,60,0)'); shade.addColorStop(1, 'rgba(70,10,60,0.55)');
+    slot.strips.forEach((s, i) => {
+      const x = 34 + i * 86, moving = slot.on && t < REEL_STOP[i], rest = t - REEL_STOP[i], bump = calm || moving || rest > 0.5 ? 0 : Math.sin(rest * 24) * Math.exp(-rest * 9) * 9;
+      const same = won && row.filter((n) => n === row[i]).length > 1, hop = same && !calm && since < 2.5 ? 1 + 0.08 * Math.abs(Math.sin(since * 7)) : 1;
+      g.save(); roundBox(x, 70, 82, 118, 10); g.fillStyle = '#fff8fc'; g.fill(); g.clip();
+      for (let k = Math.max(0, Math.floor(at[i]) - 1); k <= Math.min(s.length - 1, Math.floor(at[i]) + 2); k++) {
+        g.save(); g.translate(x + 41, 129 + (at[i] - k) * REEL_STEP + bump); const z = 1.22 * (k === s.length - 2 ? hop : 1), fast = moving && !calm ? 0.22 * (1 - t / REEL_STOP[i]) : 0; g.scale(z * (1 - fast * 0.4), z * (1 + fast)); reelPic(s[k]); g.restore();
+      }
+      g.fillStyle = shade; g.fillRect(x, 70, 82, 118); g.restore();
+      roundBox(x, 70, 82, 118, 10); g.strokeStyle = same ? '#ffd23f' : ST.ink; g.lineWidth = same ? 5 : 2; g.stroke();
+    });
+    poly([[22, 121], [34, 129], [22, 137]], '#ffd23f'); poly([[300, 121], [288, 129], [300, 137]], '#ffd23f');
+    // A heart for every spin without a hat
+    const left = hatsLeft().length + (slot.on && slot.hat >= 0 ? 1 : 0), more = LUCKY_AT - slot.meter;
+    if (left) {
+      for (let i = 0; i < LUCKY_AT; i++) { heartPath(161 + (i - (LUCKY_AT - 1) / 2) * 17, 216, 5.6); g.fillStyle = i < slot.meter ? '#ffffff' : 'rgba(143,16,80,0.35)'; g.fill(); }
+      plain(more < 2 ? 'The next spin wins a hat for sure!' : 'A prize hat within ' + more + ' spins', 161, 231, 11.5, 'center', INK);
+    } else plain('Every prize hat is yours!', 161, 222, 14, 'center', INK);
+    roundBox(86, 241, 150, 28, 14); g.fillStyle = '#fff5fa'; g.fill(); g.strokeStyle = ST.ink; g.lineWidth = 1.8; g.stroke();
+    coinPic(103, 255, 10); plain(Math.round(slot.show) + ' coins', 170, 256, 15, 'center', '#8f2560');
+    // You in your new hat, once the bows have been seen
+    if (slot.card && since > 0.7) {
+      const k = calm ? 1 : Math.min(1, (since - 0.7) / 0.18) * (1 + 0.18 * Math.max(0, 1 - (since - 0.7) * 4));
+      g.save(); g.translate(161, 128); g.scale(k, k); stamp(0, 0, 110, 100, '#ffe27a', 0.9); panel(-66, -72, 132, 144, 20, '#ffc93d'); g.drawImage(slot.card, -60, -72, 120, 120); plain(cutTo(HATS[slot.hat].name, 120, 14), 0, 57, 14, 'center', '#d92c7a'); g.restore();
+    }
+    for (const b of slot.bits) { g.globalAlpha = clamp((1 - b.t / b.life) * 2, 0, 1); if (b.kind === 0) coinPic(b.x, b.y, b.size); else if (b.kind === 1) { heartPath(b.x, b.y, b.size); g.fillStyle = b.color; g.fill(); } else { g.save(); g.translate(b.x, b.y); g.rotate(b.t * 8 + b.size); g.fillStyle = b.color; g.fillRect(-b.size / 2, -b.size / 3, b.size, b.size * 0.66); g.restore(); } }
+    g.globalAlpha = 1;
+  });
+}
+$('slotBtn').addEventListener('click', () => openSlots());
+$('spinBtn').addEventListener('click', spin);
+$('slotArt').addEventListener('click', spin); // the lever, or anywhere on the machine
+$('slotBack').addEventListener('click', closeSlots);
+$('wearBtn').addEventListener('click', () => { if (slot.hat < 0) return; setFit((t) => { t.h = slot.hat; }); $('wearBtn').hidden = true; slotSay(HATS[slot.hat].name + ' is on your head!'); sfx.special(); $('spinBtn').focus({ preventScroll: true }); });
 
 // ----- How to play: everything the i explains. The buttons come first, one way of playing at a time; the rest is folded away. -----
 const WAYS = ['', 'Keyboard and mouse', 'Player 2', 'Controller', 'Touch'];
@@ -8993,6 +9200,11 @@ function buildHelp() {
   const ways = make('div'), table = make('table'); ways.id = 'helpWays'; ways.className = 'row'; table.id = 'helpKeys'; table.className = 'keys';
   make('p', 'Pop your rivals. First to 15 pops wins the level, and in teams the first to 25. After every level comes the scoreboard, where you pick one of three accessories, then the next level. Collect 6 hearts for a Sugar Rush: endless flying, more speed and harder hits.').className = 'note';
   const marker = (kind) => () => { g.scale(1.2, 1.2); drawMark({ popMark: kind === 'pop' ? 0.36 : 0, mark: kind === 'heavy' ? 0.26 : 0.18, markKind: kind, markBig: 0.4, markOn: { x: 0, y: 32 }, human: -1 }, (x) => x, (y) => y); };
+  rows('Candy coins and the slot machine', [
+    ['Candy coins', 'Every pop pays ' + POP_COINS + ', on every level and online too. You keep them for good, in one purse for everybody on this screen.', () => coinPic(0, 0, 18)],
+    ['Slots', 'In the menu, beside Online. A spin costs ' + SPIN_COST + '. Match pictures to win coins. The machine shows what everything pays.', () => reelPic(0)],
+    ['Prize hats', 'Three bows win one of ' + (HATS.length - FIRST_PRIZE) + ' hats that are found nowhere else. After ' + LUCKY_AT + ' spins at most you get one for sure, until you own them all.', () => reelPic(3)],
+  ]);
   rows('Gadgets', TOOLS.map((t, n) => [t.name, t.tip + '.', small(1.6, () => toolPic(n))]));
   rows('Accessories, one after every level', EXTRAS.map((e) => [e.name, RARE[e.rare].name + '. ' + e.tip + '.', small(1.2, () => extraPic(e))]));
   rows('Body parts', PARTS.map((p) => [p.name, WHERE[p.slot] + '. ' + p.tip + '.', () => { if (p.foot) { g.translate(-3, 0); g.scale(1.7, 1.7); p.foot(); } else if (p.hand) { g.scale(1.6, 1.6); p.hand(1); } else { g.translate(p.id === 'wings' ? 2 : p.id === 'mallow' ? -2 : 14, p.id === 'wings' ? 8 : 6); p.draw({ fc: 1, sw: 0, wide: 14, hem: 6, c: '#ff5fa2', trim: HOT, a: { t: 0, air: 0, sq: 0, fl: 0 } }); } }]));
@@ -9351,6 +9563,7 @@ function draw(now) {
     const s = Math.max(0.2, Math.sqrt(W * H / 700000)), w = W / s, h = H / s;
     const cam = { x: hold((calm ? 0.3 : 0.5 + Math.sin(now / 16000) * 0.5) * (WW - w), w, WW), y: hold(GH - h - 60, h, GH), s };
     if (back) paint(main, 0, 0, W, H, () => drawScene(W, H, cam, now));
+    if (!$('slotPop').hidden) { drawSlots(now); return; }
     drawPreview(now);
     if ($('menu').scrollTop < 240) drawTitle(now);
     return;
@@ -9667,7 +9880,7 @@ function enterWorld(d) {
     for (const l of map.lamps) l.lit = 0;
     for (const v of views) v.race = null;
     if (m.dig) freshPit(Number.isInteger(d.sd) ? d.sd : 1);
-    thumbs(); clock = 0; loot = 0; ending = -1; breakT = 0; teamScore = [0, 0];
+    thumbs(); clock = 0; loot = 0; coinsWon = 0; ending = -1; breakT = 0; teamScore = [0, 0];
     shots = []; items = []; bits = []; nums = []; feed = [];
     for (const t of map.turrets) t.user = null;
     freshToys(); seal = null;
@@ -9913,7 +10126,7 @@ function openLink() {
 say(HINT);
 chips($('tabs'), PAGES, 'you', showPage);
 buildWho(); buildMatch(); buildCam(); buildMix(); buildTal(); buildGuns(); buildGrid(); buildDress(); buildTiles(); buildHeroes(); buildHelp(); showPage('you');
-playTheme(); soundLabel(); thumbs();
+playTheme(); soundLabel(); thumbs(); markPurse();
 firstQuality(); resize();
 requestAnimationFrame(frame);
 loadCustoms().catch(() => {}).then(openLink); // after the pictures, so an emote of your own can come along

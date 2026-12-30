@@ -302,7 +302,7 @@ misty means scenery only (`mist`), and nothing is ever drawn in front of the fig
 ## The menu
 
 One screen, few steps. Your fighter stands on the left (on top on a phone), always shows what you have now, zooms in on what you are changing and does a trick when
-tapped. Two tabs beside it, Fighter and Level (`PAGES`, `showPage`), then Play and Online, which are always there. Sound is in the top left corner.
+tapped. Two tabs beside it, Fighter and Level (`PAGES`, `showPage`), then Play, Online and Slots (with your coins on it), which are always there. Sound is in the top left corner.
 
 - **Fighter, everything on one page** (Preg-B: the best of how roguelites and dungeon crawlers do it, in our own way). Twelve tiles in three rows show what you have now (`TILES`):
   Look (emote, hat, outfit, colour), Body parts (legs, back, arm, belly) and Loadout (weapon, sidearm, gadget, talents). Tapping a tile opens one tray with its choices right
@@ -313,9 +313,25 @@ tapped. Two tabs beside it, Fighter and Level (`PAGES`, `showPage`), then Play a
 - The arrows beside the fighter, or Left and Right on the keyboard, go to the next one of whatever is open (`flick`); Up and Down go to the next tile, 1 and 2 pick a tab.
   The words under the fighter say what it is and does (`sayLook`). Play starts at once, without a card in between. Keep it that way: no new pages, no steps before playing.
 
+## Candy coins and the slot machine
+
+chum bucket pikky: every pop pays a global currency, to be spent on a slot machine on the main menu.
+
+- **Candy coins:** 10 for every pop (`POP_COINS`, paid in `popFx`), on every level and in rooms, where each device pays its own people. The race and the dig have no pops and
+  so pay none. One purse for the device, shared by everybody on the screen, kept for good (`purse`, saved as `purse`). A new purse holds 90, three spins.
+  Shown in the "You popped" line, on the scoreboard after a level (what that level earned), on the pause card and on the Slots button. Nowhere else while playing.
+- **The machine** (Lucky Lolly, `openSlots`, `spin`, `drawSlots`): a card opened by the Slots button beside Online, not a page. A spin costs 30 (`SPIN_COST`). Button, lever, tap on the
+  machine, Enter or Space. What comes out is drawn first, paid and saved at once; the reels only show it.
+- **What it pays** (`WINS`, with the real chances, which the machine shows too): any two the same 10, cherries 60, candy canes 90, cupcakes 200, stars 400, three Fluffles 1000, and
+  three bows a prize hat. On average a little less than a spin costs, so popping stays the way to get rich.
+- **Prize hats:** 8 (from `FIRST_PRIZE` on in `HATS`): Cherry on top, Unicorn horn, Doughnut hat, Rainbow mohawk, Disco ball, Teapot, Baby Fluffle, Jackpot crown. Only for looks.
+  Never the same one twice, and one for sure within 10 spins (the hearts on the machine, `LUCKY_AT`) until all are won; after that three bows pay 60 coins. Until won they are
+  faint in the hat tray, and tapping one opens the machine. Rivals wear them too, as a teaser.
+- Play coins only: they come from pops and wins, cannot be bought and are worth nothing outside the game. Keep it that way, and keep the chances honest and in sight.
+
 ## Dress up and body parts
 
-10 hats (`HATS`), 8 outfits (`OUTFITS`), 9 outfit colours (`PAINTS`; teams wear their own colour), all only for looks, and 9 body parts (`PARTS`) that do something.
+10 hats and 8 prize hats (`HATS`), 8 outfits (`OUTFITS`), 9 outfit colours (`PAINTS`; teams wear their own colour), all only for looks, and 9 body parts (`PARTS`) that do something.
 Everyone picks at most 2 parts, one for each place. They replaced the old accessories of the wardrobe. Each player on the screen has their own, it is remembered on the device as a
 short text (`fitText`, `readFit`), and friends in a room see it. New things go at the END of these lists, or saved outfits change. Keep the effects small.
 
@@ -461,9 +477,11 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
 - Big City Egg: super pink and girly, kawaii. Later: an incremental level where you dig up sweeties and upgrade your spade to dig more easily (Sweetie Dig).
 - chum bucket pikky: jet boots, side view, loads of real-life weapon types, but clearly its own thing.
   A reload bar with the time left next to your fighter. A global narrator for multi pops and streaks, in the spirit of arena shooters.
+  Later: every pop pays a lasting currency (candy coins) for a slot machine on the main menu.
 - Cool Piss Guy小便: a cartoon sitcom dad emote (built as Sofa Dad).
 
 ## Ideas for later
 
 - More levels, a second race course. A capture mode. Balance of weapons, tiers, talents, body parts, accessories, gadgets, the race and the speed of the slide after playing.
+- More prizes for the slot machine (outfits, colours) once people own all the hats. Whether 10 coins a pop and 30 a spin feels right.
 - The dig has never been played by the builder: prices, how hard the layers are and how far a good player gets in 4.5 minutes (meant: just about the bottom) need a look after playing.
