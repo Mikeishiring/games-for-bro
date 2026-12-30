@@ -20,7 +20,13 @@ Everything is in `index.html`.
 - **Pause screen:** Restart round (scores reset, crowns stay) and a player count, so people on the same
   screen can join or leave in the middle of a round.
 - **Fighter:** 100 health, jet boots with fuel that refills (faster on the ground), a main weapon, a
-  sidearm, 3 cupcake bombs. Popped fighters come back after 2.6 seconds with a short shield.
+  sidearm, and one gadget at a time. Popped fighters come back after 2.6 seconds with a short shield.
+  Everybody runs and flies 25% faster than in the first versions (`SWIFT`).
+- **Gadget:** cupcake bombs (3) or the ribbon hook, switched at any moment with one press. The hook grabs isles,
+  waffle blocks and clouds, never the ground. While it holds: left and right swing, up pulls in (which speeds
+  the swing up), down lets out, the gadget button lets go. Speed is kept until landing. About 3 in 10 rivals carry it.
+- **Fireball mode:** only with the hook. Going faster than `BLAZE_AT` while swinging, or in the air just after,
+  sets the fighter alight; touching a rival then hurts and knocks them away. A bar under the fighter shows swing speed.
 - **Sugar Rush (our own twist):** popped fighters drop 3 hearts. Each heals a little; 6 hearts give
   7 seconds of endless flying, more speed and 1.5x damage. Hearts are lost when popped.
 - **Ducking:** hold down on solid ground: smaller, slower, steadier aim.
@@ -29,6 +35,19 @@ Everything is in `index.html`.
   always bring back the same treat 12 to 17 seconds after it is taken; a few extras appear at random.
 - **Rivals:** 0, 1, 3, 5 or 7 computer rivals; Sweet, Spicy or Savage. They change weapons each life, find
   their way through caves and towers, and sometimes use the cannons.
+
+## Combat feedback and camera
+
+- **Landing hits:** hit marker (on the crosshair, or on the target without a mouse; bigger with a heart for a pop),
+  damage numbers that add up, a tick that gets higher as the target weakens, "Blocked" on a shield.
+- **Taking hits:** red arcs around you point at the attacker, pink screen edges, a heartbeat glow at low health.
+  Nearly popped fighters leak little hearts. After a pop: who did it, with what, and the view glides to them.
+- **Pops:** "You popped ...", double / triple / quad pops and streaks. Your own pops are pink in the pop messages.
+- **Aiming:** the crosshair opens with spread and recoil; its ring shows ammo or reloading. "Low ammo" under you.
+  Cupcake bombs close to you get a ring and an exclamation mark. Pickups say what they gave.
+- **Scoreboard:** top right corner, above the pop messages: top 5 (3 on low screens), always including you.
+- **Camera:** hugs the fighter, leans far towards the crosshair (or stick, or auto-aimed rival), runs ahead of
+  movement, gets a shove from recoil, and zooms out at speed and with snipers. See `aimCamera`.
 
 ## Arenas
 
@@ -56,27 +75,38 @@ derringer, machine pistol, sawn-off, hand crossbow, flare gun. All in the `GUNS`
 ## Controls
 
 - **Touch:** left thumb moves (push up to fly, down to drop, duck or use a cannon), right thumb aims and shoots (just holding
-  aims by itself), Bomb and Swap buttons.
+  aims by itself), Bomb / Hook, Swap and gadget switch buttons.
 - **Keyboard and mouse:** A D move, hold W or Space to fly, S drop, duck or use a cannon, mouse aims and shoots, right click
-  or G bomb, Q / E / wheel swap, R reload. F shoots with automatic aim, so no mouse is needed. Alone,
+  or G bomb or hook, T switches between them, Q / E / wheel swap, R reload. F shoots with automatic aim, so no mouse is needed. Alone,
   the arrows with period, slash and comma also work. P or Esc pauses.
-- **Player 2:** arrows, period or Enter shoots, slash bomb, comma swap, M reload.
-- **Controllers:** left stick, right stick aims, right trigger shoots, A or left trigger flies, B bomb,
-  Y swap, X reload, Start pauses.
+- **Player 2:** arrows, period or Enter shoots, slash bomb or hook, N switches, comma swap, M reload.
+- **Controllers:** left stick, right stick aims, right trigger shoots, A or left trigger flies, B bomb or hook,
+  Back or right stick click switches, Y swap, X reload, Start pauses.
 
 ## Multiplayer
 
-Up to 4 people on ONE screen, split into a view each. Players 1 and 2 can share a keyboard; 3 and 4
-need controllers. Playing online from separate devices is NOT built: the game is a plain static page
-with no server. Do not tell the group it is online. Preg-B asked for an always-on hosted game everyone
-joins from their own device; that needs a server, so never-ending rounds with a restart button and
-drop-in players on one screen were built instead.
+**Same screen:** up to 4 people, split into a view each. Players 1 and 2 can share a keyboard; 3 and 4
+need controllers. Needs no connection.
 
-## Art styles
+**Online:** the Online button on the first screen. Up to 16 people, one per device. Make a room (random 5-character
+code) or join by code or by a link ending in `?room=<code>`; the pause card shows the link. Nothing connects before
+someone chooses to play online or opens such a link.
 
-Three very different looks, picked in the menu or the pause screen: Sticker Book (default), Pocket
-Pixel, Neon Dream. All are pink. The group has not chosen a favourite yet; ask which one to keep growing.
-Sticker Book has the most detail: each arena has its own colours (`TH`), layered cake ground with dripping
+- All devices talk through one relay (`RELAY`), which only passes messages on. The host's device runs the whole
+  game and sends it about 15 times a second (`roomState`); one-time things such as shots, hits and sounds go along as
+  events (`tell` on the host, `hearEvent` on the others). The others send only what they press (`sendKeys`) and draw
+  what they hear, gliding between messages (`glide`). Anything new that happens in the game needs both sides.
+- The host's menu settings count. Each friend who joins replaces a rival. Rounds never stop online. In team
+  matches newcomers join the smaller team.
+- When the host leaves, the next one carries on from the last state (`becomeHost`). The game does not stop for the
+  pause card. A host's computer keeps going in the background; phones leave the room when hidden and hop back in.
+- Emotes made from pictures are sent to the room as small copies. Online rivals use the built-in emotes only.
+- Not yet tried with real people on real devices: listen for reports of lag or stuck rooms.
+
+## Art style
+
+One style only, Sticker Book: thick outlines, flat candy colours, all pink. Preg-B chose it so there is a single look
+to improve; Pocket Pixel and Neon Dream were removed, and no other styles should be added. Each arena has its own colours (`TH`), layered cake ground with dripping
 icing, moving skies with three layers of scenery. The still parts of an arena are painted once into square
 pictures (`drawTiles`) so phones keep up; anything that moves is drawn in `drawMoving`.
 
@@ -100,9 +130,12 @@ jumping, falling, flying, landing, throwing and reloading all look different and
 
 - Zap Zap Zac: the server's emotes as character skins (via the + tile).
 - Preg-B: a jetpack shooter with twice as many weapons as usual, multiplayer, big idea first and
-  details later; also three distinct art styles to choose from. Rounds that never stop but can be
+  details later. One art style, Sticker Book. Rounds that never stop but can be
   restarted. Arenas with the size, spacing and interaction of a classic 2D jetpack shooter, themed and
-  polished; fluid movement. Still wants real online play (not possible on this page).
+  polished; fluid movement. Combat indicators, hit markers and a camera in the spirit of that genre, 25% more speed.
+  Real online play (now built).
+- Tactic-Al: a gadget switch between bombs and a swinging hook that cannot hold the ground, fireball mode from
+  swing speed, and the scoreboard above the pop messages.
 - Big City Egg: super pink and girly, kawaii.
 - chum bucket pikky: jet boots, side view, loads of real-life weapon types, but clearly its own thing.
   A reload bar with the time left next to your fighter.
@@ -110,4 +143,4 @@ jumping, falling, flying, landing, throwing and reloading all look different and
 
 ## Ideas for later
 
-- Pick one art style and add detail to it. More arenas. A capture mode. Weapon balance after playing.
+- More detail in the Sticker Book style. More arenas. A capture mode. Weapon balance after playing.
