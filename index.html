@@ -311,6 +311,23 @@
     #p-match { flex: 1; min-height: 0; overflow-y: auto; }
   }
   @media (min-width: 720px) and (max-height: 640px) { #rail { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+  /* Wide screens: the fighter is as big as the height allows, the arrows sit beside the name of what they change, and every slot says what it is */
+  @media (min-width: 720px) {
+    .sheet { grid-template-columns: clamp(260px, 32%, 360px) minmax(0, 1fr); }
+    .look { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; grid-template-areas: "pic pic pic" "prev say next" "stats stats stats" "rail rail rail"; align-content: start; align-items: center; justify-items: center; gap: 6px 4px; }
+    .doll, .tell { display: contents; }
+    #preview { grid-area: pic; width: clamp(120px, calc(100vh - 536px), 100%); height: auto; aspect-ratio: 1; margin: 0; }
+    #pvPrev { grid-area: prev; } #pvNext { grid-area: next; }
+    .look .flip { width: 40px; height: 40px; font-size: 26px; }
+    #pvSay { grid-area: say; width: 100%; min-height: 3.6em; text-align: center; }
+    #pvStats { grid-area: stats; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 0 3px; }
+    #pvStats .stat { font-size: 11px; }
+    #rail { grid-area: rail; }
+    #title { height: clamp(64px, 16vh, 190px); }
+  }
+  @media (min-width: 720px) and (min-height: 700px) { #rail .tile { padding: 2px 2px 4px; font-size: 11px; font-weight: 700; line-height: 1.1; } }
+  @media (min-width: 720px) and (max-height: 640px) { #preview { width: clamp(110px, calc(100vh - 420px), 100%); } }
+  .tile:focus-visible, #matchBtn:focus-visible, #tray .guns button:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
   /* The talent tree: three branches beside each other, or below each other on a phone. */
   .tree { display: grid; grid-template-columns: repeat(auto-fit, minmax(186px, 1fr)); gap: 10px; }
   .branch { padding: 10px; border-radius: 20px; background: #fff; border-top: 6px solid var(--b); }
@@ -1856,7 +1873,7 @@ function storeCustoms() { return save('emotes', customs.map((s) => ({ id: s.id, 
 function makeCustom(id, name, img, data, n) {
   return { id, name, img, data, custom: true, color: CUSTOM_COLORS[n % CUSTOM_COLORS.length] };
 }
-const HINT = 'Want your own server\'s emotes? Save them as pictures, then tap + to add them. They stay on this device.';
+const HINT = 'Tap + to add your own pictures. They stay on this device.';
 function say(text) { $('hint').textContent = text; }
 
 async function addPictures(files) {
@@ -5420,7 +5437,8 @@ addEventListener('keydown', (e) => {
   } else if (mode === 'menu' && page === 'you' && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
     e.preventDefault(); audio(); sfx.click();
     openTile(TILES[(TILES.findIndex((t) => t[0] === sub) + (e.code === 'ArrowDown' ? 1 : TILES.length - 1)) % TILES.length][0]);
-  } else if (mode === 'menu' && /^Digit[12]$/.test(e.code) && !e.repeat) { audio(); sfx.click(); showPage(e.code === 'Digit2' ? 'match' : 'you'); }
+  } else if (mode === 'menu' && e.code === 'Escape' && page === 'match' && !document.querySelector('.pop:not([hidden])')) { audio(); sfx.click(); showPage('you'); }
+  else if (mode === 'menu' && /^Digit[12]$/.test(e.code) && !e.repeat) { audio(); sfx.click(); showPage(e.code === 'Digit2' ? 'match' : 'you'); }
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Tab') rosterKey = false; });
 addEventListener('blur', () => { keys.clear(); rosterKey = false; clearTouch(); mouse.fire = mouse.fly = false; });
@@ -9292,7 +9310,7 @@ function showPage(id) {
   $('p-you').hidden = id !== 'you'; $('p-match').hidden = id !== 'match'; $('matchBtn').setAttribute('aria-expanded', String(id === 'match'));
   if (id === 'match') {
     for (const o of Object.values(tileOf)) o.b.setAttribute('aria-expanded', 'false');
-    sub = 'match'; $('pvPrev').disabled = $('pvNext').disabled = false;
+    sub = 'match'; $('pvPrev').disabled = $('pvNext').disabled = false; flipSay('level');
     if (!$('arenas').children.length) buildArenas();
     markArenas(); markMatch(); sayLook();
   } else openTile(tileWas, true);
@@ -9318,7 +9336,7 @@ function openTile(id, quiet) {
   $('trayBody').scrollTop = 0;
   if (id === 'tool') markTool();
   if (id === 'tal') markTal();
-  $('pvPrev').disabled = $('pvNext').disabled = id === 'tal';
+  $('pvPrev').disabled = $('pvNext').disabled = id === 'tal'; flipSay(tileOf[id].word.toLowerCase());
   markDress(); sayLook(); stale = true;
   if (quiet) return;
   // On a phone the open row goes right below the fighter, so the choices are in sight
@@ -9455,6 +9473,27 @@ function sayLook() {
 }
 let barPic = -1; const barPics = [];
 // The arrows beside the fighter, and left and right on the keyboard: the next one of whatever is open.
+// The arrows say what they change
+function flipSay(word) { $('pvPrev').setAttribute('aria-label', 'Previous ' + word); $('pvNext').setAttribute('aria-label', 'Next ' + word); $('pvPrev').title = 'Previous ' + word; $('pvNext').title = 'Next ' + word; }
+// The wheel over the fighter steps through whatever is open, like the arrows
+let pvWheelAt = 0;
+$('preview').addEventListener('wheel', (e) => { e.preventDefault(); const now = performance.now(); if (now - pvWheelAt < 110 || !e.deltaY) return; pvWheelAt = now; flick(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+// A controller in the menu: up and down pick a slot, left and right change it, A plays, Y opens the level and back, B goes back to the fighter.
+let menuPadWas = {}, menuPadAt = 0;
+function menuPad(now) {
+  if (!navigator.getGamepads || document.querySelector('.pop:not([hidden])') || !$('helpPop').hidden) return;
+  let pad; try { pad = [...navigator.getGamepads()].find((x) => x && x.connected); } catch (e) { return; }
+  if (!pad) return;
+  const on = (n) => !!(pad.buttons[n] && pad.buttons[n].pressed), ax = pad.axes, is = { up: on(12) || ax[1] < -0.6, down: on(13) || ax[1] > 0.6, left: on(14) || ax[0] < -0.6, right: on(15) || ax[0] > 0.6, a: on(0), b: on(1), y: on(3) };
+  const hit = (k) => is[k] && (!menuPadWas[k] || (k.length > 1 && now - menuPadAt > 260)); // a held direction repeats
+  const slot = (d) => { audio(); sfx.click(); if (page !== 'you') showPage('you'); else openTile(TILES[(TILES.findIndex((t) => t[0] === sub) + d + TILES.length) % TILES.length][0]); };
+  if (hit('up')) { menuPadAt = now; slot(-1); } else if (hit('down')) { menuPadAt = now; slot(1); }
+  else if (hit('left')) { menuPadAt = now; flick(-1); } else if (hit('right')) { menuPadAt = now; flick(1); }
+  else if (hit('y')) { audio(); sfx.click(); showPage(page === 'match' ? 'you' : 'match'); }
+  else if (hit('b') && page === 'match') { audio(); sfx.click(); showPage('you'); }
+  else if (hit('a')) { menuPadWas = is; $('playBtn').click(); return; }
+  menuPadWas = is;
+}
 function flick(dir) {
   const p = setup.players[editing], turn = (list, now) => list[(list.indexOf(now) + dir + list.length) % list.length], count = (n) => Array.from({ length: n }, (_, i) => i);
   if ($('pvNext').disabled) return;
@@ -10196,6 +10235,7 @@ function ageBits(dt) {
 function draw(now) {
   g = main; frameNo++;
   if (mode === 'menu') {
+    menuPad(now);
     // On a slow device the background behind the menu, which only drifts, is painted every other frame
     const back = redraw || quality === 0 || frameNo % 2 === 0;
     redraw = false;
