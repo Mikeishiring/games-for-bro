@@ -4,13 +4,13 @@
   const $ = (id) => document.getElementById(id);
   const NAME_KEY = 'tower-defence.name', BEST_KEY = 'tower-defence.best';
   const canvas = $('stage'), dialog = $('rooms'), book = $('storyBook');
-  const story = TD.story, UNITS = TD.UNITS;
+  const story = TD.story, UNITS = TD.UNITS, FLAGS = TD.Sim.FLAGS, FINAL = TD.Sim.FINAL;
   const clock = () => performance.now() / 1000;
   const calmQuery = matchMedia('(prefers-reduced-motion: reduce)'), touchQuery = matchMedia('(pointer: coarse)');
 
   const TILE_TEXT = {
     high: 'High ground', ground: 'Low ground',
-    lane: ['Lane', 'Enemies follow the arrows along here. A Bulwark beside it, facing it, can hold them on it.'],
+    lane: ['Lane', 'Enemies follow the arrows along here. A Lamplighter or a Bulwark can stand right in their way.'],
     gate: ['Enemy gate', 'Enemies come out of here. It breathes in first.'],
     goal: ['The core', 'This is the star. Do not let them reach it.'],
     blocked: ['Landmark', 'Nothing can be built here.'],
@@ -18,23 +18,40 @@
   // Said as the doors open, the first time something new comes out.
   const WAVE_TEXT = {
     1: 'Scamps! Their colour says how many layers they have left. Pink is the last one.',
-    2: 'Coins come from every layer you pop. Click a unit to upgrade it.',
-    3: 'Doormen block frontal bolts. Shoot from the side, or bring shells, slams and cold light.',
-    5: 'Kites fly over the roofs, and over Bulwarks. Lookouts hit them, Stargazers slow them.',
+    2: 'Every layer you pop pays 1 gold. ' + (touchQuery.matches ? 'Tap' : 'Click') + ' a unit to spend it on upgrades.',
+    3: 'Doormen block frontal bolts. Shoot from the side, or bring shells, slams and beams.',
+    5: 'Kites fly over the roofs, and over your lane units. Lookouts hit them, Stargazers slow them.',
+    6: 'Camo! Those half-there Scamps need a Stargazer nearby, Night Eyes, or a flare.',
     7: 'The Bailiff is here about the star. Every coat he loses has four Scamps in it.',
+    8: 'Iron! Bolts clink right off it. Mortar shells, slams and beams break it.',
+    9: 'Regrow! Leave the leafy ones alone for 3 seconds and they get a layer back.',
   };
   const PICTURES = [ // the units, on their cards
-    'M3 8h11v5H3zM14 9h8v3h-8zM8 13h3v5H8zM4 18h11v3H4z',
+    'M9 1h6v2h-2v2h3l2 4v9l-2 3H8l-2-3V9l2-4h3V3H9zM9 10v7h6v-7z',
     'M4 4l8-2 8 2v9l-8 9-8-9zM11 6v9h2V6z',
+    'M3 8h11v5H3zM14 9h8v3h-8zM8 13h3v5H8zM4 18h11v3H4z',
     'M8 2h9l-1 11H8zM4 14h16l-2 8H6zM10 16v3h4v-3z',
     'M2 14l12-8 3 5-12 7zM16 4l2-1 4 7-2 1zM9 17h3l4 6h-3l-2-3-2 3H6z',
+  ];
+  const CLASSES = [ // what each one is for: a flag, a shield, a crosshair, a burst, a cross
+    'M4 1h3v22H4zM8 3h13l-4 5 4 5H8z',
+    'M12 1l9 3v8c0 5-4 9-9 11-5-2-9-6-9-11V4z',
+    'M10.500 1h3v4h-3zM10.500 19h3v4h-3zM1 10.500h4v3H1zM19 10.500h4v3h-4zM12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12zM12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6z',
+    'M12 0l3 7 7-3-3 8 3 8-7-3-3 7-3-7-7 3 3-8-3-8 7 3z',
+    'M9 2h6v7h7v6h-7v7H9v-7H2V9h7z',
   ];
   const FOES = [ // the enemies, in the preview and the legend
     'M12 4a7 7 0 0 1 0 14a7 7 0 0 1 0-14zM7 18h4v3H7zM13 18h4v3h-4zM9 9h2v3H9zM13 9h2v3h-2z',
     'M5 8a7 6 0 0 1 14 0v14H5zM14 13h2v3h-2zM8 9h8v2H8z',
     'M12 2l8 8-8 9-8-9zM11 18h2v5h-2z',
     'M7 3h10v11h4v4H3v-4h4zM7 10v2h10v-2z',
+    'M9 1h6v4H9zM12 5c6 0 11 2.500 11 5.500S18 16 12 16 1 13.500 1 10.500 6 5 12 5zM7 18h10v4H7z',
   ];
+  const TRAITS = { // what else an enemy can be
+    [FLAGS.CAMO]: ['Camo', '#7fe0ee', 'M12 2a10 10 0 0 1 10 10h-4a6 6 0 0 0-6-6zM12 22A10 10 0 0 1 2 12h4a6 6 0 0 0 6 6z'],
+    [FLAGS.IRON]: ['Iron', '#c3cfda', 'M7 2h10l5 10-5 10H7L2 12zM12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z'],
+    [FLAGS.REGROW]: ['Regrow', '#6ee88a', 'M12 22C4 17 2 10 2 3c7 0 10 5 10 9 0-4 3-9 10-9 0 7-2 14-10 19z'],
+  };
   const TIER_CSS = ['', '#ff5a9c', '#8df03e', '#ff9d35', '#a673ff'];
   const picture = (path, size) => '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true"><path d="' + path + '" fill="currentColor" fill-rule="evenodd"/></svg>';
 
@@ -69,7 +86,7 @@
       session.look(room.me, tile && [tile.c, tile.r]);
       // A host brings their units along; a guest gets the room's.
       // The same goes for a battle that is under way.
-      if (!room.hosting) { session.restart(); session.sandbox = session.fast = false; }
+      if (!room.hosting) { session.restart(); session.sandbox = session.fast = session.auto = false; }
       session.sim.shots = '';
       waitingPings = []; waitingOrders = []; lastOrder = -10; dirty = true; lastChoice = clock();
       paused = false;
@@ -78,7 +95,7 @@
       if (wantsLink) { if (!dialog.open) dialog.showModal(); }
       else {
         if (dialog.open) dialog.close();
-        toast(peers.length ? "You're in! Coins are shared, so spend them together." : "You're in. Nobody else is here yet.");
+        toast(peers.length ? "You're in! Gold and DP are shared, so spend them together." : "You're in. Nobody else is here yet.");
       }
       drawRooms('');
     },
@@ -182,16 +199,17 @@
   try { best = Math.max(0, Math.min(9999, parseInt(localStorage.getItem(BEST_KEY), 10) || 0)); } catch (e) { /* private browsing */ }
 
   // The battle's own clock, for everything drawn about it. It slows down and stops with the battle.
-  const SLOWEST = 0.2, HITSTOP = 0.025;
+  const SLOWEST = 0.15, HITSTOP = 0.025;
   let beat = 0;
-  let slow = 0; // eases to 1 while a unit is being carried
-  let hold = 0; // seconds still to stand still, after a Bailiff breaks
+  let slow = 0; // eases to 1 while a unit is being carried, or one is chosen during a wave
+  let hold = 0; // seconds still to stand still, after something huge breaks
   let paused = false;
+  const popOpen = () => !$('menuPop').hidden || !$('legend').hidden;
 
   // How fast the battle runs right now. Alone it waits while paused, in the menu or while a window
-  // is open, and slows while a unit is carried. In a room nobody can hold up the others.
+  // is open, and slows while a unit is in hand. In a room nobody can hold up the others.
   function tempo() {
-    if (alone() && (paused || atHome || book.open || dialog.open || !$('menuPop').hidden)) return 0;
+    if (alone() && (paused || atHome || book.open || dialog.open || popOpen())) return 0;
     return (alone() ? 1 - (1 - SLOWEST) * slow : 1) * (session.fast ? 2 : 1);
   }
 
@@ -212,18 +230,24 @@
     else if (!waitingOrders.some((other) => other[0] === row[0] && other[1] === row[1] && other[2] === row[2])) waitingOrders.push(row);
     return true;
   }
+  const toBoard = () => canvas.focus({ preventScroll: true });
   function sendWave(what) {
     if (session.sim.phase !== 'wave') command(what);
-    canvas.focus({ preventScroll: true });
+    toBoard();
   }
   function pause(on) {
     paused = on && alone() && session.sim.phase === 'wave';
-    canvas.focus({ preventScroll: true });
+    toBoard();
   }
   function stopClock() {
     if (!story.done || session.sim.clockUsed || session.sim.phase !== 'wave') return;
     command('clock');
-    canvas.focus({ preventScroll: true });
+    toBoard();
+  }
+  function switchAuto() {
+    command('auto', session.auto ? 0 : 1);
+    if (hasSay()) toast(session.auto ? 'Auto-start on. The next wave comes 4 seconds after the last one.' : 'Auto-start off. You open the doors.');
+    toBoard();
   }
 
   // Sound, shaking and messages for what just happened. The picture gets the same list.
@@ -236,41 +260,57 @@
     for (const event of events) {
       if (event.type === 'pop') {
         pops++;
-        if (event.kind === 1 && event.tier === 3) { sound.burst(); shake(0.004); } else sound.pop(event.tier, event.kind === 3);
-        if (event.kind === 3 && !calmQuery.matches) {
+        const huge = event.kind >= 3;
+        if (event.kind === 1 && event.tier === 3) { sound.burst(); shake(0.004); } else sound.pop(event.tier, huge);
+        if (huge && !calmQuery.matches) {
           shake(event.dead ? 0.02 : 0.009);
           if (TD.look.hitstop) hold = HITSTOP;
         }
       } else if (event.type === 'bolt') sound.bolt();
       else if (event.type === 'rail') sound.rail();
+      else if (event.type === 'jab') sound.jab();
       else if (event.type === 'slam') { sound.slam(); slams++; }
       else if (event.type === 'lob') sound.lob();
       else if (event.type === 'blast') { sound.blast(); slams++; }
       else if (event.type === 'pulse') sound.pulse();
+      else if (event.type === 'heal') sound.heal();
+      else if (event.type === 'dew') sound.dew();
       else if (event.type === 'drive') { sound.drive(); shake(0.016); }
-      else if (event.type === 'clink') { sound.clink(); tip('clink', 'Clink! That door faces your Lookout. Shoot from the side, or crack it with shells, slams or cold light.'); }
-      else if (event.type === 'slip') { sound.slip(); tip('slip', 'One slipped past! A Bulwark only holds so many. Peel them earlier, or slow them down.'); }
+      else if (event.type === 'wound') sound.wound();
+      else if (event.type === 'fall') {
+        sound.fall();
+        shake(0.012);
+        const { name, redeploy } = UNITS[event.id] || UNITS[0];
+        toast('Your ' + name + ' went down! The next one is ready in ' + redeploy + ' seconds.');
+      } else if (event.type === 'clink') { sound.clink(); tip('clink', 'Clink! Doors stop bolts from the front, and iron stops them all. Use shells, slams or beams.'); }
+      else if (event.type === 'slip') { sound.slip(); tip('slip', 'One slipped past! A lane unit only holds so many. Peel them earlier, or slow them down.'); }
       else if (event.type === 'clock') { sound.clock(); toast('The Sky Clock stops. So does everyone else.'); }
       else if (event.type === 'leak') {
         sound.leak();
-        shake(event.kind === 3 ? 0.022 : 0.008);
+        shake(event.kind >= 3 ? 0.022 : 0.008);
       } else if (event.type === 'open') {
         sound.breath();
         if (sim.wave === 1) spoiled = false;
         if (sim.show) toast('A parade of 360! They only want to look at the star.');
-        else if (!session.units.size) toast('Nobody is guarding the star! Take a unit from the row below and put it on a lit tile.');
-        else if (WAVE_TEXT[sim.wave]) toast(WAVE_TEXT[sim.wave]);
+        else if (!session.units.size) toast('Nobody is guarding the star! Drag a unit out of the row at the bottom.');
+        else if (sim.wave % 10 === 0) {
+          sound.boss();
+          banner('The Landlord is here', sim.wave === FINAL ? 'Two airships, and the last wave. Hold it and Tidewick is safe.' : 'His airship is packed with Doormen. Nobody can hold it, so shoot it down.');
+        } else if (WAVE_TEXT[sim.wave]) toast(WAVE_TEXT[sim.wave]);
       } else if (event.type === 'clear') {
         paused = false;
         if (!sim.wave && !sim.show) { toast('The battle started over.'); continue; }
-        sound.cleared();
-        if (sim.show) toast('The parade went home.');
-        else {
-          if (sim.wave > best && !spoiled && !session.sandbox) {
-            best = sim.wave;
-            try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) { /* private browsing */ }
-          }
-          toast('Wave ' + sim.wave + ' held! The town pays you ' + TD.Sim.wavePay(sim.wave) + ' coins.');
+        if (sim.show) { sound.cleared(); toast('The parade went home.'); continue; }
+        if (sim.wave > best && !spoiled && !session.sandbox) {
+          best = sim.wave;
+          try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) { /* private browsing */ }
+        }
+        if (sim.wave === FINAL) {
+          sound.won();
+          banner('Tidewick holds!', 'All ' + FINAL + ' waves, and the star is still here. Freeplay starts whenever you like.');
+        } else {
+          sound.cleared();
+          toast('Wave ' + sim.wave + ' held! The town pays you ' + TD.Sim.wavePay(sim.wave) + ' gold, and everyone is patched up.');
         }
       } else if (event.type === 'lost') {
         paused = false;
@@ -292,53 +332,72 @@
       else if (!fullRings.has(tile)) {
         fullRings.add(tile);
         TD.sound.full();
-        tip('drive', 'Your ' + UNITS[unit.type].name + "'s ring is full! " + (touchQuery.matches ? 'Tap' : 'Click') + ' the gold bolt over it for an Overdrive.');
+        tip('drive', 'Your ' + UNITS[unit.type].name + ' is charged! ' + (touchQuery.matches ? 'Tap' : 'Click') + ' its gold button at the bottom left, or the bolt over it.');
       }
     }
     for (const tile of fullRings) if (!session.unitAt(tile)) fullRings.delete(tile);
   }
 
-  let warShown = '', previewShown = -1, doorsAhead = []; // doorsAhead: the gates the next wave comes out of
   const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  const PAUSE_ICON = 'M5 3h5v18H5zM14 3h5v18h-5z', PLAY_ICON = 'M6 3l15 9-15 9z';
+  let warShown = '', previewShown = '', doorsAhead = []; // doorsAhead: the gates the next wave comes out of
   function showWar() {
     const sim = session.sim, wave = sim.phase === 'wave', lost = sim.phase === 'lost', left = sim.left, purse = Math.floor(sim.purse);
     if (paused && !(wave && alone())) paused = false;
-    const key = [sim.phase, sim.wave, sim.lives, left, sim.show, best, purse, session.units.size, session.cap, session.sandbox, session.fast,
-      paused, room.status, room.hosting, sim.clockUsed, story.done].join();
+    const boss = sim.boss, share = boss ? Math.ceil(boss.share * 200) / 200 : 0, count = session.counting ? Math.ceil(session.countdown) : 0;
+    const key = [sim.phase, sim.wave, sim.lives, left, sim.show, best, purse, session.units.size, session.cap, session.sandbox, session.fast, session.auto,
+      paused, room.status, room.hosting, sim.clockUsed, story.done, boss && boss.name, share, count].join();
     if (key === warShown) return;
     warShown = key;
     document.body.classList.toggle('fighting', wave);
-    setText($('warLives'), sim.lives + '/' + TD.Sim.LIVES);
+    setText($('warLives'), String(sim.lives));
     $('warLives').parentNode.classList.toggle('low', sim.lives <= 6);
     setText($('warCoins'), session.sandbox ? 'Free' : String(purse));
-    setText($('warUnits'), session.units.size + (session.sandbox ? '' : '/' + session.cap));
-    setText($('warWave'), lost ? 'The star is gone' : wave ? (sim.show ? 'Parade' : 'Wave ' + sim.wave) + ': ' + left + ' left'
-      : sim.wave ? 'Wave ' + sim.wave + ' held' : 'The doors are shut');
-    const next = lost ? 1 : sim.wave + 1;
-    if (next !== previewShown) {
-      previewShown = next;
-      const gates = board.ofKind('gate');
-      doorsAhead = TD.Sim.doorsOf(next).map((i) => gates[i]);
-      const chips = TD.Sim.forecast(next).map(({ kind, tier, count }) => {
-        const chip = document.createElement('span');
-        chip.className = 'chip';
-        chip.style.color = TIER_CSS[tier];
-        chip.title = count + ' ' + TD.Sim.NAMES[kind] + (count === 1 ? '' : 's') + ', up to ' + tier + (tier === 1 ? ' layer' : ' layers');
-        chip.innerHTML = picture(FOES[kind], 18);
-        chip.append(String(count));
-        return chip;
-      });
-      $('preview').replaceChildren('Wave ' + next, ...chips);
+    setText($('warUnits'), session.units.size + (session.sandbox ? '' : '/' + session.cap) + ' units');
+    const which = 'Wave ' + sim.wave + (sim.wave > FINAL ? ', freeplay' : '/' + FINAL);
+    setText($('warWave'), lost ? 'The star is gone' : wave ? (sim.show ? 'Parade' : which) + ' · ' + (paused ? 'paused' : left + ' left')
+      : sim.wave ? which + ' held' : 'Hold for ' + FINAL + ' waves');
+    $('boss').hidden = !boss;
+    $('preview').hidden = !!boss;
+    if (boss) {
+      setText($('bossName'), boss.name);
+      $('bossBar').style.transform = 'scaleX(' + share + ')';
+    }
+    const next = lost ? 1 : sim.wave + 1, ahead = wave ? 'fight' : String(next);
+    if (ahead !== previewShown) {
+      previewShown = ahead;
+      // The line stays as tall as it was while a wave is on, so the board does not jump.
+      if (wave) $('preview').replaceChildren();
+      else {
+        const gates = board.ofKind('gate'), { kinds, traits } = TD.Sim.forecast(next);
+        doorsAhead = TD.Sim.doorsOf(next).map((i) => gates[i]);
+        const chipOf = (colour, path, text, title) => {
+          const chip = document.createElement('span');
+          chip.className = 'chip';
+          chip.style.color = colour;
+          chip.title = title;
+          chip.innerHTML = picture(path, 16);
+          chip.append(text);
+          return chip;
+        };
+        const chips = kinds.map(({ kind, tier, count: many }) => chipOf(TIER_CSS[tier], FOES[kind], String(many),
+          many + ' ' + TD.Sim.NAMES[kind] + (many === 1 ? '' : 's') + ', up to ' + tier + (tier === 1 ? ' layer' : ' layers')));
+        for (const [flag, [name, css, path]] of Object.entries(TRAITS)) if (traits & flag) chips.push(chipOf(css, path, '', 'Some of them: ' + name));
+        $('preview').replaceChildren('Next', ...chips);
+      }
     }
     $('go').hidden = wave;
-    setText($('go'), lost ? 'Try again' : 'Start wave ' + (sim.wave + 1));
+    const go = lost ? 'Try again' : 'Wave ' + (sim.wave + 1) + (count ? ' in ' + count : '');
+    setText($('go').querySelector('span'), go);
+    $('go').setAttribute('aria-label', lost ? go : 'Start ' + go.toLowerCase());
+    $('auto').setAttribute('aria-pressed', String(session.auto));
     $('pause').hidden = !wave || !alone();
-    setText($('pause').querySelector('span'), paused ? 'Go on' : 'Pause');
+    $('pause').querySelector('path').setAttribute('d', paused ? PLAY_ICON : PAUSE_ICON);
+    $('pause').setAttribute('aria-label', paused ? 'Go on' : 'Pause');
     $('pause').classList.toggle('main', paused);
-    $('rate').hidden = !wave;
-    setText($('rate').querySelector('span'), session.fast ? '2×' : '1×');
+    setText($('rate'), session.fast ? '2×' : '1×');
     $('rate').setAttribute('aria-pressed', String(session.fast));
-    $('skyClock').hidden = !story.done || !wave || sim.clockUsed;
+    skyClock.hidden = !story.done || !wave || sim.clockUsed;
     $('parade').disabled = wave;
     $('sandbox').checked = session.sandbox;
     $('sandbox').disabled = !hasSay();
@@ -350,7 +409,9 @@
   function choose(tile) {
     session.look(myId(), tile && [tile.c, tile.r]);
     lastChoice = clock(); dirty = true;
-    if (tile) TD.sound.hop(tile.height);
+    if (!tile) return;
+    if (!$('look').hidden) showLook(false, true); // the drawer may need that side
+    TD.sound.hop(tile.height);
     if (story.find(tile, clock())) {
       TD.sound.page(story.done);
       showStoryCount();
@@ -364,6 +425,7 @@
   function openStory() {
     held.clear();
     putAway();
+    popUp(null);
     story.fill($('pages'), $('storyNote'), board, $('talk'));
     if (!book.open) book.showModal();
     book.scrollTop = 0;
@@ -391,40 +453,90 @@
   }
   const chosenUnit = () => session.unitAt(myTile());
 
-  function face(dir) {
+  function turn(by) {
     const unit = chosenUnit();
-    if (unit && order('turn', unit.tile, dir)) TD.sound.turn();
+    if (unit && order('turn', unit.tile, (unit.dir + by + 4) % 4)) TD.sound.turn();
   }
-  function turn(by) { const unit = chosenUnit(); if (unit) face((unit.dir + by + 4) % 4); }
-  function changeAim() {
+  function changeAim(by) {
     const unit = chosenUnit();
-    if (unit && order('aim', unit.tile, (unit.aim + 1) % TD.PRIORITY.length)) TD.sound.turn();
+    if (!unit || !UNITS[unit.type].picks) return;
+    if (order('aim', unit.tile, (unit.aim + by + TD.PRIORITY.length) % TD.PRIORITY.length)) TD.sound.turn();
   }
-  function upgrade(branch) {
-    const unit = chosenUnit(), level = unit && session.steps(unit)[branch];
-    if (!level) return;
-    const { cost } = UNITS[unit.type].up[level - 1];
-    if (order('up', unit.tile, level)) TD.sound.upgrade();
-    else { TD.sound.no(); toast('That costs ' + cost + ' coins. Pop more layers first.'); }
+  function upgrade(path) {
+    const unit = chosenUnit(), tier = unit ? TD.nextTier(unit.level, path) : 0;
+    if (!tier) { if (unit) TD.sound.no(); return; }
+    const { cost } = UNITS[unit.type].paths[path].up[tier - 1];
+    if (order('up', unit.tile, path * 4 + tier)) TD.sound.upgrade();
+    else { TD.sound.no(); toast('That costs ' + cost + ' gold. Pop more layers first.'); }
   }
   function takeBack() {
     const unit = chosenUnit();
-    if (unit && order('take', unit.tile)) TD.sound.take();
+    if (!unit || !order('take', unit.tile)) return;
+    TD.sound.take();
+    choose(null);
   }
   function overdrive(unit) {
     if (!unit) return;
-    if (unit.charge < 1) { toast('Not charged yet. Every hit fills the ring a little.'); return; }
+    if (unit.charge < 1) { toast('Not charged yet. Every hit fills it a little.'); return; }
     if (session.sim.phase !== 'wave') { toast('Save it for the wave!'); return; }
-    command('drive', unit.tile.c, unit.tile.r);
+    // Out of the slow motion, to watch it land.
+    if (command('drive', unit.tile.c, unit.tile.r) && alone() && chosenUnit() === unit) choose(null);
+  }
+
+  // ---- Overdrives along the bottom left --------------------------------------
+  // One round button per unit on the board, in the order they were placed: its ring sweeps round as the
+  // unit charges up. The number is its key.
+  const SKILL_KEYS = ['Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyJ', 'KeyK', 'KeyM'];
+  const crew = () => [...session.units.values()];
+  const skills = [];
+  const skyClock = document.createElement('button');
+  skyClock.type = 'button';
+  skyClock.className = 'skill clock';
+  skyClock.title = 'Sky Clock: once a run, everyone stops for 2 seconds';
+  skyClock.setAttribute('aria-label', 'Sky Clock, stop everyone');
+  skyClock.innerHTML = picture('M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22zM12 4a8 8 0 1 1 0 16a8 8 0 1 1 0-16zM11 6h2v6l4 2-1 2-5-3z', 26) + '<kbd>Z</kbd>';
+  skyClock.hidden = true;
+  skyClock.addEventListener('click', stopClock);
+  $('skills').append(skyClock);
+  function addSkill() {
+    const i = skills.length, button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'skill';
+    button.innerHTML = '<span></span>' + (SKILL_KEYS[i] ? '<kbd>' + SKILL_KEYS[i].slice(-1) + '</kbd>' : '');
+    button.addEventListener('click', () => { overdrive(crew()[i]); toBoard(); });
+    button.addEventListener('pointerenter', (event) => { const unit = crew()[i]; if (event.pointerType === 'mouse' && unit) hover = unit.tile; });
+    button.addEventListener('pointerleave', () => { hover = null; });
+    $('skills').append(button);
+    skills.push({ button, face: button.firstElementChild, type: -1, key: '' });
+  }
+  function showSkills() {
+    const units = crew();
+    while (skills.length < units.length) addSkill();
+    skills.forEach((skill, i) => {
+      const unit = units[i], full = !!unit && unit.charge >= 1, percent = unit ? Math.floor(unit.charge * 100) : 0;
+      const key = unit ? unit.type + ',' + percent : '';
+      if (key === skill.key && skill.button.hidden === !unit) return;
+      skill.key = key;
+      skill.button.hidden = !unit;
+      if (!unit) return;
+      const { name, drive } = UNITS[unit.type];
+      if (skill.type !== unit.type) { skill.type = unit.type; skill.face.innerHTML = picture(PICTURES[unit.type], 26); skill.button.title = name + ': ' + drive; }
+      skill.button.classList.toggle('ready', full);
+      skill.button.style.setProperty('--charge', percent + '%');
+      skill.button.setAttribute('aria-label', name + ' Overdrive, ' + (full ? 'ready' : percent + ' percent charged'));
+    });
   }
 
   // ---- placing a unit from the dock ------------------------------------------
-  // Drag one onto the board, or tap it and then press a tile. That pins it there. Dragging away from
-  // the tile then aims it, and letting go puts it down; a quick tap aims for you. Until it is down
-  // the battle holds its breath (see tempo).
-  // carry: { type, dir, auto, tile, spot, pinned, pointer, fromX, fromY, moved }; auto is the way it
-  // would face by itself, pointer is null while nothing is pressed.
+  // Drag one over a tile and hold it there for a moment, or let go of it there: the wheel opens on that
+  // tile. Then drag towards one of its four corners and let go to put the unit down facing that way.
+  // Tapping a unit and then a tile works too, and a quick tap on the tile aims by itself. Until the unit
+  // is down the battle nearly stands still (see tempo).
+  // carry: { type, dir, auto, tile, since, spot, pinned, pointer, fromX, fromY, moved }; auto is the way it
+  // would face by itself, since is when it got to this tile, pinned means the wheel is open, and pointer
+  // is null while nothing is pressed.
   let carry = null;
+  const DWELL = 0.3, LET_GO = 2.3; // seconds over a tile until the wheel opens; tiles away until it closes again
   const freeFor = (type, tile) => TD.fits(type, tile) && !session.unitAt(tile);
   const freshStats = (type, tile) => TD.statsOf(type, 0, tile);
 
@@ -432,24 +544,37 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'cut unit';
-    button.title = unit.say;
-    button.innerHTML = '<kbd>' + (type + 1) + '</kbd>' + picture(PICTURES[type], 30) + '<b>' + unit.name + '</b><span class="line"><span class="cost"></span><span class="badge">' + unit.badge + '</span></span>';
+    button.title = unit.name + ', ' + unit.role + ' (' + unit.badge + '). ' + unit.say;
+    button.innerHTML = '<span class="role">' + picture(CLASSES[type], 17) + '</span><kbd>' + (type + 1) + '</kbd><span class="cost">' + unit.cost + '</span>'
+      + picture(PICTURES[type], 34) + '<b>' + unit.name + '</b><span class="cool" hidden></span>';
     $('dock').append(button);
-    return { button, cost: button.querySelector('.cost') };
+    return { button, cost: button.querySelector('.cost'), cool: button.querySelector('.cool') };
   });
-  let dockShown = '';
+  let dockShown = '', dpShown = '';
   function showDock() {
-    const slot = mySlot();
-    const key = [carry ? carry.type : -1, session.sandbox, UNITS.map((u, type) => session.snag(slot, type) + Math.ceil(session.waitFor(slot, type)))].join();
+    const slot = mySlot(), sim = session.sim, dp = Math.floor(sim.dp + 1e-6);
+    // The number, and the thin white line that fills up once per DP.
+    const most = sim.phase === 'wave' && !sim.show ? TD.Sim.DP_MOST : TD.Sim.DP_REST, resting = session.sandbox || sim.phase === 'lost' || sim.dp >= most;
+    const line = resting ? 1 : Math.round((sim.dp - dp) * 60) / 60, now = [dp, line, resting, session.sandbox].join();
+    if (now !== dpShown) {
+      dpShown = now;
+      setText($('dp'), session.sandbox ? 'Free' : String(dp));
+      $('dpTick').classList.toggle('idle', resting);
+      $('dpTick').firstElementChild.style.transform = 'scaleX(' + Math.max(0, line).toFixed(3) + ')';
+    }
+    const waits = UNITS.map((unit, type) => session.waitFor(slot, type));
+    const key = [carry ? carry.type : -1, session.sandbox, UNITS.map((u, type) => session.snag(slot, type)), waits.map((left) => Math.round(left * 12))].join();
     if (key === dockShown) return;
     dockShown = key;
-    dock.forEach(({ button, cost }, type) => {
-      const left = session.waitFor(slot, type);
+    dock.forEach(({ button, cost, cool }, type) => {
+      const left = waits[type];
       button.setAttribute('aria-pressed', String(!!carry && carry.type === type));
       button.classList.toggle('poor', !!session.snag(slot, type));
-      button.style.setProperty('--cool', Math.round(left / TD.Session.COOLDOWN * 100) + '%');
-      setText(cost, session.sandbox ? 'Free' : left ? Math.ceil(left) + ' s' : String(UNITS[type].cost));
-      cost.classList.toggle('coin', !session.sandbox && !left);
+      setText(cost, session.sandbox ? '0' : String(UNITS[type].cost));
+      cool.hidden = !left;
+      if (!left) return;
+      cool.style.setProperty('--done', Math.max(0, 100 - left / UNITS[type].redeploy * 100).toFixed(1) + '%');
+      setText(cool, String(Math.ceil(left)));
     });
   }
 
@@ -457,14 +582,14 @@
     const slot = mySlot(), snag = session.snag(slot, type), { name, cost } = UNITS[type];
     return snag === 'full' ? 'All ' + session.cap + ' places are taken. Retreat somebody first.'
       : snag === 'wait' ? 'The next ' + name + ' is ready in ' + Math.ceil(session.waitFor(slot, type)) + ' seconds.'
-        : snag === 'cost' ? 'A ' + name + ' costs ' + cost + ' coins. You have ' + Math.floor(session.sim.purse) + '.' : '';
+        : snag === 'cost' ? 'A ' + name + ' costs ' + cost + ' DP. You have ' + Math.floor(session.sim.dp) + ', and it fills up by itself.' : '';
   }
   function putAway() { carry = null; }
   function pickUp(type, pointer, x, y) {
     if (atHome || !renderer) return;
     const why = whyNot(type);
     if (why) { TD.sound.no(); toast(why); return; }
-    carry = { type, dir: 0, auto: 0, tile: null, spot: null, pinned: false, pointer, fromX: x, fromY: y, moved: false };
+    carry = { type, dir: 0, auto: 0, tile: null, since: 0, spot: null, pinned: false, pointer, fromX: x, fromY: y, moved: false };
     hover = null;
     popUp(null);
     TD.sound.lift();
@@ -472,6 +597,7 @@
   function carryOver(tile) {
     if (tile === carry.tile) return;
     carry.tile = tile;
+    carry.since = clock();
     carry.pinned = false;
     if (freeFor(carry.type, tile)) carry.dir = carry.auto = board.bestFacing(tile, freshStats(carry.type, tile));
   }
@@ -483,10 +609,11 @@
     carryOver(document.elementFromPoint(x, y) === canvas ? board.raycast(origin, dir) : null);
   }
   // Faces the pinned unit towards the pointer, or its own way while that is still on the tile.
+  // Returns how far away the pointer is, in tiles.
   function aimAt(x, y) {
     const { c, r, height } = carry.tile, up = height + 0.1, middle = rig.project([c + 0.5, up, r + 0.5]);
-    if (!middle) return;
-    const dx = x - middle[0], dy = y - middle[1];
+    if (!middle) return 0;
+    const dx = x - middle[0], dy = y - middle[1], far = Math.hypot(dx, dy);
     let dir = carry.auto, most = -Infinity, near = Infinity;
     TD.DIRS.forEach(([ax, az], i) => {
       const end = rig.project([c + 0.5 + ax, up, r + 0.5 + az]);
@@ -495,16 +622,14 @@
       near = Math.min(near, length);
       if (along > most) { most = along; dir = i; }
     });
-    if (Math.hypot(dx, dy) < Math.max(18, near * 0.55)) dir = carry.auto;
-    if (dir === carry.dir) return;
-    carry.dir = dir;
-    TD.sound.turn();
+    if (far < Math.max(18, near * 0.5)) dir = carry.auto;
+    if (dir !== carry.dir) { carry.dir = dir; TD.sound.turn(); }
+    return far / Math.max(near, 30);
   }
   function missed() {
     const { type, tile } = carry;
     TD.sound.no();
-    toast(session.unitAt(tile) ? 'Somebody is already standing there.' : 'A ' + UNITS[type].name + ' needs '
-      + (type === 1 ? 'low ground, beside a lane.' : type === 3 ? 'high or low ground.' : 'high ground, with the metal frame.'));
+    toast(session.unitAt(tile) ? 'Somebody is already standing there.' : 'A ' + UNITS[type].name + ' needs ' + UNITS[type].needs + '.');
   }
   // Puts it down where it is, facing the way it faces.
   function deploy() {
@@ -513,18 +638,23 @@
     const why = whyNot(type);
     putAway();
     if (why || !order('place', tile, dir, type)) { TD.sound.no(); if (why) toast(why); return; }
-    choose(tile);
+    if (myTile()) choose(null);
     TD.sound.place();
   }
   // Picked up without dragging: with the keyboard, or by a tap.
   function pickUpByKey(type) {
     if (carry && carry.type === type) { putAway(); return; }
+    const start = myTile();
     pickUp(type, null, 0, 0);
     if (!carry) return;
-    const start = myTile();
-    carryOver(freeFor(type, start) ? start : board.tiles.find((tile) => freeFor(type, tile) && board.reach(tile, board.bestFacing(tile, freshStats(type, tile)), freshStats(type, tile)).some((t) => t.kind === 'lane')) || null);
+    // Somewhere useful to begin: the chosen tile, the middle of a lane, or the first tile that covers some lane.
+    const free = board.tiles.filter((tile) => freeFor(type, tile));
+    const useful = UNITS[type].base.block ? free.find((tile) => tile.toGoal === 8)
+      : free.find((tile) => board.reach(tile, board.bestFacing(tile, freshStats(type, tile)), freshStats(type, tile)).some((t) => t.kind === 'lane'));
+    carryOver(freeFor(type, start) ? start : useful || free[0] || null);
+    if (start) choose(null);
     tip('keys', 'Arrows move it, R turns it, F puts it down. Or use the mouse: press a tile and drag to aim.');
-    canvas.focus({ preventScroll: true });
+    toBoard();
   }
 
   dock.forEach(({ button }, type) => {
@@ -535,23 +665,31 @@
       if (carry) { const same = carry.type === type; putAway(); if (same) return; }
       try { button.setPointerCapture(event.pointerId); } catch (e) { /* pointer already gone */ }
       pickUp(type, event.pointerId, event.clientX, event.clientY);
+      if (carry && myTile()) choose(null);
     });
     button.addEventListener('pointermove', (event) => {
       if (!carry || carry.pointer !== event.pointerId) return;
-      if (!carry.moved && Math.hypot(event.clientX - carry.fromX, event.clientY - carry.fromY) < 10) return;
+      const x = event.clientX, y = above(event);
+      if (!carry.moved && Math.hypot(x - carry.fromX, event.clientY - carry.fromY) < 10) return;
       carry.moved = true;
-      carryTo(event.clientX, above(event));
+      if (carry.pinned) {
+        if (aimAt(x, y) < LET_GO) return;
+        carry.pinned = false; // dragged well away from the wheel: they want another tile
+        carry.tile = null;
+      }
+      carryTo(x, y);
     });
     button.addEventListener('pointerup', (event) => {
       if (!carry || carry.pointer !== event.pointerId) return;
       carry.pointer = null;
       if (!carry.moved) tip('press', 'Press a lit tile, drag to aim, and let go. A quick tap aims for you.');
+      else if (carry.pinned) deploy();
       else if (freeFor(type, carry.tile)) {
         carry.pinned = true;
         TD.sound.turn();
         tip('aim', touchQuery.matches ? 'Now drag the way it should face, or just tap.' : 'Now point the way it should face and click. Click the tile itself to let it choose.');
       } else { if (carry.tile) missed(); putAway(); }
-      canvas.focus({ preventScroll: true });
+      toBoard();
     });
     button.addEventListener('pointercancel', (event) => { if (carry && carry.pointer === event.pointerId) putAway(); });
     button.addEventListener('click', (event) => { if (event.detail === 0) pickUpByKey(type); }); // Enter or Space on the button
@@ -561,6 +699,33 @@
     button.addEventListener('focus', () => { if (button.matches(':focus-visible')) dockHover = type; });
     button.addEventListener('blur', () => { if (dockHover === type) dockHover = -1; });
   });
+
+  // The wheel: a diamond in four pieces that lies flat over the tile, one piece for each way to face.
+  const wheel = TD.DIRS.map(() => ['', 'tip'].map((name) => {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    if (name) path.setAttribute('class', name);
+    $('wheel').append(path);
+    return path;
+  }));
+  function drawWheel() {
+    const open = !!carry && carry.pinned && freeFor(carry.type, carry.tile);
+    if ($('wheel').hasAttribute('hidden') !== !open) $('wheel').toggleAttribute('hidden', !open);
+    if (!open) return;
+    const { c, r, height } = carry.tile, OUT = 1.42, IN = 0.5;
+    TD.DIRS.forEach(([dx, dz], i) => {
+      const [nx, nz] = TD.DIRS[(i + 1) % 4], pop = i === carry.dir ? 1.08 : 1;
+      // along the way it faces, and sideways, in tiles
+      const spot = (along, side) => {
+        const at = rig.project([c + 0.5 + (dx * along + nx * side) * pop, height + 0.08, r + 0.5 + (dz * along + nz * side) * pop]);
+        return at ? at[0].toFixed(1) + ' ' + at[1].toFixed(1) : '0 0';
+      };
+      const shape = (...points) => 'M' + points.map(([along, side]) => spot(along, side)).join('L') + 'Z', gap = 0.03;
+      const [wedge, arrow] = wheel[i];
+      wedge.setAttribute('d', shape([OUT, 0], [OUT / 2 + gap, OUT / 2 - gap], [IN / 2 + gap, IN / 2 - gap], [IN + gap, 0], [IN / 2 + gap, gap - IN / 2], [OUT / 2 + gap, gap - OUT / 2]));
+      arrow.setAttribute('d', shape([1.14, 0], [0.86, 0.17], [0.92, 0], [0.86, -0.17]));
+      for (const path of [wedge, arrow]) path.classList.toggle('on', i === carry.dir);
+    });
+  }
 
   // ---- the perk pill ---------------------------------------------------------
   // One line that says what a district does for a unit: over the tile it would stand on, or over the
@@ -579,7 +744,7 @@
         const box = dock[type].button.getBoundingClientRect();
         tile = homeOf[type];
         lead = 'Bonus: ';
-        if (box.height) at = [box.left + box.width / 2, box.top - 8];
+        if (box.height && tile) at = [box.left + box.width / 2, box.top - 40];
       }
     }
     const key = at ? [type, tile.zone, tile.kind, lead].join() : '';
@@ -600,9 +765,10 @@
     pill.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)';
   }
 
-  // ---- the card --------------------------------------------------------------
-  const pad = [...$('aimPad').querySelectorAll('button')];
-  const ups = [$('up0'), $('up1')];
+  // ---- the drawer --------------------------------------------------------------
+  // Opens for a chosen unit, with everything that can be done to it, and between waves for any other
+  // tile, to say what it is or to read a page of the story.
+  const drawer = $('drawer'), ups = [$('up0'), $('up1')];
   // A unit's numbers as small badges, then what the district adds, then a short note.
   function badgesFor(unit) {
     const { stats, note } = TD.badgesOf(unit.type, TD.statsOf(unit.type, unit.level, unit.tile)), perk = TD.perkOf(unit.type, unit.tile);
@@ -624,83 +790,113 @@
     return out;
   }
 
-  let cardShown = '';
-  function showCard() {
-    const fight = session.sim.phase === 'wave', mine = myTile(), tile = carry ? carry.tile : mine || hover, unit = carry ? null : session.unitAt(tile);
-    const own = !!unit && tile === mine; // only the chosen unit gets its buttons
-    const steps = own ? session.steps(unit) : [];
-    if (own) {
-      const text = unit.charge >= 1 ? 'Overdrive!' : 'Overdrive ' + Math.floor(unit.charge * 100) + '%';
-      setText($('drive').querySelector('span'), text);
-      $('drive').classList.toggle('main', unit.charge >= 1);
+  // One upgrade path: its name, three pips, and the next tier with its price.
+  function fillPath(unit, path) {
+    const button = ups[path], { name, up } = UNITS[unit.type].paths[path], got = TD.pathsOf(unit.level)[path], tier = TD.nextTier(unit.level, path);
+    const next = tier && up[tier - 1], shut = !tier && got < 3; // the other path took the last tier
+    button.querySelector('em').textContent = name;
+    button.querySelectorAll('.pips i').forEach((pip, i) => { pip.classList.toggle('on', i < got); pip.classList.toggle('shut', shut && i >= got); });
+    button.querySelector('.price').textContent = next ? (session.sandbox ? 'Free' : next.cost) : '';
+    button.querySelector('b').textContent = next ? next.name : got ? up[got - 1].name : name;
+    button.querySelector('small').textContent = next ? next.say : shut ? 'Only one path can have all 3' : 'All 3 bought';
+    button.classList.toggle('done', !next);
+    button.classList.toggle('poor', !!next && !session.affords(next.cost));
+    button.setAttribute('aria-disabled', String(!next));
+    button.title = next ? (path ? 'I' : 'U') : '';
+  }
+
+  let drawerShown = '';
+  function showDrawer() {
+    const fight = session.sim.phase === 'wave', tile = carry ? null : myTile(), unit = session.unitAt(tile);
+    const page = tile && !unit ? story.pageAt(tile) : null, open = !atHome && !!tile && (!!unit || !fight);
+    // The camera stays where the player left it. It only leans in to read a story page.
+    rig.inspect(open && page ? tile : null);
+    if (drawer.hidden === open) drawer.hidden = !open;
+    if (!open) { drawerShown = ''; return; }
+    if (unit) {
+      const most = TD.statsOf(unit.type, unit.level, tile).hp, full = unit.charge >= 1;
+      setText($('unitHp'), Math.ceil(unit.hp) + '/' + most);
+      setText($('unitPops'), String(unit.pops));
+      setText($('drive').querySelector('span'), full ? 'Overdrive!' : 'Overdrive ' + Math.floor(unit.charge * 100) + '%');
+      $('drive').classList.toggle('main', full);
       $('drive').style.setProperty('--charge', Math.floor(unit.charge * 100) + '%');
     }
-    const key = [atHome, fight, room.status, session.sandbox, tile ? tile.c + ',' + tile.r : '', carry ? 'carry' + carry.type : '', tile === mine,
-      unit ? [unit.type, unit.level, own, own ? unit.dir + ',' + unit.aim + ',' + unit.paid + steps.map((level) => session.affords(UNITS[unit.type].up[level - 1].cost)) : ''].join() : ''].join('|');
-    if (key === cardShown) return;
-    cardShown = key;
+    const key = [tile.c, tile.r, fight, room.status, session.sandbox,
+      unit ? [unit.type, unit.level, unit.aim, unit.paid, ...[0, 1].map((path) => {
+        const tier = TD.nextTier(unit.level, path);
+        return tier && session.affords(UNITS[unit.type].paths[path].up[tier - 1].cost);
+      })].join() : ''].join('|');
+    if (key === drawerShown) return;
+    drawerShown = key;
 
-    const page = tile && !unit && !carry ? story.pageAt(tile) : null, district = tile ? story.district(tile) : null;
-    // The camera stays where the player left it. It only leans in to read a story page.
-    rig.inspect(!atHome && !fight && page && tile === mine ? tile : null);
-    $('card').classList.toggle('empty', !tile && !carry);
-    $('card').classList.toggle('manned', !!unit); // a unit's card is a small one
-    $('tileStats').replaceChildren(...(unit ? badgesFor(unit) : []));
-    $('ping').hidden = alone() || !mine || !!carry;
-    $('unitBar').hidden = !own;
-    $('tilePlace').textContent = district && !unit ? district.name : '';
-    $('tilePlace').style.color = district ? district.css : '';
-    $('tileStory').textContent = !fight && page ? page.text : '';
-    const perked = district && !unit && (tile.kind === 'high' || tile.kind === 'ground' || (tile.kind === 'lane' && tile.zone === 3));
-    $('tilePerk').textContent = perked ? district.perk : '';
-
-    if (carry) {
-      const { name, say, cost } = UNITS[carry.type];
-      $('tileName').textContent = name + (session.sandbox ? '' : ', ' + cost + ' coins');
-      $('tileText').textContent = say;
-      return;
-    }
-    if (!tile) {
-      $('tileName').textContent = 'Guard the star';
-      $('tileText').textContent = touchQuery.matches ? '' : 'Take a unit from the row below, or press 1 to 4. Drag or WASD moves the view, the wheel zooms, Q and E turn it.';
-      return;
-    }
-    const spot = ' ' + String.fromCharCode(65 + tile.c) + (tile.r + 1);
+    const district = story.district(tile);
+    $('unitBar').hidden = !unit;
+    $('placeInfo').hidden = !!unit;
+    $('ping').hidden = alone();
+    $('tilePlace').style.color = unit ? '' : district.css;
     if (!unit) {
-      const words = TILE_TEXT[tile.kind], open = typeof words === 'string';
-      $('tileName').textContent = (page ? page.title : open ? words : words[0]) + spot;
-      $('tileText').textContent = open ? 'Free for a ' + TD.fitting(tile).map((u) => u.name).join(', ').replace(/, ([^,]*)$/, ' or $1') + '.' : page && !fight ? '' : words[1];
+      const words = TILE_TEXT[tile.kind], plain = typeof words === 'string', spot = ' ' + String.fromCharCode(65 + tile.c) + (tile.r + 1);
+      $('unitIcon').replaceChildren();
+      $('tileName').textContent = (page ? page.title : plain ? words : words[0]) + spot;
+      $('tilePlace').textContent = district.name;
+      $('tileStory').textContent = page ? page.text : '';
+      $('tileText').textContent = plain ? 'Free for a ' + TD.fitting(tile).map((u) => u.name).join(', ').replace(/, ([^,]*)$/, ' or $1') + '.' : page ? '' : words[1];
+      $('tilePerk').textContent = plain || (tile.kind === 'lane' && tile.zone > 2) ? district.perk : '';
       return;
     }
-    const { name, up, drive } = UNITS[unit.type];
-    $('tileName').textContent = name + (unit.level ? ', ' + up[unit.level - 1].name : '');
-    $('tileText').textContent = '';
-    if (!own) return;
-    for (const button of pad) button.setAttribute('aria-pressed', String(Number(button.dataset.dir) === unit.dir));
-    $('priority').textContent = 'Target: ' + TD.PRIORITY[unit.aim];
-    $('priority').hidden = unit.type === 1 || unit.type === 3; // these two hit everyone in front of them
+    const { name, role, picks, drive } = UNITS[unit.type];
+    $('unitIcon').innerHTML = picture(PICTURES[unit.type], 28);
+    $('tileName').textContent = name;
+    $('tilePlace').textContent = role + ' · ' + TD.pathsOf(unit.level).join('-');
+    $('tileStats').replaceChildren(...badgesFor(unit));
+    $('cycler').classList.toggle('still', !picks);
+    $('priority').textContent = picks ? TD.PRIORITY[unit.aim] : unit.type === TD.TYPE.stargazer ? 'Heals whoever is worst off' : 'Hits whoever it holds';
+    ups.forEach((button, path) => fillPath(unit, path));
     $('drive').title = 'Overdrive: ' + drive;
-    $('take').querySelector('span').textContent = 'Retreat' + (unit.paid ? ' +' + session.refund(unit) : '');
-    ups.forEach((button, i) => {
-      const next = steps[i] && up[steps[i] - 1];
-      button.hidden = !next;
-      if (!next) return;
-      button.querySelector('b').textContent = next.name + (session.sandbox ? '' : ' ' + next.cost);
-      button.querySelector('small').textContent = next.say;
-      button.classList.toggle('poor', !session.affords(next.cost));
-    });
+    const gold = session.goldBack(unit), dp = session.dpBack(unit);
+    $('take').querySelector('span').textContent = 'Retreat' + (dp ? ', +' + dp + ' DP' : '') + (gold ? ' +' + gold + ' gold' : '');
   }
 
-  // The Look panel ends above the card, and the legend sits above everything at the bottom.
-  function measure() {
-    const top = (el) => { const box = el.getBoundingClientRect(); return box.height ? Math.max(0, Math.round(innerHeight - box.top)) : 0; };
-    document.body.style.setProperty('--card', top($('card')) + 'px');
-    document.body.style.setProperty('--deck', top($('deck')) + 'px');
+  // The drawer sits on the side of the screen its tile is not on, and changes sides if the tile is
+  // moved under it. On an upright phone it is a sheet: along the bottom, or along the top for low tiles.
+  let placedFor = null, placeAgain = 0;
+  function placeDrawer(now) {
+    if (drawer.hidden) { placedFor = null; return; }
+    const tile = myTile(), fresh = tile !== placedFor;
+    if (!tile || (!fresh && now < placeAgain)) return;
+    placedFor = tile;
+    placeAgain = now + 0.2;
+    const at = rig.project([tile.c + 0.5, tile.height + 0.3, tile.r + 0.5]) || [0, 0], box = drawer.getBoundingClientRect(), sheet = innerWidth <= 640;
+    const low = at[1] < innerHeight - box.height - 60;
+    let left = drawer.classList.contains('left');
+    if (fresh) left = at[0] > innerWidth / 2;
+    else if (left && at[0] < box.right + 24) left = false;
+    else if (!left && at[0] > box.left - 24) left = true;
+    for (const [side, on] of [['left', !sheet && left], ['right', !sheet && !left], ['low', sheet && low], ['high', sheet && !low]]) drawer.classList.toggle(side, on);
   }
-  if (window.ResizeObserver) { const watch = new ResizeObserver(measure); watch.observe($('card')); watch.observe($('deck')); }
+
+  // How much of the screen the bars take, for the panels and for the camera: the board goes in between.
+  function measure() {
+    const up = (el) => { const box = el.getBoundingClientRect(); return box.height ? Math.max(0, Math.round(innerHeight - box.top)) : 0; };
+    const bar = Math.round($('top').getBoundingClientRect().bottom), squad = up($('squad')), set = document.body.style;
+    if (bar) {
+      set.setProperty('--bar', bar + 'px');
+      set.setProperty('--squad', squad + 'px');
+      set.setProperty('--skills', Math.max(12, innerWidth > 640 ? up($('skills')) : 0) + 'px');
+    }
+    // On a wide screen the units sit in the empty corner beside the board, so only a sliver is kept free,
+    // and a bit more on a squarer one, where the board's front corner would reach under them.
+    const tall = innerHeight > innerWidth, top = atHome ? 0 : bar;
+    const bottom = atHome ? 0 : tall ? squad + (innerWidth <= 640 ? 64 : 0) : innerWidth < innerHeight * 1.7 ? 60 : 14;
+    if (rig.pad.top === top && rig.pad.bottom === bottom) return;
+    rig.pad = { top, bottom };
+    rig.resize(rig.w, rig.h);
+    frameView();
+  }
+  if (window.ResizeObserver) { const watch = new ResizeObserver(measure); for (const id of ['top', 'squad', 'skills']) watch.observe($(id)); }
 
   // ---- screens -------------------------------------------------------------
-  let toastTimer = 0;
+  let toastTimer = 0, bannerTimer = 0;
   function toast(text) {
     const el = $('toast');
     el.textContent = text;
@@ -708,24 +904,32 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), 2600 + text.length * 28);
   }
+  function banner(title, text) {
+    const el = $('banner');
+    el.firstElementChild.textContent = title;
+    el.lastElementChild.textContent = text;
+    el.classList.add('show');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => el.classList.remove('show'), 4200);
+  }
 
   // The menu and the legend: one at a time, or null for neither. Opening one closes the Look panel
-  // too, and opening that closes these (see showLook).
+  // and the drawer too, and opening those closes these (see showLook).
   let restartAsked = false;
   function popUp(id) {
-    if (id) showLook(false, true);
-    for (const [pop, button] of [['menuPop', 'menu'], ['legend', 'legendOpen']]) {
-      $(pop).hidden = pop !== id;
-      $(button).setAttribute('aria-expanded', String(pop === id));
-    }
+    if (id) { showLook(false, true); if (myTile()) choose(null); }
+    $('menuPop').hidden = id !== 'menuPop';
+    $('legend').hidden = id !== 'legend';
+    $('menu').setAttribute('aria-expanded', String(id === 'menuPop'));
     restartAsked = false;
     $('restart').textContent = 'Restart';
+    $('restart').classList.remove('asked');
   }
 
   function frameView() {
-    const tall = innerHeight > innerWidth;
+    const tall = innerHeight > innerWidth, { top, bottom } = rig.pad;
     rig.goal.sx = atHome && !tall ? 0.27 : 0;
-    rig.goal.sy = tall ? (atHome ? 0.24 : 0.14) : atHome ? 0 : 0.06;
+    rig.goal.sy = atHome ? (tall ? 0.24 : 0) : (bottom - top) / rig.h;
     rig.goal.sway = atHome && !calmQuery.matches ? 1 : 0;
   }
 
@@ -741,8 +945,8 @@
     rig.now.sx = rig.goal.sx;
     rig.now.sy = rig.goal.sy;
     requestAnimationFrame(resize);
-    canvas.focus({ preventScroll: true });
-    if (!session.units.size && alone()) tip('start', 'Take a unit from the row below and put it on a lit tile. Drag to aim it.');
+    toBoard();
+    if (!session.units.size && alone()) tip('start', 'Drag a Lamplighter onto the lane to hold them up, and a Lookout onto high ground to shoot.');
   }
 
   function goHome() {
@@ -751,12 +955,14 @@
     held.clear();
     putAway();
     popUp(null);
+    showLook(false, true);
+    if (myTile()) choose(null);
     document.body.classList.add('at-home');
     $('home').hidden = false;
     $('hud').hidden = true;
     rig.recenter();
     rig.inspect(null);
-    frameView();
+    resize();
     $('play').focus({ preventScroll: true });
   }
 
@@ -776,7 +982,7 @@
     const key = room.status + label + people.map((p) => p.id + p.name + p.slot).join('|');
     if (key === roomsShown) return;
     roomsShown = key;
-    $('online').textContent = label;
+    $('online').textContent = open ? 'Room (' + people.length + ')' : label;
     $('homeOnline').textContent = label;
     $('outside').hidden = open;
     $('inside').hidden = !open;
@@ -796,6 +1002,7 @@
   function openRooms() {
     held.clear();
     putAway();
+    popUp(null);
     $('closeRooms').textContent = atHome ? 'Back' : 'Back to the board';
     if (room.status === 'idle') $('roomNote').textContent = '';
     drawRooms();
@@ -805,36 +1012,46 @@
   $('play').addEventListener('click', startPlaying);
   $('homeOnline').addEventListener('click', openRooms);
   $('online').addEventListener('click', openRooms);
-  $('menu').addEventListener('click', () => { putAway(); held.clear(); popUp($('menuPop').hidden ? 'menuPop' : null); });
-  $('resume').addEventListener('click', () => { popUp(null); canvas.focus({ preventScroll: true }); });
+  // The gear closes whatever is open under it, and opens the menu when nothing is.
+  $('menu').addEventListener('click', () => {
+    putAway();
+    held.clear();
+    if (!$('look').hidden) showLook(false); else popUp(popOpen() ? null : 'menuPop');
+  });
+  $('resume').addEventListener('click', () => { popUp(null); toBoard(); });
   $('restart').addEventListener('click', () => {
     if (!hasSay()) return;
-    if (!restartAsked && (session.units.size || session.sim.wave)) { restartAsked = true; $('restart').textContent = 'Really clear it all?'; return; }
+    if (!restartAsked && (session.units.size || session.sim.wave)) {
+      restartAsked = true;
+      $('restart').textContent = 'Really clear it all?';
+      $('restart').classList.add('asked');
+      return;
+    }
     session.restart();
     paused = false; dirty = true;
     popUp(null);
     choose(null);
-    toast('A clean board and a full purse.');
-    canvas.focus({ preventScroll: true });
+    toast('A clean board. Hold for ' + FINAL + ' waves!');
+    toBoard();
   });
   $('toTitle').addEventListener('click', goHome);
-  $('legendOpen').addEventListener('click', () => popUp($('legend').hidden ? 'legend' : null));
-  $('legendClose').addEventListener('click', () => popUp(null));
+  $('legendOpen').addEventListener('click', () => popUp('legend'));
+  $('legendClose').addEventListener('click', () => { popUp(null); toBoard(); });
   for (const el of document.querySelectorAll('[data-foe]')) el.innerHTML = picture(FOES[el.dataset.foe], 24);
+  for (const el of document.querySelectorAll('[data-trait]')) { const [, css, path] = TRAITS[el.dataset.trait]; el.innerHTML = picture(path, 24); el.style.color = css; }
 
-  for (const [id, act] of [['ping', ping], ['priority', changeAim], ['take', takeBack], ['drive', () => overdrive(chosenUnit())],
-    ['up0', () => upgrade(0)], ['up1', () => upgrade(1)], ['pause', () => pause(!paused)], ['rate', () => command('fast', session.fast ? 0 : 1)], ['skyClock', stopClock]]) {
-    $(id).addEventListener('click', () => { act(); canvas.focus({ preventScroll: true }); });
+  for (const [id, act] of [['ping', ping], ['aimPrev', () => changeAim(-1)], ['aimNext', () => changeAim(1)], ['turnLeft', () => turn(-1)], ['turnRight', () => turn(1)],
+    ['take', takeBack], ['drive', () => overdrive(chosenUnit())], ['up0', () => upgrade(0)], ['up1', () => upgrade(1)], ['drawerClose', () => choose(null)],
+    ['pause', () => pause(!paused)], ['rate', () => command('fast', session.fast ? 0 : 1)], ['auto', switchAuto]]) {
+    $(id).addEventListener('click', () => { act(); toBoard(); });
   }
-  for (const button of pad) button.addEventListener('click', () => { face(Number(button.dataset.dir)); canvas.focus({ preventScroll: true }); });
   // stay: leave the keyboard where it is, for when something else is opening.
   function showLook(open, stay) {
-    if (open) popUp(null);
+    if (open) { popUp(null); if (myTile()) choose(null); }
     $('look').hidden = !open;
     document.body.classList.toggle('looking', open);
     $('lookToggle').setAttribute('aria-expanded', String(open));
-    measure();
-    if (!open && !stay) canvas.focus({ preventScroll: true });
+    if (!open && !stay) toBoard();
   }
   $('go').addEventListener('click', () => sendWave('go'));
   $('parade').addEventListener('click', () => sendWave('show'));
@@ -843,20 +1060,21 @@
     session.sandbox = $('sandbox').checked;
     if (session.sandbox) spoiled = true;
     dirty = true;
-    toast(session.sandbox ? 'Sandbox on: everything is free, and best waves do not count.' : 'Sandbox off. Coins matter again.');
+    toast(session.sandbox ? 'Sandbox on: everything is free, and best waves do not count.' : 'Sandbox off. Gold and DP matter again.');
   });
   $('storyOpen').addEventListener('click', openStory);
   $('closeStory').addEventListener('click', () => book.close());
-  book.addEventListener('close', () => { if (!atHome) canvas.focus({ preventScroll: true }); });
+  book.addEventListener('close', () => { if (!atHome) toBoard(); });
   showStoryCount();
   $('lookToggle').addEventListener('click', () => showLook($('look').hidden));
   $('lookClose').addEventListener('click', () => showLook(false));
   TD.lookPanel(toast);
   TD.swapPanel(toast);
   $('center').addEventListener('click', () => {
+    popUp(null);
     choose(null);
     rig.recenter();
-    canvas.focus({ preventScroll: true });
+    toBoard();
   });
   const showSound = () => {
     $('sound').textContent = TD.sound.on ? 'Sound on' : 'Sound off';
@@ -900,7 +1118,7 @@
     drawRooms('You left the room.');
   });
   $('closeRooms').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => { takeName(); if (!atHome) canvas.focus({ preventScroll: true }); });
+  dialog.addEventListener('close', () => { takeName(); if (!atHome) toBoard(); });
   addEventListener('pagehide', () => room.leave());
 
   // ---- mouse and touch -----------------------------------------------------
@@ -939,7 +1157,7 @@
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   canvas.addEventListener('pointerdown', (event) => {
     if (atHome) return;
-    canvas.focus({ preventScroll: true });
+    toBoard();
     popUp(null);
     try { canvas.setPointerCapture(event.pointerId); } catch (e) { /* pointer already gone */ }
     if (carry && carry.pinned && pointers.size) { carry.pinned = false; carry.pointer = null; } // a second finger: they want to zoom
@@ -1014,11 +1232,9 @@
     const ready = boltUnder(event);
     if (ready) { canvas.classList.remove('pointing'); overdrive(ready); return; }
     const tile = tileUnder(event), unit = session.unitAt(tile), again = !!tile && tile === myTile();
-    const charged = !!unit && unit.charge >= 1 && session.sim.phase === 'wave';
     if (!again) choose(tile);
-    else if (!charged && !unit && !alone()) ping();
-    else if (!charged) choose(null); // tapping it again closes its card
-    if (charged) overdrive(unit);
+    else if (!unit && !alone()) ping();
+    else choose(null); // tapping it again closes its drawer
   }
   canvas.addEventListener('pointerup', (event) => release(event, true));
   canvas.addEventListener('pointercancel', (event) => release(event, false));
@@ -1035,18 +1251,19 @@
   // The board sits corner-on, so each arrow follows a board edge.
   const ARROWS = { ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0] };
   const ONCE = { // keys that do one thing when pressed, and nothing more while held
-    KeyG: () => sendWave('go'),
+    KeyG: () => sendWave('go'), KeyN: () => switchAuto(),
     KeyF: () => {
       if (carry) { deploy(); return; }
       const tile = myTile(), type = UNITS.findIndex((unit, i) => freeFor(i, tile));
       if (type >= 0) pickUpByKey(type);
     },
-    KeyT: () => changeAim(), KeyB: () => openStory(), KeyL: () => showLook($('look').hidden),
+    KeyT: () => changeAim(1), KeyB: () => openStory(), KeyL: () => showLook($('look').hidden),
     KeyU: () => upgrade(0), KeyI: () => upgrade(1), KeyP: () => pause(!paused), KeyZ: () => stopClock(),
-    KeyV: () => { if (session.sim.phase === 'wave') command('fast', session.fast ? 0 : 1); },
+    KeyV: () => command('fast', session.fast ? 0 : 1),
     KeyX: () => { if (carry) putAway(); else takeBack(); }, Delete: () => takeBack(),
-    Digit1: () => pickUpByKey(0), Digit2: () => pickUpByKey(1), Digit3: () => pickUpByKey(2), Digit4: () => pickUpByKey(3),
   };
+  UNITS.forEach((unit, type) => { ONCE['Digit' + (type + 1)] = () => pickUpByKey(type); });
+  SKILL_KEYS.forEach((code, i) => { ONCE[code] = () => overdrive(crew()[i]); });
   addEventListener('keydown', (event) => {
     if (atHome || dialog.open || book.open || event.ctrlKey || event.metaKey || event.altKey) return;
     const from = event.target instanceof Element ? event.target : null;
@@ -1056,13 +1273,13 @@
       return;
     }
     if (event.code === 'Escape') {
-      if (!$('menuPop').hidden || !$('legend').hidden) { popUp(null); canvas.focus({ preventScroll: true }); }
+      if (popOpen()) { popUp(null); toBoard(); }
       else if (carry) putAway();
       else choose(null);
       event.preventDefault();
       return;
     }
-    if (!$('menuPop').hidden && event.code !== 'KeyL') return; // L swaps the menu for the Look panel
+    if (popOpen() && event.code !== 'KeyL') return; // L swaps the menu for the Look panel
     const unit = carry ? null : chosenUnit();
     if (event.code === 'KeyE' && unit) { if (!event.repeat) overdrive(unit); }
     else if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'].includes(event.code)) held.add(event.code);
@@ -1135,8 +1352,9 @@
   function resize() {
     rig.resize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight); // as laid out, not as guessed
     sharpen();
-    frameView();
     measure();
+    frameView();
+    placedFor = null;
   }
   function watchSpeed(ms) {
     if (steady.feed(ms, session.sim.phase === 'wave')) sharpen();
@@ -1176,9 +1394,10 @@
     panWithKeys(dt);
     rig.update(dt, now);
     session.expire(now);
-    // Everything about the battle moves by `step`: slower while a unit is carried, faster at 2x, and
-    // not at all when paused or for the blink after a Bailiff breaks. In a room only the picture blinks.
-    slow += ((carry ? 1 : 0) - slow) * (1 - Math.exp(-dt * 14));
+    // Everything about the battle moves by `step`: slower while a unit is in hand or chosen, faster at
+    // 2x, and not at all when paused or for the blink after a Bailiff breaks. In a room only the picture blinks.
+    const holding = !!carry || (session.sim.phase === 'wave' && !!chosenUnit());
+    slow += ((holding ? 1 : 0) - slow) * (1 - Math.exp(-dt * 14));
     const pace = tempo(), halt = Math.min(hold, dt);
     hold -= halt;
     const step = (dt - halt) * pace;
@@ -1188,14 +1407,21 @@
     if (alone()) session.sim.shots = ''; // nobody to tell
     hear(events);
     watchRings();
-    // Somebody else may have taken the tile a unit was meant for.
-    if (carry && carry.pinned && !freeFor(carry.type, carry.tile)) { carry.pinned = false; carry.pointer = null; }
-    showWar();
-    showDock();
-    showCard();
+    if (carry && !freeFor(carry.type, carry.tile)) {
+      // Somebody else may have taken the tile a unit was meant for.
+      if (carry.pinned) { carry.pinned = false; carry.pointer = null; }
+    } else if (carry && !carry.pinned && carry.pointer !== null && carry.moved && now - carry.since > DWELL) {
+      carry.pinned = true; // held still over a tile: the wheel opens under the pointer
+      TD.sound.turn();
+      tip('wheel', 'Drag towards a corner of the wheel and let go. Drag further away to pick another tile.');
+    }
+    if (!atHome) { showWar(); showDock(); showSkills(); }
+    showDrawer();
+    placeDrawer(now);
     showPill();
+    drawWheel();
     const myLight = COLOURS[mySlot()].light;
-    const units = [...session.units.values()].map((u) => Object.assign({}, u, { colour: COLOURS[u.slot].light, stats: TD.statsOf(u.type, u.level, u.tile) }));
+    const units = crew().map((u) => Object.assign({}, u, { colour: COLOURS[u.slot].light, stats: TD.statsOf(u.type, u.level, u.tile) }));
     // What the renderer needs to know about a tile someone points at or has chosen.
     const outline = (tile) => units.find((u) => u.tile === tile) || { tile, colour: myLight };
     const chosen = myTile();

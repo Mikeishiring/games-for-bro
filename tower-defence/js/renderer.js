@@ -32,7 +32,9 @@
   const DARK = { layer: LAYER.concrete, tint: TINT.ink, seed: 0.5 }, PALE = { layer: LAYER.concrete, tint: TINT.ivory, seed: 0.2 };
   const BRASS = { tint: TINT.brass, seed: 0.4 }, COPPER = { tint: TINT.copper, seed: 0.7 };
   // Which way a unit's shot can be told apart from everything else that happens on its tile.
-  const SHOOTS = new Set(['bolt', 'rail', 'slam', 'lob', 'pulse', 'drive']);
+  const SHOOTS = new Set(['bolt', 'rail', 'slam', 'jab', 'lob', 'pulse', 'drive']);
+  const T = TD.TYPE;
+  const FADE = [9, 8, 13, 7, 5];     // by kind of unit: how fast the kick of a shot dies away
 
   // ---- shapes ------------------------------------------------------------
   // A vertex is: corner direction, bevel direction, normal, and a flag that asks for the
@@ -110,12 +112,40 @@
 
   // ---- built looks -------------------------------------------------------
   // add(shape, place, half size, look) puts a part on the half that aims, foot(...) on the half that
-  // does not. Local x is forwards. The plinth fills the bottom 0.09. The pose also carries the unit's
-  // level (0 to 3, see units.js) and, for a Lookout, shots so far and shots to a beam.
+  // does not. Local x is forwards. The plinth fills the bottom 0.09. The pose also carries the tiers
+  // bought on the unit's two paths, a and b (0 to 3, see units.js), and, for a Lookout, shots so far and
+  // shots to a beam.
   const paint = (look, more) => Object.assign({}, look, more);
-  TD.assets.define('lookout', 'Lookout', (add, foot, { wind, kick, level = 0, shots = 0, every = 5 }, colour, time, bob) => {
+  TD.assets.define('lamplighter', 'Lamplighter', (add, foot, { wind, kick, a = 0, b = 0 }, colour, time, bob) => {
+    // A small figure in a long coat and a tall hat, swinging a lantern on a pole at whoever comes along.
+    const swing = 0.17 * kick - 0.09 * wind, body = -0.07 + swing * 0.35, up = 0.015 * wind;
+    const coat = { layer: LAYER.concrete, tint: TINT.teal, seed: 0.4 }, bright = 2.6 + 2.2 * Math.max(wind, Math.min(1, kick));
+    for (const t of [-1, 1]) foot('block', -0.02, 0.12, t * 0.075, 0.075, 0.035, 0.045, paint(DARK, { bevel: 0.014 }));
+    add('drum', body, 0.23 + up, 0, 0.145, 0.09, 0.145, paint(coat, { bevel: 0.03 }));
+    add('drum', body, 0.35 + up, 0, 0.115, 0.06, 0.115, paint(coat, { bevel: 0.03 }));
+    add('block', body + 0.115, 0.29 + up, 0, 0.012, 0.11, 0.014, paint(BRASS, { bevel: 0.004 })); // buttons
+    for (const t of [-1, 1]) add('block', body + 0.05 + swing * 0.4, 0.36 + up, t * 0.125, 0.075, 0.03, 0.03, paint(coat, { bevel: 0.012 }));
+    add('drum', body, 0.42 + up, 0, 0.1, 0.018, 0.1, { layer: LAYER.concrete, tint: TINT.rose, bevel: 0.008 }); // scarf
+    add('drum', body, 0.48 + up, 0, 0.075, 0.05, 0.075, paint(PALE, { bevel: 0.025 }));
+    add('drum', body, 0.535 + up, 0, 0.125, 0.011, 0.125, paint(DARK, { bevel: 0.005 }));
+    add('drum', body, 0.59 + up, 0, 0.074, 0.05, 0.074, paint(DARK, { bevel: 0.01 }));
+    add('drum', body, 0.556 + up, 0, 0.078, 0.01, 0.078, paint(BRASS, { bevel: 0.004 }));
+    // The pole, and one lantern on it, or two.
+    const px = 0.13 + swing, wick = 1 + a * 0.12;
+    add('block', px, 0.4, 0.13, 0.013 + (b > 0 ? 0.005 : 0), 0.29, 0.013 + (b > 0 ? 0.005 : 0), paint(COPPER, { bevel: 0.004 }));
+    add('block', px + 0.05, 0.69, 0.13, 0.1, 0.011, 0.011, paint(BRASS, { bevel: 0.004 }));
+    for (const x of a >= 2 ? [px + 0.14, px - 0.06] : [px + 0.14]) {
+      add('drum', x, 0.665, 0.13, 0.05, 0.01, 0.05, paint(BRASS, { bevel: 0.004 }));
+      add('gem', x, 0.585, 0.13, 0.045 * wick, 0.068 * wick, 0.045 * wick, { glow: b === 3 ? EMBER : AMBER, power: bright });
+      add('drum', x, 0.51, 0.13, 0.042, 0.009, 0.042, paint(BRASS, { bevel: 0.004 }));
+    }
+    if (b >= 2) for (const t of [-1, 1]) add('block', body, 0.41 + up, t * 0.13, 0.07, 0.022, 0.045, paint(BRASS, { bevel: 0.01 })); // shoulder plates
+    if (b === 3) add('gem', px, 0.75 + bob, 0.13, 0.05, 0.09, 0.05, { glow: EMBER, power: bright, turn: time * 2 });
+    add('gem', body, 0.76 + bob + up, 0, 0.05, 0.08, 0.05, { glow: colour, power: 2.6 + 2 * wind, turn: time });
+  });
+  TD.assets.define('lookout', 'Lookout', (add, foot, { wind, kick, a = 0, b = 0, shots = 0, every = 5 }, colour, time, bob) => {
     // A rail launcher on a crossed foot. The barrel draws in, then slams back past the body.
-    const back = -0.05 * wind - 0.13 * kick, body = back * 0.35 - 0.03, long = level === 2 ? 0.26 : 0.2;
+    const back = -0.05 * wind - 0.13 * kick, body = back * 0.35 - 0.03, long = 0.2 + 0.03 * b;
     for (const t of [-1, 1]) foot('block', 0, 0.115, 0, 0.22, 0.026, 0.05, { bevel: 0.012, seed: 0.5, turn: t * Math.PI / 4 });
     foot('drum', 0, 0.24, 0, 0.09, 0.13, 0.09, paint(DARK, { bevel: 0.015 }));
     foot('drum', 0, 0.345, 0, 0.115, 0.012, 0.115, paint(BRASS, { bevel: 0.005 }));
@@ -126,7 +156,7 @@
     for (const t of [-1, 1]) add('block', 0.1 + long + back, 0.47, t * 0.07, long, 0.034, 0.026, paint(DARK, { bevel: 0.009 }));
     for (const [at, size] of [[0.17, 0.056], [0.1 + long, 0.05], [0.08 + long * 2, 0.06]]) add('block', at + back, 0.47, 0, 0.013, size, size + 0.05, paint(BRASS, { bevel: 0.005 }));
     add('block', 0.07 + long + back, 0.47, 0, long - 0.05, 0.014, 0.026, { glow: colour, power: 2.2 + 2 * wind });
-    if (level === 3) {
+    if (a === 3) {
       for (const t of [-1, 1]) {
         add('block', 0.21 + back, 0.45, t * 0.17, 0.16, 0.024, 0.024, paint(DARK, { bevel: 0.007, turn: -t * 0.16 }));
         add('block', 0.36 + back, 0.45, t * 0.195, 0.014, 0.032, 0.032, paint(BRASS, { bevel: 0.005 }));
@@ -135,7 +165,7 @@
     // The spyglass, in three steps, and an antenna.
     add('block', body + 0.01, 0.588, -0.075, 0.08, 0.026, 0.026, paint(DARK, { bevel: 0.008 }));
     add('block', body + 0.105, 0.588, -0.075, 0.02, 0.034, 0.034, paint(BRASS, { bevel: 0.008 }));
-    add('block', body + 0.129, 0.588, -0.075, 0.005, 0.022, 0.022, { glow: CYAN, power: 1.3 });
+    add('block', body + 0.129, 0.588, -0.075, 0.005, a >= 2 ? 0.03 : 0.022, a >= 2 ? 0.03 : 0.022, { glow: CYAN, power: a >= 2 ? 2.6 : 1.3 });
     add('block', body - 0.18, 0.66, 0.085, 0.0055, 0.14, 0.0055, DARK);
     add('gem', body - 0.18, 0.81, 0.085, 0.017, 0.022, 0.017, { glow: colour, power: 2 });
     foot('block', -0.1, 0.27, 0.075, 0.011, 0.1, 0.011, paint(COPPER, { turn: 0.4 }));
@@ -146,9 +176,9 @@
     }
     add('gem', body, 0.7 + bob + 0.03 * wind, 0, 0.055 + 0.012 * wind, 0.085, 0.055 + 0.012 * wind, { glow: colour, power: 2.6 + 2 * wind, turn: time });
   });
-  TD.assets.define('bulwark', 'Bulwark', (add, foot, { wind, kick, level = 0 }, colour, time, bob) => {
+  TD.assets.define('bulwark', 'Bulwark', (add, foot, { wind, kick, a = 0, b = 0 }, colour, time, bob) => {
     // A stout body behind a folded shield. It leans back and lifts, then drives the shield forwards.
-    const push = 0.14 * kick - 0.08 * wind, up = 0.03 + 0.05 * wind, body = -0.08 + push * 0.4, wing = level === 2 ? 0.14 : 0.1;
+    const push = 0.14 * kick - 0.08 * wind, up = 0.03 + 0.05 * wind, body = -0.08 + push * 0.4, wing = 0.1 + 0.02 * a;
     add('block', body, 0.25 + up * 0.5, 0, 0.13, 0.18, 0.15, paint(PALE, { bevel: 0.04, seed: 0.6 }));
     add('block', body - 0.12, 0.27 + up * 0.5, 0, 0.035, 0.12, 0.1, paint(DARK, { bevel: 0.012 }));
     for (const t of [-1, 1]) {
@@ -164,21 +194,21 @@
       add('block', 0.145 + push, 0.29 + up, t * (0.14 + wing), 0.028, 0.2, wing, paint(DARK, { bevel: 0.012, seed: 0.3, turn: t * 0.55 }));
       add('block', 0.16 + push, 0.29 + up, t * (0.14 + wing), 0.028, 0.016, wing + 0.004, paint(COPPER, { bevel: 0.005, turn: t * 0.55 }));
     }
-    if (level === 2) for (const t of [-1, 0, 1]) add('block', 0.2 + push, 0.57 + up, t * 0.11, 0.03, 0.035, 0.035, paint(PALE, { bevel: 0.01 })); // battlements
-    if (level === 3) for (const t of [-1, 1]) add('gem', 0.27 + push, 0.2 + up, t * 0.09, 0.11, 0.05, 0.05, BRASS); // ram's horns
+    if (a >= 2) for (const t of [-1, 0, 1]) add('block', 0.2 + push, 0.57 + up, t * 0.11, 0.03, 0.035, 0.035, paint(PALE, { bevel: 0.01 })); // battlements
+    if (b >= 2) for (const t of [-1, 1]) add('gem', 0.27 + push, 0.2 + up, t * 0.09, 0.11, 0.05, 0.05, BRASS); // ram's horns
     add('block', 0.238 + push, 0.33 + up, 0, 0.007, 0.15, 0.02, { glow: colour, power: 2.2 + 2 * wind });
     add('block', 0.238 + push, 0.39 + up, 0, 0.007, 0.018, 0.1, { glow: colour, power: 2.2 + 2 * wind });
     add('block', body - 0.13, 0.55 + up, 0.09, 0.0055, 0.13, 0.0055, DARK);
     add('gem', body, 0.63 + bob + up, 0, 0.06, 0.09, 0.06, { glow: colour, power: 2.6 + 2 * wind, turn: time });
   });
-  TD.assets.define('mortar', 'Kiln Mortar', (add, foot, { wind, kick, level = 0 }, colour, time, bob) => {
+  TD.assets.define('mortar', 'Kiln Mortar', (add, foot, { wind, kick, a = 0, b = 0 }, colour, time, bob) => {
     // A brick oven with a fat clay barrel leaning out of it. It swells, then sits down hard.
     const sink = 0.02 * wind - 0.07 * kick, brick = { layer: LAYER.brick, seed: 0.3 };
     foot('drum', 0, 0.15, 0, 0.21, 0.065, 0.21, paint(brick, { bevel: 0.02 }));
     foot('drum', 0, 0.215, 0, 0.215, 0.012, 0.215, paint(BRASS, { bevel: 0.005 }));
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; foot('block', Math.cos(a) * 0.2, 0.13, -Math.sin(a) * 0.2, 0.03, 0.055, 0.035, paint(DARK, { bevel: 0.01, turn: a })); }
+    for (let i = 0; i < 4; i++) { const at = i * Math.PI / 2 + Math.PI / 4; foot('block', Math.cos(at) * 0.2, 0.13, -Math.sin(at) * 0.2, 0.03, 0.055, 0.035, paint(DARK, { bevel: 0.01, turn: at })); }
     add('block', -0.2, 0.15, 0, 0.02, 0.04, 0.05, { glow: EMBER, power: 1.8 + 1.5 * wind }); // the fire door
-    const rings = level === 3 ? 6 : 5;
+    const rings = a >= 2 ? 6 : 5;
     for (let i = 0; i < rings; i++) {
       const wide = 0.15 - i * 0.008 + (i === rings - 1 ? 0.022 : 0) + 0.008 * wind;
       add('drum', -0.04 + i * 0.034, 0.26 + i * 0.062 + sink, 0, wide, 0.038, wide, i === rings - 1 ? paint(BRASS, { bevel: 0.012 }) : i === 2 ? paint(DARK, { bevel: 0.01 }) : paint(PALE, { bevel: 0.012 }));
@@ -187,7 +217,7 @@
     add('drum', top[0], top[1], 0, 0.095, 0.006, 0.095, { glow: EMBER, power: 2.2 + 2.5 * Math.max(wind, kick) });
     for (const t of [-1, 1]) add('block', 0.02, 0.33 + sink, t * 0.165, 0.045, 0.1, 0.016, paint(DARK, { bevel: 0.008 })); // the cradle
     add('block', -0.16, 0.36, 0.09, 0.011, 0.12, 0.011, COPPER);
-    if (level === 2) {
+    if (b >= 2) {
       for (const t of [-1, 1]) {
         add('drum', 0.12, 0.28, t * 0.19, 0.05, 0.06, 0.05, paint(PALE, { bevel: 0.012 }));
         add('drum', 0.12, 0.343, t * 0.19, 0.036, 0.005, 0.036, { glow: EMBER, power: 2 });
@@ -195,13 +225,18 @@
     }
     add('gem', -0.17, 0.62 + bob, 0, 0.05, 0.08, 0.05, { glow: colour, power: 2.6 + 2 * wind, turn: time });
   });
-  TD.assets.define('stargazer', 'Stargazer', (add, foot, { wind, kick, level = 0 }, colour, time, bob) => {
-    // A brass telescope on three thin legs, with a lens of frost glass that turns ahead of it.
-    const lift = 0.02 * wind + 0.03 * kick, long = level === 2 ? 1 : 0;
+  TD.assets.define('stargazer', 'Stargazer', (add, foot, { wind, kick, a = 0, b = 0 }, colour, time, bob) => {
+    // A brass telescope on three thin legs, with a lens of frost glass that turns ahead of it. The glass
+    // pears it heals with hang from the legs, one more for every tier.
+    const lift = 0.02 * wind + 0.03 * kick, long = b === 3 ? 1 : 0;
     for (let i = 0; i < 3; i++) {
-      const a = i * Math.PI * 2 / 3;
-      foot('block', Math.cos(a) * 0.12, 0.2, -Math.sin(a) * 0.12, 0.014, 0.12, 0.014, paint(COPPER, { turn: a, bevel: 0.004 }));
-      foot('drum', Math.cos(a) * 0.16, 0.098, -Math.sin(a) * 0.16, 0.034, 0.012, 0.034, paint(DARK, { bevel: 0.004 }));
+      const at = i * Math.PI * 2 / 3;
+      foot('block', Math.cos(at) * 0.12, 0.2, -Math.sin(at) * 0.12, 0.014, 0.12, 0.014, paint(COPPER, { turn: at, bevel: 0.004 }));
+      foot('drum', Math.cos(at) * 0.16, 0.098, -Math.sin(at) * 0.16, 0.034, 0.012, 0.034, paint(DARK, { bevel: 0.004 }));
+    }
+    for (let i = 0; i <= a; i++) {
+      const at = i * Math.PI / 2 + Math.PI / 3;
+      foot('gem', Math.cos(at) * 0.15, 0.26, -Math.sin(at) * 0.15, 0.032, 0.052, 0.032, { glow: PEAR, power: 1.5 + 1.5 * Math.min(1, kick) });
     }
     foot('drum', 0, 0.32, 0, 0.13, 0.022, 0.13, { bevel: 0.008, layer: LAYER.chart, seed: 0.3 });
     foot('drum', 0, 0.35, 0, 0.085, 0.012, 0.085, paint(BRASS, { bevel: 0.004 }));
@@ -212,11 +247,11 @@
     const x = 0.2 + long * 0.09, y = 0.49 + long * 0.026 + lift;
     add('block', x - 0.02, y, 0, 0.012, 0.105, 0.105, paint(DARK, { bevel: 0.02 }));
     add('gem', x + 0.05, y, 0, 0.035 + 0.02 * kick, 0.1, 0.1, { glow: FROST, power: 1.7 + 2 * Math.max(wind, kick) });
-    if (level === 3) for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + time * 0.8; add('gem', x + 0.05, y + Math.sin(a) * 0.17, Math.cos(a) * 0.17, 0.022, 0.034, 0.022, { layer: LAYER.glaze, tint: TINT.teal }); }
+    if (b >= 2) for (let i = 0; i < 4; i++) { const at = i * Math.PI / 2 + time * 0.8; add('gem', x + 0.05, y + Math.sin(at) * 0.17, Math.cos(at) * 0.17,0.022, 0.034, 0.022, { layer: LAYER.glaze, tint: TINT.teal }); }
     add('block', -0.2, 0.46, 0, 0.012, 0.03, 0.03, paint(DARK, { bevel: 0.008 }));
     add('block', -0.06, 0.62, 0, 0.006, 0.13, 0.006, BRASS);
     // A small orrery round the core.
-    for (let i = 0; i < 2; i++) { const a = time * (0.9 - i * 1.5) + i * 2; add('gem', -0.06 + Math.cos(a) * 0.12, 0.76 + i * 0.05, Math.sin(a) * 0.12, 0.022, 0.022, 0.022, i ? { layer: LAYER.concrete, tint: TINT.rose } : BRASS); }
+    for (let i = 0; i < 2; i++) { const at = time * (0.9 - i * 1.5) + i * 2; add('gem', -0.06 + Math.cos(at) * 0.12, 0.76 + i * 0.05, Math.sin(at) * 0.12,0.022, 0.022, 0.022, i ? { layer: LAYER.concrete, tint: TINT.rose } : BRASS); }
     add('gem', -0.06, 0.78 + bob, 0, 0.055, 0.085, 0.055, { glow: colour, power: 2.6 + 2 * wind, turn: time });
   });
   TD.assets.define('gate', 'Red doors', (scene, tile, x, z) => scene.addGate(tile, x, z));
@@ -896,7 +931,7 @@ void main() {
 
     // One unit. Every unit stands on the same dark plinth with a ring in its owner's colour; what is
     // on top comes from the registry. pose: angle (the way it faces), head (where it aims), wind
-    // (0 to 1, drawing back before a shot), kick (1 at the shot, dying away) and level.
+    // (0 to 1, drawing back before a shot), kick (1 at the shot, dying away), and its tiers a and b.
     // beam: hologram only, how high it is built.
     addUnit(type, seed, x, y, z, pose, colour, time, beam) {
       const name = TD.UNITS[type].id, real = beam === undefined;
@@ -914,8 +949,12 @@ void main() {
       foot('drum', 0, 0.032, 0, 0.3, 0.032, 0.3, { bevel: 0.016, seed: 0.3, ...ink });
       foot('drum', 0, 0.066, 0, 0.268, 0.01, 0.268, { bevel: 0.004, glow: colour, power: 0.8 });
       foot('drum', 0, 0.074, 0, 0.236, 0.014, 0.236, { bevel: 0.008, seed: 0.6, ...ink });
-      // A gold stud on the back of the plinth for every upgrade.
-      for (let i = 0; i < Math.min(2, pose.level || 0); i++) foot('gem', -0.255, 0.082, (i - (pose.level > 1 ? 0.5 : 0)) * 0.09, 0.03, 0.024, 0.03, { glow: GOLD, power: 1.8 });
+      // A gold stud along the back of the plinth for every upgrade.
+      const studs = (pose.a || 0) + (pose.b || 0);
+      for (let i = 0; i < studs; i++) {
+        const at = Math.PI + (i - (studs - 1) / 2) * 0.36;
+        foot('gem', Math.cos(at) * 0.255, 0.082, Math.sin(at) * 0.255, 0.028, 0.024, 0.028, { glow: GOLD, power: 1.8 });
+      }
 
       const asset = TD.assets.get(name);
       if (real && asset.kind !== 'built') {
@@ -953,13 +992,13 @@ void main() {
       }
       this.unitLamps = [];
       for (const unit of units) {
-        const { tile, dir, type, colour, stats } = unit, still = type === 1; // a Bulwark never looks round
+        const { tile, dir, type, colour, stats } = unit, still = type === T.bulwark; // a Bulwark never looks round
         seen.add(tile);
         const aim = Math.atan2(-TD.DIRS[dir][1], TD.DIRS[dir][0]), x = tile.c + 0.5, z = tile.r + 0.5;
         let v = this.unitViews.get(tile);
         if (!v || v.type !== type) { v = { type, angle: aim, head: aim, start: time, shot: -100, force: 1, wind: 0, kick: 0, target: 0, look: 0 }; this.unitViews.set(tile, v); }
         v.angle += wrap(aim - v.angle) * (calm ? 1 : 1 - Math.exp(-dt * 14));
-        v.level = unit.level; v.shots = unit.shots; v.every = stats.every; v.full = unit.charge >= 1;
+        [v.a, v.b] = TD.pathsOf(unit.level); v.shots = unit.shots; v.every = stats.every; v.full = unit.charge >= 1;
 
         if (beat >= v.look) {
           const [foe] = sim.phase === 'wave' ? sim.sight(unit, stats, 1) : [];
@@ -974,10 +1013,12 @@ void main() {
 
         const lead = stats.aim, soon = foe && beat - v.shot > stats.wait - lead;
         v.wind = soon ? Math.min(1, v.wind + step / lead) : Math.max(0, v.wind - step * 8);
-        v.kick = Math.exp(-(beat - v.shot) * [13, 8, 7, 5][type]) * v.force * (calm ? 0.35 : 1);
+        v.kick = Math.exp(-(beat - v.shot) * FADE[type]) * v.force * (calm ? 0.35 : 1);
 
+        // Dropped in from above, down a shaft of its owner's light.
         const age = time - v.start, t = calm ? 1 : Math.min(1, age / 0.24);
-        this.addUnit(type, tile.seed, x, tile.height + (1 - t * t) * 0.9, z, v, colour, calm ? 0 : time);
+        this.addUnit(type, tile.seed, x, tile.height + (1 - t * t) * 2.2, z, v, colour, calm ? 0 : time);
+        if (age < 0.6 && !calm) this.glow(x, tile.height, z, 2, 0.34, 2.4, 0, ...colour, 1.1 * (1 - age / 0.6));
         if (t === 1) this.drawCharge(x, tile.height, z, unit.charge, time, calm);
         if (age > 0.22 && age < 0.9) this.glow(x, tile.height + 0.04, z, 1, 1.1, 1.1, (age - 0.22) / 0.68, ...colour, 0.9);
         if (this.unitLamps.length < UNIT_LAMPS) this.unitLamps.push({ at: [x, tile.height + 0.95, z], colour: colour.map((c) => c * (0.32 + 0.5 * v.wind + 0.6 * Math.min(1, v.kick))) });
@@ -991,8 +1032,8 @@ void main() {
     }
 
     // A unit on its way from the dock: every tile it could stand on lights up, and it hangs under
-    // the pointer until it is over one of them. Once it is pinned to a tile, four arrows show the
-    // ways it can face.
+    // the pointer until it is over one of them. Once it is pinned to a tile, main.js lays the wheel
+    // with the four ways it can face over it.
     drawCarry({ type, tile, dir, spot, ok, pinned, colour, tiles, stats }, time, calm) {
       const beat = calm ? 0.6 : 0.6 + 0.18 * Math.sin(time * 4);
       for (const free of tiles) {
@@ -1001,12 +1042,6 @@ void main() {
       if (ok) {
         this.drawRange(tile, dir, colour, 0.9, stats);
         this.drawGhost(type, tile, dir, colour, 1.2, this.ageOf('carry', tile, time) + 0.25, calm, time);
-        if (pinned) {
-          TD.DIRS.forEach(([dx, dz], i) => {
-            const far = 0.86 + (i === dir && !calm ? 0.06 * Math.sin(time * 9) : 0);
-            this.glow(tile.c + 0.5 + dx * far, tile.height + 0.34, tile.r + 0.5 + dz * far, 6, 0.24, 0.26, 0, ...(i === dir ? GOLD : colour), i === dir ? 1.5 : 0.45, [0, 0, dx, dz]);
-          });
-        }
         return;
       }
       this.since.carry = null;
@@ -1154,7 +1189,7 @@ void main() {
 
       if (hover) {
         const { tile } = hover, age = this.ageOf('hover', tile, time);
-        if (tile.kind !== 'high' && tile.kind !== 'ground') this.frame(tile, [0.34, 0.5, 0.62], 0.8);
+        if (tile.kind !== 'high' && tile.kind !== 'ground' && !hover.stats) this.frame(tile, [0.34, 0.5, 0.62], 0.8);
         else {
           this.glow(tile.c + 0.5, tile.height + 0.02, tile.r + 0.5, 7, 0.62, 0.62, calm ? 9 : age, ...hover.colour, 1);
           if (hover.stats) this.drawRange(tile, hover.dir, hover.colour, 0.4, hover.stats);

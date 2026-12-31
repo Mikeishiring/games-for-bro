@@ -13,27 +13,31 @@
   const FLASH = 0.06; // seconds a popped enemy is white
   const CHUNK = 96, SHEET = 1024, CROWD = 6400; // corners in a chunk, texture width, most chunks at once
   const NUMBERS = 90, NUMBER_LIFE = 0.8;
-  const SIGNS = 64;                            // letters kept free for the gold bolts over charged units
+  const SIGNS = 320;                           // letters kept free for gold bolts, health bars and Regrow leaves
+  const LEAVES = 90;                           // most Regrow leaves in one picture
   const BEAM_HALF = 1;                         // no beam is drawn wider than this, from its middle
   // Light may cover the screen this many times over in all, on a fast and on a slow device. Past that
   // the oldest rings, which have nearly faded anyway, are left out.
   const MOST_LIGHT = 1.2, LESS_LIGHT = 0.7, GRAND = 3; // GRAND: rings this big are rare and always drawn
   const MUZZLE = 0.68, MUZZLE_UP = 0.63;        // the end of a Lookout's barrel, from its middle
 
-  // By kind: Scamp, Doorman, Kite, Bailiff.
-  const SIZE = [1.3, 1.05, 1.25, 1.05];
-  const MIDDLE = [0.24, 0.38, 0, 0.55];   // where shots hit, above its feet
-  const SOFT = [1, 0.5, 1, 0.28];         // how much a hit squashes it
-  const LEAN = [0.17, 0.05, 0.24, 0.03];  // how far it banks into a corner
-  const STRIDE = [13, 9, 0, 6.5];
-  const SHADE = [0.25, 0.4, 0.3, 0.56];   // blob shadow size
-  const BITS = [8, 14, 9, 26];            // shards per layer
-  const KITE = 2, KITE_HEIGHT = 1.12;
+  // By kind: Scamp, Doorman, Kite, Bailiff, the Landlord's airship.
+  const SIZE = [1.3, 1.05, 1.25, 1.05, 1.5];
+  const MIDDLE = [0.24, 0.38, 0, 0.55, 0.2]; // where shots hit, above its feet
+  const SOFT = [1, 0.5, 1, 0.28, 0.12];      // how much a hit squashes it
+  const LEAN = [0.17, 0.05, 0.24, 0.03, 0.08]; // how far it banks into a corner
+  const STRIDE = [13, 9, 0, 6.5, 0];
+  const SHADE = [0.25, 0.4, 0.3, 0.56, 0.85]; // blob shadow size
+  const BITS = [8, 14, 9, 26, 34];           // shards per layer
+  const KITE = 2, KITE_HEIGHT = 1.12, SHIP = 4, SHIP_HEIGHT = 1.15; // a ship clears the heads of units on the lane
+  const T = TD.TYPE;
   const BLUE = [0.12, 0.5, 1], RED = [1, 0.10, 0.06], EMBER = [1, 0.36, 0.06], FROST = [0.35, 0.75, 1], WARM = [1, 0.8, 0.5], GOLD = [1, 0.62, 0.12];
-  const FAST = 1, COLD = 2, ICE = 4, HELD = 8; // an enemy's flags, as in sim.js
+  const LEAF = [0.25, 1, 0.45];
+  const { FAST, COLD, ICE, HELD, CAMO, IRON, REGROW, SEEN } = TD.Sim.FLAGS;
 
   // ---- programs ------------------------------------------------------------
-  // iChunk: which chunk of the models to draw, and 1 if its limbs are wings.
+  // iChunk: which chunk of the models to draw, and 1 if its limbs are wings, plus 2 for Camo, 4 for iron
+  // and 8 for a Camo enemy that has been shown up.
   const CREATURE_VS = HEAD + `
 precision highp sampler2D;
 layout(location = 0) in vec4 iPos;
@@ -48,6 +52,7 @@ out vec3 vNormal;
 out vec3 vShadow;
 flat out vec4 vTint;
 flat out float vRole;
+flat out float vTrait;
 // iForm: size, stretch, bank, flash. iTint: layer colour, then where it is in its step.
 vec3 pose(vec3 v) {
   float c = cos(iForm.z), s = sin(iForm.z);
@@ -63,7 +68,8 @@ void main() {
   vec2 aPart = two.zw;
   // A chunk that is not full ends in empty corners. They all sit in one spot and draw nothing.
   if (dot(aNormal, aNormal) < 0.01) aNormal = vec3(0.0, 1.0, 0.0);
-  if (iChunk.y > 0.5) p.y += abs(p.z) * aPart.y * sin(iTint.w) * 0.6;
+  vTrait = floor(iChunk.y * 0.5 + 0.1);
+  if (iChunk.y - vTrait * 2.0 > 0.5) p.y += abs(p.z) * aPart.y * sin(iTint.w) * 0.6;
   else {
     p.x += aPart.y * sin(iTint.w) * 0.05;
     p.y += max(aPart.y * cos(iTint.w), 0.0) * 0.045;
@@ -84,15 +90,21 @@ in vec3 vNormal;
 in vec3 vShadow;
 flat in vec4 vTint;
 flat in float vRole;
+flat in float vTrait;
 uniform sampler2DShadow uShadow;
 uniform vec3 uEye;
 uniform vec3 uKey;
 out vec4 outColour;
 ` + FINISH + `
 void main() {
+  // Camo: only every other dot is there, until something shows it up. Iron: steel, with its layer colour on the trim.
+  bool camo = mod(vTrait, 2.0) > 0.5, iron = mod(floor(vTrait * 0.5), 2.0) > 0.5, seen = vTrait > 3.5;
+  if (camo && !seen && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard;
   vec3 N = normalize(vNormal), V = normalize(uEye - vWorld);
   vec3 tint = vTint.rgb, base = tint, emit = vec3(0.0);
-  if (vRole > 3.5) { base = vec3(0.0); emit = tint * 3.2 + 0.4; }
+  if (iron && vRole < 0.5) base = mix(vec3(0.33, 0.37, 0.43), tint, 0.16);
+  else if (iron && vRole > 2.5 && vRole < 3.5) base = tint;
+  else if (vRole > 3.5) { base = vec3(0.0); emit = tint * 3.2 + 0.4; }
   else if (vRole > 2.5) base = mix(tint, vec3(1.0, 0.92, 0.80), 0.68) * 0.75;
   else if (vRole > 1.5) { base = vec3(0.0); emit = vec3(1.9, 1.6, 0.9); }
   else if (vRole > 0.5) base = vec3(0.022, 0.018, 0.034);
@@ -100,7 +112,8 @@ void main() {
   float rim = 1.0 - max(dot(N, V), 0.0);
   vec3 light = base * (vec3(1.0, 0.92, 0.84) * 2.2 * sun + mix(vec3(0.30, 0.22, 0.34), vec3(0.62, 0.66, 0.84), N.y * 0.5 + 0.5));
   light += (tint * 0.8 + 0.12) * rim * rim * rim * 0.8;
-  light += vec3(0.5) * pow(max(dot(N, normalize(uKey + V)), 0.0), 36.0) * sun;
+  light += vec3(iron ? 1.8 : 0.5) * pow(max(dot(N, normalize(uKey + V)), 0.0), iron ? 18.0 : 36.0) * sun;
+  if (camo) light = mix(light, vec3(0.30, 0.62, 0.72), seen ? 0.12 : 0.3) + vec3(0.2, 0.75, 0.85) * rim * rim * (seen ? 0.9 : 0.35);
   light = mix(light + glowing(emit, 1.2), vec3(3.2), vTint.a);
   float shine = max(max(emit.r, max(emit.g, emit.b)), vTint.a * 3.2) * uExposure / 1.12;
   outColour = vec4(finish(light), clamp(shine * 0.25, 0.0, 1.0));
@@ -294,18 +307,29 @@ void main() {
       g.strokeStyle = '#ffce5c'; g.lineWidth = 7;
       g.beginPath(); g.arc(0, 0, 49, 0, Math.PI * 2); g.stroke();
     },
+    // Two leaves over an enemy that grows its layers back.
+    LEAF(g) {
+      g.fillStyle = '#7dff9a'; g.strokeStyle = '#0d2415'; g.lineWidth = 9; g.lineJoin = 'round';
+      for (const s of [-1, 1]) {
+        g.beginPath(); g.moveTo(0, 38);
+        g.bezierCurveTo(s * 8, 2, s * 20, -30, s * 48, -34); g.bezierCurveTo(s * 50, 4, s * 32, 32, 0, 38);
+        g.closePath(); g.stroke(); g.fill();
+      }
+    },
+    // A plain white strip, stretched and coloured into health and charge bars.
+    BAR(g) { g.fillStyle = '#fff'; g.fillRect(-64, -14, 128, 28); },
   };
 
   // The sheet of letters: white with a dark rim. where: letter -> its cut-out, its half width
   // and how far to step on to the next one, in letter heights.
   function letterSheet() {
-    const canvas = document.createElement('canvas'), wide = 1024, tall = 640, line = 128;
+    const canvas = document.createElement('canvas'), wide = 1024, tall = 1024, line = 128;
     canvas.width = wide; canvas.height = tall;
     const g = canvas.getContext('2d'), where = {};
     g.font = '800 92px Bahnschrift, "DIN Alternate", "Avenir Next", "Roboto Condensed", system-ui, sans-serif';
     g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 18; g.strokeStyle = '#0b0814'; g.fillStyle = '#fff';
     let x = 0, y = 0;
-    for (const text of ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '+', 'BREAK!', 'CLINK', 'SLIPPED!', 'OVERDRIVE']) {
+    for (const text of ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '+', 'BREAK!', 'CLINK', 'SLIPPED!', 'OVERDRIVE', 'DOWN!', 'DP']) {
       const run = g.measureText(text).width, box = Math.ceil(run) + 24;
       if (x + box > wide) { x = 0; y += line; }
       g.strokeText(text, x + 12, y + line / 2 + 4);
@@ -322,11 +346,16 @@ void main() {
       where[name] = { cell: [x / wide, y / tall, (x + line) / wide, (y + line) / tall], half: 0.5, step: 1 };
       x += line;
     }
+    // Only the middle of the strip, so a stretched bar has no soft ends.
+    where.BAR.cell[0] += 24 / wide; where.BAR.cell[2] -= 24 / wide;
     return { canvas, where };
   }
   // The layer colours as they look on the letters: already screen colours, and a little paler.
   const onLetters = (light) => light.map((v) => 0.22 + 0.78 * Math.pow(v, 1 / 2.2));
   const CHIP = [1, 0.96, 0.88], LOSS = [1, 0.36, 0.30], GAIN = [0.55, 0.85, 1], SHOUT = [1, 0.86, 0.4];
+  const HEAL = [0.55, 1, 0.62], DEW = [1, 0.93, 0.66], WHITE = [1, 1, 1];
+  // The bars under a unit: health, charge, and what lies behind them.
+  const BAR_HP = [0.36, 0.95, 0.42], BAR_LOW = [1, 0.4, 0.3], BAR_SP = [1, 0.76, 0.2], BAR_BACK = [0.03, 0.035, 0.055];
 
   class Swarm {
     constructor(gl, build, board) {
@@ -435,7 +464,8 @@ void main() {
       gl.bufferSubData(gl.ARRAY_BUFFER, from * list.floats * 4, list.data, from * list.floats, (to - from) * list.floats);
     }
 
-    creature(model, x, y, z, yaw, size, stretch, bank, flash, tint, step) {
+    // traits: 1 Camo, 2 iron, 4 shown up.
+    creature(model, x, y, z, yaw, size, stretch, bank, flash, tint, step, traits) {
       const list = this.crowd, d = list.data;
       if (list.count + model.count > list.capacity) return;
       for (let c = 0; c < model.count; c++) {
@@ -443,7 +473,7 @@ void main() {
         d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = yaw;
         d[i + 4] = size; d[i + 5] = stretch; d[i + 6] = bank; d[i + 7] = flash;
         d[i + 8] = tint[0]; d[i + 9] = tint[1]; d[i + 10] = tint[2]; d[i + 11] = step;
-        d[i + 12] = model.from + c; d[i + 13] = model.wings;
+        d[i + 12] = model.from + c; d[i + 13] = model.wings + (traits || 0) * 2;
       }
     }
 
@@ -514,18 +544,23 @@ void main() {
       this.ring(x, y + 0.05, z, 1.5, 0.5, GOLD, 0, 1.6);
       this.ring(x, y + 0.8, z, 0.9, 0.22, colour, 2, 1.8);
       this.shatter(x, y + 0.6, z, y, 16, 1.3, GOLD);
-      if (type === 0) {
+      if (type === T.lamplighter) {
+        // A flare goes up, and its light rolls over the whole town.
+        this.ring(x, y + 1.3, z, 1.1, 0.5, WARM, 2, 2.2);
+        for (let i = 0; i < 3; i++) this.ring(x, y + 0.08, z, 2.4 + i * 2.4, 0.8, i % 2 ? GOLD : WARM, 0, 1.4, i * 0.1);
+        this.shatter(x, y + 1.2, z, 0, 20, 2, WARM);
+      } else if (type === T.lookout) {
         const b = this.take(this.beams);
         this.muzzle(tile, unit.dir, b.a);
         b.b[0] = x + dx * TD.Sim.DRIVE_REACH; b.b[1] = 0.45; b.b[2] = z + dz * TD.Sim.DRIVE_REACH;
         b.at = this.now; b.colour = colour; b.wide = 4.2; b.life = 0.6;
         for (let i = 1; i < 7; i++) this.ring(x + dx * i, 0.3, z + dz * i, 0.8, 0.35, i % 2 ? colour : GOLD, 1, 1.2, i * 0.025);
-      } else if (type === 1) {
+      } else if (type === T.bulwark) {
         for (let i = 1; i < 4; i++) {
           this.ring(x + dx * i, 0.22, z + dz * i, 1.5 + i * 0.25, 0.5, i % 2 ? colour : WARM, 0, 1.9, (i - 1) * 0.09);
           this.shatter(x + dx * i, 0.15, z + dz * i, 0, 14, 1.4, i % 2 ? colour : WARM);
         }
-      } else if (type === 2) this.ring(x, y + 0.9, z, 0.7, 0.4, EMBER, 2, 2);
+      } else if (type === T.mortar) this.ring(x, y + 0.9, z, 0.7, 0.4, EMBER, 2, 2);
       else {
         for (let i = 1; i <= unit.stats.deep + 1; i++) this.ring(x + dx * i, 0.24, z + dz * i, 1.7, 0.7, FROST, 0, 1.7, i * 0.06);
         this.shatter(x + dx * 1.5, 0.6, z + dz * 1.5, 0, 26, 1.8, [0.6, 0.9, 1]);
@@ -544,6 +579,24 @@ void main() {
         Object.assign(this.take(this.pools), { at: now, x: event.x, z: event.z, size: event.size });
       } else if (event.type === 'clock') {
         for (let i = 0; i < 4; i++) this.ring(this.board.cols / 2, 0.5, this.board.rows / 2, 5 + i * 1.6, 1.3, i % 2 ? GOLD : FROST, 0, 1.3, i * 0.12);
+      } else if (event.type === 'wound' || event.type === 'heal' || event.type === 'dew' || event.type === 'fall') {
+        // Things that happen to a unit itself.
+        const { tile } = event, x = tile.c + 0.5, z = tile.r + 0.5, y = tile.height;
+        if (event.type === 'wound') {
+          this.number(x, y + 0.95, z, event.id, LOSS, 0.32, '-');
+          this.ring(x, y + 0.4, z, 0.36, 0.14, RED, 2, 1);
+        } else if (event.type === 'heal') {
+          this.number(x, y + 1.05, z, event.id, HEAL, 0.32, '+');
+          this.ring(x, y + 0.06, z, 0.75, 0.5, LEAF, 0, 1);
+        } else if (event.type === 'dew') {
+          this.number(x, y + 1.35, z, event.id, DEW, 0.38, '+');
+          this.ring(x, y + 1, z, 0.5, 0.25, WARM, 2, 1.4);
+        } else {
+          this.number(x, y + 1.1, z, 0, LOSS, 0.42, '', 'DOWN!');
+          this.shatter(x, y + 0.4, z, y, 24, 1.5, WARM);
+          this.ring(x, y + 0.06, z, 1.5, 0.5, RED, 0, 1.6);
+          this.ring(x, y + 0.5, z, 0.8, 0.2, WARM, 2, 1.4);
+        }
       } else if (event.type === 'clink' || event.type === 'slip') {
         if (!v) return;
         const slip = event.type === 'slip';
@@ -554,7 +607,7 @@ void main() {
         this.ring(v.x, v.mid + 0.1, v.z, 0.26, 0.14, slip ? RED : WARM, slip ? 1 : 2, 1.2);
       } else if (event.type === 'pop') {
         if (!v) return;
-        const colour = TD.CREATURES.tiers[event.tier], kind = event.kind, big = kind === 3;
+        const colour = TD.CREATURES.tiers[event.tier], kind = event.kind, big = kind >= 3;
         this.shatter(v.x, v.mid, v.z, v.ground, BITS[kind], big ? 1.7 : 1, colour);
         this.ring(v.x, v.mid, v.z, big ? 1.3 : 0.34 + 0.07 * event.tier, big ? 0.45 : 0.26, colour, 1, 1.1);
         if (kind === 1 && event.tier === 3) {
@@ -565,6 +618,10 @@ void main() {
         }
         if (big) {
           this.ring(v.x, 0.06, v.z, event.dead ? 2.6 : 1.7, 0.6, colour, 0, 1.4);
+          if (kind === SHIP) { // it comes apart in the air
+            for (let i = 0; i < 3; i++) this.ring(v.x + (i - 1) * 0.45, v.mid + (i % 2) * 0.2, v.z + (1 - i) * 0.35, 0.9, 0.3, i % 2 ? WARM : EMBER, 2, 1.6, i * 0.07);
+            this.shatter(v.x, v.mid, v.z, 0, event.dead ? 60 : 20, 2.4, WARM);
+          }
           this.number(v.x, v.mid + 0.95, v.z, 0, this.tints[event.tier], 0.62, '', 'BREAK!');
         }
         this.number(v.x, v.mid + 0.3, v.z, event.n, this.tints[event.tier], kind === 1 ? 0.36 : big ? 0.44 : 0.3);
@@ -576,7 +633,7 @@ void main() {
         if (!v || now - v.flashAt < 0.14) return;
         v.flashAt = now; v.flash = 0.55;
         if (now - v.hitAt > 0.2) v.hitAt = now - 0.08;
-      } else if (['bolt', 'rail', 'slam', 'pulse', 'lob', 'drive'].includes(event.type)) {
+      } else if (['bolt', 'rail', 'slam', 'jab', 'pulse', 'lob', 'drive'].includes(event.type)) {
         const unit = this.units.find((u) => u.tile === event.tile);
         if (!unit) return;
         const [dx, dz] = TD.DIRS[unit.dir], tile = event.tile;
@@ -595,10 +652,17 @@ void main() {
           this.ring(tile.c + 0.5 + dx * 0.35, tile.height + 0.68, tile.r + 0.5 + dz * 0.35, 0.4, 0.2, FROST, 2, 1.3);
           return;
         }
+        if (event.type === 'jab') {
+          const x = tile.c + 0.5 + dx * 0.5, z = tile.r + 0.5 + dz * 0.5, burning = !unit.stats.sharp;
+          this.ring(x, tile.height + 0.35, z, 0.34, 0.14, burning ? EMBER : WARM, 2, 1.3);
+          if (burning) for (let i = 1; i <= unit.stats.deep; i++) this.ring(tile.c + 0.5 + dx * i, 0.2, tile.r + 0.5 + dz * i, 0.9, 0.35, EMBER, 0, 1, i * 0.06);
+          return;
+        }
         if (event.type === 'slam') {
-          const x = tile.c + 0.5 + dx, z = tile.r + 0.5 + dz;
+          // It stands on the lane itself now, so the wave starts at its shield.
+          const x = tile.c + 0.5 + dx * 0.5, z = tile.r + 0.5 + dz * 0.5;
           this.ring(x, 0.235, z, 1.6, 0.42, unit.colour, 0, 1.5);
-          if (unit.stats.deep > 1) this.ring(x + dx, 0.235, z + dz, 1.6, 0.42, unit.colour, 0, 1.3, 0.08);
+          if (unit.stats.deep > 1) this.ring(x + dx * 1.2, 0.235, z + dz * 1.2, 1.6, 0.42, unit.colour, 0, 1.3, 0.08);
           this.ring(x, 0.24, z, 1.25, 0.4, [1, 0.95, 0.85], 0, 0.5, 0.07);
           this.ring(tile.c + 0.5 + dx * 0.35, tile.height + 0.3, tile.r + 0.5 + dz * 0.35, 0.45, 0.14, unit.colour, 2, 1.2);
           return;
@@ -616,14 +680,14 @@ void main() {
           const far = unit.stats.beamReach || 3.6;
           this.muzzle(tile, unit.dir, b.a);
           b.b[0] = tile.c + 0.5 + x / l * far; b.b[1] = v.mid; b.b[2] = tile.r + 0.5 + z / l * far;
-          b.at = now; b.colour = unit.colour; b.life = BEAM_LIFE; b.wide = unit.level === 2 ? 1.6 : 1;
+          b.at = now; b.colour = unit.colour; b.life = BEAM_LIFE; b.wide = [1, 1.2, 1.6, 2.2][TD.pathsOf(unit.level)[1]];
           this.ring(b.a[0], b.a[1], b.a[2], 0.42, 0.16, unit.colour, 2, 1.6);
           this.ring(v.x, v.mid, v.z, 0.5, 0.24, unit.colour, 1, 1.2);
         }
       } else if (event.type === 'leak') {
         this.ring(this.goal[0], 0.16, this.goal[1], 1.3, 0.5, RED, 0, 1.6);
         this.ring(this.goal[0], 0.66, this.goal[1], 0.9, 0.3, RED, 1, 1.2);
-        if (!this.show) this.number(this.goal[0], 1.25, this.goal[1], [1, 3, 2, 10][event.kind], LOSS, 0.5, '-');
+        if (!this.show) this.number(this.goal[0], 1.25, this.goal[1], TD.Sim.COSTS[event.kind], LOSS, 0.5, '-');
       } else if (event.type === 'clear' || event.type === 'lost') {
         for (let i = 0; i < 3; i++) this.ring(this.goal[0], 0.5, this.goal[1], 3.5 + i, 1.1, event.type === 'lost' ? RED : BLUE, 0, 1.2, i * 0.16);
         if (event.type === 'clear' && this.healed) this.number(this.goal[0], 1.25, this.goal[1], 1, GAIN, 0.5, '+');
@@ -661,6 +725,7 @@ void main() {
           v = { id: e.id, kind: e.kind, route: sim.routeOf(e), off: sim.offsetOf(e), d: goal, bank: 0, hitAt: -100, flashAt: -100, flash: 0, gone: -1, x: 0, z: 0, mid: 0, ground: 0 };
           this.views.set(e.id, v);
         }
+        if (e.tier > v.tier) this.ring(v.x, v.mid, v.z, 0.6, 0.35, LEAF, 1, 1.3); // a layer grew back
         v.tier = e.tier; v.flags = e.flags; v.turn = this.turn; v.gone = -1;
         v.d += Math.abs(goal - v.d) > 1.2 ? goal - v.d : (goal - v.d) * chase;
         this.pose(v, dt, 1);
@@ -722,21 +787,42 @@ void main() {
     // Where the gold bolt hangs over a charged unit.
     badgeSpot(tile) { return [tile.c + 0.5, tile.height + 1.22 + this.badge / 2, tile.r + 0.5]; }
 
-    // One sign from the sheet, in its own colours.
-    sign(name, [x, y, z], size, strength) {
+    // One sign from the sheet, in its own colours, or tinted. shift and half: how far sideways and how
+    // wide, in its own heights, for bars.
+    sign(name, [x, y, z], size, strength, colour, shift, half) {
       const list = this.letters, d = list.data;
       if (list.count >= list.capacity) return;
-      const { cell, half } = this.where[name], i = list.count++ * 15;
+      const { cell, half: own } = this.where[name], tint = colour || WHITE, i = list.count++ * 15;
       d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = size;
-      d[i + 4] = 0; d[i + 5] = half; d[i + 6] = strength; d[i + 7] = 0;
+      d[i + 4] = shift || 0; d[i + 5] = half === undefined ? own : half; d[i + 6] = strength; d[i + 7] = 0;
       for (let k = 0; k < 4; k++) d[i + 8 + k] = cell[k];
-      for (let k = 0; k < 3; k++) d[i + 12 + k] = 1;
+      for (let k = 0; k < 3; k++) d[i + 12 + k] = tint[k];
     }
 
-    // A gold bolt over every unit with a full ring, beating, with a halo spreading out of it. Quieter
-    // between waves, when it cannot be used yet.
-    signs({ units, time, sim }) {
+    // One bar under a unit, a bit less than a tile wide. row: 0 for the upper one, 1 for the lower.
+    bar(tile, row, share, colour) {
+      const size = Math.max(0.42, this.pixel * 19), half = 0.38 / size, down = 0.36 + row * size * 0.27, up = this.rig.up;
+      const spot = [tile.c + 0.5 - up[0] * down, tile.height - up[1] * down, tile.r + 0.5 - up[2] * down];
+      this.sign('BAR', spot, size * 1.35, 0.85, BAR_BACK, 0, (half + 0.06) / 1.35);
+      if (share > 0) this.sign('BAR', spot, size, 1, colour, half * (share - 1), half * share);
+    }
+
+    // Leaves over Regrow enemies, bars under units, and a gold bolt over every unit with a full ring,
+    // beating, with a halo spreading out of it. Quieter between waves, when it cannot be used yet.
+    signs({ units, time, sim, plan }) {
       const fight = sim.phase === 'wave';
+      let leaves = 0;
+      for (const v of this.views.values()) {
+        if (!(v.flags & REGROW) || v.gone >= 0 || leaves++ >= LEAVES) continue;
+        this.sign('LEAF', [v.x, v.mid + 0.42, v.z], 0.24, 0.95);
+      }
+      // Health and charge, for whoever stands on a lane, whoever is hurt, and the chosen one.
+      for (const { tile, hp, charge, stats } of units) {
+        const share = Math.max(0, Math.min(1, hp / stats.hp));
+        if (!stats.block && share >= 1 && !(plan && plan.tile === tile)) continue;
+        this.bar(tile, 0, share, share < 0.35 ? BAR_LOW : BAR_HP);
+        this.bar(tile, 1, charge, BAR_SP);
+      }
       for (const { tile, charge } of units) {
         if (charge < 1) continue;
         const spot = this.badgeSpot(tile), t = (time * (fight ? 1.1 : 0.6) + tile.seed) % 1;
@@ -785,22 +871,27 @@ void main() {
         step = beat * 13 + v.id;
         const tile = this.board.at(Math.floor(v.x), Math.floor(v.z));
         v.ground = tile ? tile.height : 0;
+      } else if (kind === SHIP) {
+        // It comes out of the door low, climbs over everyone's heads, and settles on the star.
+        const up = Math.max(0, Math.min(1, v.d / 1.4, 0.3 + (route.length - v.d) / 1.8));
+        y = 0.45 + (SHIP_HEIGHT - 0.45) * up + (this.calm ? 0 : Math.sin(now * 1.3 + v.id) * 0.05);
       } else if (!this.calm) {
         if (kind === 0) y = Math.abs(Math.sin(step * 0.5)) * 0.07;
         else bank += Math.sin(step) * (kind === 1 ? 0.07 : 0.045); // the big ones waddle
       }
-      // Held by a Bulwark: it runs on the spot and shoves. Frozen: pale, with a cold ring underneath.
+      const traits = (flags & CAMO ? 1 : 0) + (flags & IRON ? 2 : 0) + (flags & CAMO && flags & SEEN ? 4 : 0);
+      // Held by a unit: it runs on the spot and shoves. Frozen: pale, with a cold ring underneath.
       if (held && !ice && !this.calm) { step += now * 14; bank += Math.sin(now * 22 + v.id) * 0.06; }
       v.mid = y + MIDDLE[kind];
       if ((flags & COLD || ice) && this.ringList.count < CHILLED) this.lay(v.x, v.ground + 0.04, v.z, SHADE[kind] * (ice ? 1.7 : 1.35), FROST, ice ? 0.1 : 0.22, 0, ice ? 1 : 0.5);
       const flash = Math.max(now - v.flashAt < FLASH ? v.flash * (this.calm ? 0.5 : 1) : 0, ice ? 0.3 : 0);
-      this.creature(this.models[kind][v.tier - 1], v.x, y, v.z, Math.atan2(-s.dz, s.dx), size, stretch, bank, flash, TD.CREATURES.tiers[v.tier], step % 6283.18);
+      this.creature(this.models[kind][v.tier - 1], v.x, y, v.z, Math.atan2(-s.dz, s.dx), size, stretch, bank, flash, TD.CREATURES.tiers[v.tier], step % 6283.18, traits);
 
       const b = this.blobs, i = b.count * 5;
       if (b.count++ >= b.capacity) { b.count = b.capacity; return; }
       b.data[i] = v.x; b.data[i + 1] = v.ground + 0.02; b.data[i + 2] = v.z;
       b.data[i + 3] = SHADE[kind] * (size / SIZE[kind]) * (1 - y * 0.9 * (kind ? 0 : 1));
-      b.data[i + 4] = kind === KITE ? 0.45 : 0.68;
+      b.data[i + 4] = kind === KITE || kind === SHIP ? 0.45 : flags & CAMO ? 0.4 : 0.68;
     }
 
     // Shots chase what they were aimed at, each trailing a ribbon. Beams thin out and die.

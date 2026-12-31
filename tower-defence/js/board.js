@@ -110,13 +110,13 @@
     // The tile right in front.
     ahead(tile, dir) { return this.at(tile.c + DIRS[dir][0], tile.r + DIRS[dir][1]); }
 
-    // The way to face that covers the most lane. A unit that blocks wants the lane right in front of it.
+    // The way to face that covers the most lane. A unit standing on a lane looks where they come from.
     bestFacing(tile, stats) {
       let best = 0, most = -1;
       for (let dir = 0; dir < 4; dir++) {
         let lanes = this.reach(tile, dir, stats).filter((t) => t.kind === 'lane').length;
         const front = this.ahead(tile, dir);
-        if (stats.block && front && front.kind === 'lane') lanes += 10;
+        if (stats.block && walkable(front) && front.c + front.dirX === tile.c && front.r + front.dirZ === tile.r) lanes += 10;
         if (lanes > most) { most = lanes; best = dir; }
       }
       return best;

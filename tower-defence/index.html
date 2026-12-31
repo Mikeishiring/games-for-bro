@@ -5,15 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1016">
 <title>Tower Defence</title>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body class="at-home">
-<canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom. 1 to 4 pick up a unit, F puts it down. On a chosen unit R turns it, T changes its target, U and I upgrade it, E lets its Overdrive go, X retreats it. G starts the next wave, Space pauses, V changes the speed, B opens the story, L opens the look panel."></canvas>
+<canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom. 1 to 5 pick up a unit, R turns it, F puts it down. On a chosen unit R turns it, T changes its target, U and I upgrade it, E lets its Overdrive go, X retreats it. 6 to 0 let go of any unit's Overdrive. G starts the next wave, N switches Auto-start, Space pauses, V changes the speed, B opens the story, L opens the look panel."></canvas>
 <div id="tags" aria-hidden="true"></div>
+<svg id="wheel" aria-hidden="true"></svg>
 
 <main id="home">
   <h1>Tower Defence</h1>
-  <p id="pitch">A star fell on Tidewick, and the sun stopped to look. Then two red doors opened to take it back. Place and aim your units, open the doors and pop whatever comes out, layer by layer, alone or with friends.</p>
+  <p id="pitch">A star fell on Tidewick, and the sun stopped to look. Then two red doors opened to take it back. Put your units in their way, pop whatever comes out, layer by layer, and hold for 20 waves, alone or with friends.</p>
   <div class="row">
     <button id="play" class="cut main" type="button">Play</button>
     <button id="homeOnline" class="cut" type="button">Online</button>
@@ -22,26 +23,40 @@
 </main>
 
 <div id="hud" hidden>
-  <div class="bar left">
-    <button id="menu" class="cut small" type="button" aria-expanded="false" aria-controls="menuPop">Menu</button>
-    <button id="storyOpen" class="cut small" type="button">Story</button>
-    <button id="lookToggle" class="cut small" type="button" aria-expanded="false" aria-controls="look">Look</button>
-  </div>
-  <div class="bar right">
-    <button id="center" class="cut small" type="button">Whole board</button>
-    <button id="online" class="cut small" type="button">Online</button>
-  </div>
+  <header id="top">
+    <div class="stats">
+      <span class="lives" title="The star's health"><svg viewBox="0 0 24 24" width="20" height="20" role="img" aria-label="Star health"><path d="M12 21L3 12a5.5 5.5 0 0 1 9-7a5.5 5.5 0 0 1 9 7z" fill="currentColor"/></svg><b id="warLives"></b></span>
+      <span class="purse" title="Gold: 1 for every layer popped. It buys upgrades"><svg viewBox="0 0 24 24" width="20" height="20" role="img" aria-label="Gold"><path d="M12 2l9 5v10l-9 5-9-5V7zM11 7v10h2V7z" fill="currentColor" fill-rule="evenodd"/></svg><b id="warCoins"></b></span>
+    </div>
+    <div id="mid">
+      <strong id="warWave"></strong>
+      <div id="preview" aria-label="Next wave"></div>
+      <div id="boss" hidden><span id="bossName"></span><i><u id="bossBar"></u></i></div>
+    </div>
+    <div class="controls">
+      <button id="auto" class="cut" type="button" aria-pressed="false" title="Auto-start: the next wave comes by itself (N)">Auto</button>
+      <button id="go" class="cut main" type="button"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 3l15 9-15 9z" fill="currentColor"/></svg><span></span></button>
+      <button id="rate" class="cut" type="button" title="Battle speed (V)" aria-label="Battle speed">1×</button>
+      <button id="pause" class="cut icon" type="button" title="Pause (Space)" aria-label="Pause" hidden><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor"/></svg></button>
+      <button id="menu" class="cut icon" type="button" title="Menu and settings" aria-label="Menu and settings" aria-expanded="false" aria-controls="menuPop"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 1.500v4M12 18.500v4M1.500 12h4M18.500 12h4M4.600 4.600l2.800 2.800M16.600 16.600l2.800 2.800M4.600 19.400l2.800-2.800M16.600 7.400l2.800-2.800" fill="none" stroke="currentColor" stroke-width="3.600"/><circle cx="12" cy="12" r="5.600" fill="none" stroke="currentColor" stroke-width="3.600"/></svg></button>
+    </div>
+  </header>
 
   <section id="menuPop" class="cut pop" aria-label="Menu" hidden>
-    <button id="resume" class="cut small main" type="button">Resume</button>
-    <button id="restart" class="cut small" type="button">Restart</button>
+    <button id="resume" class="cut small main full" type="button">Resume</button>
+    <button id="storyOpen" class="cut small" type="button">Story</button>
+    <button id="online" class="cut small" type="button">Online</button>
+    <button id="lookToggle" class="cut small" type="button" aria-expanded="false" aria-controls="look">Look</button>
     <button id="sound" class="cut small" type="button" aria-pressed="true">Sound on</button>
+    <button id="legendOpen" class="cut small" type="button">Who is who</button>
+    <button id="center" class="cut small" type="button">Whole board</button>
+    <button id="restart" class="cut small" type="button">Restart</button>
     <button id="toTitle" class="cut small" type="button">Title screen</button>
-    <p id="bestWave"></p>
+    <p id="bestWave" class="full"></p>
   </section>
 
   <section id="legend" class="cut pop" aria-labelledby="legendTitle" hidden>
-    <h2 id="legendTitle">What the colours mean</h2>
+    <h2 id="legendTitle">Who is who</h2>
     <p>An enemy's colour says how many layers it has left.</p>
     <ul class="layers">
       <li style="--tier:#ff5a9c">Pink: 1</li><li style="--tier:#8df03e">Lime: 2</li>
@@ -50,63 +65,66 @@
     <ul class="foes">
       <li><i data-foe="0"></i><span><b>Scamp</b> Small and quick.</span></li>
       <li><i data-foe="1"></i><span><b>Doorman</b> Doormen block frontal bolts. 3 Scamps hide behind each door.</span></li>
-      <li><i data-foe="2"></i><span><b>Kite</b> Flies over Bulwarks and shells.</span></li>
-      <li><i data-foe="3"></i><span><b>Bailiff</b> Every coat he loses drops 4 Scamps. Takes 2 places at a Bulwark.</span></li>
+      <li><i data-foe="2"></i><span><b>Kite</b> Flies over your lane units. Only Lookouts hit it.</span></li>
+      <li><i data-foe="3"></i><span><b>Bailiff</b> Every coat he loses drops 4 Scamps. Takes 2 places.</span></li>
+      <li><i data-foe="4"></i><span><b>The Landlord</b> An airship, on waves 10 and 20. Nobody can hold it, and it is full of Doormen.</span></li>
+      <li><i data-trait="16"></i><span><b>Camo</b> Half there. Needs a Stargazer's cone, Night Eyes or a flare. Bursts still hurt it.</span></li>
+      <li><i data-trait="32"></i><span><b>Iron</b> Bolts and poles clink off. Shells, slams and beams break it.</span></li>
+      <li><i data-trait="64"></i><span><b>Regrow</b> Gets a layer back every 3 seconds it is left alone.</span></li>
     </ul>
     <button id="legendClose" class="cut small" type="button">Got it</button>
   </section>
 
-  <div id="deck">
-    <section id="card" class="cut">
-      <div>
-        <div class="heading"><h2 id="tileName"></h2><span id="tilePlace"></span></div>
-        <p id="tileStory"></p>
-        <p id="tileText"></p>
-        <div id="tileStats"></div>
-        <p id="tilePerk"></p>
+  <section id="drawer" class="cut" aria-labelledby="tileName" hidden>
+    <div class="heading">
+      <i id="unitIcon"></i>
+      <div><h2 id="tileName"></h2><span id="tilePlace"></span></div>
+      <button id="drawerClose" class="cut icon" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z" fill="currentColor"/></svg></button>
+    </div>
+    <div id="placeInfo">
+      <p id="tileStory"></p>
+      <p id="tileText"></p>
+      <p id="tilePerk"></p>
+    </div>
+    <div id="unitBar" hidden>
+      <div class="counts">
+        <span class="health" title="Health"><svg viewBox="0 0 24 24" width="15" height="15" role="img" aria-label="Health"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" fill="currentColor"/></svg><b id="unitHp"></b></span>
+        <span class="pops" title="Layers popped"><svg viewBox="0 0 24 24" width="17" height="17" role="img" aria-label="Pops"><path d="M12 1l2.500 6.200L21 4l-3 6.500 6 1.500-6 2.500 3 6-6.500-2.800L12 23l-2.500-5.300L3 20.500l3-6L0 12l6-1.500L3 4l6.500 3.200z" fill="currentColor"/></svg><b id="unitPops"></b> pops</span>
       </div>
-      <div id="unitBar" hidden>
-        <div id="aimPad" role="group" aria-label="Which way it faces">
-          <button class="cut" type="button" data-dir="2" aria-label="Up and left"><svg viewBox="0 0 24 24" width="20" height="20" style="transform:rotate(-45deg)" aria-hidden="true"><path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor"/></svg></button>
-          <button class="cut" type="button" data-dir="3" aria-label="Up and right"><svg viewBox="0 0 24 24" width="20" height="20" style="transform:rotate(45deg)" aria-hidden="true"><path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor"/></svg></button>
-          <button class="cut" type="button" data-dir="1" aria-label="Down and left"><svg viewBox="0 0 24 24" width="20" height="20" style="transform:rotate(-135deg)" aria-hidden="true"><path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor"/></svg></button>
-          <button class="cut" type="button" data-dir="0" aria-label="Down and right"><svg viewBox="0 0 24 24" width="20" height="20" style="transform:rotate(135deg)" aria-hidden="true"><path d="M12 3l8 9h-5v9H9v-9H4z" fill="currentColor"/></svg></button>
+      <div id="tileStats"></div>
+      <div id="aimRow">
+        <div id="cycler" role="group" aria-label="Who it goes for">
+          <button id="aimPrev" class="cut icon" type="button" aria-label="Previous target"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M17 3v18L5 12z" fill="currentColor"/></svg></button>
+          <span id="priority" role="status"></span>
+          <button id="aimNext" class="cut icon" type="button" aria-label="Next target"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 3l12 9L7 21z" fill="currentColor"/></svg></button>
         </div>
-        <div id="tools">
-          <button id="drive" class="cut small" type="button"><kbd>E</kbd><span></span></button>
-          <button id="priority" class="cut small" type="button"></button>
-          <button id="take" class="cut small" type="button"><kbd>X</kbd><span></span></button>
-        </div>
-        <div id="growth">
-          <button id="up0" class="cut small" type="button"><b></b><small></small></button>
-          <button id="up1" class="cut small" type="button"><b></b><small></small></button>
-        </div>
+        <button id="turnLeft" class="cut icon" type="button" title="Turn (Shift+R)" aria-label="Turn left"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 2v4h5a7 7 0 1 1-7 7h3a4 4 0 1 0 4-4H8v4L2 7.500z" fill="currentColor"/></svg></button>
+        <button id="turnRight" class="cut icon" type="button" title="Turn (R)" aria-label="Turn right"><svg viewBox="0 0 24 24" width="18" height="18" style="transform:scaleX(-1)" aria-hidden="true"><path d="M8 2v4h5a7 7 0 1 1-7 7h3a4 4 0 1 0 4-4H8v4L2 7.500z" fill="currentColor"/></svg></button>
       </div>
-      <button id="ping" class="cut small" type="button" hidden><kbd>Space</kbd><span>Ping</span></button>
-    </section>
+      <div id="paths">
+        <button id="up0" class="cut path" type="button"><span class="way"><em></em><span class="pips"><i></i><i></i><i></i></span><span class="price"></span></span><b></b><small></small></button>
+        <button id="up1" class="cut path" type="button"><span class="way"><em></em><span class="pips"><i></i><i></i><i></i></span><span class="price"></span></span><b></b><small></small></button>
+      </div>
+      <div id="tools">
+        <button id="drive" class="cut small" type="button"><kbd>E</kbd><span></span></button>
+        <button id="take" class="cut small" type="button"><kbd>X</kbd><span></span></button>
+      </div>
+    </div>
+    <button id="ping" class="cut small" type="button" hidden><kbd>Space</kbd><span>Ping</span></button>
+  </section>
 
+  <div id="skills" role="group" aria-label="Overdrives"></div>
+
+  <section id="squad" aria-label="Units">
+    <div id="dpLine"><span id="warUnits"></span><strong title="DP: fills up by itself and places units"><small>DP</small> <b id="dp"></b></strong></div>
+    <div id="dpTick"><i></i></div>
     <div id="dock" role="group" aria-label="Units. Drag one onto the board"></div>
-
-    <section id="war" class="cut" aria-label="The battle">
-      <div class="stats">
-        <span class="lives" title="The star's health"><svg viewBox="0 0 24 24" width="18" height="18" role="img" aria-label="Star health"><path d="M12 21L3 12a5.5 5.5 0 0 1 9-7a5.5 5.5 0 0 1 9 7z" fill="currentColor"/></svg><b id="warLives"></b></span>
-        <span class="purse" title="Coins"><svg viewBox="0 0 24 24" width="18" height="18" role="img" aria-label="Coins"><path d="M12 2l9 5v10l-9 5-9-5V7zM11 7v10h2V7z" fill="currentColor" fill-rule="evenodd"/></svg><b id="warCoins"></b></span>
-        <span title="Units on the board">Units <b id="warUnits"></b></span>
-        <button id="legendOpen" class="cut" type="button" aria-expanded="false" aria-controls="legend" aria-label="What the enemy colours mean">?</button>
-      </div>
-      <strong id="warWave"></strong>
-      <div id="preview" aria-label="Next wave"></div>
-      <div class="row">
-        <button id="pause" class="cut small" type="button" hidden><kbd>Space</kbd><span>Pause</span></button>
-        <button id="rate" class="cut small" type="button" aria-label="Battle speed" hidden><kbd>V</kbd><span></span></button>
-        <button id="skyClock" class="cut small" type="button" title="Once a run: everyone stops for 2 seconds" hidden><kbd>Z</kbd><span>Sky Clock</span></button>
-        <button id="go" class="cut small main" type="button">Start wave 1</button>
-      </div>
-    </section>
-  </div>
+  </section>
 
   <p id="perk" aria-hidden="true" hidden><b></b><span></span></p>
   <p id="counter" aria-hidden="true" hidden></p>
+  <div id="banner" role="status" aria-live="polite"><strong></strong><span></span></div>
+
   <section id="look" class="cut" aria-labelledby="lookTitle" hidden>
     <div class="top"><h2 id="lookTitle">Look</h2><button id="lookClose" class="cut small" type="button">Close</button></div>
     <label class="tick"><input id="sandbox" type="checkbox">Sandbox: free units, no limit</label>
@@ -176,23 +194,23 @@
 
 <noscript><p>This game needs JavaScript turned on.</p></noscript>
 
-<script src="js/board.js?v=6"></script>
-<script src="js/units.js?v=7"></script>
+<script src="js/board.js?v=8"></script>
+<script src="js/units.js?v=8"></script>
 <script src="js/story.js?v=6"></script>
-<script src="js/sim.js?v=7"></script>
-<script src="js/session.js?v=6"></script>
-<script src="js/camera.js?v=5"></script>
+<script src="js/sim.js?v=8"></script>
+<script src="js/session.js?v=8"></script>
+<script src="js/camera.js?v=8"></script>
 <script src="js/textures.js?v=2"></script>
 <script src="js/shaders.js?v=6"></script>
-<script src="js/creatures.js?v=6"></script>
-<script src="js/swarm.js?v=7"></script>
+<script src="js/creatures.js?v=8"></script>
+<script src="js/swarm.js?v=8"></script>
 <script src="js/post.js?v=6"></script>
 <script src="js/look.js?v=5"></script>
 <script src="js/assets.js?v=5"></script>
-<script src="js/renderer.js?v=7"></script>
+<script src="js/renderer.js?v=8"></script>
 <script src="js/steady.js?v=1"></script>
-<script src="js/sound.js?v=6"></script>
+<script src="js/sound.js?v=8"></script>
 <script src="js/net.js?v=1"></script>
-<script src="js/main.js?v=7"></script>
+<script src="js/main.js?v=8"></script>
 </body>
 </html>

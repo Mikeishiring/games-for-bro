@@ -94,6 +94,21 @@
 
   const make = (fill) => { const m = new Model(); fill(m); return new Float32Array(m.data); };
 
+  // The Landlord's airship, hanging round y 0.16: a fat hull in a top hat, with a cabin underneath. Every
+  // layer it loses takes something off it: the armour bands, the propellers, then most of its air.
+  const airship = (layers) => make((m) => {
+    const r = 0.2 + layers * 0.035, long = 0.4 + layers * 0.065, y = 0.16;
+    m.ball([0, y, 0], [long, r, r], BODY).eyes(long * Math.sqrt(1 - 0.0136 / (r * r)) * 0.98, y + 0.06, 0.1, 0.05).hat(0.04, y + r * 0.93, 0.11, 0.24)
+      .box([0.02, y - r - 0.06, 0], [0.2, 0.075, 0.1], INK).box([0.02, y - r - 0.05, 0], [0.16, 0.025, 0.108], LIGHT)
+      .gem([-long * 0.92, y + 0.17, 0], [0.16, 0.19, 0.02], PALE);
+    for (const s of [-1, 1]) {
+      m.gem([-long * 0.92, y, s * 0.17], [0.16, 0.02, 0.19], PALE).tube([0.12, y - r - 0.02, s * 0.09], 0.012, [0.14, y - r * 0.6, s * r * 0.7], 0.012, 4, INK);
+      if (layers > 1) m.box([-0.12, y - r * 0.75, s * (r + 0.05)], [0.08, 0.035, 0.035], INK).gem([-0.22, y - r * 0.75, s * (r + 0.05)], [0.02, 0.13, 0.03], PALE);
+    }
+    if (layers > 2) m.tube([0.17, y, 0], r * 1.01, [0.25, y, 0], r * 0.98, 12, PALE).tube([-0.25, y, 0], r * 0.98, [-0.17, y, 0], r * 1.01, 12, PALE);
+    if (layers > 3) m.tube([-0.045, y, 0], r * 1.06, [0.045, y, 0], r * 1.06, 12, INK).briefcase(0.02, y - r - 0.26, 0, 0.12);
+  });
+
   // [kind][layers left - 1]
   const MODELS = [
     // Scamps: small, quick, and there are always more of them.
@@ -156,6 +171,7 @@
         }
       }),
     ],
+    [1, 2, 3, 4].map(airship),
   ];
 
   TD.CREATURES = {

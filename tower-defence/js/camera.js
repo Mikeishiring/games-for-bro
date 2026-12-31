@@ -58,6 +58,7 @@
       this.azimuth = 45 * RAD;
       this.now = Object.assign({}, this.goal);
       this.w = 1; this.h = 1; this.aspect = 1; this.fit = 25;
+      this.pad = { top: 0, bottom: 0 };
       this.jolt = 0;
       this.update(0, 0);
     }
@@ -69,7 +70,9 @@
     resize(w, h) {
       this.w = Math.max(1, w); this.h = Math.max(1, h);
       this.aspect = this.w / this.h;
-      this.fit = Math.max(15.6 / 2 / (this.lens * this.aspect), 11 / 2 / this.lens);
+      // pad: pixels along the top and bottom that the bars take up. The board goes in between.
+      const clear = Math.max(0.4, 1 - (this.pad.top + this.pad.bottom) / this.h);
+      this.fit = Math.max(15.6 / 2 / (this.lens * this.aspect), 11 / 2 / this.lens / clear);
       this.minZoom = Math.min(0.9, 9 / this.fit);
       this.goal.zoom = clamp(this.goal.zoom, this.minZoom, 1.2);
     }

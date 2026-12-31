@@ -1,13 +1,18 @@
 :root {
   --slate: #0b1016;
-  --panel: rgba(13, 20, 28, 0.9);
+  --panel: rgba(13, 20, 28, 0.92);
   --raised: #1d2935;
   --raised-hot: #2a3a4a;
   --ink: #e3eaf0;
   --quiet: #a3b3c1;
   --amber: #f2a93f;
   --amber-hot: #ffc067;
+  --health: #5fe07a;
   --edge: 10px;
+  --bar: 52px;    /* the strip along the top; main.js measures the rest */
+  --squad: 150px; /* from the bottom of the screen to the top of the units */
+  --skills: 12px; /* the same for the Overdrives */
+  --gap: 12px;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
@@ -45,11 +50,16 @@ button.main { background: var(--amber); color: #1a1204; }
 button.main:hover { background: var(--amber-hot); }
 button.small { min-height: 44px; padding: 0 15px; font-size: 15px; --edge: 7px; }
 button.wide { width: 100%; }
+button.icon { padding: 0; display: inline-grid; place-items: center; --edge: 7px; }
 button:disabled { opacity: 0.5; cursor: default; }
-button:focus-visible { box-shadow: inset 0 0 0 3px #7fd4ff; }
+button:focus-visible { outline: none; box-shadow: inset 0 0 0 3px #7fd4ff; }
 button.main:focus-visible { box-shadow: inset 0 0 0 3px #10304a; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .row.tight { flex-wrap: nowrap; }
+kbd {
+  font: inherit; font-size: 13px; line-height: 1; margin-right: 7px; padding: 2px 5px; border: 1px solid currentColor; opacity: 0.75;
+}
+@media (pointer: coarse) { kbd { display: none !important; } }
 
 #home {
   position: fixed; left: calc(6vw + var(--safe-l)); bottom: calc(8vh + var(--safe-b)); max-width: 400px;
@@ -61,130 +71,181 @@ button.main:focus-visible { box-shadow: inset 0 0 0 3px #10304a; }
 .back { color: var(--ink); padding: 10px 0; text-underline-offset: 4px; }
 .back:focus-visible { outline: 3px solid #7fd4ff; outline-offset: 3px; }
 
-.bar { position: fixed; top: calc(12px + var(--safe-t)); display: flex; gap: 8px; }
-.bar.left { left: calc(12px + var(--safe-l)); }
-.bar.right { right: calc(12px + var(--safe-r)); }
+/* ---- the strip along the top ---- */
+#top {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 2; min-height: 52px;
+  padding: calc(4px + var(--safe-t)) calc(var(--gap) + var(--safe-r)) 4px calc(var(--gap) + var(--safe-l));
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0 16px;
+  background: rgba(10, 15, 21, 0.86); border-bottom: 1px solid rgba(163, 179, 193, 0.16);
+}
+.stats { display: flex; align-items: center; gap: 20px; font-variant-numeric: tabular-nums; }
+.stats span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.stats b { color: var(--ink); font-size: 21px; line-height: 1; }
+.lives { color: #ff6d7f; }
+.lives.low b { color: #ff6d7f; }
+.purse { color: var(--amber); }
+#mid { display: grid; justify-items: center; gap: 2px; min-width: 190px; text-align: center; }
+#warWave { line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#preview { display: flex; align-items: center; justify-content: center; gap: 11px; min-height: 18px; color: var(--quiet); font-size: 14px; line-height: 1; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#boss { display: flex; align-items: center; gap: 9px; min-height: 18px; font-size: 13px; line-height: 1; color: #ff9d8c; white-space: nowrap; }
+#boss i { width: clamp(110px, 18vw, 240px); height: 9px; padding: 2px; background: #2c1216; }
+#boss u { display: block; height: 100%; background: #ff5d4d; transform-origin: 0 50%; }
+.controls { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
+.controls button { min-height: 44px; padding: 0 13px; font-size: 15px; --edge: 7px; }
+.controls button.icon { width: 44px; padding: 0; }
+#go { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+#auto { color: var(--quiet); display: inline-flex; align-items: center; gap: 8px; }
+#auto::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; }
+#auto[aria-pressed="true"] { color: var(--amber-hot); }
+#auto[aria-pressed="true"]::before { background: currentColor; }
+#rate { min-width: 44px; padding: 0 8px; font-variant-numeric: tabular-nums; }
+#rate[aria-pressed="true"] { color: var(--amber-hot); }
 
-/* Everything along the bottom: the card, the units, the battle. Empty space lets touches through. */
-#deck {
-  position: fixed; left: calc(12px + var(--safe-l)); right: calc(12px + var(--safe-r)); bottom: calc(12px + var(--safe-b));
-  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "card dock war";
-  gap: 10px; align-items: end; pointer-events: none;
+/* ---- the units, bottom right ---- */
+#squad {
+  position: fixed; right: calc(var(--gap) + var(--safe-r)); bottom: calc(var(--gap) + var(--safe-b)); z-index: 2; pointer-events: none;
 }
-#deck > * { pointer-events: auto; }
-#card {
-  grid-area: card; justify-self: start; width: 370px; max-width: 100%;
-  padding: 12px 14px; background: var(--panel); display: grid; gap: 10px;
+#dpLine { display: flex; justify-content: flex-end; align-items: baseline; gap: 14px; padding: 0 2px 2px; text-shadow: 0 1px 4px var(--slate), 0 0 2px var(--slate); }
+#warUnits { color: var(--quiet); font-size: 14px; font-variant-numeric: tabular-nums; }
+#dpLine strong { font-weight: 700; font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
+#dpLine small { font-size: 14px; color: var(--quiet); }
+#dpTick { height: 3px; margin-bottom: 5px; background: rgba(163, 179, 193, 0.3); }
+#dpTick i { display: block; height: 100%; background: #fff; transform-origin: 0 50%; transform: scaleX(0); }
+#dpTick.idle i { background: var(--quiet); }
+#dock { display: grid; grid-template-columns: repeat(5, 84px); gap: 5px; pointer-events: auto; }
+.unit {
+  position: relative; display: grid; justify-items: center; align-content: end; gap: 3px; padding: 26px 3px 8px; min-height: 104px; --edge: 8px;
+  background: rgba(24, 35, 46, 0.95); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden;
 }
-#card p { color: var(--quiet); font-size: 15px; line-height: 1.38; }
-.heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
-#tilePlace { font-size: 15px; font-weight: 600; }
-#card #tileStory { color: var(--ink); font-size: 16px; margin: 6px 0; text-wrap: pretty; }
-#card #tilePerk { color: #ffd98c; margin-top: 2px; }
-#tileStory:empty, #tileText:empty, #tilePerk:empty { display: none; }
+.unit .role { position: absolute; left: 9px; top: 7px; color: var(--quiet); line-height: 0; }
+.unit .cost { position: absolute; right: 0; top: 0; min-width: 32px; padding: 3px 6px 3px 7px; background: #e3eaf0; color: #10171f; font-size: 16px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.unit b { font-size: 13px; line-height: 1.1; white-space: normal; }
+.unit kbd { position: absolute; left: 31px; top: 7px; margin: 0; padding: 1px 4px; font-size: 12px; }
+/* A clock hand sweeps the dark away while the next one is on its way. */
+.unit .cool {
+  position: absolute; inset: 0; display: grid; place-items: center; font-size: 25px; font-weight: 700; font-variant-numeric: tabular-nums;
+  background: conic-gradient(rgba(4, 7, 11, 0.4) var(--done, 0%), rgba(4, 7, 11, 0.84) 0);
+}
+.unit.poor > svg, .unit.poor b { opacity: 0.5; }
+.unit.poor .cost { background: #6b7986; }
+.unit[aria-pressed="true"] { background: var(--amber); color: #1a1204; cursor: grabbing; }
+.unit[aria-pressed="true"] .role { color: inherit; }
+
+/* ---- Overdrives, bottom left ---- */
+#skills {
+  position: fixed; left: calc(var(--gap) + var(--safe-l)); bottom: calc(var(--gap) + var(--safe-b)); z-index: 2; pointer-events: none;
+  display: flex; flex-wrap: wrap-reverse; align-items: flex-end; gap: 12px 8px; max-width: min(34vw, 300px);
+}
+.skill {
+  position: relative; width: 54px; height: 54px; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; pointer-events: auto;
+  color: var(--quiet); background: conic-gradient(var(--amber) var(--charge, 0%), #2b3946 0);
+}
+.skill::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: #121b24; }
+.skill svg { position: relative; }
+.skill kbd { position: absolute; right: -3px; bottom: -4px; margin: 0; padding: 2px 5px; font-size: 12px; background: #121b24; color: var(--ink); border-color: #51616f; opacity: 1; }
+.skill:hover { background: conic-gradient(var(--amber-hot) var(--charge, 0%), #3a4b5a 0); }
+.skill:focus-visible { box-shadow: 0 0 0 3px #7fd4ff; }
+.skill.ready { color: #1a1204; }
+.skill.ready::before { background: var(--amber); animation: ready 0.7s ease-in-out infinite alternate; }
+.skill.clock { background: #5fb8ff; color: #06131f; }
+.skill.clock::before { background: #9bd6ff; }
+@keyframes ready { to { background: #ffe0a3; } }
+
+/* ---- the drawer: a unit's upgrades, or what a tile is. Always on the side the tile is not. ---- */
+#drawer {
+  position: fixed; z-index: 4; top: calc(var(--bar) + 10px); width: 306px; padding: 12px; display: grid; gap: 9px; align-content: start;
+  background: rgba(13, 20, 28, 0.96); overflow: auto; overscroll-behavior: contain;
+}
+#drawer.left { left: calc(var(--gap) + var(--safe-l)); max-height: calc(100dvh - var(--bar) - var(--skills) - 24px); }
+#drawer.right { right: calc(var(--gap) + var(--safe-r)); max-height: calc(100dvh - var(--bar) - var(--squad) - 24px); }
+#drawer p { color: var(--quiet); font-size: 15px; line-height: 1.38; }
+#drawer p:empty { display: none; }
+.heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+#unitIcon { width: 40px; height: 40px; display: grid; place-items: center; background: var(--raised); color: var(--amber-hot); }
+#unitIcon:empty { display: none; }
+#unitIcon:empty + div { grid-column: 1 / 3; }
+#tilePlace { display: block; font-size: 14px; line-height: 1.25; font-weight: 600; color: var(--quiet); }
+#drawerClose { width: 44px; min-height: 44px; margin: -6px -6px -6px 0; background: none; color: var(--quiet); }
+#placeInfo { display: grid; gap: 6px; }
+#drawer #tileStory { color: var(--ink); font-size: 16px; text-wrap: pretty; }
+#drawer #tilePerk { color: #ffd98c; }
 #ping { justify-self: start; }
-#tileStats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; font-size: 13px; line-height: 1; color: var(--quiet); }
-#tileStats:empty { display: none; }
+#unitBar { display: grid; gap: 9px; }
+.counts { display: flex; gap: 18px; color: var(--quiet); font-size: 15px; font-variant-numeric: tabular-nums; }
+.counts span { display: inline-flex; align-items: center; gap: 5px; }
+.counts b { color: var(--ink); font-size: 18px; line-height: 1; }
+.health svg { color: var(--health); }
+.pops svg { color: #ff8fb6; }
+#tileStats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; line-height: 1; color: var(--quiet); }
 .stat { padding: 4px 6px; background: var(--raised); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .stat b { color: var(--ink); }
 .stat.bonus { background: #3b2c10; color: #ffd98c; }
 #tileStats .note { padding: 4px 2px; }
+#aimRow { display: flex; gap: 5px; }
+#aimRow > button { width: 40px; min-height: 40px; }
+#cycler { flex: 1; min-width: 0; display: flex; align-items: center; background: #101820; }
+#cycler button { width: 40px; min-height: 40px; }
+#cycler.still button { display: none; }
+#priority { flex: 1; min-width: 0; text-align: center; font-weight: 600; font-size: 15px; }
+#cycler.still #priority { font-weight: 400; font-size: 14px; color: var(--quiet); }
+#paths { display: grid; gap: 5px; }
+.path { display: grid; align-content: start; gap: 1px; min-height: 68px; padding: 7px 11px 8px; text-align: left; white-space: normal; line-height: 1.2; --edge: 7px; }
+.path .way { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--quiet); font-weight: 400; }
+.path em { font-style: normal; }
+.path .price { margin-left: auto; color: var(--amber-hot); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.path .price:not(:empty)::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; background: currentColor; transform: rotate(45deg) scale(0.8); }
+.path small { font-size: 13px; font-weight: 400; color: var(--quiet); }
+.pips { display: inline-flex; gap: 3px; }
+.pips i { width: 13px; height: 9px; border: 1.500px solid #5d6f7f; }
+.pips i.on { background: var(--amber); border-color: var(--amber); }
+.pips i.shut { opacity: 0.35; }
+.path.poor b { color: var(--quiet); }
+.path.poor .price { color: #ff8a7a; }
+.path.done { cursor: default; background: #131c25; }
+#tools { display: grid; grid-template-columns: 1fr; gap: 5px; }
+#tools button { padding: 0 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+#drive { background: linear-gradient(90deg, #7a5313 var(--charge, 0%), var(--raised) var(--charge, 0%)); }
+#drive.main { background: var(--amber); animation: ready 0.7s ease-in-out infinite alternate; }
+
+/* The four ways a unit can face, laid over its tile. main.js bends it into place. */
+#wheel { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+#wheel path { fill: rgba(16, 26, 36, 0.52); stroke: rgba(227, 234, 240, 0.75); stroke-width: 1.500; stroke-linejoin: round; }
+#wheel path.tip { fill: rgba(227, 234, 240, 0.8); stroke: none; }
+#wheel path.on { fill: rgba(242, 169, 63, 0.5); stroke: #ffd592; stroke-width: 2.500; }
+#wheel path.tip.on { fill: #fff; stroke: none; }
 
 /* What a district does for the unit in your hand. */
 #perk {
-  position: fixed; left: 0; top: 0; z-index: 2; padding: 4px 10px; border-radius: 12px; pointer-events: none; white-space: nowrap;
+  position: fixed; left: 0; top: 0; z-index: 3; padding: 4px 10px; border-radius: 12px; pointer-events: none; white-space: nowrap;
   background: rgba(13, 20, 28, 0.94); font-size: 13px; line-height: 1.25; font-weight: 600; will-change: transform;
 }
 #perk b { color: #ffd98c; }
 #perk.idle b { color: var(--quiet); font-weight: 400; }
-
-/* A chosen unit: which way it faces, what it does, how it grows. */
-#unitBar { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
-#aimPad { display: grid; grid-template-columns: 44px 44px; gap: 4px; align-content: start; }
-#aimPad button { min-height: 44px; padding: 0; display: grid; place-items: center; --edge: 7px; }
-#aimPad button[aria-pressed="true"] { background: var(--amber); color: #1a1204; }
-#tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; align-content: start; }
-#tools button { padding: 0 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#drive { grid-column: 1 / -1; background: linear-gradient(90deg, #7a5313 var(--charge, 0%), var(--raised) var(--charge, 0%)); font-variant-numeric: tabular-nums; }
-#drive.main { background: var(--amber); animation: ready 0.7s ease-in-out infinite alternate; }
-@keyframes ready { to { background: #ffe0a3; } }
-#growth { grid-column: 1 / -1; display: flex; gap: 4px; }
-#growth button { flex: 1 1 0; min-width: 0; padding: 6px 10px; white-space: normal; text-align: left; line-height: 1.22; }
-#growth b, #growth small { display: block; }
-#growth small { font-size: 13px; font-weight: 400; color: var(--quiet); }
-#growth .poor b { color: var(--quiet); }
-kbd {
-  font: inherit; font-size: 13px; line-height: 1; margin-right: 7px; padding: 2px 5px; border: 1px solid currentColor; opacity: 0.75;
-}
-@media (pointer: coarse) { kbd { display: none; } }
-/* In a wave the card gets out of the way of the fighting. */
-.fighting #card { padding: 9px 12px; gap: 8px; }
-.fighting #card h2 { font-size: 17px; }
-.fighting #card p { font-size: 14px; }
-/* A unit's card is smaller still, so the tiles in that corner stay in sight. */
-@media (min-width: 641px) and (min-height: 461px) {
-  #card.manned { width: 320px; padding: 9px 11px; gap: 7px; }
-  #card.manned h2 { font-size: 17px; }
-  #card.manned #unitBar { gap: 6px; }
-  #card.manned #tools { grid-template-columns: minmax(0, 1fr) auto; }
-  #card.manned #tools button { font-size: 14px; padding: 0 7px; }
-  #card.manned #growth button { min-height: 38px; padding: 4px 8px; font-size: 14px; }
-  #card.manned #growth small { font-size: 12px; }
-}
-@media (min-width: 641px) and (min-height: 461px) and (hover: hover) and (pointer: fine) {
-  #card.manned #aimPad { grid-template-columns: 34px 34px; }
-  #card.manned #aimPad button, #card.manned #tools button { min-height: 34px; }
-}
-
-/* The units, ready to be dragged out. */
-#dock { grid-area: dock; display: grid; grid-template-columns: repeat(4, 104px); gap: 6px; }
-.unit {
-  position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; padding: 8px 6px 7px; min-height: 92px;
-  background: rgba(24, 35, 46, 0.95); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden;
-}
-.unit > * { position: relative; }
-.unit::before { /* fills up again while the next one is on its way */
-  content: ""; position: absolute; left: 0; right: 0; top: 0; height: var(--cool, 0%); background: rgba(4, 7, 11, 0.72);
-}
-.unit b { font-size: 14px; line-height: 1.15; }
-.unit kbd { position: absolute; left: 9px; top: 7px; margin: 0; padding: 1px 4px; }
-.unit .line { display: flex; align-items: center; gap: 7px; font-size: 14px; line-height: 1; font-variant-numeric: tabular-nums; }
-.unit .cost { color: var(--amber-hot); }
-.coin::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 4px; background: currentColor; transform: rotate(45deg) scale(0.8); }
-.unit .badge { color: var(--quiet); font-size: 13px; font-weight: 400; }
-.unit.poor > svg, .unit.poor b { opacity: 0.5; }
-.unit.poor .cost { color: #ff8a7a; }
-.unit[aria-pressed="true"] { background: var(--amber); color: #1a1204; cursor: grabbing; }
-.unit[aria-pressed="true"] .cost, .unit[aria-pressed="true"] .badge { color: inherit; }
 #counter {
-  position: fixed; left: calc(12px + var(--safe-l)); top: calc(66px + var(--safe-t)); padding: 3px 9px; pointer-events: none;
+  position: fixed; left: calc(var(--gap) + var(--safe-l)); top: calc(var(--bar) + 8px); padding: 3px 9px; pointer-events: none;
   background: var(--panel); color: var(--quiet); font-size: 14px; font-variant-numeric: tabular-nums;
 }
 
-/* The battle: health, coins, what is coming, and the buttons for it. */
-#war { grid-area: war; justify-self: end; width: 316px; max-width: 100%; padding: 10px 12px; background: var(--panel); display: grid; gap: 7px; }
-#war .row { gap: 6px; }
-#war .row button { flex: 1 1 auto; padding: 0 10px; }
-.stats { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 15px; color: var(--quiet); font-variant-numeric: tabular-nums; }
-.stats span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.stats b { color: var(--ink); font-size: 18px; }
-.stats .lives { color: #ff6d7f; }
-.stats .low b { color: #ff6d7f; }
-.stats .purse { color: var(--amber); }
-#legendOpen { margin-left: auto; min-height: 32px; width: 34px; padding: 0; --edge: 6px; }
-#warWave { font-variant-numeric: tabular-nums; }
-#preview { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 11px; color: var(--quiet); font-size: 15px; }
-.chip { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
-#speed { color: var(--quiet); }
-
-/* The menu under its button, and the legend above the battle. */
-.pop { position: fixed; z-index: 3; padding: 12px 14px; background: rgba(13, 20, 28, 0.97); display: grid; gap: 8px; }
-.pop p { color: var(--quiet); font-size: 15px; }
-#menuPop { left: calc(12px + var(--safe-l)); top: calc(64px + var(--safe-t)); width: 230px; }
-#legend {
-  right: calc(12px + var(--safe-r)); bottom: calc(var(--deck, 160px) + 10px); width: min(340px, calc(100vw - 24px));
-  max-height: calc(100dvh - var(--deck, 160px) - 20px - var(--safe-t)); overflow: auto;
+/* The big moments: the airship, and winning. */
+#banner {
+  position: fixed; left: 0; right: 0; top: 34%; z-index: 3; padding: 16px 20px; display: grid; gap: 2px; text-align: center; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(10, 15, 21, 0.9) 25%, rgba(10, 15, 21, 0.9) 75%, transparent);
+  opacity: 0; transform: scaleY(0.6); transition: opacity 0.25s, transform 0.25s; visibility: hidden;
 }
+#banner.show { opacity: 1; transform: none; visibility: visible; }
+#banner strong { font-size: clamp(28px, 5vw, 52px); line-height: 1.05; text-wrap: balance; }
+#banner span { color: var(--quiet); font-size: 17px; }
+
+/* ---- the menu, the legend and the Look panel, all under the gear and one at a time ---- */
+.pop { position: fixed; z-index: 5; padding: 14px; background: rgba(13, 20, 28, 0.98); display: grid; gap: 8px; }
+.pop, #look { right: calc(var(--gap) + var(--safe-r)); top: calc(var(--bar) + 10px); max-height: calc(100dvh - var(--bar) - 20px - var(--safe-b)); overflow: auto; overscroll-behavior: contain; }
+.pop p { color: var(--quiet); font-size: 15px; }
+#menuPop { width: 288px; grid-template-columns: 1fr 1fr; gap: 6px; }
+#menuPop button { padding: 0 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#menuPop .full { grid-column: 1 / -1; }
+#menuPop button.asked { grid-column: 1 / -1; background: #7c2f2a; }
+#legend { width: min(350px, calc(100vw - 24px)); }
 #legend ul { list-style: none; padding: 0; }
 .layers { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .layers li { display: flex; align-items: center; gap: 8px; }
@@ -195,23 +256,12 @@ kbd {
 .foes span { color: var(--quiet); }
 .foes b { color: var(--ink); }
 
-#storyBook[open] { display: grid; gap: 14px; width: min(520px, calc(100vw - 24px)); }
-#storyBook h2 { margin: 0; }
-#storyNote { color: var(--quiet); }
-#pages, #talk { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-#pages h3, #talk h3 { color: var(--place); }
-#pages .missing h3, #pages .missing p { color: var(--quiet); font-weight: 400; }
-
+#look { position: fixed; z-index: 5; width: 280px; padding: 14px 16px; background: rgba(13, 20, 28, 0.96); display: grid; gap: 10px; font-size: 15px; }
 #look .top { display: flex; align-items: center; justify-content: space-between; }
 #look .tick { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0; cursor: pointer; }
 #look .tick input { flex: none; width: 20px; min-height: 20px; height: 20px; margin: 0; accent-color: var(--amber); }
 #look .tick input:focus-visible { outline: 2px solid #7fd4ff; outline-offset: 2px; }
-#look {
-  position: fixed; left: calc(12px + var(--safe-l)); top: calc(66px + var(--safe-t)); width: 270px; z-index: 2;
-  /* Ends above the card. */
-  max-height: calc(100dvh - 76px - var(--safe-t) - var(--card, 0px)); overflow: auto; overscroll-behavior: contain;
-  padding: 14px 16px; background: rgba(13, 20, 28, 0.96); display: grid; gap: 10px; font-size: 15px;
-}
+#speed { color: var(--quiet); }
 #knobs { display: grid; gap: 4px; }
 #knobs label { display: grid; grid-template-columns: 1fr auto; }
 #knobs output { color: var(--amber); font-variant-numeric: tabular-nums; }
@@ -229,6 +279,13 @@ select {
 }
 select:focus-visible { outline: none; border-color: #7fd4ff; }
 
+#storyBook[open] { display: grid; gap: 14px; width: min(520px, calc(100vw - 24px)); }
+#storyBook h2 { margin: 0; }
+#storyNote { color: var(--quiet); }
+#pages, #talk { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+#pages h3, #talk h3 { color: var(--place); }
+#pages .missing h3, #pages .missing p { color: var(--quiet); font-weight: 400; }
+
 #tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 #tags span {
   position: absolute; left: 0; top: 0; padding: 1px 7px; font-size: 13px; font-weight: 600; white-space: nowrap;
@@ -236,8 +293,8 @@ select:focus-visible { outline: none; border-color: #7fd4ff; }
 }
 
 #toast {
-  position: fixed; left: 50%; top: calc(72px + var(--safe-t)); transform: translate(-50%, -8px); max-width: min(440px, calc(100vw - 32px));
-  padding: 10px 16px; background: var(--panel); text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s;
+  position: fixed; left: 50%; top: calc(var(--bar) + 10px); z-index: 3; transform: translate(-50%, -8px); width: max-content; max-width: min(440px, calc(100vw - 32px));
+  padding: 9px 16px; background: var(--panel); text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
@@ -272,48 +329,79 @@ input:focus-visible { outline: none; border-color: #7fd4ff; }
   #pitch { font-size: 15px; }
 }
 .at-home #stage { cursor: default; }
-/* Not wide enough for three in a row: the units go underneath. */
-@media (min-width: 641px) and (max-width: 1220px) and (min-height: 461px) {
-  #deck { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "card war" "dock dock"; }
-  #dock { justify-self: center; }
+/* A narrower strip: what is coming gets all the room the two ends leave. */
+@media (min-width: 641px) and (max-width: 1040px) {
+  #top { grid-template-columns: auto minmax(0, 1fr) auto; }
+  #mid { min-width: 0; overflow: hidden; }
+  #preview { gap: 8px; }
 }
-/* A phone on its side: everything in one row, the units as small as a thumb. */
-@media (min-width: 641px) and (max-height: 460px) {
-  #dock { grid-template-columns: repeat(4, 58px); gap: 4px; }
-  .unit { min-height: 62px; padding: 5px 2px; }
-  .unit > b, .unit .badge { display: none; }
-  #war { width: 250px; padding: 7px 9px; gap: 4px; }
-  .stats { gap: 0 9px; font-size: 14px; }
-  .stats b { font-size: 16px; }
-  #card { padding: 7px 9px; gap: 6px; }
-  #card h2 { font-size: 16px; }
-  #card #tileText, #card #tilePerk, #card #tileStats, #growth small { display: none; }
-  #aimPad { grid-template-columns: repeat(2, 38px); }
-  #aimPad button, #tools button { min-height: 38px; font-size: 13px; }
-  #unitBar { gap: 4px; }
-  #growth button { min-height: 38px; padding: 2px 8px; font-size: 13px; }
-  .looking #card { display: none; }
+
+/* Not much height: a small laptop window, or a phone on its side. The drawer may cover the corner it is in. */
+@media (max-height: 640px) and (min-width: 641px) {
+  #drawer.left, #drawer.right { max-height: calc(100dvh - var(--bar) - 18px - var(--safe-b)); }
 }
+@media (max-height: 460px) and (min-width: 641px) {
+  :root { --gap: 8px; }
+  #top { min-height: 44px; padding-top: calc(1px + var(--safe-t)); padding-bottom: 1px; gap: 0 10px; }
+  .controls button { min-height: 40px; }
+  .stats { gap: 13px; }
+  .stats b { font-size: 18px; }
+  #mid { min-width: 150px; gap: 0; }
+  #warWave { font-size: 14px; }
+  #dock { grid-template-columns: repeat(5, 56px); gap: 4px; }
+  .unit { min-height: 62px; padding: 22px 2px 5px; }
+  .unit b { display: none; }
+  .unit > svg { width: 28px; height: 28px; }
+  .unit .role { left: 7px; top: 6px; }
+  .unit .cost { min-width: 26px; padding: 2px 5px; font-size: 14px; }
+  .unit .cool { font-size: 20px; }
+  #dpLine strong { font-size: 21px; }
+  .skill { width: 46px; height: 46px; }
+  .skill svg { width: 22px; height: 22px; }
+  #skills { gap: 8px 6px; max-width: 34vw; }
+  #drawer { width: 296px; padding: 8px 10px; gap: 6px; top: calc(var(--bar) + 6px); }
+  #unitBar { gap: 6px; }
+  #tileStats { display: none; }
+  .path { min-height: 56px; padding: 5px 9px 6px; }
+  #tools { grid-template-columns: 1fr 1fr; }
+  #tools button { font-size: 13px; }
+}
+/* A phone upright: two rows along the top, and everything else along the bottom. */
 @media (max-width: 640px) {
-  .bar.right { flex-direction: column; align-items: flex-end; }
-  /* Room for the column of buttons on the right. */
-  .bar.left { flex-wrap: wrap; max-width: calc(100vw - 150px); }
-  #menuPop, #look, #counter { top: calc(118px + var(--safe-t)); }
-  #look { max-height: calc(100dvh - 130px - var(--safe-t) - var(--safe-b)); }
-  .looking #deck { visibility: hidden; }
-  #toast { top: calc(116px + var(--safe-t)); width: max-content; }
-  /* One above the other: the card, the battle, the units. */
-  #deck { grid-template-columns: minmax(0, 1fr); grid-template-areas: "card" "war" "dock"; gap: 6px; }
-  #card, #war { width: 100%; }
-  #card.empty { display: none; }
-  #card { padding: 9px 11px; gap: 7px; }
-  .fighting #card #tileText, .fighting #card #tilePerk, .fighting #card #tileStats { display: none; }
-  #war { padding: 7px 10px; gap: 5px; }
-  .fighting #preview { display: none; }
-  #dock { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-  .unit { min-height: 82px; padding: 6px 2px; }
-  .unit b { font-size: 13px; }
-  .unit .line { gap: 4px; font-size: 13px; }
-  .unit .badge { font-size: 12px; }
+  :root { --gap: 8px; }
+  #top { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "stats controls" "mid mid"; gap: 3px 8px; padding-bottom: 6px; }
+  .stats { grid-area: stats; gap: 12px; }
+  .stats span { gap: 4px; }
+  .stats b { font-size: 18px; }
+  .controls { grid-area: controls; gap: 4px; }
+  .controls button { padding: 0 8px; font-size: 14px; }
+  .controls button.icon { width: 42px; }
+  #auto { gap: 5px; }
+  #go svg, body:not(.fighting) #rate { display: none; }
+  #preview { gap: 9px; }
+  #mid { grid-area: mid; min-width: 0; }
+  #boss i { width: 46vw; }
+  #squad { left: calc(var(--gap) + var(--safe-l)); }
+  #dock { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .unit { min-height: 92px; padding: 24px 1px 6px; }
+  .unit b { font-size: 12px; }
+  .unit .role { left: 7px; }
+  .unit .cost { min-width: 27px; padding: 2px 5px; font-size: 15px; }
+  #skills { bottom: calc(var(--squad) + 8px); max-width: calc(100vw - 16px); gap: 8px; }
+  .skill { width: 48px; height: 48px; }
+  .looking #squad, .looking #skills { visibility: hidden; }
+  /* The drawer is a sheet along the bottom, or along the top for a tile that is low on the screen. */
+  #drawer, #drawer.left, #drawer.right { left: var(--gap); right: var(--gap); width: auto; padding: 10px; gap: 7px; max-height: 62dvh; }
+  #drawer.low { top: auto; bottom: calc(var(--gap) + var(--safe-b)); }
+  #drawer.high { top: calc(var(--bar) + 6px); bottom: auto; }
+  #unitBar { gap: 7px; }
+  #tileStats .note { display: none; }
+  #paths { grid-template-columns: 1fr 1fr; }
+  .path { padding: 7px 8px; }
+  .path .way { gap: 6px; font-size: 12px; }
+  .pips i { width: 10px; }
+  .path b { font-size: 15px; }
+  #tools { grid-template-columns: 1fr 1fr; }
+  #tools button { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

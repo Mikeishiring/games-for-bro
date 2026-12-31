@@ -44,8 +44,12 @@
     return true;
   }
 
+  // Pops in quick succession climb a scale, and dance about at the top of it until there is a gap.
+  const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+  let chain = 0, lastPop = 0;
+
   TD.sound = {
-    // A layer pops. The outer ones are deeper, so peeling one enemy climbs a little scale.
+    // A layer pops: a dry click and a round little note. The outer layers are a shade deeper.
     pop(tier, big) {
       if (big) {
         if (!often('big', 120)) return;
@@ -53,10 +57,24 @@
         tone(620, 90, 0.18, 'square', 0.14);
         return;
       }
-      if (!often('pop', 38)) return;
-      const base = [0, 760, 640, 540, 450][tier] * (0.96 + Math.random() * 0.08);
-      tone(base, base * 1.9, 0.06, 'triangle', 0.42);
+      if (!often('pop', 36)) return;
+      const now = performance.now();
+      chain = now - lastPop < 420 ? chain + 1 : 0;
+      lastPop = now;
+      const step = chain < SCALE.length * 2 ? chain >> 1 : SCALE.length - 1 - [0, 2, 1, 3][chain % 4];
+      const base = 340 * [1, 1.06, 1, 0.94, 0.89][tier] * Math.pow(2, SCALE[step] / 12);
+      tone(base, base * 1.5, 0.055, 'triangle', 0.42);
+      tone(base * 4.2, base * 2, 0.014, 'square', 0.05);
     },
+    // The Lamplighter's pole, a unit being hit, one going down, one being healed, and DP out of a lantern.
+    jab() { if (often('jab', 120)) tone(520, 240, 0.07, 'triangle', 0.26); },
+    wound() { if (often('wound', 160)) { tone(170, 90, 0.1, 'square', 0.1); tone(120, 60, 0.12, 'triangle', 0.35); } },
+    fall() { if (often('fall', 200)) { tone(500, 90, 0.5, 'triangle', 0.6); tone(250, 45, 0.6, 'sawtooth', 0.14, 0.05); } },
+    heal() { if (often('heal', 320)) { tone(784, 790, 0.16, 'sine', 0.22); tone(1175, 1182, 0.22, 'sine', 0.18, 0.07); } },
+    dew() { if (often('dew', 260)) { tone(880, 1320, 0.08, 'sine', 0.2); tone(1760, 1770, 0.12, 'sine', 0.1, 0.06); } },
+    // The Landlord's airship: two long, low horns.
+    boss() { if (ready()) for (const at of [0, 0.62]) { tone(98, 92, 0.55, 'sawtooth', 0.34, at); tone(147, 139, 0.55, 'sawtooth', 0.22, at); } },
+    won() { if (ready()) [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((note, i) => tone(note, note * 1.003, i === 7 ? 1.2 : 0.3, 'triangle', 0.4, i * 0.12)); },
     burst() {
       if (!often('burst', 80)) return;
       tone(300, 55, 0.26, 'sawtooth', 0.3);
