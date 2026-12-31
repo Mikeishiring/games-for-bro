@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1016">
 <title>Tower Defence</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body class="at-home">
 <canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom. 1 to 4 pick up a unit, F puts it down. On a chosen unit R turns it, T changes its target, U and I upgrade it, E lets its Overdrive go, X retreats it. G starts the next wave, Space pauses, V changes the speed, B opens the story, L opens the look panel."></canvas>
@@ -49,7 +49,7 @@
     </ul>
     <ul class="foes">
       <li><i data-foe="0"></i><span><b>Scamp</b> Small and quick.</span></li>
-      <li><i data-foe="1"></i><span><b>Doorman</b> His door stops bolts from the front. 3 Scamps hide behind it.</span></li>
+      <li><i data-foe="1"></i><span><b>Doorman</b> Doormen block frontal bolts. 3 Scamps hide behind each door.</span></li>
       <li><i data-foe="2"></i><span><b>Kite</b> Flies over Bulwarks and shells.</span></li>
       <li><i data-foe="3"></i><span><b>Bailiff</b> Every coat he loses drops 4 Scamps. Takes 2 places at a Bulwark.</span></li>
     </ul>
@@ -62,6 +62,7 @@
         <div class="heading"><h2 id="tileName"></h2><span id="tilePlace"></span></div>
         <p id="tileStory"></p>
         <p id="tileText"></p>
+        <div id="tileStats"></div>
         <p id="tilePerk"></p>
       </div>
       <div id="unitBar" hidden>
@@ -104,6 +105,7 @@
     </section>
   </div>
 
+  <p id="perk" aria-hidden="true" hidden><b></b><span></span></p>
   <p id="counter" aria-hidden="true" hidden></p>
   <section id="look" class="cut" aria-labelledby="lookTitle" hidden>
     <div class="top"><h2 id="lookTitle">Look</h2><button id="lookClose" class="cut small" type="button">Close</button></div>
@@ -175,21 +177,22 @@
 <noscript><p>This game needs JavaScript turned on.</p></noscript>
 
 <script src="js/board.js?v=6"></script>
-<script src="js/units.js?v=6"></script>
+<script src="js/units.js?v=7"></script>
 <script src="js/story.js?v=6"></script>
-<script src="js/sim.js?v=6"></script>
+<script src="js/sim.js?v=7"></script>
 <script src="js/session.js?v=6"></script>
 <script src="js/camera.js?v=5"></script>
 <script src="js/textures.js?v=2"></script>
 <script src="js/shaders.js?v=6"></script>
 <script src="js/creatures.js?v=6"></script>
-<script src="js/swarm.js?v=6"></script>
+<script src="js/swarm.js?v=7"></script>
 <script src="js/post.js?v=6"></script>
 <script src="js/look.js?v=5"></script>
 <script src="js/assets.js?v=5"></script>
-<script src="js/renderer.js?v=6"></script>
+<script src="js/renderer.js?v=7"></script>
+<script src="js/steady.js?v=1"></script>
 <script src="js/sound.js?v=6"></script>
 <script src="js/net.js?v=1"></script>
-<script src="js/main.js?v=6"></script>
+<script src="js/main.js?v=7"></script>
 </body>
 </html>

@@ -13,6 +13,11 @@
   const FLASH = 0.06; // seconds a popped enemy is white
   const CHUNK = 96, SHEET = 1024, CROWD = 6400; // corners in a chunk, texture width, most chunks at once
   const NUMBERS = 90, NUMBER_LIFE = 0.8;
+  const SIGNS = 64;                            // letters kept free for the gold bolts over charged units
+  const BEAM_HALF = 1;                         // no beam is drawn wider than this, from its middle
+  // Light may cover the screen this many times over in all, on a fast and on a slow device. Past that
+  // the oldest rings, which have nearly faded anyway, are left out.
+  const MOST_LIGHT = 1.2, LESS_LIGHT = 0.7, GRAND = 3; // GRAND: rings this big are rare and always drawn
   const MUZZLE = 0.68, MUZZLE_UP = 0.63;        // the end of a Lookout's barrel, from its middle
 
   // By kind: Scamp, Doorman, Kite, Bailiff.
@@ -146,8 +151,14 @@ in float vPower;
 flat in vec4 vCol;
 out vec4 outColour;
 void main() {
-  float e = 1.0 - abs(vAcross), core = smoothstep(0.55, 0.8, e) * vCol.a;
-  outColour = vec4((vCol.rgb * e * e * 1.3 + vec3(core)) * vPower, (e * e * 0.3 + core * 0.4) * vPower);
+  float a = abs(vAcross), e = 1.0 - a, light = e * e, core = 0.0;
+  if (vCol.a > 0.5) {
+    // A beam: its white core, the colour round that and the wide haze, all in one strip.
+    float c = max(1.0 - a / 0.3, 0.0);
+    core = smoothstep(0.55, 0.8, c);
+    light = c * c + 0.35 * light;
+  }
+  outColour = vec4((vCol.rgb * light * 1.3 + vec3(core)) * vPower, (light * 0.3 + core * 0.4) * vPower);
 }`;
 
   // Blast waves. iMore: 0 a wave rolling over the ground, 1 a ring facing you, 2 a flash.
@@ -162,7 +173,10 @@ out vec2 vQ;
 flat out vec4 vCol;
 flat out float vStyle;
 void main() {
-  vQ = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+  // Only as big as the wave has got by now, so no empty space is painted. Matches spreadOf() below.
+  float left = 1.0 - iCol.a, front = mix(0.12, 0.93, 1.0 - left * left * left);
+  float edge = iMore.x < 0.5 ? front + 0.16 : iMore.x < 1.5 ? front + 0.3 : 1.0;
+  vQ = (vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0) * min(edge, 1.0);
   vCol = vec4(iCol.rgb * iMore.y, iCol.a);
   vStyle = iMore.x;
   vec3 o = iMore.x < 0.5 ? vec3(vQ.x, 0.0, vQ.y) : uRight * vQ.x + uUp * vQ.y;
@@ -175,6 +189,7 @@ flat in float vStyle;
 out vec4 outColour;
 void main() {
   float r = length(vQ), t = vCol.a, left = 1.0 - t;
+  if (r >= 1.0) discard;
   float front = mix(0.12, 0.93, 1.0 - left * left * left), d = r - front, a;
   if (vStyle < 0.5) {
     a = exp(-abs(d) * 30.0) * 1.3;
@@ -251,10 +266,40 @@ void main() {
   outColour = vec4(c.rgb * vCol.rgb, c.a) * vCol.a;
 }`;
 
+  // How far out a ring has light in it, as a share of its full size.
+  function spreadOf(t, style) {
+    const left = 1 - t;
+    return style === 2 ? 1 : Math.min(1, 0.12 + 0.81 * (1 - left * left * left) + (style ? 0.3 : 0.16));
+  }
+
+  // Signs on the sheet that keep their own colours, each drawn round 0, 0 and 128 across.
+  const SIGN_ART = {
+    // The gold bolt over a unit whose Overdrive is ready.
+    READY(g) {
+      const haze = g.createRadialGradient(0, 0, 40, 0, 0, 61);
+      haze.addColorStop(0, 'rgba(255, 190, 50, 0.75)'); haze.addColorStop(1, 'rgba(255, 170, 30, 0)');
+      g.fillStyle = haze;
+      g.beginPath(); g.arc(0, 0, 61, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#241703'; g.strokeStyle = '#ffbe33'; g.lineWidth = 9;
+      g.beginPath(); g.arc(0, 0, 43, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = '#ffe08a';
+      g.beginPath();
+      for (const [x, y] of [[9, -33], [-19, 6], [-3, 6], [-9, 33], [20, -8], [4, -8]]) g.lineTo(x, y);
+      g.closePath(); g.fill();
+    },
+    // The ring that spreads out from it.
+    HALO(g) {
+      g.strokeStyle = 'rgba(255, 180, 40, 0.4)'; g.lineWidth = 16;
+      g.beginPath(); g.arc(0, 0, 49, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = '#ffce5c'; g.lineWidth = 7;
+      g.beginPath(); g.arc(0, 0, 49, 0, Math.PI * 2); g.stroke();
+    },
+  };
+
   // The sheet of letters: white with a dark rim. where: letter -> its cut-out, its half width
   // and how far to step on to the next one, in letter heights.
   function letterSheet() {
-    const canvas = document.createElement('canvas'), wide = 1024, tall = 512, line = 128;
+    const canvas = document.createElement('canvas'), wide = 1024, tall = 640, line = 128;
     canvas.width = wide; canvas.height = tall;
     const g = canvas.getContext('2d'), where = {};
     g.font = '800 92px Bahnschrift, "DIN Alternate", "Avenir Next", "Roboto Condensed", system-ui, sans-serif';
@@ -267,6 +312,15 @@ void main() {
       g.fillText(text, x + 12, y + line / 2 + 4);
       where[text] = { cell: [x / wide, y / tall, (x + box) / wide, (y + line) / tall], half: box / line / 2, step: (run + 2) / line };
       x += box;
+    }
+    for (const [name, paint] of Object.entries(SIGN_ART)) {
+      if (x + line > wide) { x = 0; y += line; }
+      g.save();
+      g.translate(x + line / 2, y + line / 2);
+      paint(g);
+      g.restore();
+      where[name] = { cell: [x / wide, y / tall, (x + line) / wide, (y + line) / tall], half: 0.5, step: 1 };
+      x += line;
     }
     return { canvas, where };
   }
@@ -285,12 +339,12 @@ void main() {
       const most = TD.Sim.MAX + 40; // a few more than can be alive, for those fading out
       this.packModels();
       this.crowd = this.list([4, 4, 4, 2], CROWD);
-      this.letters = this.list([4, 4, 4, 3], NUMBERS * 6);
+      this.letters = this.list([4, 4, 4, 3], NUMBERS * 6 + SIGNS);
       this.drawLetters();
       this.tints = TD.CREATURES.tiers.map(onLetters);
       this.heads = new Map(); // tile -> how its unit is shown; the renderer hands this over
       this.blobs = this.list([4, 1], most);
-      this.strips = this.list([4, 4, 4, 2], BOLTS * TRAIL + BEAMS * 2 + SHELLS * TRAIL);
+      this.strips = this.list([4, 4, 4, 2], BOLTS * TRAIL + BEAMS + SHELLS * TRAIL);
       this.ringList = this.list([4, 4, 2], RINGS + CHILLED + POOLS * 2);
       this.shards = this.list([4, 4, 4], SHARDS);
       for (let i = 0; i < SHARDS; i++) this.shards.data[i * 12 + 3] = -100;
@@ -309,6 +363,8 @@ void main() {
       this.units = [];
       this.origin = null;     // times are kept small so the graphics chip stays exact
       this.turn = 0;
+      this.pixel = 0.02;      // how big one pixel is on the board, in tiles
+      this.badge = 0.6;       // how big the gold bolts are, in tiles
       this.spot = {}; this.p = [0, 0, 0]; this.q = [0, 0, 0];
       const goal = board.ofKind('goal')[0];
       this.goal = [goal.c + 0.5, goal.r + 0.5];
@@ -479,10 +535,11 @@ void main() {
     happen(event) {
       const v = this.views.get(event.id), now = this.now;
       if (event.type === 'blast') {
-        const { x, z, size } = event, y = this.floorAt(x, z);
+        // The little ones out of a Cluster Pot come by the dozen, on top of each other: a small flash will do.
+        const { x, z, size } = event, y = this.floorAt(x, z), big = size > 0.65;
         this.ring(x, y + 0.06, z, size * 1.15, 0.4, EMBER, 0, 1.7);
-        this.ring(x, y + 0.25, z, size * 0.9, 0.18, WARM, 2, 1.5);
-        this.shatter(x, y + 0.12, z, y, size > 0.65 ? 14 : 6, 1.5, EMBER);
+        this.ring(x, y + 0.25, z, size * (big ? 0.9 : 0.55), 0.18, WARM, 2, 1.5);
+        this.shatter(x, y + 0.12, z, y, big ? 14 : 6, 1.5, EMBER);
       } else if (event.type === 'ember') {
         Object.assign(this.take(this.pools), { at: now, x: event.x, z: event.z, size: event.size });
       } else if (event.type === 'clock') {
@@ -574,8 +631,15 @@ void main() {
     }
 
     // ---- once a frame ------------------------------------------------------
-    update(scene, dt) {
+    // thrifty: a slow device, so less light.
+    update(scene, dt, rig, thrifty) {
       const sim = scene.sim;
+      this.rig = rig;
+      this.pixel = 2 * rig.dist * rig.lens / rig.h;
+      this.badge = Math.max(0.6, this.pixel * 38); // easy to hit with a thumb, however far away
+      this.screen = rig.w * rig.h * this.pixel * this.pixel; // in square tiles
+      this.mostLight = this.screen * (thrifty ? LESS_LIGHT : MOST_LIGHT);
+      this.lit = 0; // laid down so far in this picture
       if (this.origin === null) this.origin = scene.beat;
       const now = this.now = scene.beat - this.origin;
       this.calm = scene.calm;
@@ -610,10 +674,6 @@ void main() {
       }
       this.shoot();
 
-      for (const r of this.rings) {
-        const t = (now - r.at) / r.life;
-        if (t >= 0 && t < 1) this.lay(r.x, r.y, r.z, r.size, r.colour, t, r.style, r.power);
-      }
       // Coals left by an Ember Pool.
       for (const p of this.pools) {
         const t = (now - p.at) / 3;
@@ -622,8 +682,14 @@ void main() {
         this.lay(p.x, y, p.z, p.size * 1.15, EMBER, beat, 0, 1.2 * power);
         this.lay(p.x, y + 0.1, p.z, p.size * 0.8, EMBER, 0.3, 2, 0.6 * power);
       }
+      // Newest first, so when there is too much light it is the old and faded that go.
+      for (let n = 1; n <= RINGS; n++) {
+        const r = this.rings[(this.rings.cursor - n + RINGS) % RINGS], t = (now - r.at) / r.life;
+        if (t >= 0 && t < 1) this.lay(r.x, r.y, r.z, r.size, r.colour, t, r.style, r.power);
+      }
 
       this.spell();
+      if (!scene.home) this.signs(scene);
       for (const list of [this.crowd, this.blobs, this.strips, this.ringList, this.letters]) this.send(list, 0, list.count);
       this.send(this.shards, this.shardLo, this.shardHi);
       this.shardLo = SHARDS; this.shardHi = 0;
@@ -631,12 +697,53 @@ void main() {
 
     // One ring in this picture. t: how far it has spread, 0 to 1.
     lay(x, y, z, size, colour, t, style, power) {
-      const list = this.ringList;
-      if (list.count >= list.capacity) return;
+      const list = this.ringList, left = 1 - t;
+      if (list.count >= list.capacity || (style === 1 ? left * left : left) * power < 0.008) return;
+      const half = size * spreadOf(t, style);
+      if (!this.inView(x, y, z, half)) return;
+      if (size < GRAND) {
+        // Seen from the side, a wave on the ground is flatter than it is wide.
+        const area = Math.min(this.screen, half * half * (style ? 4 : 2.4));
+        if (this.lit + area > this.mostLight) return;
+        this.lit += area;
+      }
       const d = list.data, i = list.count++ * 10;
       d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = size;
       d[i + 4] = colour[0]; d[i + 5] = colour[1]; d[i + 6] = colour[2]; d[i + 7] = t;
       d[i + 8] = style; d[i + 9] = power;
+    }
+
+    // Whether any of something this big can be on the screen.
+    inView(x, y, z, half) {
+      const { w, h } = this.rig, at = this.rig.project([x, y, z]), edge = half / this.pixel * 1.3;
+      return !!at && at[0] > -edge && at[0] < w + edge && at[1] > -edge && at[1] < h + edge;
+    }
+
+    // Where the gold bolt hangs over a charged unit.
+    badgeSpot(tile) { return [tile.c + 0.5, tile.height + 1.22 + this.badge / 2, tile.r + 0.5]; }
+
+    // One sign from the sheet, in its own colours.
+    sign(name, [x, y, z], size, strength) {
+      const list = this.letters, d = list.data;
+      if (list.count >= list.capacity) return;
+      const { cell, half } = this.where[name], i = list.count++ * 15;
+      d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = size;
+      d[i + 4] = 0; d[i + 5] = half; d[i + 6] = strength; d[i + 7] = 0;
+      for (let k = 0; k < 4; k++) d[i + 8 + k] = cell[k];
+      for (let k = 0; k < 3; k++) d[i + 12 + k] = 1;
+    }
+
+    // A gold bolt over every unit with a full ring, beating, with a halo spreading out of it. Quieter
+    // between waves, when it cannot be used yet.
+    signs({ units, time, sim }) {
+      const fight = sim.phase === 'wave';
+      for (const { tile, charge } of units) {
+        if (charge < 1) continue;
+        const spot = this.badgeSpot(tile), t = (time * (fight ? 1.1 : 0.6) + tile.seed) % 1;
+        if (!this.calm) this.sign('HALO', spot, this.badge * (0.9 + 0.9 * t), (1 - t) * (fight ? 1 : 0.6));
+        const beat = this.calm ? 0 : 0.5 + 0.5 * Math.sin((time * 1.1 + tile.seed) * Math.PI * 2);
+        this.sign('READY', spot, this.badge * (1 + (fight ? 0.16 : 0.06) * beat), fight ? 1 : 0.8);
+      }
     }
 
     // Puts the floating numbers into letters: they jump up, hang, and fade.
@@ -650,7 +757,7 @@ void main() {
         const text = n.word ? [n.word] : [...(n.sign + Math.min(9999, n.value))].map(String);
         let x = -text.reduce((sum, letter) => sum + this.where[letter].step, 0) / 2;
         for (const letter of text) {
-          if (list.count >= list.capacity) return;
+          if (list.count >= list.capacity - SIGNS) return;
           const { cell, half, step } = this.where[letter], i = list.count++ * 15;
           d[i] = n.x; d[i + 1] = n.y + up; d[i + 2] = n.z; d[i + 3] = size;
           d[i + 4] = x + step / 2; d[i + 5] = half; d[i + 6] = fade; d[i + 7] = 0;
@@ -725,12 +832,16 @@ void main() {
           this.strip(p, q, 0.055 * a, 0.055 * z, b.colour, a, z, 0);
         }
       }
-      for (const b of this.beams) {
-        const t = (now - b.at) / b.life;
+      // One strip each, newest first, inside the same limit on light as the rings. A beam is never left
+      // out: when there is too much light already it gets thinner instead.
+      for (let n = 1; n <= BEAMS; n++) {
+        const b = this.beams[(this.beams.cursor - n + BEAMS) % BEAMS], t = (now - b.at) / b.life;
         if (t < 0 || t >= 1) continue;
-        const thin = (1 - t) * (1 - t) * b.wide;
-        this.strip(b.a, b.b, 0.09 * thin, 0.07 * thin, b.colour, 1.6, 1.2, 1);
-        this.strip(b.a, b.b, 0.3 * thin, 0.24 * thin, b.colour, 0.7, 0.3, 0);
+        const long = Math.hypot(b.b[0] - b.a[0], b.b[2] - b.a[2]) * 2 || 1;
+        const half = Math.min(BEAM_HALF, 0.3 * (1 - t) * (1 - t) * b.wide, Math.max(0.12, (this.mostLight - this.lit) / long));
+        if (half < 0.003) continue;
+        this.lit += long * half;
+        this.strip(b.a, b.b, half, half * 0.8, b.colour, 1.6, 1.2, 1);
       }
       // Shells go up and over, trailing sparks.
       const arc = (s, t, out) => {

@@ -24,7 +24,7 @@ An isometric tactical tower defence on a moody miniature diorama. Buy units with
 
 ## The battle
 
-- "Start wave" (or G) opens the doors. They breathe in for 1.7 seconds, then the wave comes. The next wave waits until someone starts it. Anyone in a room can. The battle bar previews the next wave.
+- "Start wave" (or G) opens the doors. They breathe in for 1.7 seconds, then the wave comes. The next wave waits until someone starts it. Anyone in a room can. The battle bar previews the next wave, and the doors it will come out of beat red until it is started.
 - The star has 20 health and gets 1 back per wave held. At 0 the run is over; "Try again" starts from wave 1 with an empty board and a fresh purse (in the sandbox the units stay). The best wave held is kept on the device; runs that used the sandbox do not count.
 - Coins: 40 to start, half a coin per layer popped, 8 + 2 x wave number per wave held. At most 8 units at once (one more for every extra player in a room). Retreating gives back 70% of everything paid and that kind is not ready again for 12 seconds.
 - Every enemy has layers. **The colour says how many are left, for every kind: 1 pink, 2 lime, 3 orange, 4 violet**, and each layer has its own shape. Popping one flashes white for 60 ms, squashes and knocks it back, throws shards, and the next layer is there at once. No blow skips a layer.
@@ -50,7 +50,7 @@ All numbers are in `js/units.js`. Each has a first upgrade, then a choice of two
 | **Kiln Mortar** | 18 | High | Slow shells that burst over a crowd, not on the tile next to it, not on Kites | Hot Clay | Cluster Pots / Ember Pool | Six shells |
 | **Stargazer** | 14 | High or low | Slows its whole cone and strips doors and heavy coats | Colder Light | Long Night / Glass Breaker | Freezes its cone solid |
 
-- A ring round each unit's plinth fills with its hits. When full it beats gold: click the unit (or E while it is chosen) lets its Overdrive go.
+- A ring round each unit's plinth fills with its hits. When full it beats gold, and a gold bolt with a spreading halo hangs over the unit: clicking the bolt or the unit (or E while it is chosen) lets its Overdrive go. Between waves the bolt is quieter, and clicking it says to save it.
 - Lookouts and Mortars can go for First, Strong or Close.
 - A unit wears its placer's colour, and a gold stud for each upgrade. Anyone in a room can turn, upgrade or retreat any unit.
 
@@ -58,7 +58,9 @@ All numbers are in `js/units.js`. Each has a first upgrade, then a choice of two
 
 - Two lanes, one from each gate, meet just before the core. Painted chevrons are lit along them, and red-orange hologram chevrons run above them between waves.
 - **Placing**: drag a unit out of the dock at the bottom (or press 1 to 4, or tap it). Every tile it fits lights up, with a hologram and the tiles it would cover. Drop it on a tile and it is pinned; then drag or point the way it should face and let go. A quick tap or click faces it towards the most lane. Alone the battle runs at a fifth of its speed meanwhile; in a room it never slows.
-- **Screen**: the card for the chosen tile or unit bottom left, the dock bottom centre, the battle bar (health, coins, units, next wave, Pause, 1x/2x, "?" for what the colours mean) bottom right. On a phone they stack. The menu is a small popover (Resume, Restart, Sound, Title screen). The Look panel ends above the card.
+- **Screen**: the card for the chosen tile or unit bottom left, the dock bottom centre, the battle bar (health, coins, units, next wave, Pause, 1x/2x, "?" for what the colours mean) bottom right. On a phone they stack. The menu is a small popover (Resume, Restart, Sound, Title screen). The Look panel ends above the card. Menu, Look and the "?" legend are never open together: opening one closes the others.
+- **A unit's card** is small on purpose, so it hides few tiles: its numbers are badges ("Shots 2/s", "Range 3"), its district perk an amber badge, then one short note.
+- **Perk pill**: one line over the tile while a unit is carried ("+1 range · Glass Orchard"), grey where the perk does not help that unit. Over the dock (pointing at a unit, or before it reaches the board) it names the district that suits it.
 - **Sandbox** is a tick at the top of the Look panel: free units, no limit, no waiting. In a room only the host can switch it.
 - Choosing a tile or unit never moves the camera. It only leans in for a story page between waves.
 - Ping is only there in a room.
@@ -91,6 +93,8 @@ All numbers are in `js/units.js`. Each has a first upgrade, then a choice of two
 - Preg-B, latest: a sharp picture. Sharpest texture filtering, no film grain, a last sharpening pass, darker surroundings with small warm lights, matt against mirror. The dark void replaces the desk.
 - Preg-B, latest: four units in a bottom dock with drag-to-aim, coins, unit limit, upgrades with two branches, Overdrive, district perks and block against split. This replaced free units, the tray and the Place button.
 - Preg-B, latest: no camera zoom when choosing tiles or units.
+- Preg-B: the wording is "Doormen block frontal bolts".
+- Preg-B: Overdrive beams and Cluster Pots must hold 60 frames a second. Glow in the air has a limit per picture, and slow devices get a less sharp picture in small, clean steps.
 - Preg-B asked for Vite, TypeScript and Three.js. The game must run by opening index.html with no build and no downloads, so the engine is hand-written WebGL 2 in plain JavaScript that does the same job.
 
 ## How it is built
@@ -98,12 +102,13 @@ All numbers are in `js/units.js`. Each has a first upgrade, then a choice of two
 Plain scripts sharing `window.TD`, loaded in order by index.html. When a file changes, raise its `?v=` number in index.html.
 
 - `js/board.js`: pure board state. The map, districts and landmarks are text at the top; it also works out lane directions, distance to goal, gate-to-goal routes, which tiles a unit covers (`reach`), the best way to face, and ray picking.
-- `js/units.js`: the four units' costs, numbers, words and upgrades. `TD.statsOf(type, level, tile)` gives a unit's numbers with upgrades and district perk in them. Level: 0 placed, 1 first upgrade, 2 and 3 the branches.
+- `js/units.js`: the four units' costs, numbers, words and upgrades. `TD.statsOf(type, level, tile)` gives a unit's numbers with upgrades and district perk in them. Level: 0 placed, 1 first upgrade, 2 and 3 the branches. `TD.badgesOf` words the card's badges and `TD.perkOf` the perk pill; change them together with the perks.
 - `js/story.js`: district names, lines and perk words, the nine pages, which are found, and filling the Story book.
 - `js/sim.js`: `Sim`, the battle rules and nothing else: kinds, wave plans, routes, blocking, splitting, shooting, Overdrive, coins, health. Steps of 1/30 second. It leaves what happened in `events`, which main.js hands to the sound and the picture. Balance numbers are at the top and in `planWave`.
 - `js/session.js`: pure shared state (players, chosen tiles, pings, units, waiting times, sandbox, speed, and the `sim`), snapshots and restore. Every unit change and wave start goes through `order()`.
 - `js/creatures.js`: one low-poly model per kind and layer, the bolt and the shell, and the layer colours.
-- `js/swarm.js`: `Swarm`, draws the battle from the sim and its events. All enemies, bolts and shells are one draw call: models lie in a texture in chunks of 96 corners. Fixed pools for everything else. Words that float up must be listed in `letterSheet`. Has its own shaders.
+- `js/swarm.js`: `Swarm`, draws the battle from the sim and its events. All enemies, bolts and shells are one draw call: models lie in a texture in chunks of 96 corners. Fixed pools for everything else. Words that float up must be listed in `letterSheet`; the gold bolt and its halo are pictures on the same sheet (`SIGN_ART`). Beams and rings share a limit on how much of the screen light may cover (`MOST_LIGHT`): past it beams get thinner and the oldest rings are left out. Has its own shaders.
+- `js/steady.js`: `Steady`, decides how sharp the picture is from frame times. Down in five steps, up again only between waves, straight to what the last wave needed when the next one opens, and back to full if fewer pixels never helped.
 - `js/assets.js`: `TD.assets`, the registry of what units, landmarks and gates look like (`built`, `cutout`, `file`), the .glb reader (one mesh, one picture, standing pose, no Draco), the painted cut-outs and the "Swap a model" panel. A picture named like `lookout-3x2.png` is a sheet: 3 poses across, front and back down. To ship a model with the game, put its bytes in a script and `offer` it; a page opened as a file cannot fetch one.
 - `js/camera.js`: matrix helpers and `CameraRig`.
 - Two clocks: `scene.time` is real time; `scene.beat` and `scene.step` are the battle's, which slow, double and stop with it (`tempo()` in main.js). Anything about the fight must use the second.

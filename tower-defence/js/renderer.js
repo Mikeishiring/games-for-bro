@@ -371,7 +371,7 @@ void main() {
       this.paths = board.paths();
       this.lastTime = 0;
       this.busy = 0;             // eases to 1 while a wave is on
-      this.frugal = false;        // set on slow devices: skips contact shading
+      this.frugal = false;        // set on slow devices: skips contact shading, and less light in the air
       this.layOut();
       this.setUp();
     }
@@ -959,7 +959,7 @@ void main() {
         let v = this.unitViews.get(tile);
         if (!v || v.type !== type) { v = { type, angle: aim, head: aim, start: time, shot: -100, force: 1, wind: 0, kick: 0, target: 0, look: 0 }; this.unitViews.set(tile, v); }
         v.angle += wrap(aim - v.angle) * (calm ? 1 : 1 - Math.exp(-dt * 14));
-        v.level = unit.level; v.shots = unit.shots; v.every = stats.every;
+        v.level = unit.level; v.shots = unit.shots; v.every = stats.every; v.full = unit.charge >= 1;
 
         if (beat >= v.look) {
           const [foe] = sim.phase === 'wave' ? sim.sight(unit, stats, 1) : [];
@@ -1050,6 +1050,19 @@ void main() {
       }
     }
 
+    // The doors the next wave comes out of beat red until someone starts it: outwards, not in.
+    drawDoors(doors, time, calm) {
+      const beat = calm ? 0.6 : 0.5 + 0.5 * Math.sin(time * 3.6);
+      for (const gate of doors) {
+        const x = gate.c + 0.5, z = gate.r + 0.5;
+        this.frame(gate, RED, 1 + 2.4 * beat);
+        for (const lag of calm ? [0] : [0, 0.5]) this.glow(x + 0.1, 0.05, z, 1, 1.7, 1.7, calm ? 0.45 : (time * 0.7 + lag) % 1, ...RED, 1.6);
+        this.glow(x - 0.28, 0.52, z, 3, 0.33, 0.49, 0, ...RED, 0.15 + 0.7 * beat);
+        this.glow(x - 0.1, 0.6, z, 0, 1 + 0.4 * beat, 1 + 0.4 * beat, 0, ...RED, 0.2 + 0.6 * beat);
+        this.glow(x - 0.28, 1.3, z, 2, 0.34, 0.65, 0, ...RED, 0.25 + 0.6 * beat);
+      }
+    }
+
     // The doors breathe in before they open: rings close on each gate and it swells. t runs 0 to 1.
     drawBreath(t) {
       for (const gate of this.board.ofKind('gate')) {
@@ -1092,6 +1105,9 @@ void main() {
       }
     }
 
+    // The gold bolt over a charged unit, for clicking it: where it hangs, and half its size on the screen.
+    badgeAt(tile) { return { spot: this.swarm.badgeSpot(tile), half: this.swarm.badge / this.swarm.pixel / 2 }; }
+
     // Where a player's marker floats right now (used for name tags).
     markerSpot(id) { const m = this.markers.get(id); return m ? m.spot : null; }
 
@@ -1112,10 +1128,10 @@ void main() {
       }
       const sim = scene.sim, wave = sim.phase === 'wave';
       this.busy += ((wave ? 1 : 0) - this.busy) * (1 - Math.exp(-dt * 3));
-      if (!wave) this.drawFlow(time, calm);
+      if (!wave) { this.drawFlow(time, calm); this.drawDoors(scene.doors, time, calm); }
       else if (sim.time < TD.Sim.BREATH) this.drawBreath(sim.time / TD.Sim.BREATH);
       this.drawUnits(scene, dt);
-      this.swarm.update(scene, scene.step);
+      this.swarm.update(scene, scene.step, this.rig, this.frugal);
       if (carry) this.drawCarry(carry, time, calm);
       else this.since.carry = null;
 
@@ -1171,8 +1187,8 @@ void main() {
         seen.add(player.id);
         const tile = player.tile;
         let m = this.markers.get(player.id);
-        // Float clear of a unit.
-        const lift = this.unitViews.has(tile) ? 1.45 : clearOf(tile);
+        // Float clear of a unit, and of the gold bolt over a charged one.
+        const view = this.unitViews.get(tile), lift = !view ? clearOf(tile) : view.full ? 1.5 + this.swarm.badge : 1.45;
         if (!m) { m = { tile: null, from: null, start: time, spot: null, lift }; this.markers.set(player.id, m); }
         if (m.tile !== tile) { m.from = m.spot; m.tile = tile; m.start = time; m.lift = lift; }
         m.lift += (lift - m.lift) * 0.16;

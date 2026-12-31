@@ -24,6 +24,7 @@ html, body {
   position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none;
   touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
 }
+#stage.pointing { cursor: pointer; } /* over a gold bolt */
 #stage.dragging { cursor: grabbing; }
 h1, h2, h3, p, ul { margin: 0; }
 h2 { font-size: 20px; line-height: 1.2; }
@@ -82,6 +83,20 @@ button.main:focus-visible { box-shadow: inset 0 0 0 3px #10304a; }
 #card #tilePerk { color: #ffd98c; margin-top: 2px; }
 #tileStory:empty, #tileText:empty, #tilePerk:empty { display: none; }
 #ping { justify-self: start; }
+#tileStats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; font-size: 13px; line-height: 1; color: var(--quiet); }
+#tileStats:empty { display: none; }
+.stat { padding: 4px 6px; background: var(--raised); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stat b { color: var(--ink); }
+.stat.bonus { background: #3b2c10; color: #ffd98c; }
+#tileStats .note { padding: 4px 2px; }
+
+/* What a district does for the unit in your hand. */
+#perk {
+  position: fixed; left: 0; top: 0; z-index: 2; padding: 4px 10px; border-radius: 12px; pointer-events: none; white-space: nowrap;
+  background: rgba(13, 20, 28, 0.94); font-size: 13px; line-height: 1.25; font-weight: 600; will-change: transform;
+}
+#perk b { color: #ffd98c; }
+#perk.idle b { color: var(--quiet); font-weight: 400; }
 
 /* A chosen unit: which way it faces, what it does, how it grows. */
 #unitBar { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
@@ -106,6 +121,20 @@ kbd {
 .fighting #card { padding: 9px 12px; gap: 8px; }
 .fighting #card h2 { font-size: 17px; }
 .fighting #card p { font-size: 14px; }
+/* A unit's card is smaller still, so the tiles in that corner stay in sight. */
+@media (min-width: 641px) and (min-height: 461px) {
+  #card.manned { width: 320px; padding: 9px 11px; gap: 7px; }
+  #card.manned h2 { font-size: 17px; }
+  #card.manned #unitBar { gap: 6px; }
+  #card.manned #tools { grid-template-columns: minmax(0, 1fr) auto; }
+  #card.manned #tools button { font-size: 14px; padding: 0 7px; }
+  #card.manned #growth button { min-height: 38px; padding: 4px 8px; font-size: 14px; }
+  #card.manned #growth small { font-size: 12px; }
+}
+@media (min-width: 641px) and (min-height: 461px) and (hover: hover) and (pointer: fine) {
+  #card.manned #aimPad { grid-template-columns: 34px 34px; }
+  #card.manned #aimPad button, #card.manned #tools button { min-height: 34px; }
+}
 
 /* The units, ready to be dragged out. */
 #dock { grid-area: dock; display: grid; grid-template-columns: repeat(4, 104px); gap: 6px; }
@@ -258,7 +287,7 @@ input:focus-visible { outline: none; border-color: #7fd4ff; }
   .stats b { font-size: 16px; }
   #card { padding: 7px 9px; gap: 6px; }
   #card h2 { font-size: 16px; }
-  #card #tileText, #card #tilePerk, #growth small { display: none; }
+  #card #tileText, #card #tilePerk, #card #tileStats, #growth small { display: none; }
   #aimPad { grid-template-columns: repeat(2, 38px); }
   #aimPad button, #tools button { min-height: 38px; font-size: 13px; }
   #unitBar { gap: 4px; }
@@ -278,7 +307,7 @@ input:focus-visible { outline: none; border-color: #7fd4ff; }
   #card, #war { width: 100%; }
   #card.empty { display: none; }
   #card { padding: 9px 11px; gap: 7px; }
-  .fighting #card #tileText, .fighting #card #tilePerk { display: none; }
+  .fighting #card #tileText, .fighting #card #tilePerk, .fighting #card #tileStats { display: none; }
   #war { padding: 7px 10px; gap: 5px; }
   .fighting #preview { display: none; }
   #dock { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }

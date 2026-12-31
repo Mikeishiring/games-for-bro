@@ -6,10 +6,11 @@
 
   // near, deep, wide: rows it covers ahead, and tiles to each side. climb: highest tile it reaches.
   // wait: seconds between shots. aim: how long an idle unit draws back before its first one.
-  // full: hits that fill its charge ring. air: whether it reaches Kites.
+  // full: hits that fill its charge ring. air: whether it reaches Kites. home: the district (as
+  // numbered in board.js) whose perk suits it, for the hint over the dock.
   const UNITS = [
     {
-      id: 'lookout', name: 'Lookout', cost: 12, stands: ['high'], badge: 'High',
+      id: 'lookout', name: 'Lookout', cost: 12, stands: ['high'], badge: 'High', home: 2,
       say: 'Fast bolts, Kites too. Every 5th shot is a beam through everyone in line.',
       drive: 'one huge beam straight ahead',
       base: { near: 1, deep: 3, wide: 1, climb: 9, wait: 0.5, aim: 0.1, air: true, full: 34, hit: 1, bolts: 1, every: 5, beam: 3, beamReach: 3.6, beamWide: 0.27 },
@@ -20,7 +21,7 @@
       ],
     },
     {
-      id: 'bulwark', name: 'Bulwark', cost: 10, stands: ['ground'], badge: 'Low',
+      id: 'bulwark', name: 'Bulwark', cost: 10, stands: ['ground'], badge: 'Low', home: 3,
       say: 'Stops 3 enemies on the lane tile in front, and slams everyone there. Kites fly over.',
       drive: 'a wave that throws everyone back',
       base: { near: 1, deep: 1, wide: 1, climb: 0.3, wait: 1.2, aim: 0.17, air: false, full: 26, hit: 1, block: 3, firm: 1, numb: 0 },
@@ -31,7 +32,7 @@
       ],
     },
     {
-      id: 'mortar', name: 'Kiln Mortar', cost: 18, stands: ['high'], badge: 'High',
+      id: 'mortar', name: 'Kiln Mortar', cost: 18, stands: ['high'], badge: 'High', home: 1,
       say: 'Slow shells that burst over a crowd, doors and all. Cannot hit Kites or the tile next to it.',
       drive: 'six shells in a row',
       base: { near: 2, deep: 4, wide: 1, climb: 9, wait: 2.1, aim: 0.25, air: false, full: 30, hit: 1, blast: 0.75 },
@@ -42,7 +43,7 @@
       ],
     },
     {
-      id: 'stargazer', name: 'Stargazer', cost: 14, stands: ['high', 'ground'], badge: 'High/Low',
+      id: 'stargazer', name: 'Stargazer', cost: 14, stands: ['high', 'ground'], badge: 'High/Low', home: 4,
       say: 'Slows everyone in its cone, Kites too, and strips doors and heavy coats.',
       drive: 'freezes its cone solid',
       base: { near: 1, deep: 2, wide: 1, climb: 9, wait: 1.4, aim: 0.2, air: true, full: 30, slow: 0.35, strip: 4 },
@@ -72,18 +73,50 @@
   }
 
   const round = (v) => String(Number(v.toFixed(1)));
-  // One line of facts for the card.
-  function factsOf(type, s) {
-    if (type === 0) return round(1 / s.wait) + ' shots a second' + (s.bolts > 1 ? ', ' + s.bolts + ' bolts each' : '') + '. Every ' + (s.every === 3 ? '3rd' : '5th') + ' is a beam for ' + s.beam + '. Doors stop bolts from the front.';
-    if (type === 1) return 'Stops ' + s.block + '. Slams for ' + s.hit + ' every ' + s.wait + ' seconds. No Kites.';
-    if (type === 2) return 'Bursts for ' + s.hit + ' every ' + s.wait + ' seconds, ' + round(s.blast * 2) + ' tiles across. No Kites.';
-    return 'Slows by ' + Math.round(s.slow * 100) + '%. Takes ' + s.strip + ' off doors and heavy coats every ' + s.wait + ' seconds.' + (s.brittle ? ' Slowed enemies take 1 more.' : '');
+  // The badges on a unit's card: [label, value, what it means], and one short note.
+  function badgesOf(type, s) {
+    const every = ['Every', s.wait + ' s', 'Seconds between two of them'];
+    const range = ['Range', s.near > 1 ? s.near + ' to ' + s.deep : String(s.deep), 'Tiles it reaches ahead'];
+    if (type === 0) {
+      return {
+        stats: [['Shots', round(1 / s.wait) + '/s', 'Shots a second'], ...(s.bolts > 1 ? [['Bolts', String(s.bolts), 'Enemies hit by each shot']] : []),
+          ['Beam', s.beam + ' every ' + (s.every === 3 ? '3rd' : '5th'), 'This shot is a beam through everyone in line'], range],
+        note: 'Doormen block frontal bolts',
+      };
+    }
+    if (type === 1) {
+      return {
+        stats: [['Holds', String(s.block), 'Enemies it stops on the lane tile in front'], ['Slam', String(s.hit), 'Taken off everyone in front of it'], every, ...(s.deep > 1 ? [range] : [])],
+        note: 'Kites fly over',
+      };
+    }
+    if (type === 2) {
+      return {
+        stats: [['Burst', String(s.hit), 'Taken off everyone in the burst'], ['Wide', round(s.blast * 2), 'Tiles across'], every, range],
+        note: 'Cannot hit Kites',
+      };
+    }
+    return {
+      stats: [['Slows', Math.round(s.slow * 100) + '%', 'Everyone in its cone'], ['Strips', String(s.strip), 'Taken off doors and heavy coats every ' + s.wait + ' seconds'],
+        ...(s.brittle ? [['Hits', '+1', 'Slowed enemies take 1 more from every hit']] : []), range],
+      note: 'Strips doors and heavy coats',
+    };
+  }
+
+  // What the district of this tile does for a unit standing on it, in a few words. helps: whether this
+  // kind gets anything out of it. Must match statsOf above, and the brine in sim.js.
+  function perkOf(type, tile) {
+    if (tile.zone === 1) return UNITS[type].base.blast ? { text: '+15% burst size', helps: true } : { text: 'Only helps Kiln Mortars', helps: false };
+    if (tile.zone === 2) return tile.kind === 'high' ? { text: '+1 range', helps: true } : { text: 'Only helps on high ground', helps: false };
+    if (tile.zone === 3) return { text: 'Split enemies 20% slower', helps: true };
+    return { text: '+25% Overdrive charge', helps: true };
   }
 
   TD.UNITS = UNITS;
   TD.PRIORITY = PRIORITY;
   TD.statsOf = statsOf;
-  TD.factsOf = factsOf;
+  TD.badgesOf = badgesOf;
+  TD.perkOf = perkOf;
   TD.fits = (type, tile) => !!tile && UNITS[type].stands.includes(tile.kind);
   TD.fitting = (tile) => UNITS.filter((unit, type) => TD.fits(type, tile));
 })(window);

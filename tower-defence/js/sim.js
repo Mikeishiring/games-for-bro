@@ -127,6 +127,9 @@
     return [...out.values()].sort((a, b) => a.kind - b.kind);
   }
 
+  // Which doors a wave comes out of: 0 north, 1 south.
+  const doorsOf = (n) => [...new Set(planWave(n, false).map((row) => row.route))];
+
   // Numbers as short text, so a few hundred enemies fit in one message.
   const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
   const pack = (value, width) => {
@@ -728,5 +731,6 @@
   Sim.NAMES = KINDS.map((kind) => kind.name);
   Sim.wavePay = wavePay;
   Sim.forecast = forecast;
+  Sim.doorsOf = doorsOf;
   TD.Sim = Sim;
 })(window);
