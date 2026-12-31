@@ -319,7 +319,7 @@ misty means scenery only (`mist`), and nothing is ever drawn in front of the fig
 ## The menu
 
 One screen, few steps. Your fighter stands on the left (on top on a phone), always shows what you have now, zooms in on what you are changing and does a trick when
-tapped. Two tabs beside it, Fighter and Level (`PAGES`, `showPage`), then Play, Online and Slots (with your coins on it; it opens the coin card with slots, shop and goals), which are always there. Sound is in the top left corner.
+tapped. The bottom bar is always there: the match button (`#matchBtn`: a picture of the level, its name and the match in a few words) swaps the picker for the Level page and back (`showPage`; tapping a slot also goes back), then Online, small, and Play, the only big button. Slots is a coin counter in the top right corner (it opens the coin card with slots, shop and goals); Sound is in the top left. On the Level page the levels are pictures with a name, the four kinds of match are one press each, and the single rules sit folded under Custom (`#custom`).
 
 - **Fighter, everything on one page** (Preg-B: the best of how roguelites and dungeon crawlers do it, in our own way). Twelve tiles in three rows show what you have now (`TILES`):
   Look (emote, hat, outfit, colour), Body parts (legs, back, arm, belly) and Loadout (weapon, sidearm, gadget, talents). The tiles are a rail of pictures only, with the fighter (`#rail`: beside it on wide screens, two rows

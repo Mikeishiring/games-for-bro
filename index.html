@@ -208,8 +208,6 @@
   .chip:hover { transform: translateY(-2px); }
   .chip[aria-pressed="true"] { background: #d92c7a; color: #fff; box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.45), 0 3px 8px rgba(130, 20, 85, 0.3); }
   #who { justify-content: center; margin-bottom: 8px; }
-  #tabs { margin: 0 0 8px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 4px; border-radius: 28px; background: var(--soft); }
-  #tabs .chip { min-height: 48px; padding: 6px 2px; font-size: 17px; font-weight: 800; border-radius: 24px; }
   #menuSound { position: absolute; z-index: 1; top: calc(10px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); padding: 6px 14px; font-size: 14px; }
   /* Making a fighter, all on one page: heroes to start from, a tile for every slot, and one tray with the choices for the open tile. */
   #heroes { display: flex; gap: 6px; padding: 3px 3px 6px; overflow-x: auto; touch-action: pan-x pan-y; }
@@ -336,6 +334,48 @@
   #talSay { flex: 1 1 200px; margin: 0; font-size: 14px; line-height: 1.3; min-height: 2.6em; display: flex; align-items: center; }
   #talQuick { margin-top: 4px; }
   .go { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 12px 0 calc(14px + env(safe-area-inset-bottom)); background: var(--paper); }
+  /* The bottom bar: the match on the left, opening its picker; one big button to play. Coins sit in the top corner. */
+  .go { flex-wrap: nowrap; justify-content: flex-start; gap: 8px; }
+  #matchBtn { flex: 1 1 0; min-width: 0; max-width: 440px; margin-right: auto; display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 5px; border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1.5px #f6d3e3; text-align: left; transition: box-shadow 0.12s, background 0.12s, transform 0.12s; }
+  #matchBtn:active { transform: scale(0.98); }
+  #matchBtn[aria-expanded="true"] { background: #ffe6f1; box-shadow: inset 0 0 0 3px #d92c7a; }
+  #matchPic { flex: none; width: 78px; height: 44px; border-radius: 13px; overflow: hidden; background: var(--soft); }
+  #matchPic canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+  #matchBtn .words { min-width: 0; display: grid; }
+  #matchBtn b, #matchBtn small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #matchBtn b { font-size: 16px; line-height: 1.2; }
+  #matchBtn small { font-size: 13px; font-weight: 600; }
+  .go #onlineBtn { flex: none; min-height: 54px; padding: 8px 20px; border-radius: 27px; background: #fff; color: #7a2fa8; text-shadow: none; box-shadow: inset 0 0 0 1.5px #d9bdf0; font-size: 17px; font-weight: 800; }
+  .go #playBtn { flex: none; padding: 10px 46px; }
+  #slotBtn { position: absolute; z-index: 1; top: calc(10px + env(safe-area-inset-top)); right: calc(66px + env(safe-area-inset-right)); display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 6px 14px; background: linear-gradient(#fff3c4, #ffd65c); color: var(--ink); text-shadow: none; font-size: 14px; font-weight: 800; }
+  #slotBtn small { display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 800; }
+  #slotBtn small::before { content: ""; width: 13px; height: 13px; border-radius: 50%; background: #f0a92a; box-shadow: inset 0 0 0 2px #ffe27a, 0 0 0 1px #c98312; }
+  .arenas { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+  .arenas button { padding: 4px 4px 7px; background: #fff; box-shadow: inset 0 0 0 1.5px #f6d3e3; font-size: 13px; }
+  .arenas small { display: none; }
+  .arenas canvas { margin-bottom: 4px; border-radius: 11px; }
+  .arenas button[aria-pressed="true"] { background: #ffe6f1; color: inherit; box-shadow: inset 0 0 0 3px #d92c7a; }
+  #o-mood { margin-top: 12px; }
+  #matchSay { margin: 8px 2px 0; }
+  #custom { margin-top: 10px; }
+  #custom summary { display: inline-block; padding: 6px 12px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px #f0b6d2; font-size: 13px; font-weight: 800; cursor: pointer; list-style: none; }
+  #custom summary::-webkit-details-marker { display: none; }
+  #custom summary::after { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 2px 2px 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 0.15s; }
+  #custom[open] summary::after { transform: rotate(-135deg); margin-bottom: -2px; }
+  @media (min-width: 720px) { .arenas { grid-template-columns: repeat(4, minmax(0, 1fr)); } .side { padding-top: 12px; } }
+  @media (max-width: 719px) { #p-match { min-height: calc(100vh - 250px); } }
+  @media (max-width: 479px) {
+    .sheet .go { gap: 6px; }
+    #matchPic { display: none; }
+    #matchBtn { min-height: 48px; padding: 4px 10px; }
+    #matchBtn b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.1; }
+    #matchBtn b { font-size: 13px; } #matchBtn small { font-size: 11px; }
+    .sheet .go #onlineBtn { flex: none; min-height: 48px; padding: 6px 12px !important; font-size: 15px; }
+    .sheet .go #playBtn { flex: none; padding: 7px 24px !important; font-size: 20px; }
+    #slotBtn, #menuSound { font-size: 13px; padding: 5px 11px; }
+    #title { margin-top: calc(44px + env(safe-area-inset-top)); }
+    #pvSay b { padding-right: 30px; }
+  }
 
   .pop { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; overflow-y: auto; background: rgba(90, 31, 69, 0.5); }
   .card { width: min(100%, 420px); padding: 24px 20px; border-radius: 28px; background: var(--paper); text-align: center; display: grid; gap: 12px; justify-items: center; }
@@ -383,7 +423,6 @@
     </div>
     <div class="side">
       <div id="who" class="row" role="group" aria-label="Which player to dress up" hidden></div>
-      <div id="tabs" role="group" aria-label="Menu pages"></div>
 
       <div id="p-you">
       <div id="heroes" role="group" aria-label="Ready-made heroes"><button id="mixBtn" class="hero" type="button"><canvas width="150" height="126"></canvas>Surprise me</button></div>
@@ -419,11 +458,10 @@
       </div>
       </div>
       <div id="p-match" class="panel" hidden>
-        <h3>Where do you start?</h3>
         <div id="arenas" class="arenas" role="group" aria-label="Level"></div>
-        <h3>What kind of match?</h3>
-        <div id="o-mood" class="row"></div>
+        <div id="o-mood" class="row" role="group" aria-label="Kind of match"></div>
         <p id="matchSay" class="note" aria-live="polite"></p>
+        <details id="custom"><summary>Custom</summary>
         <div class="rules">
           <h3>Players on this screen</h3><div><div id="o-n" class="row"></div><p id="padHelp" class="note" hidden></p></div>
           <h3>Computer rivals</h3><div id="o-bots" class="row"></div>
@@ -431,13 +469,15 @@
           <h3>Teams</h3><div id="o-mode" class="row"></div>
           <h3>After each level</h3><div id="o-party" class="row"></div>
         </div>
+        </details>
       </div>
     </div>
     <div class="go">
-      <button id="playBtn" class="big" type="button">Play<small id="playSay"></small></button><button id="onlineBtn" class="big" type="button">Online<small>with friends</small></button><button id="slotBtn" class="big" type="button">Slots<span class="roomy"> and shop</span><small id="slotCoins"></small></button>
+      <button id="matchBtn" type="button" aria-expanded="false" aria-controls="p-match"><span id="matchPic" aria-hidden="true"></span><span class="words"><b id="playSay"></b><small id="matchSum"></small></span></button><button id="onlineBtn" class="soft" type="button">Online</button><button id="playBtn" class="big" type="button">Play</button>
     </div>
   </div>
   <button id="menuSound" class="soft" type="button">Sound: on</button>
+  <button id="slotBtn" class="soft" type="button">Slots<small id="slotCoins"></small></button>
 </main>
 
 <div id="onlinePop" class="pop" hidden>
@@ -449,7 +489,7 @@
     <div class="way">
       <h3>Be the host</h3>
       <button id="makeBtn" class="big" type="button">Make a room<small id="roomSay"></small></button>
-      <p class="fine">You get a link to share. Your rules from the Level page count.</p>
+      <p class="fine">You get a link to share. Your level and match count.</p>
     </div>
     <div class="way">
       <h3>Join a friend</h3>
@@ -5380,7 +5420,7 @@ addEventListener('keydown', (e) => {
   } else if (mode === 'menu' && page === 'you' && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
     e.preventDefault(); audio(); sfx.click();
     openTile(TILES[(TILES.findIndex((t) => t[0] === sub) + (e.code === 'ArrowDown' ? 1 : TILES.length - 1)) % TILES.length][0]);
-  } else if (mode === 'menu' && /^Digit[12]$/.test(e.code) && !e.repeat) $('tabs').children[Number(e.code[5]) - 1].click();
+  } else if (mode === 'menu' && /^Digit[12]$/.test(e.code) && !e.repeat) { audio(); sfx.click(); showPage(e.code === 'Digit2' ? 'match' : 'you'); }
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Tab') rosterKey = false; });
 addEventListener('blur', () => { keys.clear(); rosterKey = false; clearTouch(); mouse.fire = mouse.fly = false; });
@@ -9159,7 +9199,6 @@ function chips(box2, list, value, onPick) {
 }
 // Two pages. The first makes a whole fighter: a tile for every slot, always in sight, in the rail (#rail), and one picker (#tray) that
 // shows the choices of the tile you tap and stays where it is. The fighter beside it always shows what you have now.
-const PAGES = [['you', 'Fighter'], ['match', 'Level']];
 // Every slot: its name in the code (sub), the word on the tile, the row it is in, and the panel in the tray. New ones go at the END, setup.lock counts them.
 const TILES = [['emote', 'Emote', 'look', 'emote'], ['head', 'Hat', 'look', 'head'], ['body', 'Outfit', 'look', 'body'], ['color', 'Colour', 'look', 'color'],
   ['legs', 'Legs', 'parts', 'parts'], ['back', 'Back', 'parts', 'parts'], ['arms', 'Arm', 'parts', 'parts'], ['belly', 'Belly', 'parts', 'parts'],
@@ -9250,8 +9289,9 @@ function buildMix() {
 }
 function showPage(id) {
   page = id;
-  $('p-you').hidden = $('rail').hidden = id !== 'you'; $('p-match').hidden = id !== 'match';
+  $('p-you').hidden = id !== 'you'; $('p-match').hidden = id !== 'match'; $('matchBtn').setAttribute('aria-expanded', String(id === 'match'));
   if (id === 'match') {
+    for (const o of Object.values(tileOf)) o.b.setAttribute('aria-expanded', 'false');
     sub = 'match'; $('pvPrev').disabled = $('pvNext').disabled = false;
     if (!$('arenas').children.length) buildArenas();
     markArenas(); markMatch(); sayLook();
@@ -9264,7 +9304,7 @@ function buildTiles() {
   for (const [id, word, row] of TILES) {
     const b = document.createElement('button'), c = blank(150, 110), name = document.createElement('small');
     b.type = 'button'; b.className = 'tile'; b.append(c, word, name); b.setAttribute('aria-controls', 'tray');
-    b.addEventListener('click', () => { audio(); sfx.click(); openTile(id); });
+    b.addEventListener('click', () => { audio(); sfx.click(); if (page !== 'you') { tileWas = id; showPage('you'); } openTile(id); });
     $('t-' + row).appendChild(b); tileOf[id] = { b, c, name, word };
   }
 }
@@ -9410,7 +9450,10 @@ function sayLook() {
     : sub === 'tal' ? [spent(p.tal) + ' of ' + POINTS + ' points used', 'They count in every level.'] : sub === 'match' ? [levelName(setup.map), ABOUT[setup.map]] : [skinOf(editing).name, 'Tap any part of yourself to change it.'];
   $('pvSay').children[0].textContent = head; $('pvSay').children[1].textContent = text || '';
   $('playSay').textContent = $('roomSay').textContent = levelName(setup.map);
+  // The picture on the match button, painted once for each level
+  if (barPic !== setup.map) { barPic = setup.map; $('matchPic').replaceChildren(barPics[barPic] || (barPics[barPic] = arenaPic(MAPS[barPic]))); }
 }
+let barPic = -1; const barPics = [];
 // The arrows beside the fighter, and left and right on the keyboard: the next one of whatever is open.
 function flick(dir) {
   const p = setup.players[editing], turn = (list, now) => list[(list.indexOf(now) + dir + list.length) % list.length], count = (n) => Array.from({ length: n }, (_, i) => i);
@@ -9537,7 +9580,7 @@ const REEL_STOP = calm ? [0.25, 0.5, 0.75] : [1, 1.5, 2.1], REEL_STEP = 76;
 // strips: the pictures on each reel; the last but one is where it stops. win, coins, hat: what this spin brings. meter and show: the hearts and the
 // number of coins on the machine, which only move once the reels have stopped. card: a picture of you in the hat you just won.
 const slot = { on: false, at: -1e9, was: 0, endAt: -1e9, strips: [[1, 5, 0], [2, 5, 3], [0, 5, 4]], stopped: 3, tick: 0, win: null, coins: 0, hat: -1, meter: 0, show: 0, bits: [], card: null };
-function markPurse() { $('slotCoins').textContent = bigNum(purse.c) + ' coins'; }
+function markPurse() { $('slotCoins').textContent = bigNum(purse.c); $('slotBtn').setAttribute('aria-label', 'Slots and shop, ' + bigNum(purse.c) + ' coins'); }
 function slotSay(text) { $('slotSay').textContent = text; }
 // The card has three pages: the machine, the shop and the goals.
 let coinPage = 'slots';
@@ -9917,6 +9960,8 @@ const MOODS = [['cosy', 'Cosy', 3, 0, 'ffa'], ['party', 'Party', 5, 1, 'ffa'], [
 function markMatch() {
   const now = MOODS.find((m) => m[2] === setup.bots && m[3] === setup.skill && m[4] === setup.mode), bots = setup.bots || (setup.n === 1 ? 1 : 0), race = MAPS[setup.map].race;
   chips($('o-mood'), MOODS.map((m) => [m[0], m[1]]), now ? now[0] : '', (id) => { const m = MOODS.find((q) => q[0] === id); Object.assign(setup, { bots: m[2], skill: m[3], mode: m[4] }); keep(); buildMatch(); });
+  $('matchSum').textContent = [now && now[1], setup.n > 1 && setup.n + ' players', bots ? bots + (bots === 1 ? ' rival' : ' rivals') : 'No rivals'].filter(Boolean).join(' · ');
+  $('matchBtn').setAttribute('aria-label', 'Level and match: ' + levelName(setup.map) + ', ' + $('matchSum').textContent);
   $('matchSay').textContent = (setup.mode === 'team' ? 'Pink team against Blue team' : 'Everybody for themselves') + (bots ? ', with ' + bots + ' ' + SKILLS[setup.skill].name.toLowerCase() + (bots === 1 ? ' rival' : ' rivals') : ', no computer rivals')
     + '. ' + (race ? 'First over the line wins' : MAPS[setup.map].dig ? 'Whoever digs up the most sweeties in four and a half minutes wins' : 'First to ' + (setup.mode === 'team' ? 25 : 15) + ' pops wins') + (setup.party ? ', then everybody picks an accessory.' : '.');
 }
@@ -10718,7 +10763,7 @@ function openLink() {
 }
 
 say(HINT);
-chips($('tabs'), PAGES, 'you', showPage);
+$('matchBtn').addEventListener('click', () => { audio(); sfx.click(); showPage(page === 'match' ? 'you' : 'match'); });
 buildWho(); buildMatch(); buildCam(); buildMix(); buildTal(); buildGuns(); buildGrid(); buildDress(); buildTiles(); buildHeroes(); buildHelp(); showPage('you');
 playTheme(); soundLabel(); thumbs(); markPurse();
 firstQuality(); resize();
