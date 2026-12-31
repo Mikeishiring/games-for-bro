@@ -40,8 +40,16 @@ Everything is in `index.html`.
   - *Parkour:* a jump pressed just before landing still comes (`jbuf`); letting go early makes a short hop (`hop`, people only); flying or falling against a ledge no higher
     than your head while pushing towards it vaults you up and over with most of your speed (`vaultT`, `wallTop`); leaning into a wall slides down it slowly; wall kicks in a
     row get faster and higher (`kicks`, up to four); a hop out of a slide adds 6% speed, so slide hops chain; jumping away from where you aim is a backflip, higher and longer.
-  - Measured in a hidden browser, not played by people yet: listen for "too floaty" or "too heavy" and tune the numbers in `pull` and the jet thrust.
+  - *Two feels (`FEEL`, `map.feel`):* `open` for the four big arenas: less gravity, a softer longer climb, weaker steering, 25% faster running, so you fly in arcs and have to plan them.
+    `tight` for the cage, the tunnels, the race and the dig: the numbers from before, because those were built around them. Tune the table, not the code.
+    Measured in `open`: run 547, jump 172 high, one tank 1755 high in 3 seconds, turning round in the air 0.68 seconds with the jets and 0.78 without (`tight`: 437, 125, 1330, 0.39, 0.65).
+  - *Flat out (`f.flat`, people only):* fly and down held together in the air. The boots push forwards up to 950 and hold up only part of the weight, for more fuel: height turns into distance.
+  - Measured in a hidden browser, not played by people yet: listen for "too floaty" or "too heavy" and tune `pull` and `thrust` in `FEEL`.
   - Not built: lying down (prone) and a dive roll.
+- **Ragdolls (`goLimp`, `ragStep`, `drawRag`):** whoever is popped goes limp like a plush toy, keeps the speed they had and takes the push of the last hit. Eleven points held together by
+  bones, plus two for the dropped weapon, bump into the arena as it is at that moment, so they roll down hills, float in cocoa, slide on syrup and fall when the floor breaks. Shots jolt them, blasts
+  throw them (`blowRags`), runners push them along. After 5 seconds they puff into hearts. Only for looks: every device works out its own and nothing is sent. At most 8, 4 on slow devices.
+  Not in the race or the dig. No blood, ever. `drawRag` draws from the points alone, so new fighter art only has to replace that one function.
 - **Momentum:** speed won from a slide, dive, swing, slash or shot is kept until you steer against it (`with2`, `keepUp` in `updateFighter`).
   - *Slide:* down while running fast. A push at the start, little friction, downhill speeds up, uphill slows. Jumping out keeps the speed.
   - *Dive and swoop:* holding down in the air falls faster; flying plus a direction out of a fast fall turns it into forward speed.
@@ -252,12 +260,14 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
 - **Help:** the yellow i. Top right in the menu; while playing in the bottom right corner with pause beside it, or next to the scoreboard on touch screens. Rest the
   mouse on it to look, click or H to keep it open. The controls come first, for one way of playing at a time, as little key caps (`BUTTONS`, `keyCaps`); accessories, the arena, tricks, treats, weapons and
   toys are folded away below (`buildHelp`). Offline the game waits while it is open. Keep it up to date with every new thing.
-- **Camera:** hugs the fighter, who stands a little below the middle. The ground is only a strip along the bottom (`strip`: 16% of the height, 25% on touch screens
+- **Camera, how far:** Normal shows about 15 fighters on top of each other in the open arenas and the tunnels, Close 12, Wide 19 (`CAM_SIZES`). It was 9. On small screens and split views nobody gets smaller than
+  `LEAST`. The cage keeps its own close view, and the race and the dig theirs (`map.near`, `NEAR_SIZES`).
+- **Camera:** follows the fighter a little behind, so speed can be seen; they stand a little below the middle. The ground is only a strip along the bottom (`strip`: 16% of the height, 25% on touch screens
   because of the thumbs), never half the screen. **With a mouse the view belongs to the crosshair** (`byMouse`): it follows it in a straight line with no dead middle (crosshair at the edge
   of the screen puts the fighter near the other edge), the size never changes, nothing runs ahead, shoves or dips, and the crosshair can pull the view down past the strip of
   ground. So what is under the crosshair stays under it. Do not add zoom or sway back for mouse players. With thumbs, a stick or automatic aim it still leans towards the stick or the auto-aimed rival, runs gently
-  ahead of movement, dips on hard landings, gets a shove from recoil, and zooms out at speed, with snipers and for a rival just out of view. Shake is a smooth
-  rumble. Close, Normal or Wide and shake on or off are on the pause card. See `aimCamera`.
+  ahead of movement, dips on hard landings, gets a shove from recoil, and zooms out at speed, with snipers and for a rival just out of view. After a pop it stays with your
+  own limp body for 1.3 seconds, then glides to whoever did it. Shake is a smooth rumble. Close, Normal or Wide and shake on or off are on the pause card. See `aimCamera`.
 
 ## Levels (arenas)
 
@@ -265,8 +275,10 @@ Order of play (`LADDER`): 1 Macaron Hills, 2 Teacup Towers, 3 Moonbow Valley, 4 
 A new one goes at the END of `MAPS` (saves and rooms name them by number) and anywhere in `LADDER`. Each level has a look and one thing of its own that it does.
 Three have a "beat" (`beat`, `beatNow`, `moveLevel`): something that happens every so often, with a warning first.
 
-Sized like a classic 2D jetpack shooter: about 3 to 4 screens wide and 2 to 3 tall (4000 x 1700, 3600 x 1900,
-4400 x 1920; only the cage is small and only the tunnels are longer), with the camera pulled back and leaning towards where you aim. All mirrored left to right, except the tunnels and Macaron Hills (`whole` on an arena: written out in full, its two halves are different places).
+Sized like a classic 2D jetpack shooter: about 3 screens wide and 2 to 3 tall, with the camera pulled far back and leaning towards where you aim. All mirrored left to right, except the tunnels and Macaron Hills (`whole` on an arena: written out in full, its two halves are different places).
+The four open arenas are written down small in `MAPS` (4000 x 1700, 3600 x 1900, 4400 x 1920, 3800 x 1700) and built 1.3 times as big (`ROOMY`, `grown` in `makeMap`), so distances between things grew with the view
+while fighters stayed the same. Lay them out in the small numbers: one screen is about 1370 x 770 of them. The hook and pellets reach further there by the same factor (`map.size`).
+The cage and the tunnels are built as written.
 The layouts are our own; do not copy another game's maps.
 
 - **Macaron Hills:** not mirrored. Five places in a row, each a different height and shape:
@@ -331,7 +343,7 @@ In the code only the left half of an arena is written down in `MAPS`; `makeMap` 
 **How to read an arena, never break this:** a thick dark edge means solid. A warm golden glow means it does something (`useful`). Pale and
 misty means scenery only (`mist`), and nothing is ever drawn in front of the fighters except the see-through cocoa.
 
-**How to lay out an arena.** The camera follows one fighter and shows about 1070 x 600 of the arena, never the whole of it. So think in screens:
+**How to lay out an arena.** The camera follows one fighter and shows about 1370 x 770 of an open arena as it is written in `MAPS` (1780 x 1000 as built), never the whole of it. The numbers below are in the written size. So think in screens:
 
 - *No long flat lane.* The ground does not run more than about one screen without a step as tall as a fighter (100 or more). Two fighters standing on
   the ground should not have a clear shot at each other from much more than a screen and a half apart; the ground under a tower or a house, a dam or a
@@ -346,11 +358,11 @@ misty means scenery only (`mist`), and nothing is ever drawn in front of the fig
 ## The menu
 
 One screen, few steps. Your fighter stands on the left (on top on a phone), always shows what you have now, zooms in on what you are changing and does a trick when
-tapped. Two tabs beside it, Fighter and Level (`PAGES`, `showPage`), then Play, Online and Slots (with your coins on it; it opens the coin card with slots, shop and goals), which are always there. Sound is in the top left corner.
+tapped. The bottom bar is always there: the match button (`#matchBtn`: a picture of the level, its name and the match in a few words) swaps the picker for the Level page and back (`showPage`; tapping a slot also goes back), then Online, small, and Play, the only big button. Little is shown until it is wanted: the ready-made heroes fold away behind Heroes (`showHeroes`, remembered), Keep only appears beside Surprise me once that has been pressed or a slot is kept (`mixed`), the picker heading is left out where the slots carry their own words, and the lines under the fighter only say what a choice does, never that it is only for looks. Without a pointer: up and down pick a slot, left and right (or the wheel over the fighter) change it, Enter plays, 1 and 2 or Esc switch pages; a controller does the same with the d-pad or stick, A to play, Y for the level, B back (`menuPad`). On wide screens the arrows sit beside the name of what they change and each slot has its word under it. Slots is a coin counter in the top right corner (it opens the coin card with slots, shop and goals); Sound is in the top left. On the Level page the levels are pictures with a name, the four kinds of match are one press each, and the single rules sit folded under Custom (`#custom`).
 
 - **Fighter, everything on one page** (Preg-B: the best of how roguelites and dungeon crawlers do it, in our own way). Twelve tiles in three rows show what you have now (`TILES`):
-  Look (emote, hat, outfit, colour), Body parts (legs, back, arm, belly) and Loadout (weapon, sidearm, gadget, talents). Tapping a tile opens one tray with its choices right
-  under that row (`openTile`, `#tray`). Tapping a part of the fighter itself opens the tile for it.
+  Look (emote, hat, outfit, colour), Body parts (legs, back, arm, belly) and Loadout (weapon, sidearm, gadget, talents). The tiles are a rail of pictures only, with the fighter (`#rail`: beside it on wide screens, two rows
+  under it on a phone); a golden dot marks one kept in Surprise me. Tapping a tile puts its choices in the one picker (`openTile`, `#tray`), which never moves. The menu is one screen at every size: the page never scrolls, only the picker (or the level list) does; a window under 470px high, a phone on its side, falls back to a scrolling page. Cards in the picker show a picture and a name; what a choice is and does is said once, under the fighter (`sayLook`). Tapping a part of the fighter itself opens the tile for it.
 - **Heroes** (`HEROES`): six ready-made fighters to start from; they leave the emote alone. Beside them Surprise me, which skips every tile marked "Keep in Surprise me" (`lock`).
 - **Bars** under the fighter (`powers`): speed, flying, firepower, toughness. Green or amber for a moment when a choice makes them better or worse. A rough picture, not exact.
 - A third body part takes the place of the oldest, and the page says so.
@@ -547,6 +559,7 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
   Later: every pop pays a lasting currency (candy coins) for a slot machine on the main menu.
 - Cool Piss Guy小便: a cartoon sitcom dad emote (built as Sofa Dad).
 - Mike (the host), built by hand: movement and camera closer to the classic 2D jetpack shooter, then improved with modern parkour. See "Momentum first" and "Camera".
+  Later: the camera much further away, like the newest games of that kind, levels to match, more physics in the movement, and ragdolls. The gingerbread cage keeps its own style.
 - Mike (the host), built by hand: rules for how an arena is laid out, for a camera that follows the fighter (see "How to lay out an arena"), and the three
   arenas that broke them reshaped: Teacup Towers, Biscuit Lane and the cave ends of Moonbow Valley.
 - Mike (the host), built by hand: the first level rebuilt. Macaron Hills now has real macarons to stand on, hills tall enough to be cover, a line to

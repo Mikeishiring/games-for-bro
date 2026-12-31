@@ -208,8 +208,6 @@
   .chip:hover { transform: translateY(-2px); }
   .chip[aria-pressed="true"] { background: #d92c7a; color: #fff; box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.45), 0 3px 8px rgba(130, 20, 85, 0.3); }
   #who { justify-content: center; margin-bottom: 8px; }
-  #tabs { margin: 0 0 8px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 4px; border-radius: 28px; background: var(--soft); }
-  #tabs .chip { min-height: 48px; padding: 6px 2px; font-size: 17px; font-weight: 800; border-radius: 24px; }
   #menuSound { position: absolute; z-index: 1; top: calc(10px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); padding: 6px 14px; font-size: 14px; }
   /* Making a fighter, all on one page: heroes to start from, a tile for every slot, and one tray with the choices for the open tile. */
   #heroes { display: flex; gap: 6px; padding: 3px 3px 6px; overflow-x: auto; touch-action: pan-x pan-y; }
@@ -265,6 +263,81 @@
   .guns h4 span { margin-right: 6px; letter-spacing: 0.05em; }
   .guns h4 small { font-size: 12px; font-weight: 600; }
   .guns button small.role { margin-top: 2px; }
+  /* The Fighter screen: the twelve slots are a rail of pictures that stays with the fighter, and one picker that never moves. What a
+     choice is and does is said once, under the fighter, not on every card. */
+  .look { flex-wrap: wrap; }
+  #rail { flex: 1 0 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 3px 0; }
+  #rail[hidden] { display: none; }
+  #rail .slots, #rail .tiles { display: contents; }
+  .tile { padding: 2px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1.5px #f6d3e3; font-size: 0; transition: transform 0.12s, box-shadow 0.12s, background 0.12s; }
+  .tile small { display: none; }
+  .tile canvas { max-width: none; }
+  .tile:active { transform: scale(0.94); }
+  .tile[aria-expanded="true"] { background: #ffe6f1; color: inherit; box-shadow: inset 0 0 0 3px #d92c7a; }
+  .tile.kept::after { content: ""; top: 3px; right: 3px; width: 9px; height: 9px; padding: 0; border-radius: 50%; background: #ffc21f; box-shadow: 0 0 0 2px #fff; }
+  #heroes { margin: 0 0 6px; animation: pickin 0.16s ease-out; }
+  #heroes[hidden], #hint:empty { display: none; }
+  .quick { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .trayhead .quick .chip { margin-left: 0; display: flex; align-items: center; gap: 5px; }
+  #mixBtn canvas { width: 24px; height: 20px; margin: -3px 0 -3px -4px; pointer-events: none; }
+  #heroBtn::after { content: ""; width: 6px; height: 6px; margin: 0 1px 3px 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 0.15s; }
+  #heroBtn[aria-expanded="true"] { background: #f0e4ff; box-shadow: inset 0 0 0 1.5px #b993e6; }
+  #heroBtn[aria-expanded="true"]::after { transform: rotate(-135deg); margin-bottom: -3px; }
+  @media (max-width: 479px) { #mixBtn span { display: none; } #mixBtn canvas { margin: -3px -3px; } }
+  /* Where every slot has its word under it, the heading would say it twice */
+  @media (min-width: 720px) and (min-height: 700px) { #trayName { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .trayhead { min-height: 27px; } }
+  .hero { background: #fff; box-shadow: inset 0 0 0 1.5px #e9dcf7; font-size: 12px; }
+  #tray { margin-top: 6px; padding: 0; border: 0; border-radius: 0; background: none; }
+  .trayhead { justify-content: flex-start; gap: 8px; margin: 0 2px 6px; font-size: 17px; }
+  .trayhead .chip { margin-left: auto; min-height: 0; padding: 5px 12px; background: none; box-shadow: inset 0 0 0 1.5px #f0b6d2; font-size: 12px; }
+  .trayhead .chip[aria-pressed="true"] { background: #ffe27a; color: var(--ink); box-shadow: none; }
+  #trayBody .panel:not([hidden]) { animation: pickin 0.16s ease-out; }
+  @keyframes pickin { from { opacity: 0; transform: translateY(5px); } }
+  #partSay { font-size: 13px; font-weight: 600; }
+  #trayBody { max-height: none; overflow: visible; }
+  #tray .guns { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  #tray .guns.wear { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+  #tray .guns button { background: #fff; box-shadow: inset 0 0 0 1.5px #f6d3e3; transition: transform 0.12s, box-shadow 0.12s, background 0.12s; }
+  #tray .guns button small { display: none; }
+  #tray .guns button:active { transform: scale(0.96); }
+  #tray .guns button[aria-pressed="true"] { background: #ffe6f1; box-shadow: inset 0 0 0 3px #d92c7a; }
+  #tray .guns button.locked { background: #f6efff; }
+  @media (hover: hover) and (pointer: fine) { #tray .guns button:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1.5px #e58ab5; } #tray .guns button[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 3px #d92c7a; } }
+  @media (max-width: 719px) { #rail .tile { min-height: 42px; display: flex; align-items: center; } }
+  @media (max-width: 479px) { #pvSay span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; } }
+  @media (min-width: 720px) {
+    /* One screen: nothing but the picker scrolls */
+    #menu { overflow: hidden; display: flex; flex-direction: column; }
+    #title { flex: none; width: auto; max-width: 100%; height: clamp(64px, 17vh, 132px); margin: 4px auto -4px; }
+    .sheet { flex: 1; min-height: 0; width: min(100%, 1080px); grid-template-columns: clamp(250px, 30%, 310px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+    .look { position: static; flex-wrap: nowrap; min-height: 0; overflow: hidden; gap: 6px; padding-bottom: 6px; }
+    #preview { width: min(212px, 26vh); height: min(212px, 26vh); }
+    #pvSay { min-height: 3.5em; }
+    #rail { flex: none; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 3px; }
+    .side { display: flex; flex-direction: column; min-height: 0; padding-bottom: 0; }
+    #p-you, #tray { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    #p-you[hidden], #p-match[hidden] { display: none; }
+    #trayBody { flex: 1; min-height: 0; overflow-y: auto; }
+    #p-match { flex: 1; min-height: 0; overflow-y: auto; }
+  }
+  @media (min-width: 720px) and (max-height: 640px) { #rail { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+  /* Wide screens: the fighter is as big as the height allows, the arrows sit beside the name of what they change, and every slot says what it is */
+  @media (min-width: 720px) {
+    .sheet { grid-template-columns: clamp(260px, 32%, 360px) minmax(0, 1fr); }
+    .look { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; grid-template-areas: "pic pic pic" "prev say next" "stats stats stats" "rail rail rail"; align-content: start; align-items: center; justify-items: center; gap: 6px 4px; }
+    .doll, .tell { display: contents; }
+    #preview { grid-area: pic; width: clamp(120px, calc(100vh - 552px), 100%); height: auto; aspect-ratio: 1; margin: 0; }
+    #pvPrev { grid-area: prev; } #pvNext { grid-area: next; }
+    .look .flip { width: 40px; height: 40px; font-size: 26px; }
+    #pvSay { grid-area: say; width: 100%; min-height: 3.6em; text-align: center; }
+    #pvStats { grid-area: stats; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 0 3px; }
+    #pvStats .stat { font-size: 11px; }
+    #rail { grid-area: rail; }
+    #title { height: clamp(64px, 16vh, 190px); }
+  }
+  @media (min-width: 720px) and (min-height: 700px) { #rail .tile { padding: 2px 2px 4px; font-size: 11px; font-weight: 700; line-height: 1.1; } }
+  @media (min-width: 720px) and (max-height: 640px) { #preview { width: clamp(110px, calc(100vh - 420px), 100%); } }
+  .tile:focus-visible, #matchBtn:focus-visible, #tray .guns button:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
   /* The talent tree: three branches beside each other, or below each other on a phone. */
   .tree { display: grid; grid-template-columns: repeat(auto-fit, minmax(186px, 1fr)); gap: 10px; }
   .branch { padding: 10px; border-radius: 20px; background: #fff; border-top: 6px solid var(--b); }
@@ -288,6 +361,46 @@
   #talSay { flex: 1 1 200px; margin: 0; font-size: 14px; line-height: 1.3; min-height: 2.6em; display: flex; align-items: center; }
   #talQuick { margin-top: 4px; }
   .go { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 12px 0 calc(14px + env(safe-area-inset-bottom)); background: var(--paper); }
+  /* The bottom bar: the match on the left, opening its picker; one big button to play. Coins sit in the top corner. */
+  .go { flex-wrap: nowrap; justify-content: flex-start; gap: 8px; }
+  #matchBtn { flex: 1 1 0; min-width: 0; max-width: 440px; margin-right: auto; display: flex; align-items: center; gap: 10px; padding: 5px 12px 5px 5px; border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1.5px #f6d3e3; text-align: left; transition: box-shadow 0.12s, background 0.12s, transform 0.12s; }
+  #matchBtn:active { transform: scale(0.98); }
+  #matchBtn[aria-expanded="true"] { background: #ffe6f1; box-shadow: inset 0 0 0 3px #d92c7a; }
+  #matchPic { flex: none; width: 78px; height: 44px; border-radius: 13px; overflow: hidden; background: var(--soft); }
+  #matchPic canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+  #matchBtn .words { min-width: 0; display: grid; }
+  #matchBtn b, #matchBtn small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #matchBtn b { font-size: 16px; line-height: 1.2; }
+  #matchBtn small { font-size: 13px; font-weight: 600; }
+  .go #onlineBtn { flex: none; min-height: 54px; padding: 8px 20px; border-radius: 27px; background: #fff; color: #7a2fa8; text-shadow: none; box-shadow: inset 0 0 0 1.5px #d9bdf0; font-size: 17px; font-weight: 800; }
+  .go #playBtn { flex: none; padding: 10px 46px; }
+  #slotBtn { position: absolute; z-index: 1; top: calc(10px + env(safe-area-inset-top)); right: calc(66px + env(safe-area-inset-right)); display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 6px 14px; background: linear-gradient(#fff3c4, #ffd65c); color: var(--ink); text-shadow: none; font-size: 14px; font-weight: 800; }
+  #slotBtn small { display: flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 800; }
+  #slotBtn small::before { content: ""; width: 13px; height: 13px; border-radius: 50%; background: #f0a92a; box-shadow: inset 0 0 0 2px #ffe27a, 0 0 0 1px #c98312; }
+  .arenas { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+  .arenas button { padding: 4px 4px 7px; background: #fff; box-shadow: inset 0 0 0 1.5px #f6d3e3; font-size: 13px; }
+  .arenas small { display: none; }
+  .arenas canvas { margin-bottom: 4px; border-radius: 11px; }
+  .arenas button[aria-pressed="true"] { background: #ffe6f1; color: inherit; box-shadow: inset 0 0 0 3px #d92c7a; }
+  #o-mood { margin-top: 12px; }
+  #matchSay { margin: 8px 2px 0; }
+  #custom { margin-top: 10px; }
+  #custom summary { display: inline-block; padding: 6px 12px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px #f0b6d2; font-size: 13px; font-weight: 800; cursor: pointer; list-style: none; }
+  #custom summary::-webkit-details-marker { display: none; }
+  #custom summary::after { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 2px 2px 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 0.15s; }
+  #custom[open] summary::after { transform: rotate(-135deg); margin-bottom: -2px; }
+  @media (min-width: 720px) { .arenas { grid-template-columns: repeat(4, minmax(0, 1fr)); } .side { padding-top: 12px; } }
+  @media (max-width: 479px) {
+    .sheet .go { gap: 6px; }
+    #matchPic { display: none; }
+    #matchBtn { min-height: 48px; padding: 4px 10px; }
+    #matchBtn b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.1; }
+    #matchBtn b { font-size: 13px; } #matchBtn small { font-size: 11px; }
+    .sheet .go #onlineBtn { flex: none; min-height: 48px; padding: 6px 12px !important; font-size: 15px; }
+    .sheet .go #playBtn { flex: none; padding: 7px 24px !important; font-size: 20px; }
+    #slotBtn, #menuSound { font-size: 13px; padding: 5px 11px; }
+    #pvSay b { padding-right: 30px; }
+  }
 
   .pop { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; overflow-y: auto; background: rgba(90, 31, 69, 0.5); }
   .card { width: min(100%, 420px); padding: 24px 20px; border-radius: 28px; background: var(--paper); text-align: center; display: grid; gap: 12px; justify-items: center; }
@@ -300,6 +413,30 @@
   #board tr.mine td:first-child { border-radius: 10px 0 0 10px; }
   #board tr.mine td:last-child { border-radius: 0 10px 10px 0; }
   #padHelp, #joinHelp { font-size: 14px; }
+  /* One screen at every size: the page never scrolls, only the picker (or the level list) does. Narrow screens stack fighter, picker and
+     bar; the title sits between the two corner buttons. Only a very low window (a phone on its side) falls back to a scrolling page. */
+  @media (max-width: 719px) {
+    #menu { overflow: hidden; display: flex; flex-direction: column; }
+    #title { flex: none; width: auto; max-width: calc(100% - 262px); height: 50px; margin: calc(6px + env(safe-area-inset-top)) auto 4px; object-fit: contain; }
+    .sheet { flex: 1; min-height: 0; width: min(100%, 640px); display: flex; flex-direction: column; }
+    .look { position: static; flex: none; padding-right: 0; }
+    .side { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    #p-you, #tray { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    #p-you[hidden], #p-match[hidden] { display: none; }
+    #trayBody, #p-match { flex: 1; min-height: 0; overflow-y: auto; }
+    #heroes { flex: none; }
+    .go { position: static; flex: none; }
+  }
+  @media (max-width: 479px) { #pvSay b { padding-right: 0; } }
+  @media (max-width: 379px) { .look .flip { width: 36px; height: 36px; font-size: 24px; } .look .stat { font-size: 10.5px; } #pvStats { gap: 5px 8px; } }
+  @media (max-height: 470px) {
+    #menu { display: block; overflow-y: auto; }
+    .sheet { display: block; }
+    .look { overflow: visible; }
+    #trayBody, #p-match { overflow: visible; }
+    .go { position: sticky; bottom: 0; }
+  }
+  @media (min-width: 720px) and (max-height: 470px) { .sheet { display: grid; grid-template-rows: auto auto; } .side, #p-you, #tray { display: block; } #p-you[hidden] { display: none; } }
 </style>
 </head>
 <body>
@@ -327,19 +464,19 @@
         <p id="pvSay" aria-live="polite"><b></b><span></span></p>
         <div id="pvStats"></div>
       </div>
+      <div id="rail">
+        <section class="slots"><h3 class="sr">Look</h3><div id="t-look" class="tiles"></div></section>
+        <section class="slots"><h3 class="sr">Body parts</h3><div id="t-parts" class="tiles"></div></section>
+        <section class="slots"><h3 class="sr">Loadout</h3><div id="t-kit" class="tiles"></div></section>
+      </div>
     </div>
     <div class="side">
       <div id="who" class="row" role="group" aria-label="Which player to dress up" hidden></div>
-      <div id="tabs" role="group" aria-label="Menu pages"></div>
 
       <div id="p-you">
-      <h3>Start from a hero, or build your own</h3>
-      <div id="heroes" role="group" aria-label="Ready-made heroes"><button id="mixBtn" class="hero" type="button"><canvas width="150" height="126"></canvas>Surprise me</button></div>
-      <section class="slots"><h3>Look</h3><div id="t-look" class="tiles"></div></section>
-      <section class="slots"><h3>Body parts <small id="partSay" aria-live="polite"></small></h3><div id="t-parts" class="tiles"></div></section>
-      <section class="slots"><h3>Loadout</h3><div id="t-kit" class="tiles"></div></section>
       <div id="tray">
-      <div class="trayhead"><b id="trayName"></b><button id="lockBtn" class="chip" type="button" aria-pressed="false">Keep in Surprise me</button></div>
+      <div class="trayhead"><b id="trayName"></b><small id="partSay" aria-live="polite" hidden></small><span class="quick"><button id="lockBtn" class="chip" type="button" aria-pressed="false" hidden>Keep</button><button id="mixBtn" class="chip" type="button" aria-label="Surprise me"><canvas width="150" height="126"></canvas><span>Surprise me</span></button><button id="heroBtn" class="chip" type="button" aria-expanded="false" aria-controls="heroes">Heroes</button></span></div>
+      <div id="heroes" role="group" aria-label="Ready-made heroes" hidden></div>
       <div id="trayBody">
       <div id="p-emote" class="panel">
         <div id="grid" role="group" aria-label="Choose your emote"></div>
@@ -362,7 +499,7 @@
         <div id="d-tool" class="guns parts"></div>
       </div>
       <div id="p-tal" class="panel" hidden>
-        <h3>Quick pick</h3><div id="talQuick" class="row"></div>
+        <div id="talQuick" class="row" role="group" aria-label="Quick pick"></div>
         <div class="taltop"><canvas id="talPips" width="300" height="60" aria-hidden="true"></canvas><p id="talSay" aria-live="polite"></p></div>
         <div id="tree" class="tree"></div>
       </div>
@@ -370,11 +507,10 @@
       </div>
       </div>
       <div id="p-match" class="panel" hidden>
-        <h3>Where do you start?</h3>
         <div id="arenas" class="arenas" role="group" aria-label="Level"></div>
-        <h3>What kind of match?</h3>
-        <div id="o-mood" class="row"></div>
+        <div id="o-mood" class="row" role="group" aria-label="Kind of match"></div>
         <p id="matchSay" class="note" aria-live="polite"></p>
+        <details id="custom"><summary>Custom</summary>
         <div class="rules">
           <h3>Players on this screen</h3><div><div id="o-n" class="row"></div><p id="padHelp" class="note" hidden></p></div>
           <h3>Computer rivals</h3><div id="o-bots" class="row"></div>
@@ -382,13 +518,15 @@
           <h3>Teams</h3><div id="o-mode" class="row"></div>
           <h3>After each level</h3><div id="o-party" class="row"></div>
         </div>
+        </details>
       </div>
     </div>
     <div class="go">
-      <button id="playBtn" class="big" type="button">Play<small id="playSay"></small></button><button id="onlineBtn" class="big" type="button">Online<small>with friends</small></button><button id="slotBtn" class="big" type="button">Slots<span class="roomy"> and shop</span><small id="slotCoins"></small></button>
+      <button id="matchBtn" type="button" aria-expanded="false" aria-controls="p-match"><span id="matchPic" aria-hidden="true"></span><span class="words"><b id="playSay"></b><small id="matchSum"></small></span></button><button id="onlineBtn" class="soft" type="button">Online</button><button id="playBtn" class="big" type="button">Play</button>
     </div>
   </div>
   <button id="menuSound" class="soft" type="button">Sound: on</button>
+  <button id="slotBtn" class="soft" type="button">Slots<small id="slotCoins"></small></button>
 </main>
 
 <div id="onlinePop" class="pop" hidden>
@@ -400,7 +538,7 @@
     <div class="way">
       <h3>Be the host</h3>
       <button id="makeBtn" class="big" type="button">Make a room<small id="roomSay"></small></button>
-      <p class="fine">You get a link to share. Your rules from the Level page count.</p>
+      <p class="fine">You get a link to share. Your level and match count.</p>
     </div>
     <div class="way">
       <h3>Join a friend</h3>
@@ -882,7 +1020,26 @@ function sample(pts, x) {
   }
   return pts[pts.length - 1][1];
 }
+// The view stands far back, so the open arenas are built this much bigger than they are written down in MAPS: a fighter is small against
+// the land, and there is room to fly. The gingerbread cage and the tunnels are not in the list. They keep their own size, view and pace.
+const ROOMY = { 'Macaron Hills': 1.3, 'Teacup Towers': 1.3, 'Moonbow Valley': 1.3, 'Biscuit Lane': 1.3 };
+// How moving feels. open: long, light arcs and boots that burn long, for the big arenas. tight: heavier and shorter, for the others.
+// pull: gravity. run: running, sliding and dashing speed. jump: how fast a jump starts. leap: jelly pads and stomp jumps. rise, thrust, brake, tank: the
+// boots (fastest climb, push beyond gravity, push out of a fall, seconds in a full tank). steer, turn, push: steering in the air (going on,
+// turning round, what the boots add to both). fall: the fastest fall.
+const FEEL = {
+  tight: { pull: 1150, run: 1, jump: 450, leap: 1, rise: 487.5, thrust: 650, brake: 2600, tank: 1.6, steer: 480, turn: 520, push: 420, fall: 950 },
+  open: { pull: 930, run: 1.25, jump: 475, leap: 1.05, rise: 560, thrust: 540, brake: 2000, tank: 1.85, steer: 420, turn: 430, push: 240, fall: 1050 },
+};
+function grown(o) {
+  if (!ROOMY[o.name]) return o;
+  const W = Math.round(o.W * ROOMY[o.name] / 16) * 16, k = W / o.W, q = (v) => (typeof v === 'number' ? Math.round(v * k) : v), all = (list) => list.map((r) => r.map(q)), m = Object.assign({}, o, { W, H: q(o.H) });
+  for (const key of ['ground', 'blocks', 'walls', 'clouds', 'pools', 'lifts', 'pads', 'turrets', 'poles', 'rings', 'pinatas', 'spots', 'lamps']) if (o[key]) m[key] = all(o[key]);
+  m.isles = o.isles.map((s) => Object.assign({}, s, { t: all(s.t), b: all(s.b) }));
+  return m;
+}
 function makeMap(o) {
+  o = grown(o);
   const W = o.W, turn = (pts) => pts.slice().reverse().map((p) => [W - p[0], p[1]]);
   // A slide only runs one way, so it is written down in full and never mirrored. So is an arena whose two halves are different places (whole).
   const full = !!o.slick || !!o.whole;
@@ -894,6 +1051,8 @@ function makeMap(o) {
     // slick: how fast the syrup carries everybody along. boosts, bumps and warp only exist on a slide, see "The slide".
     // beat: the thing that happens every so often. float: how heavy everybody is. lamps: candles on the wall that light up when somebody comes near.
     race: !!o.race, dig: !!o.dig, beat: o.beat || null, float: o.float || 1, lamps: (o.lamps || []).flatMap((p) => (p[0] === W / 2 ? [p] : [p, [W - p[0], p[1]]])).map((p) => ({ x: p[0], y: p[1], lit: 0 })),
+    // size: how much it was grown. feel: see FEEL. near: seen from close by, and how close (0 for the wide view).
+    size: ROOMY[o.name] || 1, feel: ROOMY[o.name] ? FEEL.open : FEEL.tight, near: o.name === 'Gingerdread Cage' ? 1.1 : o.race || o.dig ? 1 : 0,
     slick: o.slick || 0, tough: o.tough || 1, room: o.room || 'air', boosts: [], bumps: (o.bumps || []).map((b) => ({ x: b[0], y: b[1], r: b[2], at: -1e9 })), warp: o.warp || null };
   const line = whole(o.ground);
   for (let i = 0; i < m.G.length; i++) m.G[i] = sample(line, i * 8);
@@ -1798,7 +1957,7 @@ function storeCustoms() { return save('emotes', customs.map((s) => ({ id: s.id, 
 function makeCustom(id, name, img, data, n) {
   return { id, name, img, data, custom: true, color: CUSTOM_COLORS[n % CUSTOM_COLORS.length] };
 }
-const HINT = 'Want your own server\'s emotes? Save them as pictures, then tap + to add them. They stay on this device.';
+const HINT = '';
 function say(text) { $('hint').textContent = text; }
 
 async function addPictures(files) {
@@ -2706,7 +2865,7 @@ function roster() {
   return fresh;
 }
 function beginRound() {
-  shots = []; items = []; bits = []; feed = []; nums = []; jellies = [];
+  shots = []; items = []; bits = []; feed = []; nums = []; jellies = []; rags = [];
   if (map.worn) mend();
   for (const l of map.lamps) l.lit = 0;
   hushAll(); newTune(); hushHerald(); beatWas = 0; beatSay = null; thumbs();
@@ -2749,7 +2908,7 @@ function setMode(m) {
   if (m === 'pause' && !net.on) chips($('joinRow'), [[1, '1'], [2, '2'], [3, '3'], [4, '4']], rules.n, setPlayers);
   if (m === 'pause') fillPause();
   if (m === 'menu') markPurse(); else closeSlots();
-  if (m === 'menu') { breakT = 0; hushAll(true); coins = []; fighters = []; shots = []; items = []; bits = []; feed = []; nums = []; jellies = []; raceShots = []; seal = null; freshPit(1); setMap(MAPS[setup.map]); for (const t of map.turrets) t.user = null; freshToys(); hushHerald(); playTheme(); titleAt = 0; }
+  if (m === 'menu') { breakT = 0; hushAll(true); coins = []; fighters = []; shots = []; items = []; bits = []; feed = []; nums = []; jellies = []; rags = []; raceShots = []; seal = null; freshPit(1); setMap(MAPS[setup.map]); for (const t of map.turrets) t.user = null; freshToys(); hushHerald(); playTheme(); titleAt = 0; }
 }
 // The top of the pause card: where you are and how it is going, and every accessory you picked with what it does.
 function fillPause() {
@@ -2901,6 +3060,7 @@ function popFx(f, from, how) {
   const who = (o) => ({ name: o.name, img: o.skin.img, team: o.team, mine: o.human >= 0 });
   feed.unshift({ t: 0, mine: f.human >= 0 || (!!from && from.human >= 0), a: from ? who(from) : null, b: who(f), how });
   feed.length = Math.min(feed.length, 5);
+  goLimp(f, from);
   sfx.pop(f.x, f.y);
   speak(f, 'out', 0.6);
   bits.push({ x: f.x, y: f.y - 28, vx: 0, vy: 0, t: 0, life: 0.3, size: 150, color: '#ffd9ec', kind: 'glow' });
@@ -2925,7 +3085,7 @@ function popFx(f, from, how) {
   sfx.popped(from.multi);
 }
 function boomFx(x, y, rad) {
-  sfx.boom(x, y); shake = Math.max(shake, 10 * near(x, y));
+  sfx.boom(x, y); shake = Math.max(shake, 10 * near(x, y)); blowRags(x, y, rad);
   // White heart, rolling fire, a shock ring, sparks, and smoke that hangs about afterwards
   const add = (o) => bits.push(Object.assign({ x, y, vx: 0, vy: 0, t: 0 }, o));
   add({ life: 0.4, size: rad * 2.4, color: '#ffb35c', kind: 'glow' });
@@ -2938,6 +3098,119 @@ function boomFx(x, y, rad) {
   // The present was wrapped: two ribbons fly off, and a ring of icing sugar settles
   for (let i = 0; i < 4; i++) { const a = -Math.PI / 2 + (i - 1.5) * 0.55, v = rand(260, 400); add({ vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.7, 1.1), size: rand(11, 16), color: pick(['#ff5fa2', '#c9a7ff', '#ffffff']), kind: 'curl' }); }
   for (let i = 0; i < 8; i++) { const a = i * TAU / 8; add({ vx: Math.cos(a) * 210, vy: Math.sin(a) * 90, life: rand(0.4, 0.7), size: rand(8, 14), color: '#fff4fa', kind: 'dust' }); }
+}
+
+// ---------- Ragdolls ----------
+// Whoever is popped goes limp like a plush toy: a small skeleton that keeps the speed they had, takes the push of the last hit, tumbles over
+// the arena as it is at that moment and lies there for a few seconds. Every device works its own out, they change nothing in the game.
+// Points: 0 head, 1 neck, 2 hips, 3 4 near elbow and hand, 5 6 far elbow and hand, 7 8 near knee and foot, 9 10 far knee and foot,
+// 11 12 the two ends of the dropped weapon. RAG_R: how thick each is. BONES: pairs with a fixed length. APART: pairs that never get closer.
+const RAG_R = [15, 5, 7, 3.5, 4.5, 3.5, 4.5, 4, 5, 4, 5, 3, 3], RAG_LIFE = 5, RAG_STEP = 1 / 120;
+const BONES = [[0, 1, 17], [1, 2, 12], [1, 3, 10], [3, 4, 10], [1, 5, 10], [5, 6, 10], [2, 7, 10], [7, 8, 10], [2, 9, 10], [9, 10, 10]], APART = [[0, 2, 24], [0, 4, 16], [0, 6, 16], [8, 1, 15], [10, 1, 15], [8, 10, 6]];
+let rags = [], ragT = 0;
+function goLimp(f, from) {
+  if (map.race || map.dig) return;
+  const a = f.an, fc = Math.cos(f.aim) >= 0 ? 1 : -1, hip = -19 + 8 * f.low, turn = a.turn + a.spin + (a.flip > 0 ? ease(1 - a.flip) * TAU * a.flipDir : 0) + a.lean, c = Math.cos(turn), s = Math.sin(turn), w = unit(f).w;
+  const at = [[0, hip - 28], [0, hip - 12], [0, hip], [fc * 7, hip - 5], [fc * 14, hip - 9], [fc * 4, hip - 4], [fc * 12, hip - 11]];
+  for (const j of [1, 0]) { const [x, y] = footPose(f, a, j, fc), k = joint(0, hip, x, y - 5, 10, fc); at.push([k[0], k[1]], [x, y - 5]); }
+  // Which way the last hit came from. A blast has already thrown them, so it only adds spin.
+  const other = from && from !== f, blast = other && Math.hypot(f.vx, f.vy) > 700, dir = other ? Math.atan2(f.y - from.y, f.x - from.x) : -Math.PI / 2, hit = !other ? 90 : blast ? 70 : clamp(170 + unit(from).w.recoil * 1.1, 170, 430);
+  const r = { f, t: 0, fc, w, len: Math.max(18, gunLength(w)), skin: f.skin, fit: f.fit, color: f.color, p: [], shot: new Set() }, sway = rand(-60, 60);
+  at.forEach(([x, y], i) => {
+    const k = [1.3, 1.1, 0.8, 1, 1.1, 1, 1.1, 0.5, 0.3, 0.5, 0.3][i], X = f.x + x * c - (y + 27) * s, Y = f.y - 27 + x * s + (y + 27) * c;
+    r.p.push(ragPoint(X, Y, f.vx + Math.cos(dir) * hit * k + (i < 7 ? sway : -sway), f.vy + Math.sin(dir) * hit * k * 0.7 - 120 * k));
+  });
+  const x = f.x + Math.cos(f.aim) * 12, y = f.y - 28, spin = rand(-260, 260);
+  r.p.push(ragPoint(x, y, f.vx * 0.8 + rand(-60, 60), f.vy - 200 + spin), ragPoint(x + Math.cos(f.aim) * r.len, y + Math.sin(f.aim) * r.len, f.vx * 0.8, f.vy - 200 - spin));
+  rags = rags.filter((o) => o.f !== f || o.t > 1.5); rags.push(r);
+  while (rags.length > (lite ? 4 : 8)) rags.shift();
+}
+const ragPoint = (x, y, vx, vy) => ({ x, y, px: x - vx * RAG_STEP, py: y - vy * RAG_STEP });
+// Push a point: vx, vy more speed.
+const shove1 = (p, vx, vy) => { p.px -= vx * RAG_STEP; p.py -= vy * RAG_STEP; };
+// Out of whatever it is stuck in, d along the normal nx, ny. A little of the speed into the surface comes back, and it drags along the surface.
+function ragBump(p, nx, ny, d) {
+  const vx = p.x - p.px, vy = p.y - p.py, into = vx * nx + vy * ny, back = into < 0 ? -into * 0.32 : into, grip = map.slick ? 0.995 : 0.94;
+  p.x += nx * d; p.y += ny * d;
+  p.px = p.x - (vx - into * nx) * grip - nx * back; p.py = p.y - (vy - into * ny) * grip - ny * back;
+}
+function ragLand(p, r, oldY) {
+  if (p.x < r) ragBump(p, 1, 0, r - p.x); else if (p.x > WW - r) ragBump(p, -1, 0, p.x - WW + r);
+  const tilt = (fn, x) => (fn(x + 5) - fn(x - 5)) / 10, gy = groundY(p.x);
+  if (p.y > gy - r) { const s = clamp(tilt(groundY, p.x), -2, 2), q = Math.hypot(1, s); ragBump(p, s / q, -1 / q, (p.y - gy + r) / q); }
+  for (const m of islesNear(p.x)) {
+    if (p.x < m.x - r || p.x > m.x + m.w + r) continue;
+    const c = clamp(p.x, m.x, m.x + m.w), t = topAt(m, c), b = botAt(m, c);
+    if (p.y < t - r || p.y > b + r) continue;
+    // Out the shortest way: up, down, or past the end of it
+    const up = p.y - t + r, down = b + r - p.y, left = p.x - m.x + r, right = m.x + m.w + r - p.x, low = Math.min(up, down, left, right);
+    if (low === left) ragBump(p, -1, 0, left);
+    else if (low === right) ragBump(p, 1, 0, right);
+    else {
+      const s = m.block ? 0 : clamp(tilt((x) => (low === up ? topAt : botAt)(m, clamp(x, m.x, m.x + m.w)), c), -2, 2), q = Math.hypot(1, s);
+      if (low === up) ragBump(p, s / q, -1 / q, up / q); else ragBump(p, -s / q, 1 / q, down / q);
+    }
+  }
+  for (const c of map.clouds) if (p.x > c.x && p.x < c.x + c.w && oldY + r <= c.y + 1.5 && p.y + r > c.y) ragBump(p, 0, -1, p.y + r - c.y);
+}
+function ragStep(r) {
+  const h = RAG_STEP, G = map.feel.pull * map.float * h * h, P = r.p;
+  for (const p of P) {
+    let vx = (p.x - p.px) * 0.998, vy = (p.y - p.py) * 0.998;
+    const v = Math.hypot(vx, vy); if (v > 11) { vx *= 11 / v; vy *= 11 / v; } // no faster than a thin floor can stop
+    p.oy = p.y;
+    if (poolAt(p.x, p.y)) { vx *= 0.96; vy = vy * 0.93 - G * 1.35; } // a plush toy floats
+    p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + G;
+  }
+  if (map.slick) for (const p of P) if (floorBelow(p.x, p.y) - p.y < 24) shove1(p, (map.slick * 0.8 - (p.x - p.px) / h) * 0.02, 0); // the syrup takes them along
+  const tie = (a, b, len, least) => { const p = P[a], q = P[b], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 0.01; if (least && d > len) return; const k = (d - len) / d / 2; p.x += dx * k; p.y += dy * k; q.x -= dx * k; q.y -= dy * k; };
+  for (let n = 0; n < 5; n++) { for (const b of BONES) tie(b[0], b[1], b[2], false); for (const b of APART) tie(b[0], b[1], b[2], true); tie(11, 12, r.len, false); }
+  P.forEach((p, i) => ragLand(p, RAG_R[i], p.oy));
+}
+function moveRags(dt) {
+  if (!rags.length) { ragT = 0; return; }
+  for (ragT = Math.min(ragT + dt, 0.05); ragT >= RAG_STEP; ragT -= RAG_STEP) for (const r of rags) ragStep(r);
+  for (const r of rags) {
+    const was = r.t; r.t += dt;
+    const [head, , hips] = r.p;
+    // Shots jolt them, and people running through push them along
+    for (const s of shots) if (!s.gone && !r.shot.has(s) && r.shot.size < 40) for (const i of [0, 1, 2]) {
+      const p = r.p[i]; if (Math.abs(s.x - p.x) > 26 || Math.abs(s.y - p.y) > 20) continue;
+      r.shot.add(s); shove1(p, s.vx * 0.16, s.vy * 0.16 - 60); puff(p.x, p.y, '#ffffff', 120, 7, 'dot'); break;
+    }
+    for (const o of fighters) if (o.dead <= 0 && Math.abs(o.vx) > 150 && Math.abs(o.x - hips.x) < 24 && hips.y > o.y - 46 && hips.y < o.y + 8) for (const p of [hips, head]) shove1(p, (o.vx * 0.7 - (p.x - p.px) / RAG_STEP) * 0.2, -14);
+    if (was < RAG_LIFE - 0.25 && r.t >= RAG_LIFE - 0.25) for (let i = 0; i < 9; i++) puff(hips.x + rand(-14, 14), hips.y - rand(0, 18), pick(['#ff8fc0', '#ffffff', r.color]), 130, 9, i % 2 ? 'heart' : 'dot');
+  }
+  rags = rags.filter((r) => r.t < RAG_LIFE);
+}
+// A blast throws everybody who is lying about, once more and higher.
+function blowRags(x, y, rad) {
+  for (const r of rags) for (const p of r.p) {
+    const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy) || 1, k = 1 - d / (rad * 1.5);
+    if (k > 0) shove1(p, dx / d * 760 * k, dy / d * 620 * k - 330 * k);
+  }
+}
+// The art of a limp fighter: everything is drawn from the points alone, so it can wear any body.
+function drawRag(r) {
+  const P = r.p, fit = r.fit, team = rules.mode === 'team', cloth = team || !fit.c ? r.color : PAINTS[fit.c], O2 = OUTFITS[fit.b], leg = PARTS[fit.a.find((k) => PARTS[k].slot === 'legs')], left = clamp((RAG_LIFE - r.t) / 0.25, 0, 1);
+  const ang = (a, b) => Math.atan2(P[b].y - P[a].y, P[b].x - P[a].x), look = { c: cloth, trim: team ? r.color : HOT, fc: r.fc, a: r.f.an, wide: 14, hem: 6, sw: clamp((P[2].px - P[2].x) * 1.6, -5, 5) };
+  const bone = (a, k, b, w, color) => {
+    for (const [wide, c] of [[1.2, ST.ink], [-2.2, color]]) { g.strokeStyle = c; g.lineWidth = w + wide; g.beginPath(); g.moveTo(P[a].x, P[a].y); g.quadraticCurveTo((P[a].x + P[k].x * 3) / 4, (P[a].y + P[k].y * 3) / 4, P[k].x, P[k].y); g.lineTo(P[b].x, P[b].y); g.stroke(); }
+  };
+  const limbs = (j) => {
+    const k = 7 + j * 2; bone(2, k, k + 1, 7.5, leg ? leg.leg : O2.legs[1 - j] === 'c' ? cloth : O2.legs[1 - j]);
+    g.save(); g.translate(P[k + 1].x, P[k + 1].y); g.rotate(ang(k, k + 1) - Math.PI / 2); g.scale(r.fc, 1); if (leg) cached(leg.id, -15, -13, 36, 26, 4, leg.foot); else boot(); g.restore();
+  };
+  const arm = (j, color) => { bone(1, 3 + j * 2, 4 + j * 2, 7.5, color); dot(P[4 + j * 2].x, P[4 + j * 2].y, 4, '#ffffff'); };
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.globalAlpha = left;
+  g.save(); g.translate(P[11].x, P[11].y); g.rotate(ang(11, 12)); g.scale(1, r.fc); drawGun(r.w); g.restore();
+  arm(1, mix(cloth, INK, 0.18)); limbs(1); limbs(0);
+  g.save(); g.translate(P[2].x, P[2].y); g.rotate(ang(2, 1) + Math.PI / 2);
+  for (const k of fit.a) if (PARTS[k].at === 'back') { g.save(); PARTS[k].draw(look); g.restore(); }
+  g.save(); O2.draw(look); g.restore(); g.restore();
+  arm(0, cloth);
+  g.save(); g.translate(P[0].x, P[0].y); g.rotate(ang(1, 0) + Math.PI / 2); g.scale(HEAD, HEAD); g.drawImage(r.skin.img, -20, -20, 40, 40); HATS[fit.h].draw(look); g.restore();
+  g.restore();
 }
 
 // ---------- Hurting, popping, exploding ----------
@@ -3151,7 +3424,7 @@ function shoot(f, w, more) {
   for (const back of has(f, 'cape') ? [0, Math.PI] : [0]) for (let i = 0; i < w.pellets; i++) {
     const a = f.aim + back + rand(-wide, wide), v = w.speed * (w.pellets > 1 || w.kind === 'flame' ? rand(0.85, 1.1) : 1);
     shots.push({ x: cx + Math.cos(a) * 8, y: cy + Math.sin(a) * 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w, kind: w.kind, from: f, dmg: w.dmg * (back ? 0.6 : 1) * (more || 1),
-      grav: w.grav, boom: w.boom, life: w.life, t: 0, r: SHOT_SIZE[w.kind] || 2, how: w.name, gone: false, a, hit: [], hops: 0, roll: Math.random() * 4 });
+      grav: w.grav, boom: w.boom, life: w.life * (w.pellets > 1 || w.kind === 'flame' ? map.size : 1), t: 0, r: SHOT_SIZE[w.kind] || 2, how: w.name, gone: false, a, hit: [], hops: 0, roll: Math.random() * 4 });
   }
   f.bloom = Math.min(1, f.bloom + w.bloom); f.hotT = 0.2;
   f.kick = Math.min(8, 2 + w.recoil * 0.035); f.flashV = Math.random();
@@ -3373,6 +3646,7 @@ function honkFx(f) {
 // the speed until landing, and enough speed sets the fighter alight.
 // Its length (len) is set the moment the hook lands. After that it never gets longer, only shorter, by holding jump. The jet
 // boots stay off for as long as the ribbon is out.
+const hookFar = () => HOOK_RANGE * map.size; // the ribbon reaches further in a bigger arena
 const HOOK_RANGE = 640, HOOK_SPEED = 2600, BLAZE_AT = 620, TOP_SPEED = 1080, SWING_G = 760, SWING_PUSH = 820;
 const ringAt = (x, y) => map.rings.find((r) => Math.hypot(x - r.x, y - r.y) < 27) || null;
 function gripAt(x, y) {
@@ -3383,7 +3657,7 @@ function gripAt(x, y) {
 // Would a hook thrown this way find something to hold?
 function reaches(x, y, a) {
   const c = Math.cos(a) * 14, s = Math.sin(a) * 14;
-  for (let d = 14; d <= HOOK_RANGE; d += 14) {
+  for (let d = 14; d <= hookFar(); d += 14) {
     x += c; y += s;
     if (x < 0 || x > WW) return false;
     const hit = gripAt(x, y);
@@ -3427,7 +3701,7 @@ function moveHook(f, dt) {
       swing(f, h, dt); // tight at once, so the speed they came with cannot stretch it
       return;
     }
-    if (hit || d > HOOK_RANGE + 40 || h.x < 0 || h.x > WW) {
+    if (hit || d > hookFar() + 40 || h.x < 0 || h.x > WW) {
       f.hook = null; chime(f, 'empty');
       if (!f.bot) shout(f, hit ? 'No grip on the ground' : 'Nothing to grab');
       return;
@@ -4508,7 +4782,7 @@ function animate(f, dt) {
     a.wind = Math.min(1, a.wind + dt / WIND_UP);
     a.spin = 2 * TAU * ease(Math.min(1, a.wind / 0.8)) * a.spinDir;
   } else { a.wind = 0; a.spin = turnTo(0, a.spin) * (1 - k(16)); }
-  toward('curl', winding && a.wind < 0.78 ? 1 : 0, 24); toward('rush', f.fizz > 0 ? 1 : 0, 22);
+  toward('curl', winding && a.wind < 0.78 ? 1 : 0, 24); toward('rush', f.fizz > 0 || (f.flat && f.jet) ? 1 : 0, 22);
   toward('glide', !f.on && !f.jet && f.in.up && f.vy > 60 && hasPart(f, 'wings') ? 1 : 0, 10);
   // The head is on a soft spring: it stays behind when the body shoots off and nods after a landing
   { const px = clamp((f.vx - a.vxOld || 0) * -0.012, -4, 4), py = clamp((f.vy - a.vy) * -0.008, -5, 5); a.vxOld = f.vx; a.vy = f.vy;
@@ -4521,7 +4795,7 @@ function animate(f, dt) {
   a.run += ((f.on ? clamp(Math.abs(f.vx) / 200, 0, 1) : 0) - a.run) * k(14);
   a.air += ((f.on ? 0 : 1) - a.air) * k(17);
   a.jet += ((f.jet ? 1 : 0) - a.jet) * k(11);
-  toward('lean', held || f.pole ? 0 : f.fizz > 0 ? clamp(f.vx * 0.0013, -1.2, 1.2) : f.slide ? -Math.sign(f.vx) * 0.62 : a.dive > 0.3 ? clamp(f.vx * 0.0016, -0.75, 0.75) : f.on ? clamp(f.vx * 0.0009, -0.24, 0.24) + Math.sign(f.vx) * (a.sprint * 0.16 - a.skid * 0.42) : clamp(f.vx * (f.jet ? 0.0016 : 0.0009), -0.42, 0.42), 11);
+  toward('lean', held || f.pole ? 0 : f.fizz > 0 || (f.flat && f.jet) ? clamp(f.vx * 0.0016, -1.3, 1.3) : f.slide ? -Math.sign(f.vx) * 0.62 : a.dive > 0.3 ? clamp(f.vx * 0.0016, -0.75, 0.75) : f.on ? clamp(f.vx * 0.0009, -0.24, 0.24) + Math.sign(f.vx) * (a.sprint * 0.16 - a.skid * 0.42) : clamp(f.vx * (f.jet ? 0.0016 : 0.0009), -0.42, 0.42), 11);
   // Squeezed like a spring in a wind-up
   a.sqv += ((winding ? (a.wind < 0.78 ? 70 : -45) * a.wind : 0) - a.sq * 420 - a.sqv * 20) * dt; a.sq = clamp(a.sq + a.sqv * dt, -0.2, 0.26);
   a.skv += ((clamp(-f.vx * 0.02, -6, 6) - a.sk) * 170 - a.skv * 13) * dt; a.sk += a.skv * dt;
@@ -4640,6 +4914,7 @@ function updateFighter(f, dt) {
   const u = unit(f), w = u.w, duck = i.down && f.on && !f.cloud && !f.mount && !i.up;
   f.low += ((duck ? 1 : 0) - f.low) * (1 - Math.exp(-18 * dt));
 
+  const L = map.feel, pullNow = L.pull * map.float;
   const booted = has(f, 'boot'), copter = has(f, 'copter'), tub = has(f, 'tub');
   // Pressing down at speed turns into a slide: hardly any friction, a push at the start, and hills do the rest.
   const slope = f.on ? slopeAt(f) : 0, downhill = slope * Math.sign(f.vx), jetting = f.jet;
@@ -4648,14 +4923,14 @@ function updateFighter(f, dt) {
   if (f.slide) { if (!slippy || Math.abs(f.vx) < 120) f.slide = 0; }
   else if (slippy && Math.abs(f.vx) > 230) {
     f.slide = 1;
-    if (!flow && f.slideT <= 0) { hurry(f, Math.sign(f.vx) * (soles ? 230 : 150), soles ? 720 : 620); f.slideT = 0.9; f.an.sqv += 5; dust(f.x, f.y, 5, 130, 10); chime(f, 'skid'); }
+    if (!flow && f.slideT <= 0) { hurry(f, Math.sign(f.vx) * (soles ? 230 : 150) * L.run, (soles ? 720 : 620) * L.run); f.slideT = 0.9; f.an.sqv += 5; dust(f.x, f.y, 5, 130, 10); chime(f, 'skid'); }
   }
   // Flying on in one direction builds up speed as well, up to a quarter more.
   f.soar = clamp(f.soar + (jetting && Math.abs(i.mx) > 0.5 && i.mx * f.vx > 0 ? dt / 0.8 : f.on ? -dt * 4 : -dt * 0.35), 0, 1);
   if (f.on || f.hook || f.inLift) f.cuts = 0;
   // Running on without shooting builds up to a sprint, a fifth faster.
   f.dash = clamp(f.dash + (f.slide ? 0 : f.on && !duck && !i.fire && !f.mount && Math.abs(i.mx) > 0.85 && i.mx * f.vx > 0 ? dt / (soles ? 0.27 : 0.55) : f.on ? -dt * 3.5 : -dt * 0.4), 0, 1);
-  const speed = 275 * SWIFT * gait * (1 + 0.2 * f.dash) * (f.on ? 1 + clamp(downhill * 0.4, -0.1, 0.3) : 1 + 0.25 * f.soar) * (duck ? (has(f, 'shell') ? 1.5 : 0.45) : 1), want = f.mount ? 0 : clamp(i.mx, -1, 1) * speed;
+  const fast = 880 * L.run, speed = 275 * SWIFT * L.run * gait * (1 + 0.2 * f.dash) * (f.on ? 1 + clamp(downhill * 0.4, -0.1, 0.3) : 1 + 0.25 * f.soar) * (duck ? (has(f, 'shell') ? 1.5 : 0.45) : 1), want = f.mount ? 0 : clamp(i.mx, -1, 1) * speed;
   const hanging = !!f.hook && f.hook.on && !f.on, diving = f.slam > 0;
   if (!hanging && !diving && !f.pole) { // on the ribbon, swing() does the pushing
     if (flow) {
@@ -4668,19 +4943,19 @@ function updateFighter(f, dt) {
     } else if (f.slide) {
       const brake = (i.mx * f.vx < -0.2 ? 1000 : soles ? 150 : 300) * dt;
       f.vx += slope * 1700 * dt; f.vx -= clamp(f.vx, -brake, brake);
-      if (Math.abs(f.vx) > 880) f.vx = Math.sign(f.vx) * Math.max(880, Math.abs(f.vx) - 900 * dt);
+      if (Math.abs(f.vx) > fast) f.vx = Math.sign(f.vx) * Math.max(fast, Math.abs(f.vx) - 900 * dt);
     } else {
       // Speed won from a swing, a slide, a dive or a shot is kept, unless they steer against it. Turning round on the ground bites harder than starting.
       const with2 = want * f.vx > 0 && Math.abs(f.vx) > Math.abs(want), against = want * f.vx < 0;
       const keepUp = (f.fling > 0 || f.zip > 0 || f.trap > 0) && !f.on && (Math.abs(f.vx) > speed || !want) && want * f.vx >= 0;
       // On the ground speed builds up (about 0.3 seconds to a run) and turning round is a short skid. In the air there is little
       // steering, so the jump or flight you chose carries you; the jet boots push sideways and add most of what steering there is.
-      const pull = (f.on ? (f.skate > 0 && !against ? 480 : duck ? 2400 : against ? 1900 : with2 ? 420 : want ? 950 : 1500) : keepUp ? 130 : with2 ? 25 : ((against ? 520 : i.mx ? 480 : 60) + (jetting ? 420 * Math.abs(i.mx) : 0)) * (hasPart(f, 'tail') ? 1.3 : 1)) * SWIFT;
+      const pull = (f.on ? (f.skate > 0 && !against ? 480 : duck ? 2400 : against ? 1900 : with2 ? 420 : want ? 950 : 1500) : keepUp ? 130 : with2 ? 25 : ((against ? L.turn : i.mx ? L.steer : 60) + (jetting ? L.push * Math.abs(i.mx) : 0)) * (hasPart(f, 'tail') ? 1.3 : 1)) * SWIFT;
       f.vx += clamp(want - f.vx, -pull * dt, pull * dt);
     }
   }
   f.jumpT -= dt; f.jet = false;
-  const rise = 390 * SWIFT * (copter ? 0.6 : tub ? 0.75 : 1);
+  const rise = L.rise * (copter ? 0.6 : tub ? 0.75 : 1);
   // tap: jump was pressed just now, not held. The edge of a floor still counts for a tenth of a second (coy).
   const tap = i.up && !f.wasUp;
   f.wasUp = i.up;
@@ -4692,10 +4967,10 @@ function updateFighter(f, dt) {
   else if ((i.up || f.jbuf > 0) && (f.on || (tap && f.coy > 0 && f.vy >= 0 && !hanging && !diving))) {
     // A jump at speed goes higher, and one off the top of a slope higher still. Tapped right after a slam it is a stomp jump, twice as high.
     const stomp = f.stomp > 0 && tap;
-    f.vy = ((booted ? -620 : -450) - clamp((Math.abs(f.vx) - 340) * 0.25, 0, 100)) * (hasPart(f, 'bunny') ? 1.2 : 1) * (owns(f, 'laces') ? 1.1 : 1) + clamp(slope * f.vx * 0.5, -240, 0);
-    if (stomp) { f.vy = -940; f.stomp = 0; f.fuel = 1; a.flip = 1; a.flipDir = Math.sign(f.vx) || f.face; if (!f.bot) shout(f, 'Stomp jump!', 15); toolFx(f, 3, f.x, f.y); tell('d', f.nid, 3, Math.round(f.x), Math.round(f.y)); }
+    f.vy = ((booted ? -620 : -L.jump) - clamp((Math.abs(f.vx) - 340) * 0.25, 0, 100)) * (hasPart(f, 'bunny') ? 1.2 : 1) * (owns(f, 'laces') ? 1.1 : 1) + clamp(slope * f.vx * 0.5, -240, 0);
+    if (stomp) { f.vy = -940 * L.leap; f.stomp = 0; f.fuel = 1; a.flip = 1; a.flipDir = Math.sign(f.vx) || f.face; if (!f.bot) shout(f, 'Stomp jump!', 15); toolFx(f, 3, f.x, f.y); tell('d', f.nid, 3, Math.round(f.x), Math.round(f.y)); }
     f.jbuf = 0; f.hop = !stomp && !f.bot; // hop: letting go early makes it a short one
-    if (f.slide) { if (Math.abs(f.vx) < 880) f.vx = Math.sign(f.vx) * Math.min(880, Math.abs(f.vx) * 1.06); f.zip = Math.max(f.zip, 0.3); } // a hop out of a slide adds a little, so slide hops chain
+    if (f.slide) { if (Math.abs(f.vx) < fast) f.vx = Math.sign(f.vx) * Math.min(fast, Math.abs(f.vx) * 1.06); f.zip = Math.max(f.zip, 0.3); } // a hop out of a slide adds a little, so slide hops chain
     else if (tap && !stomp && !f.free && Math.abs(i.mx) > 0.5 && i.mx * Math.cos(f.aim) < -0.3) {
       // Backflip: jumping away from where you aim is a higher, longer leap
       f.vy *= 1.22; f.vx = Math.sign(i.mx) * Math.max(Math.abs(f.vx), speed * 1.2); f.zip = Math.max(f.zip, 0.45); a.flip = 1; a.flipDir = Math.sign(i.mx);
@@ -4704,7 +4979,7 @@ function updateFighter(f, dt) {
   } else if (tap && !f.on && f.wallT > 0 && !hanging && !diving && !f.mount && f.trap <= 0) {
     // Kicking off a wall
     const n = Math.min(4, f.kicks || 0); f.kicks = n + 1; // every kick in a row is a little faster and higher
-    f.vx = -f.wallD * (500 + 45 * n); f.vy = Math.min(f.vy, -540 - 20 * n); f.hop = false; f.zip = Math.max(f.zip, 0.4); f.wallT = 0; f.jumpT = 0.18; f.fuel = Math.min(1, f.fuel + 0.15); a.sqv -= 6; a.flip = 1; a.flipDir = -f.wallD;
+    f.vx = -f.wallD * (500 + 45 * n) * L.run; f.vy = Math.min(f.vy, -1.2 * L.jump - 20 * n); f.hop = false; f.zip = Math.max(f.zip, 0.4); f.wallT = 0; f.jumpT = 0.18; f.fuel = Math.min(1, f.fuel + 0.15); a.sqv -= 6; a.flip = 1; a.flipDir = -f.wallD;
     for (let n = 0; n < 5; n++) dust(f.x + f.wallD * 12, f.y - rand(4, 40), 1, 90, 10);
     chime(f, 'jump');
   } else if (tap && f.hops > 0 && !hanging && !diving && !f.mount && f.trap <= 0) {
@@ -4717,37 +4992,41 @@ function updateFighter(f, dt) {
   if (!f.on && f.wallT > 0 && !(f.vaultT > 0) && i.mx * f.wallD > 0.3 && !hanging && !diving && !f.pole && !f.mount && f.trap <= 0 && f.vy > -430) {
     const h = f.y - f.wallTop, ax = f.x + f.wallD * (HW + 6);
     if (h > 14 && h <= 66 && !solidAt(ax, f.wallTop - 8) && !solidAt(ax, f.wallTop - FH)) {
-      f.vy = Math.min(f.vy, -Math.sqrt(2 * 1150 * map.float * (h + 16)));
+      f.vy = Math.min(f.vy, -Math.sqrt(2 * pullNow * (h + 16)));
       f.vaultT = 0.45; f.vaultV = f.wallD * Math.max(240, Math.abs(f.wallV || 0) * 0.85); f.wallT = 0; f.hop = false; f.jumpT = Math.max(f.jumpT, 0.12);
       a.sqv -= 4; dust(f.x + f.wallD * 10, f.wallTop, 3, 80, 8); chime(f, 'jump');
     }
   }
   if (f.vaultT > 0) { f.vaultT -= dt; if (f.vx * f.vaultV <= 0 || Math.abs(f.vx) < Math.abs(f.vaultV)) f.vx = f.vaultV; if (f.on) f.vaultT = 0; }
   if (f.dry && (!i.up || f.fuel > 0.35)) f.dry = false;
+  f.flat = i.up && i.down && !f.on && !f.bot && !booted && !copter && !tub && !f.hook && !diving && !f.pole;
   if (i.up && !f.on && !f.hook && !diving && !f.pole && f.jumpT <= 0 && !f.dry && (f.fuel > 0 || f.rush > 0)) {
     f.jet = true;
     if (!jetting && !booted && f.vy > 380 && Math.abs(i.mx) > 0.3) {
       // Pulling out of a dive: the fall turns into speed forwards.
-      hurry(f, Math.sign(i.mx) * Math.min(340, f.vy * 0.42), 800); f.vy *= 0.5; f.zip = Math.max(f.zip, 0.7); f.an.sqv -= 4; chime(f, 'swoop');
+      hurry(f, Math.sign(i.mx) * Math.min(340, f.vy * 0.42) * L.run, 800 * L.run); f.vy *= 0.5; f.zip = Math.max(f.zip, 0.7); f.an.sqv -= 4; chime(f, 'swoop');
     }
     if (booted) {
       // One boot, one direction: very fast, nearly level, and no way up.
       f.zip = 0.4;
       f.vx += clamp(f.wear.dir * 1000 - f.vx, -5200 * dt, 5200 * dt);
-      f.vy += clamp(-70 - f.vy, -4200 * dt, 4200 * dt) - 1150 * dt;
+      f.vy += clamp(-70 - f.vy, -4200 * dt, 4200 * dt) - pullNow * dt;
+    } else if (f.flat) {
+      // Fly and down together: stretched out flat, the boots push forwards and only hold up part of the weight. Falls as it goes, so height turns into distance.
+      hurry(f, (Math.sign(i.mx) || f.face) * 900 * L.run * dt, 760 * L.run); f.vy -= pullNow * (f.vy > 0 ? 0.62 : 0.3) * dt; f.zip = Math.max(f.zip, 0.25);
     } else if (f.vy > -rise * 1.2) {
       // Thrust, not a lift: a push a bit stronger than the fall, so the climb builds up. Out of a fall it brakes harder.
-      f.vy = Math.max(-rise * 1.2, f.vy - (f.vy > 0 ? 2600 : 1150 * map.float + 650) * dt);
+      f.vy = Math.max(-rise * 1.2, f.vy - (f.vy > 0 ? L.brake : pullNow + L.thrust) * dt);
     }
-    if (f.rush <= 0 && !copter) f.fuel = Math.max(0, f.fuel - dt / ((booted ? 2.2 : 1.6) * (knows(f, 'tank') ? 1.35 : 1) * (owns(f, 'scarf') ? 1.18 : 1)));
+    if (f.rush <= 0 && !copter) f.fuel = Math.max(0, f.fuel - dt / ((booted ? 2.2 : L.tank) * (f.flat ? 0.7 : 1) * (knows(f, 'tank') ? 1.35 : 1) * (owns(f, 'scarf') ? 1.18 : 1)));
     if (f.fuel <= 0 && f.rush <= 0) { f.dry = true; chime(f, 'sputter'); }
   } else f.fuel = Math.min(1, f.fuel + dt * (f.on ? 0.9 : 0.28) * (hasPart(f, 'soda') ? 1.35 : 1));
   if (f.trap > 0) { f.vy += (-110 - f.vy) * Math.min(1, 5 * dt); f.vx *= Math.exp(-2.2 * dt); f.on = false; }
   else if (diving) dive(f, dt);
   else if (!f.pole) {
     // Holding down in the air dives: a heavier, faster fall.
-    const plunge = i.down && !f.on && !f.hook;
-    f.vy = Math.min(plunge ? 1200 : hanging || f.fling > 0 ? TOP_SPEED : 950, f.vy + (hanging ? SWING_G : plunge ? 2000 : f.fizz > 0 ? 260 : 1150 * map.float) * dt);
+    const plunge = i.down && !f.on && !f.hook && !(f.flat && f.jet);
+    f.vy = Math.min(plunge ? 1200 : hanging || f.fling > 0 ? TOP_SPEED : L.fall, f.vy + (hanging ? SWING_G : plunge ? 2000 : f.fizz > 0 ? 260 : pullNow) * dt);
     if (i.up && f.dry && !hanging && f.vy > 150 && hasPart(f, 'wings')) f.vy = Math.max(150, f.vy - 3600 * dt); // sugar wings: gliding on an empty tank
     if (f.wallT > 0 && !f.on && !plunge && !hanging && i.mx * f.wallD > 0.3 && f.vy > 150) f.vy = Math.max(150, f.vy - 5200 * dt); // leaning into a wall slides down it slowly
   }
@@ -4790,8 +5069,8 @@ function updateFighter(f, dt) {
   if (f.on && !wasOn && fall > 300 && !f.hook && !f.mount) {
     // Landing on a slope turns the fall into speed down it, and landing with down held slides on.
     const tilt = slopeAt(f);
-    if (Math.abs(tilt) > 0.1) hurry(f, tilt * fall * 0.6, 760);
-    if (i.down && Math.abs(f.vx) > 110) { hurry(f, Math.sign(f.vx) * Math.min(230, fall * 0.26), 760); f.slideT = 0; }
+    if (Math.abs(tilt) > 0.1) hurry(f, tilt * fall * 0.6, 760 * L.run);
+    if (i.down && Math.abs(f.vx) > 110) { hurry(f, Math.sign(f.vx) * Math.min(230, fall * 0.26), 760 * L.run); f.slideT = 0; }
   }
   if (f.on && !wasOn && fall > 240) {
     a.sqv += Math.min(8, fall * 0.012); a.land = Math.max(a.land, clamp(fall / 700, 0, 1)); dust(f.x, f.y, 5, 110, 9);
@@ -4800,7 +5079,7 @@ function updateFighter(f, dt) {
   }
   for (const p of map.pads) {
     if (!f.on || i.down || Math.abs(f.x - p.x) > p.w / 2 + 2 || Math.abs(f.y - p.y) > 16) continue;
-    f.vy = -1000; f.on = false; f.jumpT = 0.3; p.at = performance.now();
+    f.vy = -1000 * L.leap; f.on = false; f.jumpT = 0.3; p.at = performance.now();
     a.sqv -= 6; a.flip = 1; a.flipDir = f.vx < 0 ? -1 : 1;
     sfx.boing(f.x, f.y); dust(f.x, f.y, 5, 100, 8, '#ffd6e8'); tell('j', map.pads.indexOf(p), f.nid);
   }
@@ -5074,7 +5353,7 @@ function think(f, dt) {
     const d = Math.hypot(foe.x - f.x, foe.y - f.y), aim = leadAngle(f, foe, w, SK.lead) + b.err, off = turnTo(f.aim, aim), B = BLADES[f.blade];
     if (f.cut <= 0 && b.react <= 0 && d < B.reach + (B.dash > 700 ? 90 : 6) && Math.abs(off) < 0.6 && Math.random() < dt * (1.6 + rules.skill * 2 + (f.load > 0 ? 3 : 0))) i.melee = true;
     f.aim += clamp(off, -SK.turn * dt, SK.turn * dt);
-    i.fire = b.react <= 0 && Math.abs(off) < 0.22 && d < w.far && (!w.boom || d > w.boom);
+    i.fire = b.react <= 0 && Math.abs(off) < 0.22 && d < w.far * (w.pellets > 1 || w.kind === 'flame' ? map.size : 1) && (!w.boom || d > w.boom);
     if (f.load > 1 && f.cur < 2 && f.guns[1 - f.cur].ammo > 0 && Math.random() < dt * 2.5) i.swap = true;
     if (d > 170 && d < 430 && b.react <= 0 && f.nades > 0 && f.gad === 0 && Math.random() < dt * 0.16) i.nade = true;
     if (f.gad === 3 && f.gadT <= 0 && !f.mount && f.slam <= 0 && d > 130 && d < 420 && b.react <= 0 && Math.abs(off) < 0.3 && Math.random() < dt * 0.5) i.nade = true;
@@ -5156,8 +5435,9 @@ function steer(f, now) {
       if (v) {
         aim = Math.atan2(v.cam.y + (mouse.y - v.y) / v.cam.s - (f.y - shoulder(f)), v.cam.x + (mouse.x - v.x) / v.cam.s - f.x);
         // The view follows the crosshair in a straight line, with no dead middle: at the edge of the screen the fighter is nearly at the other edge.
-        const lean = (q) => clamp(q, -0.5, 0.5) * 0.8;
-        look = { x: lean((mouse.x - v.x) / v.w - 0.5), y: lean((mouse.y - v.y) / v.h - 0.5) };
+        // Sideways a little less: the wide view already shows that way.
+        const lean = (q, k) => clamp(q, -0.5, 0.5) * k;
+        look = { x: lean((mouse.x - v.x) / v.w - 0.5, map.near ? 0.8 : 0.6), y: lean((mouse.y - v.y) / v.h - 0.5, 0.8) };
       }
       if (mouse.fire) i.fire = true;
     }
@@ -5369,7 +5649,8 @@ addEventListener('keydown', (e) => {
   } else if (mode === 'menu' && page === 'you' && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
     e.preventDefault(); audio(); sfx.click();
     openTile(TILES[(TILES.findIndex((t) => t[0] === sub) + (e.code === 'ArrowDown' ? 1 : TILES.length - 1)) % TILES.length][0]);
-  } else if (mode === 'menu' && /^Digit[12]$/.test(e.code) && !e.repeat) $('tabs').children[Number(e.code[5]) - 1].click();
+  } else if (mode === 'menu' && e.code === 'Escape' && page === 'match' && !document.querySelector('.pop:not([hidden])')) { audio(); sfx.click(); showPage('you'); }
+  else if (mode === 'menu' && /^Digit[12]$/.test(e.code) && !e.repeat) { audio(); sfx.click(); showPage(e.code === 'Digit2' ? 'match' : 'you'); }
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Tab') rosterKey = false; });
 addEventListener('blur', () => { keys.clear(); rosterKey = false; clearTouch(); mouse.fire = mouse.fly = false; });
@@ -7501,6 +7782,7 @@ function drawScene(w, h, cam, now, v) {
     for (const o of lying) under(o.x, o.y + 12, 20);
     for (const f of inView) under(f.x, f.y, 25);
     drawCoins(x0, x1, y0, y1, now);
+    for (const r of rags) if (r.p[2].x > x0 - 80 && r.p[2].x < x1 + 80 && r.p[2].y > y0 - 80 && r.p[2].y < y1 + 80) drawRag(r);
     for (const o of lying) drawItem(o, now);
     for (const f of fighters) if (f.hook && f.dead <= 0) drawHook(f, now);
     if (seal && seal.x > x0 - 60 && seal.x < x1 + 60) { under(seal.x, seal.y, 30); drawSeal(seal, now); }
@@ -8485,7 +8767,10 @@ function drawDigHud(v, f, now) {
 }
 
 // ---------- Cameras and split screen ----------
-const CAM_SIZES = [1.18, 1, 0.86]; // close, normal, wide: picked on the pause card
+// Close, normal, wide: picked on the pause card. In the open arenas about 12, 15 and 19 fighters fit on top of each other in the picture.
+// On small screens and split views nobody gets smaller than LEAST. NEAR_SIZES are for the levels seen from close by (map.near).
+const CAM_SIZES = [0.86, 0.66, 0.52], LEAST = [0.66, 0.56, 0.46], NEAR_SIZES = [1.18, 1, 0.86];
+const restSize = (v) => Math.max(0.2, map.near ? v.unit * map.near * NEAR_SIZES[setup.cam] : Math.max(LEAST[setup.cam], v.unit * CAM_SIZES[setup.cam]));
 function layout() {
   const n = mode === 'menu' && !fighters.length ? 0 : rules.n, wide = W >= H;
   let cells = [[0, 0, 1, 1]];
@@ -8493,10 +8778,10 @@ function layout() {
   if (n > 2) cells = [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]].slice(0, n);
   const old = views;
   views = cells.map((c, i) => {
-    const w = c[2] * W, h = c[3] * H, s = Math.max(0.2, Math.sqrt(w * h / 780000) * CAM_SIZES[setup.cam]), o = old[i];
-    // cam: b resting scale, z zoom, s both together. f: the followed fighter, l: the lean towards the aim, m: the lead ahead of
+    const w = c[2] * W, h = c[3] * H, unit = Math.sqrt(w * h / 780000), s = restSize({ unit }), o = old[i];
+    // unit: how big this view is. cam: b resting scale, z zoom, s both together. f: the followed fighter, l: the lean towards the aim, m: the lead ahead of
     // the movement, p: shoves from shooting, floor: how low the ground near them goes, bump: the dip of a hard landing.
-    return { x: c[0] * W, y: c[1] * H, w, h, fx: o ? o.fx : 0, fy: o ? o.fy : 0, lx: 0, ly: 0, mx: 0, my: 0, px: 0, py: 0, floor: o ? o.floor : 0, bump: 0, wasOn: true, wasVy: 0, cam: { x: o ? o.cam.x : 0, y: o ? o.cam.y : 0, s, b: s, z: 1 } };
+    return { x: c[0] * W, y: c[1] * H, w, h, unit, fx: o ? o.fx : 0, fy: o ? o.fy : 0, lx: 0, ly: 0, mx: 0, my: 0, px: 0, py: 0, floor: o ? o.floor : 0, bump: 0, wasOn: true, wasVy: 0, cam: { x: o ? o.cam.x : 0, y: o ? o.cam.y : 0, s, b: s, z: 1 } };
   });
 }
 // How many pixels the game is painted with. Huge screens are held to about five million of them (nine with the picture on Best),
@@ -8529,10 +8814,12 @@ const hold = (v, view, size) => (view >= size ? (size - view) / 2 : clamp(v, 0, 
 function aimCamera(v, dt) {
   const f = fighters[views.indexOf(v)], c = v.cam;
   if (!f) return;
+  c.b = restSize(v);
   if (map.race) { aimRace(v, f, dt); return; }
   if (map.dig) { aimDig(v, f, dt); return; }
   const k = (rate) => (dt ? 1 - Math.exp(-rate * dt) : 1), alive = f.dead <= 0;
-  const watch = !alive && f.slayer && f.slayer.dead <= 0 && fighters.includes(f.slayer) ? f.slayer : f;
+  // After a pop the view stays with your own floppy body for a moment, then glides over to whoever did it
+  const body = alive ? null : rags.find((r) => r.f === f && r.t < 1.3), watch = body ? { x: body.p[2].x, y: body.p[2].y + 19 } : !alive && f.slayer && f.slayer.dead <= 0 && fighters.includes(f.slayer) ? f.slayer : f;
   // A rival near the edge of the picture makes it open up a little, but never gives away somebody in the dark
   let crowd = 0;
   if (alive) for (const o of fighters) {
@@ -8543,15 +8830,15 @@ function aimCamera(v, dt) {
   // With a mouse the view is the crosshair's alone: one fixed size, no running ahead, no shove and no dip. So what is under the
   // crosshair stays under it. Thumbs and sticks cannot look ahead by themselves, so for them the view still does it.
   const byMouse = views.indexOf(v) === 0 && mouse.live && !touchMode && !f.free;
-  const zoom = !alive ? 1.04 : byMouse ? 1.1 - (map.slick ? 0.06 : 0) : Math.max(0.86, 1.1 - 0.15 * clamp((Math.hypot(f.vx, f.vy) - 450) / 450, 0, 1) - (unit(f).w.far > 1000 ? 0.08 : 0) - 0.06 * crowd + 0.03 * f.low - (map.slick ? 0.06 : 0));
+  const zoom = !alive || byMouse ? 1 : Math.max(0.82, 1 - 0.1 * clamp((Math.hypot(f.vx, f.vy) - 500) / 500, 0, 1) - (unit(f).w.far > 1000 ? 0.06 : 0) - 0.05 * crowd + 0.02 * f.low);
   v.flash = Math.max(0, (v.flash || 0) - dt);
   c.z += (zoom - c.z) * k(zoom < c.z ? 3 : 1.5); c.s = c.b * c.z; // opens up quickly, comes back in slowly
   const w = v.w / c.s, h = v.h / c.s;
   const lx = alive ? f.look.x * w : 0, ly = alive ? f.look.y * h : 0, mx = alive && !byMouse ? clamp(f.vx * 0.17, -w * 0.15, w * 0.15) : 0, my = alive && !byMouse ? clamp(f.vy * 0.1, -h * 0.12, h * 0.16) : 0;
-  v.lx += (lx - v.lx) * k(byMouse ? 16 : 9); v.ly += (ly - v.ly) * k(byMouse ? 16 : 9);
+  v.lx += (lx - v.lx) * k(byMouse ? 13 : 8); v.ly += (ly - v.ly) * k(byMouse ? 13 : 8);
   v.mx += (mx - v.mx) * k(3.6); v.my += (my - v.my) * k(4.5); // the lead builds up gently, so quick turns do not swing the view about
   const far2 = map.slick && Math.abs(watch.x - v.fx) > 1500; // through the portal: the view jumps along
-  const follow = far2 ? 1 : k(alive ? 18 : 4);
+  const follow = far2 ? 1 : k(alive ? 11 : body ? 8 : 4); // a little behind, so speed can be seen
   v.fx += (watch.x - v.fx) * follow; v.fy += (watch.y - 40 - v.fy) * follow;
   v.px -= v.px * k(13); v.py -= v.py * k(13);
   if (byMouse) v.px = v.py = 0;
@@ -9190,9 +9477,8 @@ function chips(box2, list, value, onPick) {
     box2.appendChild(b);
   }
 }
-// Two pages. The first makes a whole fighter: a tile for every slot, always in sight, and one tray (#tray) that opens under the row of
-// the tile you tap. The fighter beside it always shows what you have now.
-const PAGES = [['you', 'Fighter'], ['match', 'Level']];
+// Two pages. The first makes a whole fighter: a tile for every slot, always in sight, in the rail (#rail), and one picker (#tray) that
+// shows the choices of the tile you tap and stays where it is. The fighter beside it always shows what you have now.
 // Every slot: its name in the code (sub), the word on the tile, the row it is in, and the panel in the tray. New ones go at the END, setup.lock counts them.
 const TILES = [['emote', 'Emote', 'look', 'emote'], ['head', 'Hat', 'look', 'head'], ['body', 'Outfit', 'look', 'body'], ['color', 'Colour', 'look', 'color'],
   ['legs', 'Legs', 'parts', 'parts'], ['back', 'Back', 'parts', 'parts'], ['arms', 'Arm', 'parts', 'parts'], ['belly', 'Belly', 'parts', 'parts'],
@@ -9283,9 +9569,10 @@ function buildMix() {
 }
 function showPage(id) {
   page = id;
-  $('p-you').hidden = id !== 'you'; $('p-match').hidden = id !== 'match';
+  $('p-you').hidden = id !== 'you'; $('p-match').hidden = id !== 'match'; $('matchBtn').setAttribute('aria-expanded', String(id === 'match'));
   if (id === 'match') {
-    sub = 'match'; $('pvPrev').disabled = $('pvNext').disabled = false;
+    for (const o of Object.values(tileOf)) o.b.setAttribute('aria-expanded', 'false');
+    sub = 'match'; $('pvPrev').disabled = $('pvNext').disabled = false; flipSay('level');
     if (!$('arenas').children.length) buildArenas();
     markArenas(); markMatch(); sayLook();
   } else openTile(tileWas, true);
@@ -9297,27 +9584,23 @@ function buildTiles() {
   for (const [id, word, row] of TILES) {
     const b = document.createElement('button'), c = blank(150, 110), name = document.createElement('small');
     b.type = 'button'; b.className = 'tile'; b.append(c, word, name); b.setAttribute('aria-controls', 'tray');
-    b.addEventListener('click', () => { audio(); sfx.click(); openTile(id); });
+    b.addEventListener('click', () => { audio(); sfx.click(); if (page !== 'you') { tileWas = id; showPage('you'); } openTile(id); });
     $('t-' + row).appendChild(b); tileOf[id] = { b, c, name, word };
   }
 }
-// Open a slot: its tray moves under the row the tile is in. quiet: leave the page where it is scrolled to.
+// Open a slot: its choices go into the one picker (#tray), which stays where it is. quiet: leave the page where it is scrolled to.
 function openTile(id, quiet) {
-  const row = tileOf[id].b.closest('.slots'), panelId = TILES.find((t) => t[0] === id)[3];
+  const panelId = TILES.find((t) => t[0] === id)[3];
   sub = tileWas = id; partNews = '';
-  row.after($('tray'));
   for (const p of PANELS) $('p-' + p).hidden = p !== panelId;
   for (const [k, o] of Object.entries(tileOf)) o.b.setAttribute('aria-expanded', String(k === id));
-  $('trayName').textContent = { emote: 'Who are you?', color: 'Colour of your outfit', tool: 'The gadget you start with', tal: 'Talents' }[id] || (slotNow() ? 'Body part: ' : 'Pick your ') + tileOf[id].word.toLowerCase();
+  $('trayName').textContent = tileOf[id].word; $('partSay').hidden = !slotNow();
   $('trayBody').scrollTop = 0;
   if (id === 'tool') markTool();
   if (id === 'tal') markTal();
-  $('pvPrev').disabled = $('pvNext').disabled = id === 'tal';
+  $('pvPrev').disabled = $('pvNext').disabled = id === 'tal'; flipSay(tileOf[id].word.toLowerCase());
   markDress(); sayLook(); stale = true;
   if (quiet) return;
-  // On a phone the open row goes right below the fighter, so the choices are in sight
-  const m = $('menu'), low = $('tray').getBoundingClientRect().bottom - (innerHeight - document.querySelector('.go').offsetHeight);
-  if (low > 0) m.scrollTop += innerWidth < 720 ? row.getBoundingClientRect().top - document.querySelector('.look').offsetHeight - 4 : Math.min(low + 8, row.getBoundingClientRect().top - 8);
 }
 // Whole fighters to start from. They leave your emote alone. h hat, b outfit, c colour, a body parts, then the loadout.
 const HEROES = [
@@ -9338,7 +9621,7 @@ function buildHeroes() {
       Object.assign(setup.players[editing], { main: o.main, side: o.side, tool: o.tool, tal: readTal(o.tal), fit: heroFit(o) });
       keep(); partNews = ''; markDress(); markGuns(); markTool(); sayLook(); hopLook(true); audio(); sfx.special();
     });
-    $('heroes').insertBefore(b, $('mixBtn')); heroTiles.push({ b, c, o });
+    $('heroes').appendChild(b); heroTiles.push({ b, c, o });
   }
   // The dice
   paint($('mixBtn').firstElementChild.getContext('2d'), 0, 0, 150, 126, () => {
@@ -9362,8 +9645,13 @@ function shuffleLook() {
     t.a = twoParts(t.a.filter((k) => !at(k)).concat(r.a.filter(at)));
   });
   mark(skinOf(editing)); markGuns(); markTool(); hopLook(true); audio(); sfx.special();
+  if (!mixed) { mixed = true; save('mixed', true); } stale = true;
 }
 $('mixBtn').addEventListener('click', shuffleLook);
+// Keep only means something once Surprise me has been pressed, so it stays away until then. The ready-made heroes fold away.
+let mixed = load('mixed', false);
+function showHeroes(open) { $('heroes').hidden = !open; $('heroBtn').setAttribute('aria-expanded', String(open)); save('heroes', open); stale = true; }
+$('heroBtn').addEventListener('click', () => { audio(); sfx.click(); showHeroes($('heroes').hidden); });
 $('lockBtn').addEventListener('click', () => { setup.players[editing].lock ^= 1 << TILES.findIndex((t) => t[0] === tileWas); keep(); stale = true; audio(); sfx.click(); });
 // Put a body part in a slot, or n -1 for nothing. Two at most: a third takes the place of the oldest.
 function setPart(slot, n) {
@@ -9411,7 +9699,7 @@ function markTiles() {
   const tile = (id, name, body) => {
     const o = tileOf[id], x = o.c.getContext('2d'), kept = !!(p.lock >> TILES.findIndex((q) => q[0] === id) & 1);
     x.clearRect(0, 0, 150, 110); paint(x, 0, 0, 150, 110, () => { g.lineJoin = 'round'; g.lineCap = 'round'; body(); });
-    o.name.textContent = name; o.b.classList.toggle('kept', kept); o.b.setAttribute('aria-label', o.word + ': ' + name + (kept ? ', kept' : ''));
+    o.name.textContent = name; o.b.classList.toggle('kept', kept); o.b.setAttribute('aria-label', o.word + ': ' + name + (kept ? ', kept' : '')); o.b.title = o.word + ': ' + name;
   };
   tile('emote', skin.name, () => g.drawImage(skin.img, 29, 8, 92, 92));
   tile('head', HATS[t.h].name, () => doll({ h: t.h, b: t.b, c: t.c, a: [] }, 1.45, 138));
@@ -9426,8 +9714,8 @@ function markTiles() {
   tile('sides', gunById(p.side, SIDES).name, () => gunPic(gunById(p.side, SIDES)));
   tile('tool', TOOLS[p.tool].name, () => { g.translate(75, 56); g.scale(3, 3); toolPic(p.tool); });
   tile('tal', spent(p.tal) + ' of ' + POINTS + ' points', () => BRANCHES.forEach((B, b) => { for (const [k, x, y] of [[0, 0, 0], [1, -11, 26], [2, 11, 26], [3, 0, 52]]) { const on = p.tal >> b * 4 + k & 1; disc(35 + b * 40 + x, 28 + y, on ? 10 : 7, on ? B.color : '#dcb9cb'); if (on) disc(32 + b * 40 + x, 25 + y, 3, '#ffffff'); } const left = POINTS - spent(p.tal); if (left > 0) { disc(131, 19, 15, '#ffffff'); disc(131, 19, 13, '#ffc21f'); plain('+' + left, 131, 20, 15, 'center'); } }));
-  $('partSay').textContent = partNews || t.a.length + ' of 2';
-  { const kept = !!(p.lock >> TILES.findIndex((q) => q[0] === tileWas) & 1); $('lockBtn').setAttribute('aria-pressed', String(kept)); $('lockBtn').textContent = kept ? 'Kept in Surprise me' : 'Keep in Surprise me'; }
+  $('partSay').textContent = partNews || t.a.length + ' of 2 parts';
+  { const kept = !!(p.lock >> TILES.findIndex((q) => q[0] === tileWas) & 1); $('lockBtn').setAttribute('aria-pressed', String(kept)); $('lockBtn').textContent = kept ? 'Kept' : 'Keep'; $('lockBtn').hidden = !mixed && !p.lock; $('lockBtn').title = kept ? 'Surprise me leaves this alone' : 'Surprise me will leave this alone'; $('lockBtn').setAttribute('aria-label', kept ? 'Kept in Surprise me' : 'Keep in Surprise me'); }
   for (const { b, c, o } of heroTiles) {
     const x = c.getContext('2d');
     b.setAttribute('aria-pressed', String(p.fit === heroFit(o) && p.main === o.main && p.side === o.side && p.tool === o.tool && p.tal === o.tal));
@@ -9438,14 +9726,38 @@ function markTiles() {
 // The words beside the fighter: what the thing you are looking at is and does.
 function sayLook() {
   const p = setup.players[editing], t = readFit(p.fit), gun = (id, list) => { const w = gunById(id, list); return [w.name, w.role]; }, here = t.a.find((k) => PARTS[k].slot === slotNow());
-  const [head, text] = sub === 'head' ? [HATS[t.h].name, 'Hats are only for looks.'] : sub === 'body' ? [OUTFITS[t.b].name, 'Outfits are only for looks.'] : sub === 'color' ? [PAINT_NAMES[t.c], 'For your outfit.']
+  const [head, text] = sub === 'head' ? [HATS[t.h].name, ''] : sub === 'body' ? [OUTFITS[t.b].name, ''] : sub === 'color' ? [PAINT_NAMES[t.c], '']
     : slotNow() ? (here === undefined ? ['Nothing extra', 'Pick a part for this place. Two in all.'] : [PARTS[here].name, PARTS[here].tip])
     : sub === 'mains' ? gun(p.main, MAINS) : sub === 'sides' ? gun(p.side, SIDES) : sub === 'tool' ? [TOOLS[p.tool].name, TOOLS[p.tool].tip]
-    : sub === 'tal' ? [spent(p.tal) + ' of ' + POINTS + ' points used', 'They count in every level.'] : sub === 'match' ? [levelName(setup.map), ABOUT[setup.map]] : [skinOf(editing).name, 'Tap any part of yourself to change it.'];
+    : sub === 'tal' ? [spent(p.tal) + ' of ' + POINTS + ' points used', ''] : sub === 'match' ? [levelName(setup.map), ABOUT[setup.map]] : [skinOf(editing).name, ''];
   $('pvSay').children[0].textContent = head; $('pvSay').children[1].textContent = text || '';
   $('playSay').textContent = $('roomSay').textContent = levelName(setup.map);
+  // The picture on the match button, painted once for each level
+  if (barPic !== setup.map) { barPic = setup.map; $('matchPic').replaceChildren(barPics[barPic] || (barPics[barPic] = arenaPic(MAPS[barPic]))); }
 }
+let barPic = -1; const barPics = [];
 // The arrows beside the fighter, and left and right on the keyboard: the next one of whatever is open.
+// The arrows say what they change
+function flipSay(word) { $('pvPrev').setAttribute('aria-label', 'Previous ' + word); $('pvNext').setAttribute('aria-label', 'Next ' + word); $('pvPrev').title = 'Previous ' + word; $('pvNext').title = 'Next ' + word; }
+// The wheel over the fighter steps through whatever is open, like the arrows
+let pvWheelAt = 0;
+$('preview').addEventListener('wheel', (e) => { e.preventDefault(); const now = performance.now(); if (now - pvWheelAt < 110 || !e.deltaY) return; pvWheelAt = now; flick(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+// A controller in the menu: up and down pick a slot, left and right change it, A plays, Y opens the level and back, B goes back to the fighter.
+let menuPadWas = {}, menuPadAt = 0;
+function menuPad(now) {
+  if (!navigator.getGamepads || document.querySelector('.pop:not([hidden])') || !$('helpPop').hidden) return;
+  let pad; try { pad = [...navigator.getGamepads()].find((x) => x && x.connected); } catch (e) { return; }
+  if (!pad) return;
+  const on = (n) => !!(pad.buttons[n] && pad.buttons[n].pressed), ax = pad.axes, is = { up: on(12) || ax[1] < -0.6, down: on(13) || ax[1] > 0.6, left: on(14) || ax[0] < -0.6, right: on(15) || ax[0] > 0.6, a: on(0), b: on(1), y: on(3) };
+  const hit = (k) => is[k] && (!menuPadWas[k] || (k.length > 1 && now - menuPadAt > 260)); // a held direction repeats
+  const slot = (d) => { audio(); sfx.click(); if (page !== 'you') showPage('you'); else openTile(TILES[(TILES.findIndex((t) => t[0] === sub) + d + TILES.length) % TILES.length][0]); };
+  if (hit('up')) { menuPadAt = now; slot(-1); } else if (hit('down')) { menuPadAt = now; slot(1); }
+  else if (hit('left')) { menuPadAt = now; flick(-1); } else if (hit('right')) { menuPadAt = now; flick(1); }
+  else if (hit('y')) { audio(); sfx.click(); showPage(page === 'match' ? 'you' : 'match'); }
+  else if (hit('b') && page === 'match') { audio(); sfx.click(); showPage('you'); }
+  else if (hit('a')) { menuPadWas = is; $('playBtn').click(); return; }
+  menuPadWas = is;
+}
 function flick(dir) {
   const p = setup.players[editing], turn = (list, now) => list[(list.indexOf(now) + dir + list.length) % list.length], count = (n) => Array.from({ length: n }, (_, i) => i);
   if ($('pvNext').disabled) return;
@@ -9571,7 +9883,7 @@ const REEL_STOP = calm ? [0.25, 0.5, 0.75] : [1, 1.5, 2.1], REEL_STEP = 76;
 // strips: the pictures on each reel; the last but one is where it stops. win, coins, hat: what this spin brings. meter and show: the hearts and the
 // number of coins on the machine, which only move once the reels have stopped. card: a picture of you in the hat you just won.
 const slot = { on: false, at: -1e9, was: 0, endAt: -1e9, strips: [[1, 5, 0], [2, 5, 3], [0, 5, 4]], stopped: 3, tick: 0, win: null, coins: 0, hat: -1, meter: 0, show: 0, bits: [], card: null };
-function markPurse() { $('slotCoins').textContent = bigNum(purse.c) + ' coins'; }
+function markPurse() { $('slotCoins').textContent = bigNum(purse.c); $('slotBtn').setAttribute('aria-label', 'Slots and shop, ' + bigNum(purse.c) + ' coins'); }
 function slotSay(text) { $('slotSay').textContent = text; }
 // The card has three pages: the machine, the shop and the goals.
 let coinPage = 'slots';
@@ -9856,6 +10168,7 @@ function buildHelp() {
     ['Wall kick', 'Fly into a wall and press fly again to kick off it.', () => { g.fillStyle = '#d9925f'; g.fillRect(12, -22, 9, 44); g.strokeStyle = SOLID; g.lineWidth = 3; g.strokeRect(12, -22, 9, 44); g.save(); g.translate(2, 6); g.rotate(-0.9); g.scale(1.2, 1.2); boot(); g.restore(); poly([[-6, -18], [-21, -14], [-10, -4]], '#ffc21f'); }],
     ['Slide', 'Press down while running. Hills make it faster, and a jump out of it keeps the speed.', () => { g.beginPath(); g.moveTo(-22, 4); g.lineTo(22, 20); g.strokeStyle = SOLID; g.lineWidth = 4; g.stroke(); g.save(); g.translate(2, 4); g.rotate(0.35); g.scale(1.4, 1.4); boot(); g.restore(); for (const y of [-12, -5]) { g.beginPath(); g.moveTo(-22, y); g.lineTo(-10, y + 4); tube(4, '#ffffff'); } }],
     ['Dive and swoop', 'Hold down in the air to dive, then fly and steer: the fall turns into speed.', () => { g.beginPath(); g.moveTo(-18, -18); g.quadraticCurveTo(-10, 17, 14, 7); tube(6, '#7fd8ff'); poly([[12, 0], [23, 3], [15, 14]], '#7fd8ff'); }],
+    ['Flat out', 'Hold fly and down together: the boots push you forwards while you sink. It eats fuel.', () => { for (const [x, y] of [[-23, -7], [-25, 2], [-21, 11]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 15, y); tube(4, '#ffffff'); } g.save(); g.rotate(1.45); g.beginPath(); g.moveTo(0, 2); g.lineTo(0, 14); tube(9, '#ff8fc0'); dot(0, -8, 11, '#ffd23f'); g.restore(); }],
     ['Recoil', 'Heavy guns shove you the other way. Shoot the floor to jump, or behind you to speed up.', () => { g.save(); g.rotate(Math.PI / 2); g.scale(0.9, 0.9); g.translate(-10, 6); drawGun(MAINS.find((w) => w.id === 'scoop')); g.restore(); poly([[14, -20], [22, -9], [17, -9], [17, 4], [11, 4], [11, -9], [6, -9]], '#ffc21f'); }],
     ['Stamina', 'The thin curve beside you is how much flying is left. It fills up fastest on the ground.', () => { g.lineCap = 'round'; for (const [a, w, c] of [[1.44, 10, '#4a1a3c'], [1.44, 5, '#e6d2de'], [0.95, 5, '#7fd8ff']]) { g.beginPath(); g.arc(14, 0, 24, Math.PI - 0.72, Math.PI - 0.72 + a); g.strokeStyle = c; g.lineWidth = w; g.stroke(); } }],
     ['Sprint', 'Run on without shooting and you speed up.', () => { for (const [x, y] of [[-20, -9], [-24, 0], [-20, 9]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14, y); tube(4, '#ffffff'); } g.save(); g.translate(10, 4); g.scale(1.3, 1.3); boot(); g.restore(); }],
@@ -9951,6 +10264,8 @@ const MOODS = [['cosy', 'Cosy', 3, 0, 'ffa'], ['party', 'Party', 5, 1, 'ffa'], [
 function markMatch() {
   const now = MOODS.find((m) => m[2] === setup.bots && m[3] === setup.skill && m[4] === setup.mode), bots = setup.bots || (setup.n === 1 ? 1 : 0), race = MAPS[setup.map].race;
   chips($('o-mood'), MOODS.map((m) => [m[0], m[1]]), now ? now[0] : '', (id) => { const m = MOODS.find((q) => q[0] === id); Object.assign(setup, { bots: m[2], skill: m[3], mode: m[4] }); keep(); buildMatch(); });
+  $('matchSum').textContent = [now && now[1], setup.n > 1 && setup.n + ' players', bots ? bots + (bots === 1 ? ' rival' : ' rivals') : 'No rivals'].filter(Boolean).join(' · ');
+  $('matchBtn').setAttribute('aria-label', 'Level and match: ' + levelName(setup.map) + ', ' + $('matchSum').textContent);
   $('matchSay').textContent = (setup.mode === 'team' ? 'Pink team against Blue team' : 'Everybody for themselves') + (bots ? ', with ' + bots + ' ' + SKILLS[setup.skill].name.toLowerCase() + (bots === 1 ? ' rival' : ' rivals') : ', no computer rivals')
     + '. ' + (race ? 'First over the line wins' : MAPS[setup.map].dig ? 'Whoever digs up the most sweeties in four and a half minutes wins' : 'First to ' + (setup.mode === 'team' ? 25 : 15) + ' pops wins') + (setup.party ? ', then everybody picks an accessory.' : '.');
 }
@@ -10173,7 +10488,7 @@ function ageBits(dt) {
   bits = bits.filter((b) => b.t < b.life);
   for (const p of map.pinatas) p.sway = Math.max(0, p.sway - dt * 1.6);
   wobbleSeal(dt);
-  if (map.race) { moveRaceShots(dt); raceClock(); } else if (map.dig) digLooks(dt); else { moveTools(dt); moveLevel(dt); }
+  if (map.race) { moveRaceShots(dt); raceClock(); } else if (map.dig) digLooks(dt); else { moveTools(dt); moveLevel(dt); moveRags(dt); }
   moveCoins(dt);
   runHerald(dt);
   for (const f of feed) f.t += dt;
@@ -10185,6 +10500,7 @@ function ageBits(dt) {
 function draw(now) {
   g = main; frameNo++;
   if (mode === 'menu') {
+    menuPad(now);
     // On a slow device the background behind the menu, which only drifts, is painted every other frame
     const back = redraw || quality === 0 || frameNo % 2 === 0;
     redraw = false;
@@ -10450,7 +10766,7 @@ function sendWorld() {
 function packFighter(f) {
   const q = Math.round, h = f.hook;
   return [f.nid, q(f.x), q(f.y), q(f.vx), q(f.vy), q(f.aim * 1000), Math.ceil(f.hp),
-    (f.on ? 1 : 0) + (f.jet ? 2 : 0) + (f.dry ? 4 : 0) + (f.blaze > 0 ? 8 : 0) + (f.cur ? 16 : 0) + (f.gad === 1 ? 32 : 0) + (f.fling > 0 ? 64 : 0) + (f.safe ? 128 : 0) + (f.slide ? 256 : 0),
+    (f.on ? 1 : 0) + (f.jet ? 2 : 0) + (f.dry ? 4 : 0) + (f.blaze > 0 ? 8 : 0) + (f.cur ? 16 : 0) + (f.gad === 1 ? 32 : 0) + (f.fling > 0 ? 64 : 0) + (f.safe ? 128 : 0) + (f.slide ? 256 : 0) + (f.flat ? 512 : 0),
     GUNS.indexOf(f.guns[0].w), GUNS.indexOf(f.guns[1].w), unit(f).ammo, q(f.load * 100), q(f.fuel * 100), f.nades, f.hearts,
     Math.ceil(f.rush * 10), Math.ceil(f.dead * 10), Math.ceil(f.shield * 10), f.score, f.falls, f.crowns,
     f.mount ? map.turrets.indexOf(f.mount) : -1, q(f.low * 10), Math.ceil(f.burn * 10), q(f.spin * 10), h ? (h.on ? 2 : 1) : 0, h ? q(h.x) : 0, h ? q(h.y) : 0,
@@ -10509,7 +10825,7 @@ function enterWorld(d) {
     for (const v of views) v.race = null;
     if (m.dig) freshPit(Number.isInteger(d.sd) ? d.sd : 1);
     thumbs(); clock = 0; loot = 0; freshCoins(); ending = -1; breakT = 0; teamScore = [0, 0];
-    shots = []; items = []; bits = []; nums = []; feed = [];
+    shots = []; items = []; bits = []; nums = []; feed = []; rags = [];
     for (const t of map.turrets) t.user = null;
     freshToys(); seal = null;
     if (Array.isArray(d.c)) for (const p of d.c.slice(0, MOST_PITS)) if (Array.isArray(p) && p.length === 4 && p.every(Number.isFinite)) carve(p[0], p[1], clamp(p[2], 8, 80), clamp(p[3], 0, 100));
@@ -10587,7 +10903,7 @@ function unpackFighter(f, a) {
   if (was && f.dead <= 0) { f.an = newAnim(); f.slayer = null; f.pains = []; f.sting = 0; f.took = []; }
   if (was || Math.hypot(f.tx - f.x, f.ty - f.y) > 240) { f.x = f.tx; f.y = f.ty; }
   if (f.human !== 0) f.aim = a[5] / 1000; // your own aim is already right here
-  f.hp = a[6]; f.on = !!(b & 1); f.jet = !!(b & 2); f.dry = !!(b & 4);
+  f.hp = a[6]; f.on = !!(b & 1); f.jet = !!(b & 2); f.dry = !!(b & 4); f.flat = !!(b & 512);
   if (f.on && air) f.an.sqv += 3;
   if ((b & 8) && f.blaze <= 0) sfx.blaze(f.x, f.y);
   f.blaze = b & 8 ? 0.3 : 0; f.gad = b & 32 ? 1 : 0; f.fling = b & 64 ? 1 : 0;
@@ -10752,8 +11068,8 @@ function openLink() {
 }
 
 say(HINT);
-chips($('tabs'), PAGES, 'you', showPage);
-buildWho(); buildMatch(); buildCam(); buildMix(); buildTal(); buildGuns(); buildGrid(); buildDress(); buildTiles(); buildHeroes(); buildHelp(); showPage('you');
+$('matchBtn').addEventListener('click', () => { audio(); sfx.click(); showPage(page === 'match' ? 'you' : 'match'); });
+buildWho(); buildMatch(); buildCam(); buildMix(); buildTal(); buildGuns(); buildGrid(); buildDress(); buildTiles(); buildHeroes(); if (load('heroes', false)) showHeroes(true); buildHelp(); showPage('you');
 playTheme(); soundLabel(); thumbs(); markPurse();
 firstQuality(); resize();
 requestAnimationFrame(frame);
