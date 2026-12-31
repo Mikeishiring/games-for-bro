@@ -32,6 +32,16 @@ Everything is in `index.html`.
   shoot, throw or slam (`safe`, a pink bubble with hearts); after that the bubble lasts one more second.
   Everybody runs and flies 25% faster than in the first versions (`SWIFT`).
 - **Sprint:** running on for half a second without shooting builds up to 20% more speed (`f.dash`). Fast landings end in a roll.
+- **Momentum first (Mike's movement overhaul, `updateFighter`):** the base is classic jetpack-shooter momentum, with modern parkour on top. Keep both.
+  - *Ground:* speed builds up (about 0.3 seconds to a run, the sprint comes on top) and turning round is a short skid. Not instant.
+  - *Air:* little steering (turning round takes about 0.9 seconds, 0.6 with the jets on), and speed above a run is kept in the air. The jump or flight you chose carries you.
+  - *Jet boots are thrust, not a lift:* the climb builds up over about 0.9 seconds to a bit more than before, brakes a fall harder, and pushes sideways when a direction is held.
+    One tank still reaches the same height.
+  - *Parkour:* a jump pressed just before landing still comes (`jbuf`); letting go early makes a short hop (`hop`, people only); flying or falling against a ledge no higher
+    than your head while pushing towards it vaults you up and over with most of your speed (`vaultT`, `wallTop`); leaning into a wall slides down it slowly; wall kicks in a
+    row get faster and higher (`kicks`, up to four); a hop out of a slide adds 6% speed, so slide hops chain; jumping away from where you aim is a backflip, higher and longer.
+  - Measured in a hidden browser, not played by people yet: listen for "too floaty" or "too heavy" and tune the numbers in `pull` and the jet thrust.
+  - Not built: lying down (prone) and a dive roll.
 - **Momentum:** speed won from a slide, dive, swing, slash or shot is kept until you steer against it (`with2`, `keepUp` in `updateFighter`).
   - *Slide:* down while running fast. A push at the start, little friction, downhill speeds up, uphill slows. Jumping out keeps the speed.
   - *Dive and swoop:* holding down in the air falls faster; flying plus a direction out of a fast fall turns it into forward speed.
@@ -243,7 +253,9 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
   mouse on it to look, click or H to keep it open. The controls come first, for one way of playing at a time, as little key caps (`BUTTONS`, `keyCaps`); accessories, the arena, tricks, treats, weapons and
   toys are folded away below (`buildHelp`). Offline the game waits while it is open. Keep it up to date with every new thing.
 - **Camera:** hugs the fighter, who stands a little below the middle. The ground is only a strip along the bottom (`strip`: 16% of the height, 25% on touch screens
-  because of the thumbs), never half the screen. It leans towards the crosshair (not for small moves near the middle), the stick or the auto-aimed rival, runs gently
+  because of the thumbs), never half the screen. **With a mouse the view belongs to the crosshair** (`byMouse`): it follows it in a straight line with no dead middle (crosshair at the edge
+  of the screen puts the fighter near the other edge), the size never changes, nothing runs ahead, shoves or dips, and the crosshair can pull the view down past the strip of
+  ground. So what is under the crosshair stays under it. Do not add zoom or sway back for mouse players. With thumbs, a stick or automatic aim it still leans towards the stick or the auto-aimed rival, runs gently
   ahead of movement, dips on hard landings, gets a shove from recoil, and zooms out at speed, with snipers and for a rival just out of view. Shake is a smooth
   rumble. Close, Normal or Wide and shake on or off are on the pause card. See `aimCamera`.
 
@@ -372,9 +384,9 @@ short text (`fitText`, `readFit`), and friends in a room see it. New things go a
   (`DIG_KEYS`). Bonk is the melee button. Touch has only Bonk as a button.
 - **Melee:** V, player 2 K, controller right bumper, touch Melee. **Slide:** down while running fast.
 - **Silly loot:** down beside it, or X (player 2: B, controller: left stick click, touch: the Wear it button).
-- **Keyboard and mouse:** A D move, hold W or Space to fly, S drop, duck or use a cannon, mouse aims and shoots, right click
-  or G uses the gadget, T takes the next one, Q / E / wheel swap, R reload, Ctrl or C slam, H help. F shoots with automatic aim, so no mouse is
-  needed. Alone, the arrows with period, slash and comma also work. P or Esc pauses.
+- **Keyboard and mouse:** A D move, hold W, Space or the right mouse button to fly, S drop, duck or use a cannon, mouse aims and shoots, G or a middle click
+  uses the gadget, T takes the next one, Q / E / wheel swap, R reload, Ctrl or C slam, H help. F shoots with automatic aim, so no mouse is
+  needed. Once the mouse has moved, the aim is always the crosshair, however long it rests; pressing F hands it back to automatic aim (`mouse.live`). Alone, the arrows with period, slash and comma also work. P or Esc pauses.
 - Ctrl with W closes a browser page, so the page asks first when Ctrl was pressed just before. C does the same slam without that.
 - **Player 2:** arrows, period or Enter shoots, slash uses the gadget, N takes the next one, comma swap, M reload, right Ctrl or L slam.
 - **Controllers:** left stick, right stick aims, right trigger shoots, A or left trigger flies, B uses the gadget, left bumper slam,
@@ -507,6 +519,7 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
   A reload bar with the time left next to your fighter. A global narrator for multi pops and streaks, in the spirit of arena shooters.
   Later: every pop pays a lasting currency (candy coins) for a slot machine on the main menu.
 - Cool Piss Guy小便: a cartoon sitcom dad emote (built as Sofa Dad).
+- Mike (the host), built by hand: movement and camera closer to the classic 2D jetpack shooter, then improved with modern parkour. See "Momentum first" and "Camera".
 
 ## Ideas for later
 

@@ -2631,7 +2631,7 @@ function startMatch() {
   tuneSeed += roundNo * 3 + 1; // so a new match never opens with the band that just played
   fighters = []; roundNo = 1;
   roster();
-  keys.clear(); clearTouch(); mouse.fire = false;
+  keys.clear(); clearTouch(); mouse.fire = mouse.fly = false;
   layout();
   beginRound();
   setMode('play');
@@ -2710,7 +2710,7 @@ function setMode(m) {
   showHelp(false);
   thumbs(); soundLabel(); ambience();
   if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
-  if (m !== 'play') { keys.clear(); clearTouch(); mouse.fire = false; stage.style.cursor = ''; }
+  if (m !== 'play') { keys.clear(); clearTouch(); mouse.fire = mouse.fly = false; stage.style.cursor = ''; }
   $('roomBox').hidden = !net.on; $('localBox').hidden = net.on; $('restartBtn').hidden = !hosting();
   $('pauseTitle').textContent = net.on ? 'Room ' + net.code : 'Paused';
   $('quitBtn').textContent = net.on ? 'Leave the room' : 'Back to menu';
@@ -4390,7 +4390,7 @@ function moveFighter(f, dt, drop) {
       if (f.y - FH / 2 < (t + b) / 2) { f.y = t; f.vy = Math.min(0, f.vy); } else { f.y = b + FH + 0.5; f.vy = Math.max(0, f.vy); }
       continue;
     }
-    if (!f.on && Math.abs(f.vx) > 60) { f.wallT = 0.16; f.wallD = Math.sign(f.vx); } // something to kick off from
+    if (!f.on && Math.abs(f.vx) > 20) { f.wallT = 0.16; f.wallD = Math.sign(f.vx); f.wallV = f.vx; f.wallTop = t; } // something to kick off from, slide down or vault over
     nx = f.x; f.vx = 0;
   }
   f.x = nx;
@@ -4635,7 +4635,9 @@ function updateFighter(f, dt) {
       // Speed won from a swing, a slide, a dive or a shot is kept, unless they steer against it. Turning round on the ground bites harder than starting.
       const with2 = want * f.vx > 0 && Math.abs(f.vx) > Math.abs(want), against = want * f.vx < 0;
       const keepUp = (f.fling > 0 || f.zip > 0 || f.trap > 0) && !f.on && (Math.abs(f.vx) > speed || !want) && want * f.vx >= 0;
-      const pull = (f.on ? (f.skate > 0 && !against ? 480 : duck ? 2400 : against ? 3100 : with2 ? 420 : want ? 2400 : 1800) : keepUp ? 130 : with2 ? 150 : (against ? 1700 : i.mx ? 1400 : 200) * (hasPart(f, 'tail') ? 1.3 : 1)) * SWIFT;
+      // On the ground speed builds up (about 0.3 seconds to a run) and turning round is a short skid. In the air there is little
+      // steering, so the jump or flight you chose carries you; the jet boots push sideways and add most of what steering there is.
+      const pull = (f.on ? (f.skate > 0 && !against ? 480 : duck ? 2400 : against ? 1900 : with2 ? 420 : want ? 950 : 1500) : keepUp ? 130 : with2 ? 25 : ((against ? 520 : i.mx ? 480 : 60) + (jetting ? 420 * Math.abs(i.mx) : 0)) * (hasPart(f, 'tail') ? 1.3 : 1)) * SWIFT;
       f.vx += clamp(want - f.vx, -pull * dt, pull * dt);
     }
   }
@@ -4644,17 +4646,27 @@ function updateFighter(f, dt) {
   // tap: jump was pressed just now, not held. The edge of a floor still counts for a tenth of a second (coy).
   const tap = i.up && !f.wasUp;
   f.wasUp = i.up;
+  // jbuf: a jump pressed a moment before landing still comes. kicks: wall kicks in a row since the last floor.
+  f.jbuf = tap ? 0.12 : Math.max(0, (f.jbuf || 0) - dt);
+  if (f.on) f.kicks = 0;
   if (f.on) { f.coy = 0.1; f.hops = hasPart(f, 'frog') ? 1 : 0; } else if (f.hook || f.inLift) f.hops = hasPart(f, 'frog') ? 1 : 0;
   if (f.pole) climb(f, i, dt);
-  else if (i.up && (f.on || (tap && f.coy > 0 && f.vy >= 0 && !hanging && !diving))) {
+  else if ((i.up || f.jbuf > 0) && (f.on || (tap && f.coy > 0 && f.vy >= 0 && !hanging && !diving))) {
     // A jump at speed goes higher, and one off the top of a slope higher still. Tapped right after a slam it is a stomp jump, twice as high.
     const stomp = f.stomp > 0 && tap;
     f.vy = ((booted ? -620 : -450) - clamp((Math.abs(f.vx) - 340) * 0.25, 0, 100)) * (hasPart(f, 'bunny') ? 1.2 : 1) * (owns(f, 'laces') ? 1.1 : 1) + clamp(slope * f.vx * 0.5, -240, 0);
     if (stomp) { f.vy = -940; f.stomp = 0; f.fuel = 1; a.flip = 1; a.flipDir = Math.sign(f.vx) || f.face; if (!f.bot) shout(f, 'Stomp jump!', 15); toolFx(f, 3, f.x, f.y); tell('d', f.nid, 3, Math.round(f.x), Math.round(f.y)); }
+    f.jbuf = 0; f.hop = !stomp && !f.bot; // hop: letting go early makes it a short one
+    if (f.slide) { if (Math.abs(f.vx) < 880) f.vx = Math.sign(f.vx) * Math.min(880, Math.abs(f.vx) * 1.06); f.zip = Math.max(f.zip, 0.3); } // a hop out of a slide adds a little, so slide hops chain
+    else if (tap && !stomp && !f.free && Math.abs(i.mx) > 0.5 && i.mx * Math.cos(f.aim) < -0.3) {
+      // Backflip: jumping away from where you aim is a higher, longer leap
+      f.vy *= 1.22; f.vx = Math.sign(i.mx) * Math.max(Math.abs(f.vx), speed * 1.2); f.zip = Math.max(f.zip, 0.45); a.flip = 1; a.flipDir = Math.sign(i.mx);
+    }
     f.on = false; f.coy = 0; f.slide = 0; f.jumpT = 0.16; a.sqv -= stomp ? 8 : 4; dust(f.x, f.y, 3, 70, 7); chime(f, 'jump');
   } else if (tap && !f.on && f.wallT > 0 && !hanging && !diving && !f.mount && f.trap <= 0) {
     // Kicking off a wall
-    f.vx = -f.wallD * 500; f.vy = Math.min(f.vy, -540); f.zip = Math.max(f.zip, 0.4); f.wallT = 0; f.jumpT = 0.18; f.fuel = Math.min(1, f.fuel + 0.15); a.sqv -= 6; a.flip = 1; a.flipDir = -f.wallD;
+    const n = Math.min(4, f.kicks || 0); f.kicks = n + 1; // every kick in a row is a little faster and higher
+    f.vx = -f.wallD * (500 + 45 * n); f.vy = Math.min(f.vy, -540 - 20 * n); f.hop = false; f.zip = Math.max(f.zip, 0.4); f.wallT = 0; f.jumpT = 0.18; f.fuel = Math.min(1, f.fuel + 0.15); a.sqv -= 6; a.flip = 1; a.flipDir = -f.wallD;
     for (let n = 0; n < 5; n++) dust(f.x + f.wallD * 12, f.y - rand(4, 40), 1, 90, 10);
     chime(f, 'jump');
   } else if (tap && f.hops > 0 && !hanging && !diving && !f.mount && f.trap <= 0) {
@@ -4662,6 +4674,17 @@ function updateFighter(f, dt) {
     for (let n = 0; n < 7; n++) puff(f.x, f.y, pick(['#8fe07f', '#ffffff']), 170, 8, 'dot');
     chime(f, 'jump');
   }
+  if (f.hop) { if (f.on || f.vy >= -160 || f.hook || f.pole || f.jet) f.hop = false; else if (!i.up) f.vy = Math.min(-160, f.vy + 2600 * dt); }
+  // Vault: flying or falling against a ledge that is no higher than your head, and pushing towards it, pops you up and over with most of your speed.
+  if (!f.on && f.wallT > 0 && !(f.vaultT > 0) && i.mx * f.wallD > 0.3 && !hanging && !diving && !f.pole && !f.mount && f.trap <= 0 && f.vy > -430) {
+    const h = f.y - f.wallTop, ax = f.x + f.wallD * (HW + 6);
+    if (h > 14 && h <= 66 && !solidAt(ax, f.wallTop - 8) && !solidAt(ax, f.wallTop - FH)) {
+      f.vy = Math.min(f.vy, -Math.sqrt(2 * 1150 * map.float * (h + 16)));
+      f.vaultT = 0.45; f.vaultV = f.wallD * Math.max(240, Math.abs(f.wallV || 0) * 0.85); f.wallT = 0; f.hop = false; f.jumpT = Math.max(f.jumpT, 0.12);
+      a.sqv -= 4; dust(f.x + f.wallD * 10, f.wallTop, 3, 80, 8); chime(f, 'jump');
+    }
+  }
+  if (f.vaultT > 0) { f.vaultT -= dt; if (f.vx * f.vaultV <= 0 || Math.abs(f.vx) < Math.abs(f.vaultV)) f.vx = f.vaultV; if (f.on) f.vaultT = 0; }
   if (f.dry && (!i.up || f.fuel > 0.35)) f.dry = false;
   if (i.up && !f.on && !f.hook && !diving && !f.pole && f.jumpT <= 0 && !f.dry && (f.fuel > 0 || f.rush > 0)) {
     f.jet = true;
@@ -4674,7 +4697,10 @@ function updateFighter(f, dt) {
       f.zip = 0.4;
       f.vx += clamp(f.wear.dir * 1000 - f.vx, -5200 * dt, 5200 * dt);
       f.vy += clamp(-70 - f.vy, -4200 * dt, 4200 * dt) - 1150 * dt;
-    } else if (f.vy > -rise) f.vy = Math.max(-rise, f.vy - 2700 * dt);
+    } else if (f.vy > -rise * 1.2) {
+      // Thrust, not a lift: a push a bit stronger than the fall, so the climb builds up. Out of a fall it brakes harder.
+      f.vy = Math.max(-rise * 1.2, f.vy - (f.vy > 0 ? 2600 : 1150 * map.float + 650) * dt);
+    }
     if (f.rush <= 0 && !copter) f.fuel = Math.max(0, f.fuel - dt / ((booted ? 2.2 : 1.6) * (knows(f, 'tank') ? 1.35 : 1) * (owns(f, 'scarf') ? 1.18 : 1)));
     if (f.fuel <= 0 && f.rush <= 0) { f.dry = true; chime(f, 'sputter'); }
   } else f.fuel = Math.min(1, f.fuel + dt * (f.on ? 0.9 : 0.28) * (hasPart(f, 'soda') ? 1.35 : 1));
@@ -4685,6 +4711,7 @@ function updateFighter(f, dt) {
     const plunge = i.down && !f.on && !f.hook;
     f.vy = Math.min(plunge ? 1200 : hanging || f.fling > 0 ? TOP_SPEED : 950, f.vy + (hanging ? SWING_G : plunge ? 2000 : f.fizz > 0 ? 260 : 1150 * map.float) * dt);
     if (i.up && f.dry && !hanging && f.vy > 150 && hasPart(f, 'wings')) f.vy = Math.max(150, f.vy - 3600 * dt); // sugar wings: gliding on an empty tank
+    if (f.wallT > 0 && !f.on && !plunge && !hanging && i.mx * f.wallD > 0.3 && f.vy > 150) f.vy = Math.max(150, f.vy - 5200 * dt); // leaning into a wall slides down it slowly
   }
   if (!hanging) f.vx = clamp(f.vx, -1300, 1300);
   if (copter && !i.down && !hanging && !diving && !f.pole && f.fling <= 0) f.vy = Math.min(f.vy, 250); // the propeller lets you down gently
@@ -5031,7 +5058,8 @@ const PULSES = ['swap', 'nade', 'reload', 'tool', 'gear', 'slam', 'melee']; // t
 const GAME_KEYS = new Set(KEYS.flatMap((m) => Object.values(m).flat()));
 const keys = new Set();
 let outWas = false, rosterKey = false, rosterTill = 0, rosterAt = 0, boardBox = null, rosterBox = null; // the big scoreboard: Tab held, or a tap on the little one
-const mouse = { x: 0, y: 0, t: -1e9, fire: false };
+// fly: the right button is held. live: the mouse is what aims (until F, which aims by itself, is used instead).
+const mouse = { x: 0, y: 0, t: -1e9, fire: false, fly: false, live: false };
 let stickL = null, stickR = null, padWas = {};
 const STICK = 46;
 function clearTouch() { stickL = stickR = null; }
@@ -5074,6 +5102,8 @@ function steer(f, now) {
   const keyFire = held(p, 'fire');
   i.fire = keyFire;
   if (p === 0) {
+    if (keyFire && !mouse.fire) mouse.live = false; // F aims by itself from here on, until the mouse moves again
+    if (mouse.fly && !touchMode) i.up = true;
     if (stickL) {
       const x = (stickL.x - stickL.ox) / STICK, y = (stickL.y - stickL.oy) / STICK;
       if (Math.abs(x) > 0.2) i.mx = clamp(x * 1.2, -1, 1);
@@ -5084,11 +5114,11 @@ function steer(f, now) {
       i.fire = true;
       const x = stickR.x - stickR.ox, y = stickR.y - stickR.oy;
       if (Math.hypot(x, y) > 14) { aim = assist(f, Math.atan2(y, x)); look = { x: x / STICK * 0.22, y: y / STICK * 0.22 }; }
-    } else if (mouse.fire || (!keyFire && now - mouse.t < 2500)) {
+    } else if (mouse.fire || (!keyFire && mouse.live && !touchMode)) {
       if (v) {
         aim = Math.atan2(v.cam.y + (mouse.y - v.y) / v.cam.s - (f.y - shoulder(f)), v.cam.x + (mouse.x - v.x) / v.cam.s - f.x);
-        // Small moves of the mouse near the middle leave the view alone, further out it leans more and more
-        const lean = (q) => Math.sign(q) * Math.pow(clamp((Math.abs(q) - 0.06) / 0.44, 0, 1), 1.25) * 0.31;
+        // The view follows the crosshair in a straight line, with no dead middle: at the edge of the screen the fighter is nearly at the other edge.
+        const lean = (q) => clamp(q, -0.5, 0.5) * 0.8;
         look = { x: lean((mouse.x - v.x) / v.w - 0.5), y: lean((mouse.y - v.y) / v.h - 0.5) };
       }
       if (mouse.fire) i.fire = true;
@@ -5143,9 +5173,10 @@ stage.addEventListener('pointerdown', (e) => {
     if (c) { c.f.in[DIG_KEYS[c.n]] = true; return; }
   }
   if (e.pointerType === 'mouse') {
-    mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = performance.now();
+    mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = performance.now(); mouse.live = true;
     if (e.button === 0) mouse.fire = true;
-    else if (e.button === 2 && !map.dig) pulse(0, 'nade');
+    else if (e.button === 2) mouse.fly = true;                 // the right button is the jet boots
+    else if (e.button === 1 && !map.dig) pulse(0, 'nade');     // the middle one the gadget
     return;
   }
   if (!touchMode) { touchMode = true; thumbs(); }
@@ -5158,7 +5189,7 @@ stage.addEventListener('pointermove', (e) => {
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = performance.now();
     // A second mouse button pressed while another is held only shows up here.
     mouse.fire = mode === 'play' && (e.buttons & 1) === 1;
-    if (mode === 'play' && !map.dig && e.button === 2 && (e.buttons & 2)) pulse(0, 'nade');
+    mouse.fly = mode === 'play' && (e.buttons & 2) === 2; mouse.live = true;
     return;
   }
   for (const s of [stickL, stickR]) {
@@ -5169,7 +5200,7 @@ stage.addEventListener('pointermove', (e) => {
   }
 });
 function letGo(e) {
-  if (e.pointerType === 'mouse') { mouse.fire = false; return; }
+  if (e.pointerType === 'mouse') { mouse.fire = mouse.fly = false; return; }
   if (stickL && stickL.id === e.pointerId) stickL = null;
   if (stickR && stickR.id === e.pointerId) stickR = null;
 }
@@ -5243,7 +5274,7 @@ function showHelp(on) {
   helpOpen = on; if (!on) helpPin = false;
   if (on) helpKeys(); else if ($('helpPop').contains(document.activeElement)) document.activeElement.blur();
   $('helpPop').hidden = !on; $('helpBtn').setAttribute('aria-expanded', String(on));
-  if (on) { keys.clear(); clearTouch(); mouse.fire = false; }
+  if (on) { keys.clear(); clearTouch(); mouse.fire = mouse.fly = false; }
 }
 for (const id of ['helpBtn', 'helpPop']) {
   // While playing the mouse has to rest on the i for a moment, so aiming past it never opens the panel
@@ -5303,7 +5334,7 @@ addEventListener('keydown', (e) => {
   } else if (mode === 'menu' && /^Digit[12]$/.test(e.code) && !e.repeat) $('tabs').children[Number(e.code[5]) - 1].click();
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'Tab') rosterKey = false; });
-addEventListener('blur', () => { keys.clear(); rosterKey = false; clearTouch(); mouse.fire = false; });
+addEventListener('blur', () => { keys.clear(); rosterKey = false; clearTouch(); mouse.fire = mouse.fly = false; });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
   // Nobody is looking: nothing keeps humming in a pocket. In a room the sound goes on, because the match does too.
@@ -8427,26 +8458,31 @@ function aimCamera(v, dt) {
     const far = Math.max(Math.abs(o.x - f.x) * c.b / v.w, Math.abs(o.y - f.y) * c.b / v.h);
     if (far > 0.34 && far < 0.75) { crowd = 1; break; }
   }
-  const zoom = alive ? Math.max(0.86, 1.1 - 0.15 * clamp((Math.hypot(f.vx, f.vy) - 450) / 450, 0, 1) - (unit(f).w.far > 1000 ? 0.08 : 0) - 0.06 * crowd + 0.03 * f.low - (map.slick ? 0.06 : 0)) : 1.04;
+  // With a mouse the view is the crosshair's alone: one fixed size, no running ahead, no shove and no dip. So what is under the
+  // crosshair stays under it. Thumbs and sticks cannot look ahead by themselves, so for them the view still does it.
+  const byMouse = views.indexOf(v) === 0 && mouse.live && !touchMode && !f.free;
+  const zoom = !alive ? 1.04 : byMouse ? 1.1 - (map.slick ? 0.06 : 0) : Math.max(0.86, 1.1 - 0.15 * clamp((Math.hypot(f.vx, f.vy) - 450) / 450, 0, 1) - (unit(f).w.far > 1000 ? 0.08 : 0) - 0.06 * crowd + 0.03 * f.low - (map.slick ? 0.06 : 0));
   v.flash = Math.max(0, (v.flash || 0) - dt);
   c.z += (zoom - c.z) * k(zoom < c.z ? 3 : 1.5); c.s = c.b * c.z; // opens up quickly, comes back in slowly
   const w = v.w / c.s, h = v.h / c.s;
-  const lx = alive ? f.look.x * w : 0, ly = alive ? f.look.y * h : 0, mx = alive ? clamp(f.vx * 0.17, -w * 0.15, w * 0.15) : 0, my = alive ? clamp(f.vy * 0.1, -h * 0.12, h * 0.16) : 0;
-  v.lx += (lx - v.lx) * k(9); v.ly += (ly - v.ly) * k(9);
+  const lx = alive ? f.look.x * w : 0, ly = alive ? f.look.y * h : 0, mx = alive && !byMouse ? clamp(f.vx * 0.17, -w * 0.15, w * 0.15) : 0, my = alive && !byMouse ? clamp(f.vy * 0.1, -h * 0.12, h * 0.16) : 0;
+  v.lx += (lx - v.lx) * k(byMouse ? 16 : 9); v.ly += (ly - v.ly) * k(byMouse ? 16 : 9);
   v.mx += (mx - v.mx) * k(3.6); v.my += (my - v.my) * k(4.5); // the lead builds up gently, so quick turns do not swing the view about
   const far2 = map.slick && Math.abs(watch.x - v.fx) > 1500; // through the portal: the view jumps along
   const follow = far2 ? 1 : k(alive ? 18 : 4);
   v.fx += (watch.x - v.fx) * follow; v.fy += (watch.y - 40 - v.fy) * follow;
   v.px -= v.px * k(13); v.py -= v.py * k(13);
-  if (dt && alive && f.on && !v.wasOn && v.wasVy > 420 && !calm && setup.shake) v.bump = Math.min(16, v.wasVy * 0.014);
+  if (byMouse) v.px = v.py = 0;
+  if (dt && alive && !byMouse && f.on && !v.wasOn && v.wasVy > 420 && !calm && setup.shake) v.bump = Math.min(16, v.wasVy * 0.014);
   v.wasOn = f.on; v.wasVy = f.vy; v.bump -= v.bump * k(9);
   // The deepest ground close by: the picture ends a strip below that, so there is air to look at instead of cake
   let deep = groundY(watch.x);
   for (const q of [-0.36, -0.18, 0.18, 0.36]) deep = Math.max(deep, groundY(clamp(watch.x + q * w, 0, WW)));
   v.floor += (deep - v.floor) * (far2 ? 1 : 0) || (deep - v.floor) * k(deep > v.floor ? 9 : 2.5);
-  const strip = touchMode && rules.n === 1 ? 0.25 : 0.16, end = Math.min(v.floor + strip * h, GH + 380), sideX = clamp(v.lx + v.mx, -w * 0.38, w * 0.38), sideY = clamp(v.ly + v.my, -h * 0.34, h * 0.3);
+  const strip = touchMode && rules.n === 1 ? 0.25 : 0.16, end = Math.min(v.floor + strip * h, GH + 380), sideX = clamp(v.lx + v.mx, -w * 0.4, w * 0.4), sideY = clamp(v.ly + v.my, byMouse ? -h * 0.4 : -h * 0.34, byMouse ? h * 0.4 : h * 0.3);
+  const low = Math.min(end + (byMouse ? Math.max(0, v.ly) : 0), GH + 380); // the crosshair may pull the view down past the strip of ground
   c.x = hold(v.fx + sideX - w / 2, w, WW);
-  c.y = Math.max(Math.min(v.fy + sideY - h * 0.58, end - h), Math.min(0, end - h));
+  c.y = Math.max(Math.min(v.fy + sideY - h * 0.58, low - h), Math.min(0, low - h));
   c.y = Math.max(c.y, watch.y + 24 - h) + v.bump; // whatever happens, the feet stay in the picture
 }
 
@@ -8456,7 +8492,7 @@ function meter(x, y, w, h, amount, color) {
   roundBox(x, y, w, h, h / 2); g.fillStyle = '#ffe6f1'; g.fill();
   if (amount > 0.01) { roundBox(x, y, Math.max(h, w * clamp(amount, 0, 1)), h, h / 2); g.fillStyle = color; g.fill(); }
 }
-const usingMouse = () => !touchMode && performance.now() - mouse.t < 2500;
+const usingMouse = () => !touchMode && mouse.live;
 const short = (text, n) => (text.length > n ? text.slice(0, n - 1) + '…' : text);
 // Pink creeping in from the edges: a flash when hurt, a heartbeat when nearly popped.
 function drawSting(v, f, now) {
@@ -9667,9 +9703,9 @@ $('wearBtn').addEventListener('click', () => { if (slot.hat < 0) return; setFit(
 
 // ----- How to play: everything the i explains. The buttons come first, one way of playing at a time; the rest is folded away. -----
 const WAYS = ['', 'Keyboard and mouse', 'Player 2', 'Controller', 'Touch'];
-const BUTTONS = [['Move', 'A D', 'Arrows', 'Left stick', 'Left thumb'], ['Fly', 'W or Space', 'Up', 'A', 'Push up'], ['Duck, drop, use', 'S', 'Down', 'Stick down', 'Pull down'],
+const BUTTONS = [['Move', 'A D', 'Arrows', 'Left stick', 'Left thumb'], ['Fly', 'W, Space or right click', 'Up', 'A', 'Push up'], ['Duck, drop, use', 'S', 'Down', 'Stick down', 'Pull down'],
   ['Aim and shoot', 'Mouse. F aims by itself', 'Period', 'Right stick, right trigger', 'Right thumb'], ['Slash', 'V', 'K', 'Right bumper', 'Melee'], ['Slam down', 'Ctrl or C, in the air', 'Right Ctrl or L', 'Left bumper', 'Slam, in the air'],
-  ['Use your gadget', 'Right click or G', 'Slash', 'B', 'The button with its name'], ['Next gadget', 'T', 'N', 'Back', 'Next gadget'], ['Swap weapon', 'Q or wheel', 'Comma', 'Y', 'Swap'], ['Reload', 'R', 'M', 'X', 'By itself'],
+  ['Use your gadget', 'G or middle click', 'Slash', 'B', 'The button with its name'], ['Next gadget', 'T', 'N', 'Back', 'Next gadget'], ['Swap weapon', 'Q or wheel', 'Comma', 'Y', 'Swap'], ['Reload', 'R', 'M', 'X', 'By itself'],
   ['Silly loot', 'S or X', 'Down or B', 'Stick click', 'Wear it'], ['Pick an accessory', '1, 2 or 3', 'Arrows, then Up', 'Left stick, then A', 'Tap it'], ['Pause', 'P or Esc', 'P or Esc', 'Start', 'The two bars on top'], ['Big scoreboard', 'Hold Tab', 'Hold Tab', 'On a keyboard: hold Tab.', 'Tap the scoreboard'],
   ['Race: run', 'W A S D', 'Arrows', 'Left stick', 'Left thumb'], ['Race: jump, hold to hover', 'Space', 'Enter', 'A', 'Right thumb'], ['Race: dive, shove, shoot', 'C, V, F', 'L, K, Period', 'Left bumper, right bumper, right trigger', 'Dive, Shove, Shoot'],
   ['Dig: dig', 'Push into it, or hold the mouse on it', 'Push into it', 'Push into it', 'Push into it, or right thumb'], ['Dig: spade, elbows, scoop, mole', '1, 2, 3, 4', 'Comma, Slash, M, L', 'Y, B, X, Left bumper', 'Tap the card'], ['Dig: bonk a rival', 'V', 'K', 'Right bumper', 'Bonk']];
