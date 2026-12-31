@@ -209,15 +209,12 @@
   .chip[aria-pressed="true"] { background: #d92c7a; color: #fff; box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.45), 0 3px 8px rgba(130, 20, 85, 0.3); }
   #who { justify-content: center; margin-bottom: 8px; }
   #menuSound { position: absolute; z-index: 1; top: calc(10px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); padding: 6px 14px; font-size: 14px; }
-  /* Making a fighter, all on one page: heroes to start from, a tile for every slot, and one tray with the choices for the open tile. */
-  #heroes { display: flex; gap: 6px; padding: 3px 3px 6px; overflow-x: auto; touch-action: pan-x pan-y; }
-  .hero { flex: 1 0 78px; padding: 4px 4px 8px; border-radius: 16px; background: #f0e4ff; font-size: 13px; font-weight: 800; line-height: 1.15; transition: transform 0.12s; }
-  .hero canvas { display: block; width: 100%; max-width: 104px; height: auto; margin: 0 auto; pointer-events: none; }
+  /* Making a fighter, all on one page: a tile for every kind of thing, heroes first, and one tray with the choices for the open tile. */
+  #heroes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 1px; }
+  .hero { padding: 4px 6px 9px; border-radius: 16px; font-weight: 800; line-height: 1.15; transition: transform 0.12s; }
+  .hero canvas { display: block; width: 100%; max-width: 170px; height: auto; margin: 0 auto; pointer-events: none; }
   .hero:hover, .tile:hover { transform: translateY(-2px); }
   .hero[aria-pressed="true"] { background: #7a2fa8; color: #fff; }
-  .slots { margin-top: 10px; }
-  .slots h3 small { margin-left: 4px; font-size: 13px; font-weight: 600; }
-  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .tile { position: relative; padding: 4px 4px 8px; border-radius: 16px; background: #ffe6f1; font-size: 14px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; transition: transform 0.12s; }
   .tile canvas { display: block; width: 100%; max-width: 112px; height: auto; margin: 0 auto; pointer-events: none; }
   .tile small { display: block; margin-top: 1px; font-size: 12px; font-weight: 600; }
@@ -263,34 +260,30 @@
   .guns h4 span { margin-right: 6px; letter-spacing: 0.05em; }
   .guns h4 small { font-size: 12px; font-weight: 600; }
   .guns button small.role { margin-top: 2px; }
-  /* The Fighter screen: the twelve slots are a rail of pictures that stays with the fighter, and one picker that never moves. What a
-     choice is and does is said once, under the fighter, not on every card. */
+  /* The Fighter screen: five tiles in a rail that stays with the fighter, and one picker that never moves. A tile with more than one thing
+     in it has little tabs on top of the picker. What a choice is and does is said once, under the fighter, not on every card. */
   .look { flex-wrap: wrap; }
-  #rail { flex: 1 0 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 3px 0; }
-  #rail[hidden] { display: none; }
-  #rail .slots, #rail .tiles { display: contents; }
-  .tile { padding: 2px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1.5px #f6d3e3; font-size: 0; transition: transform 0.12s, box-shadow 0.12s, background 0.12s; }
-  .tile small { display: none; }
+  #rail { flex: 1 0 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 3px 0; }
+  .tile { padding: 2px 1px 5px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1.5px #f6d3e3; font-size: 11px; font-weight: 700; line-height: 1.15; overflow-wrap: normal; transition: transform 0.12s, box-shadow 0.12s, background 0.12s; }
   .tile canvas { max-width: none; }
   .tile:active { transform: scale(0.94); }
   .tile[aria-expanded="true"] { background: #ffe6f1; color: inherit; box-shadow: inset 0 0 0 3px #d92c7a; }
   .tile.kept::after { content: ""; top: 3px; right: 3px; width: 9px; height: 9px; padding: 0; border-radius: 50%; background: #ffc21f; box-shadow: 0 0 0 2px #fff; }
-  #heroes { margin: 0 0 6px; animation: pickin 0.16s ease-out; }
-  #heroes[hidden], #hint:empty { display: none; }
+  #hint:empty { display: none; }
   .quick { margin-left: auto; display: flex; align-items: center; gap: 6px; }
   .trayhead .quick .chip { margin-left: 0; display: flex; align-items: center; gap: 5px; }
   #mixBtn canvas { width: 24px; height: 20px; margin: -3px 0 -3px -4px; pointer-events: none; }
-  #heroBtn::after { content: ""; width: 6px; height: 6px; margin: 0 1px 3px 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 0.15s; }
-  #heroBtn[aria-expanded="true"] { background: #f0e4ff; box-shadow: inset 0 0 0 1.5px #b993e6; }
-  #heroBtn[aria-expanded="true"]::after { transform: rotate(-135deg); margin-bottom: -3px; }
   @media (max-width: 479px) { #mixBtn span { display: none; } #mixBtn canvas { margin: -3px -3px; } }
-  /* Where every slot has its word under it, the heading would say it twice */
-  @media (min-width: 720px) and (min-height: 700px) { #trayName { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .trayhead { min-height: 27px; } }
-  .hero { background: #fff; box-shadow: inset 0 0 0 1.5px #e9dcf7; font-size: 12px; }
+  .hero { background: #fff; box-shadow: inset 0 0 0 1.5px #e9dcf7; font-size: 14px; }
+  .hero small { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; line-height: 1.2; }
+  @media (max-width: 479px) { .hero { font-size: 12px; } .hero small { display: none; } }
   #tray { margin-top: 6px; padding: 0; border: 0; border-radius: 0; background: none; }
   .trayhead { justify-content: flex-start; gap: 8px; margin: 0 2px 6px; font-size: 17px; }
   .trayhead .chip { margin-left: auto; min-height: 0; padding: 5px 12px; background: none; box-shadow: inset 0 0 0 1.5px #f0b6d2; font-size: 12px; }
   .trayhead .chip[aria-pressed="true"] { background: #ffe27a; color: var(--ink); box-shadow: none; }
+  #trayName:empty { display: none; }
+  #subTabs .chip { margin-left: 0; min-height: 36px; padding: 6px 13px; font-size: 14px; }
+  #subTabs .chip[aria-pressed="true"] { background: #d92c7a; color: #fff; }
   #trayBody .panel:not([hidden]) { animation: pickin 0.16s ease-out; }
   @keyframes pickin { from { opacity: 0; transform: translateY(5px); } }
   #partSay { font-size: 13px; font-weight: 600; }
@@ -303,7 +296,7 @@
   #tray .guns button[aria-pressed="true"] { background: #ffe6f1; box-shadow: inset 0 0 0 3px #d92c7a; }
   #tray .guns button.locked { background: #f6efff; }
   @media (hover: hover) and (pointer: fine) { #tray .guns button:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1.5px #e58ab5; } #tray .guns button[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 3px #d92c7a; } }
-  @media (max-width: 719px) { #rail .tile { min-height: 42px; display: flex; align-items: center; } }
+  @media (min-width: 720px) { #tray .guns.parts { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } #tray .guns.parts button small { display: block; font-size: 12px; } }
   @media (max-width: 479px) { #pvSay span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; } }
   @media (min-width: 720px) {
     /* One screen: nothing but the picker scrolls */
@@ -313,20 +306,19 @@
     .look { position: static; flex-wrap: nowrap; min-height: 0; overflow: hidden; gap: 6px; padding-bottom: 6px; }
     #preview { width: min(212px, 26vh); height: min(212px, 26vh); }
     #pvSay { min-height: 3.5em; }
-    #rail { flex: none; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 3px; }
+    #rail { flex: none; width: 100%; padding: 3px; }
     .side { display: flex; flex-direction: column; min-height: 0; padding-bottom: 0; }
     #p-you, #tray { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     #p-you[hidden], #p-match[hidden] { display: none; }
     #trayBody { flex: 1; min-height: 0; overflow-y: auto; }
     #p-match { flex: 1; min-height: 0; overflow-y: auto; }
   }
-  @media (min-width: 720px) and (max-height: 640px) { #rail { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
   /* Wide screens: the fighter is as big as the height allows, the arrows sit beside the name of what they change, and every slot says what it is */
   @media (min-width: 720px) {
     .sheet { grid-template-columns: clamp(260px, 32%, 360px) minmax(0, 1fr); }
     .look { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; grid-template-areas: "pic pic pic" "prev say next" "stats stats stats" "rail rail rail"; align-content: start; align-items: center; justify-items: center; gap: 6px 4px; }
     .doll, .tell { display: contents; }
-    #preview { grid-area: pic; width: clamp(120px, calc(100vh - 552px), 100%); height: auto; aspect-ratio: 1; margin: 0; }
+    #preview { grid-area: pic; width: clamp(120px, calc(100vh - 400px), 100%); height: auto; aspect-ratio: 1; margin: 0; }
     #pvPrev { grid-area: prev; } #pvNext { grid-area: next; }
     .look .flip { width: 40px; height: 40px; font-size: 26px; }
     #pvSay { grid-area: say; width: 100%; min-height: 3.6em; text-align: center; }
@@ -335,8 +327,7 @@
     #rail { grid-area: rail; }
     #title { height: clamp(64px, 16vh, 190px); }
   }
-  @media (min-width: 720px) and (min-height: 700px) { #rail .tile { padding: 2px 2px 4px; font-size: 11px; font-weight: 700; line-height: 1.1; } }
-  @media (min-width: 720px) and (max-height: 640px) { #preview { width: clamp(110px, calc(100vh - 420px), 100%); } }
+  @media (min-width: 720px) and (max-height: 640px) { #preview { width: clamp(100px, calc(100vh - 385px), 100%); } }
   .tile:focus-visible, #matchBtn:focus-visible, #tray .guns button:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
   /* The talent tree: three branches beside each other, or below each other on a phone. */
   .tree { display: grid; grid-template-columns: repeat(auto-fit, minmax(186px, 1fr)); gap: 10px; }
@@ -424,7 +415,6 @@
     #p-you, #tray { flex: 1; min-height: 0; display: flex; flex-direction: column; }
     #p-you[hidden], #p-match[hidden] { display: none; }
     #trayBody, #p-match { flex: 1; min-height: 0; overflow-y: auto; }
-    #heroes { flex: none; }
     .go { position: static; flex: none; }
   }
   @media (max-width: 479px) { #pvSay b { padding-right: 0; } }
@@ -464,21 +454,17 @@
         <p id="pvSay" aria-live="polite"><b></b><span></span></p>
         <div id="pvStats"></div>
       </div>
-      <div id="rail">
-        <section class="slots"><h3 class="sr">Look</h3><div id="t-look" class="tiles"></div></section>
-        <section class="slots"><h3 class="sr">Body parts</h3><div id="t-parts" class="tiles"></div></section>
-        <section class="slots"><h3 class="sr">Loadout</h3><div id="t-kit" class="tiles"></div></section>
-      </div>
+      <div id="rail" role="group" aria-label="Your fighter"></div>
     </div>
     <div class="side">
       <div id="who" class="row" role="group" aria-label="Which player to dress up" hidden></div>
 
       <div id="p-you">
       <div id="tray">
-      <div class="trayhead"><b id="trayName"></b><small id="partSay" aria-live="polite" hidden></small><span class="quick"><button id="lockBtn" class="chip" type="button" aria-pressed="false" hidden>Keep</button><button id="mixBtn" class="chip" type="button" aria-label="Surprise me"><canvas width="150" height="126"></canvas><span>Surprise me</span></button><button id="heroBtn" class="chip" type="button" aria-expanded="false" aria-controls="heroes">Heroes</button></span></div>
-      <div id="heroes" role="group" aria-label="Ready-made heroes" hidden></div>
+      <div class="trayhead"><b id="trayName"></b><div id="subTabs" class="row" role="group" aria-label="What to change" hidden></div><small id="partSay" aria-live="polite" hidden></small><span class="quick"><button id="lockBtn" class="chip" type="button" aria-pressed="false" hidden>Keep</button><button id="mixBtn" class="chip" type="button" aria-label="Surprise me"><canvas width="150" height="126"></canvas><span>Surprise me</span></button></span></div>
       <div id="trayBody">
-      <div id="p-emote" class="panel">
+      <div id="p-hero" class="panel"><div id="heroes" role="group" aria-label="Ready-made heroes"></div></div>
+      <div id="p-emote" class="panel" hidden>
         <div id="grid" role="group" aria-label="Choose your emote"></div>
         <button id="removeBtn" type="button" hidden>Remove this emote</button>
         <label class="field">Your name in the game<input id="meIn" type="text" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Empty: your emote's name"></label>
@@ -510,7 +496,7 @@
         <div id="arenas" class="arenas" role="group" aria-label="Level"></div>
         <div id="o-mood" class="row" role="group" aria-label="Kind of match"></div>
         <p id="matchSay" class="note" aria-live="polite"></p>
-        <details id="custom"><summary>Custom</summary>
+        <details id="custom"><summary>Players on this screen, rivals and more</summary>
         <div class="rules">
           <h3>Players on this screen</h3><div><div id="o-n" class="row"></div><p id="padHelp" class="note" hidden></p></div>
           <h3>Computer rivals</h3><div id="o-bots" class="row"></div>
@@ -594,18 +580,18 @@
       <button id="soundBtn" class="soft" type="button">Sound: on</button>
       <button id="quitBtn" class="soft" type="button">Back to menu</button>
     </div>
-    <details class="more"><summary>Coin goals</summary><div id="goalNow" class="stack"></div></details>
-    <details id="bagBox" class="more"><summary id="bagSum">Your accessories</summary><div id="bagList" class="fine"></div></details>
+    <details class="more"><summary id="bagSum">Goals and accessories</summary>
+      <h3>Coin goals</h3><div id="goalNow" class="stack"></div>
+      <div id="bagBox"><h3>Your accessories</h3><div id="bagList" class="fine"></div></div>
+    </details>
     <details id="localBox" class="more"><summary>Players on this screen</summary>
       <div id="joinRow" class="row" role="group" aria-label="Players on this screen"></div>
       <p id="joinHelp" class="note">Players 1 and 2 can share a keyboard. Players 3 and 4 need controllers.</p>
     </details>
-    <details class="more"><summary>Sound levels</summary>
+    <details class="more"><summary>Settings</summary>
       <h3>Weapons and effects</h3><div id="o-fx" class="row"></div>
       <h3>Voices and narrator</h3><div id="o-talk" class="row"></div>
       <h3>Music</h3><div id="o-band" class="row"></div>
-    </details>
-    <details class="more"><summary>Camera, picture and touch</summary>
       <h3>Touch buttons</h3><div id="o-thumb" class="row"></div>
       <h3>How close?</h3><div id="o-cam" class="row"></div>
       <h3>Screen shake</h3><div id="o-shake" class="row"></div>
@@ -1900,7 +1886,7 @@ const SKILLS = [
   { name: 'Savage', err: 0.05, turn: 10, react: 0.2, lead: 1, dmg: 1 },
 ];
 // stay: every round on the same arena. cam: how close the view is, see CAM_SIZES. shake: whether bangs move the view.
-const setup = { lv: 1, n: 1, bots: 5, skill: 0, mode: 'ffa', party: true, map: 0, stay: false, cam: 1, shake: true, pic: 0, fps: false, thumb: false, players: [] }; // thumb: bigger touch buttons. // pic: 0 the game finds its own pace, 1 always the best picture, 2 always the fastest
+const setup = { lv: 1, n: 1, bots: 3, skill: 0, mode: 'ffa', party: true, map: 0, stay: false, cam: 1, shake: true, pic: 0, fps: false, thumb: false, players: [] }; // thumb: bigger touch buttons. // pic: 0 the game finds its own pace, 1 always the best picture, 2 always the fastest
 // The room this device is in, if any. See "Online play" further down.
 const net = { on: false, ready: false, ws: null, code: '', id: 0, host: 0, peers: new Map(), mode: 'ffa', bots: 0, skill: 0,
   ev: [], cnt: [0, 0, 0, 0, 0, 0, 0], sendT: 0, heard: 0, wait: 0, back: '', ticker: null, next: null }; // next: the arena after this one, as the host says
@@ -1938,7 +1924,7 @@ const rules = {
       fit: fitText(readFit(/p/.test(p.fit) && p.fit ? p.fit : String(p.fit || '0.0.0').split('.').slice(0, 3).join('.') + '.p' + ['0-3', '1-6', '2-5', '4-7'][i])), // head, outfit, colour and body parts
       tal: readTal(p.tal === undefined ? 787 : p.tal), // the talent tree, a bit of everything to begin with
       tr: readFlair(p.tr, TRAILS), bg: readFlair(p.bg, BURSTS), // jet trail and pop style from the shop
-      lock: Number.isInteger(p.lock) && p.lock > 0 ? p.lock & 4095 : 0, // what Surprise me has to leave alone, a bit for each of TILES
+      lock: Number.isInteger(p.lock) && p.lock > 0 ? p.lock & 4095 : 0, // what Surprise me has to leave alone, see SUBS for the bits
     });
   }
 })();
@@ -2934,7 +2920,7 @@ function fillPause() {
     paint(c.getContext('2d'), 0, 0, 104, 104, () => { g.translate(52, 52); g.scale(2.3, 2.3); extraPic(e); });
     row.append(c, words); bag.appendChild(row);
   }
-  $('bagBox').hidden = !rules.party; $('bagSum').textContent = 'Your accessories (' + n + ')';
+  $('bagBox').hidden = !rules.party; $('bagSum').textContent = rules.party ? 'Goals and accessories' : 'Coin goals';
   if (!n) bag.textContent = 'None yet. You pick one after every level.';
 }
 // The touch buttons. Slam and Wear are only there when they can do something, see toolLabel.
@@ -5694,7 +5680,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault(); flick(e.code === 'ArrowRight' ? 1 : -1);
   } else if (mode === 'menu' && page === 'you' && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
     e.preventDefault(); audio(); sfx.click();
-    openTile(TILES[(TILES.findIndex((t) => t[0] === sub) + (e.code === 'ArrowDown' ? 1 : TILES.length - 1)) % TILES.length][0]);
+    nextSub(e.code === 'ArrowDown' ? 1 : -1);
   } else if (mode === 'menu' && e.code === 'Escape' && page === 'match' && !document.querySelector('.pop:not([hidden])')) { audio(); sfx.click(); showPage('you'); }
   else if (mode === 'menu' && /^Digit[12]$/.test(e.code) && !e.repeat) { audio(); sfx.click(); showPage(e.code === 'Digit2' ? 'match' : 'you'); }
 });
@@ -11579,6 +11565,32 @@ function drawBoard() {
   });
   return y + h;
 }
+// ----- The first match on a device: one thing to try at a time, ticked off by doing it. After the last one it never comes back. -----
+// n: which of LESSONS, t: how long it has been up, did: how long they have been doing it. off: seen before.
+const lesson = { n: 0, t: 0, did: 0, off: load('taught', false) === true };
+// Words for keyboard and mouse, touch and controller, then what counts as doing it. One that is not done makes way by itself after 14 seconds.
+const LESSONS = [
+  [['Move with A and D', 'Left thumb: slide to move', 'Move with the left stick'], (f) => Math.abs(f.in.mx) > 0.3],
+  [['Hold W or Space to fly', 'Left thumb: push up to fly', 'Hold A to fly'], (f) => f.in.up && !f.on],
+  [['Aim with the mouse, hold the button to shoot', 'Right thumb: hold to shoot', 'Right stick aims, right trigger shoots'], (f) => f.in.fire],
+  [['Press G for your gadget', 'Tap the button with the picture of your gadget', 'Press B for your gadget'], (f) => f.in.nade],
+  [['Press S beside glowing things to use them', 'Pull down beside glowing things to use them', 'Stick down beside glowing things to use them'], (f) => f.in.down],
+  [['First to # pops wins. Press H for every button', 'First to # pops wins. The i has the rest', 'First to # pops wins. Press H for every button'], () => lesson.t > 5],
+];
+const lessonOn = () => !lesson.off && rules.n === 1 && !map.race && !map.dig;
+function lessonNow() { return lessonOn() ? LESSONS[lesson.n][0][touchMode ? 1 : padFor(0) && !mouse.live ? 2 : 0].replace('#', String(goal())) : ''; }
+// Called right after the buttons of player 1 have been read, before the game uses them up.
+function learn(f, dt) {
+  if (!lessonOn() || f.dead > 0 || breakT > 0 || ending >= 0) return;
+  lesson.t += dt;
+  const quick = lesson.n === 3 || lesson.n > 4; // a single press is enough
+  if (LESSONS[lesson.n][1](f)) lesson.did += dt;
+  if (lesson.t < 1 && !quick) return; // long enough to be read
+  if (!(quick ? lesson.did > 0 : lesson.did > 0.4) && lesson.t < 14) return;
+  if (lesson.did > 0 && lesson.n < LESSONS.length - 1) sfx.click();
+  lesson.n++; lesson.t = lesson.did = 0;
+  if (lesson.n >= LESSONS.length) { lesson.n = 0; lesson.off = true; save('taught', true); }
+}
 function drawHud(v, f, now) {
   if (map.race) { drawRaceHud(v, f, now); return; }
   if (map.dig) { drawDigHud(v, f, now); return; }
@@ -11765,9 +11777,10 @@ function drawHud(v, f, now) {
   }
   if (net.on && !hosting() && performance.now() - net.heard > 2000) label('Waiting for the host...', mx, v.y + v.h * 0.18, 16, 'center');
   // All the buttons are behind the i in the corner. Here is only a nudge towards it, right at the start.
-  const lost = f.human > 1 && !padFor(f.human);
-  if (ending < 0 && (lost || (f.help > 4 && f.human === 0))) {
-    const touchy = touchMode && rules.n === 1;
+  const lost = f.human > 1 && !padFor(f.human), tip2 = f.human === 0 ? lessonNow() : '', touchy = touchMode && rules.n === 1;
+  if (tip2) {
+    if (f.dead <= 0 && ending < 0 && breakT <= 0) { const size = Math.min(clamp(v.w / 26, 13, 19), v.w * 1.5 / tip2.length); pill(tip2, mx, touchy ? v.y + v.h * 0.6 : v.y + v.h - 46, size * (calm ? 1 : 1 + 0.14 * Math.max(0, 1 - lesson.t * 5)), '#ffffff', '#7a3fd0'); }
+  } else if (ending < 0 && (lost || (f.help > 4 && f.human === 0))) {
     pill(lost ? 'Player ' + (f.human + 1) + ': plug in a controller' : touchy ? 'Thumbs: left moves, right aims. More in the i' : 'All the buttons: the i in the corner, or H', mx, touchy ? v.y + v.h * 0.6 : v.y + v.h - 26, clamp(v.w / 34, 11, 14));
   }
   g.restore();
@@ -12012,17 +12025,19 @@ function chips(box2, list, value, onPick) {
     box2.appendChild(b);
   }
 }
-// Two pages. The first makes a whole fighter: a tile for every slot, always in sight, in the rail (#rail), and one picker (#tray) that
+// Two pages. The first makes a whole fighter: five tiles, always in sight, in the rail (#rail), and one picker (#tray) that
 // shows the choices of the tile you tap and stays where it is. The fighter beside it always shows what you have now.
-// Every slot: its name in the code (sub), the word on the tile, the row it is in, and the panel in the tray. New ones go at the END, setup.lock counts them.
-const TILES = [['emote', 'Emote', 'look', 'emote'], ['head', 'Hat', 'look', 'head'], ['body', 'Outfit', 'look', 'body'], ['color', 'Colour', 'look', 'color'],
-  ['legs', 'Legs', 'parts', 'parts'], ['back', 'Back', 'parts', 'parts'], ['arms', 'Arm', 'parts', 'parts'], ['belly', 'Belly', 'parts', 'parts'],
-  ['mains', 'Weapon', 'kit', 'mains'], ['sides', 'Sidearm', 'kit', 'sides'], ['tool', 'Gadget', 'kit', 'tool'], ['tal', 'Talents', 'kit', 'tal']];
-const PANELS = ['emote', 'head', 'body', 'color', 'parts', 'mains', 'sides', 'tool', 'tal'];
-const slotNow = () => (sub === 'belly' ? 'body' : ['legs', 'back', 'arms'].includes(sub) ? sub : ''); // the place in PARTS that is open, if any
-const slotTile = (slot) => (slot === 'body' ? 'belly' : slot);
-let page = 'you', sub = 'emote', tileWas = 'emote', stale = true, partNews = ''; // sub: the open slot, or 'match' on the Level page. stale: tiles, heroes and bars have to be painted again
-const tileOf = {};
+// Five tiles, no more: a new thing to choose goes into one of them as a tab.
+const TILES = [['hero', 'Heroes'], ['emote', 'Emote'], ['clothes', 'Clothes'], ['weapons', 'Weapons'], ['powers', 'Powers']];
+// What can be open in the picker: its name in the code (sub, the panel is called p- and that name), the tile it is under, the word on its tab,
+// and its bits in setup.lock (1 emote, 2 hat, 4 outfit, 8 colour, 16 to 128 body parts, 256 weapon, 512 sidearm, 1024 gadget, 2048 talents).
+const SUBS = [['hero', 'hero', 'Hero', 0], ['emote', 'emote', 'Emote', 1], ['head', 'clothes', 'Hat', 2], ['body', 'clothes', 'Outfit', 4], ['color', 'clothes', 'Colour', 8],
+  ['mains', 'weapons', 'Main', 256], ['sides', 'weapons', 'Sidearm', 512], ['tool', 'weapons', 'Gadget', 1024], ['parts', 'powers', 'Body parts', 240], ['tal', 'powers', 'Talents', 2048]];
+const subInfo = (id) => SUBS.find((s) => s[0] === id);
+let page = 'you', sub = 'hero', subWas = 'hero', stale = true, partNews = ''; // sub: what is open, or 'match' on the Level page. stale: tiles, heroes and bars have to be painted again
+let partAt = null; // the body part last touched, -1 for one just taken off, null when none was
+const partHere = (t) => (partAt === null ? (t.a.length ? t.a[t.a.length - 1] : -1) : t.a.includes(partAt) ? partAt : -1);
+const tileOf = {}, tabWas = { clothes: 'head', weapons: 'mains', powers: 'parts' }; // tabWas: the tab each tile was last left on
 // ----- The talent page: a tree with three branches, for whichever player is being set up -----
 // A small picture for every talent, in the order of TALENTS, about 40 wide round 0,0.
 const TAL_ART = [
@@ -12110,52 +12125,60 @@ function showPage(id) {
     sub = 'match'; $('pvPrev').disabled = $('pvNext').disabled = false; flipSay('level');
     if (!$('arenas').children.length) buildArenas();
     markArenas(); markMatch(); sayLook();
-  } else openTile(tileWas, true);
+  } else openSub(subWas);
   // Start at the top of the new page, but never pull the title back into view
   const top = document.querySelector('.sheet').offsetTop; if ($('menu').scrollTop > top) $('menu').scrollTop = top;
 }
 // ----- Making a fighter on one page -----
 function buildTiles() {
-  for (const [id, word, row] of TILES) {
-    const b = document.createElement('button'), c = blank(150, 110), name = document.createElement('small');
-    b.type = 'button'; b.className = 'tile'; b.append(c, word, name); b.setAttribute('aria-controls', 'tray');
-    b.addEventListener('click', () => { audio(); sfx.click(); if (page !== 'you') { tileWas = id; showPage('you'); } openTile(id); });
-    $('t-' + row).appendChild(b); tileOf[id] = { b, c, name, word };
+  for (const [id, word] of TILES) {
+    const b = document.createElement('button'), c = blank(150, 110);
+    b.type = 'button'; b.className = 'tile'; b.append(c, word); b.setAttribute('aria-controls', 'tray');
+    b.addEventListener('click', () => { audio(); sfx.click(); goSub(tabWas[id] || id); });
+    $('rail').appendChild(b); tileOf[id] = { b, c, word };
   }
 }
-// Open a slot: its choices go into the one picker (#tray), which stays where it is. quiet: leave the page where it is scrolled to.
-function openTile(id, quiet) {
-  const panelId = TILES.find((t) => t[0] === id)[3];
-  sub = tileWas = id; partNews = '';
-  for (const p of PANELS) $('p-' + p).hidden = p !== panelId;
-  for (const [k, o] of Object.entries(tileOf)) o.b.setAttribute('aria-expanded', String(k === id));
-  $('trayName').textContent = tileOf[id].word; $('partSay').hidden = !slotNow();
+// From wherever the menu is to one of SUBS on the Fighter page.
+function goSub(id) { if (page !== 'you') { subWas = id; showPage('you'); } else openSub(id); }
+// Open one of SUBS: its choices go into the one picker (#tray), which stays where it is.
+function openSub(id) {
+  const [, tile, word] = subInfo(id), tabs = SUBS.filter((s) => s[1] === tile);
+  sub = subWas = id; partNews = ''; partAt = null;
+  if (tabWas[tile]) tabWas[tile] = id;
+  for (const s of SUBS) $('p-' + s[0]).hidden = s[0] !== id;
+  for (const [k, o] of Object.entries(tileOf)) o.b.setAttribute('aria-expanded', String(k === tile));
+  $('trayName').textContent = tabs.length > 1 ? '' : id === 'hero' ? 'Pick a hero' : 'Pick your emote';
+  $('subTabs').hidden = tabs.length < 2;
+  chips($('subTabs'), tabs.length > 1 ? tabs.map((s) => [s[0], s[2]]) : [], id, openSub);
+  $('partSay').hidden = id !== 'parts';
   $('trayBody').scrollTop = 0;
   if (id === 'tool') markTool();
   if (id === 'tal') markTal();
-  $('pvPrev').disabled = $('pvNext').disabled = id === 'tal'; flipSay(tileOf[id].word.toLowerCase());
+  $('pvPrev').disabled = $('pvNext').disabled = id === 'tal'; flipSay(word.toLowerCase());
   markDress(); sayLook(); stale = true;
-  if (quiet) return;
 }
 // Whole fighters to start from. They leave your emote alone. h hat, b outfit, c colour, a body parts, then the loadout.
 const HEROES = [
-  { name: 'Rocket Rabbit', h: 1, b: 1, c: 1, a: [0, 3], main: 'bunny', side: 'cherries', tool: 3, tal: 271 },
-  { name: 'Cake Knight', h: 4, b: 5, c: 7, a: [6, 7], main: 'petal', side: 'rosy', tool: 0, tal: 3856 },
-  { name: 'Pond Ninja', h: 8, b: 3, c: 3, a: [2, 5], main: 'cotton', side: 'cupid', tool: 1, tal: 787 },
-  { name: 'Star Sniper', h: 6, b: 4, c: 8, a: [4], main: 'swan', side: 'peach', tool: 2, tal: 179 },
-  { name: 'Boom Baker', h: 5, b: 2, c: 4, a: [4, 8], main: 'bonbon', side: 'flare', tool: 0, tal: 976 },
-  { name: 'Busy Bee', h: 3, b: 6, c: 6, a: [1, 3], main: 'lolly', side: 'giggle', tool: 3, tal: 271 },
+  { name: 'Rocket Rabbit', tip: 'Quick, jumps high, always in the air', h: 1, b: 1, c: 1, a: [0, 3], main: 'bunny', side: 'cherries', tool: 3, tal: 271 },
+  { name: 'Cake Knight', tip: 'Tough, and best up close', h: 4, b: 5, c: 7, a: [6, 7], main: 'petal', side: 'rosy', tool: 0, tal: 3856 },
+  { name: 'Pond Ninja', tip: 'Swings about on the ribbon hook', h: 8, b: 3, c: 3, a: [2, 5], main: 'cotton', side: 'cupid', tool: 1, tal: 787 },
+  { name: 'Star Sniper', tip: 'Pops rivals from far away', h: 6, b: 4, c: 8, a: [4], main: 'swan', side: 'peach', tool: 2, tal: 179 },
+  { name: 'Boom Baker', tip: 'Blows everything up', h: 5, b: 2, c: 4, a: [4, 8], main: 'bonbon', side: 'flare', tool: 0, tal: 976 },
+  { name: 'Busy Bee', tip: 'Runs rings round everybody', h: 3, b: 6, c: 6, a: [1, 3], main: 'lolly', side: 'giggle', tool: 3, tal: 271 },
 ];
 const heroFit = (o) => fitText({ h: o.h, b: o.b, c: o.c, a: o.a });
 const heroTiles = [];
+// Which hero a player is, or undefined for one they made themselves
+const heroOf = (p) => HEROES.find((o) => p.fit === heroFit(o) && p.main === gunById(o.main, MAINS).id && p.side === gunById(o.side, SIDES).id && p.tool === o.tool && p.tal === readTal(o.tal));
+function beHero(o) {
+  Object.assign(setup.players[editing], { main: gunById(o.main, MAINS).id, side: gunById(o.side, SIDES).id, tool: o.tool, tal: readTal(o.tal), fit: heroFit(o) });
+  keep(); partNews = ''; partAt = null; markDress(); markGuns(); markTool(); sayLook();
+}
 function buildHeroes() {
   for (const o of HEROES) {
-    const b = document.createElement('button'), c = blank(150, 126);
-    b.type = 'button'; b.className = 'hero'; b.append(c, o.name);
-    b.addEventListener('click', () => {
-      Object.assign(setup.players[editing], { main: o.main, side: o.side, tool: o.tool, tal: readTal(o.tal), fit: heroFit(o) });
-      keep(); partNews = ''; markDress(); markGuns(); markTool(); sayLook(); hopLook(true); audio(); sfx.special();
-    });
+    const b = document.createElement('button'), c = blank(270, 227), tip = document.createElement('small');
+    b.type = 'button'; b.className = 'hero'; tip.textContent = o.tip; b.append(c, o.name, tip);
+    b.addEventListener('click', () => { beHero(o); hopLook(true); audio(); sfx.special(); });
     $('heroes').appendChild(b); heroTiles.push({ b, c, o });
   }
   // The dice
@@ -12166,35 +12189,35 @@ function buildHeroes() {
 }
 // Everything new, except for the tiles that are kept.
 function shuffleLook() {
-  const p = setup.players[editing], r = randomFit(), free = (id) => !(p.lock >> TILES.findIndex((t) => t[0] === id) & 1), at = (k) => free(slotTile(PARTS[k].slot));
+  const p = setup.players[editing], r = randomFit(), free = (id) => !(p.lock & subInfo(id)[3]);
   if (free('emote')) p.skin = pick(allSkins()).id;
   if (free('mains')) p.main = pick(MAINS).id;
   if (free('sides')) p.side = pick(SIDES).id;
   if (free('tool')) p.tool = Math.floor(Math.random() * TOOLS.length);
   if (free('tal')) p.tal = randomTal(POINTS);
-  partNews = '';
+  partNews = ''; partAt = null;
   setFit((t) => {
     if (free('head')) t.h = pick(myHats());
     if (free('body')) t.b = r.b;
     if (free('color')) t.c = r.c;
-    t.a = twoParts(t.a.filter((k) => !at(k)).concat(r.a.filter(at)));
+    if (free('parts')) t.a = r.a;
   });
   mark(skinOf(editing)); markGuns(); markTool(); hopLook(true); audio(); sfx.special();
   if (!mixed) { mixed = true; save('mixed', true); } stale = true;
 }
 $('mixBtn').addEventListener('click', shuffleLook);
-// Keep only means something once Surprise me has been pressed, so it stays away until then. The ready-made heroes fold away.
+// Keep only means something once Surprise me has been pressed, so it stays away until then.
 let mixed = load('mixed', false);
-function showHeroes(open) { $('heroes').hidden = !open; $('heroBtn').setAttribute('aria-expanded', String(open)); save('heroes', open); stale = true; }
-$('heroBtn').addEventListener('click', () => { audio(); sfx.click(); showHeroes($('heroes').hidden); });
-$('lockBtn').addEventListener('click', () => { setup.players[editing].lock ^= 1 << TILES.findIndex((t) => t[0] === tileWas); keep(); stale = true; audio(); sfx.click(); });
-// Put a body part in a slot, or n -1 for nothing. Two at most: a third takes the place of the oldest.
-function setPart(slot, n) {
+$('lockBtn').addEventListener('click', () => { const p = setup.players[editing], bits2 = subInfo(subWas)[3]; p.lock = p.lock & bits2 ? p.lock & ~bits2 : p.lock | bits2; keep(); stale = true; audio(); sfx.click(); });
+// Put on body part n, or take it off (off), or n -1 for none at all. One for each place and two at most: a third takes the place of the oldest.
+function setPart(n, off) {
   let gone = null;
+  partAt = off ? -1 : n;
   setFit((t) => {
-    const rest = t.a.filter((k) => PARTS[k].slot !== slot);
-    if (n >= 0 && rest.length > 1) gone = rest.shift();
-    t.a = n < 0 ? rest : rest.concat(n);
+    if (n < 0) { t.a = []; return; }
+    const rest = t.a.filter((k) => PARTS[k].slot !== PARTS[n].slot);
+    if (!off && rest.length > 1) gone = rest.shift();
+    t.a = off ? rest : rest.concat(n);
   });
   partNews = gone === null ? '' : PARTS[gone].name + ' came off, two is the most'; stale = true;
 }
@@ -12231,38 +12254,33 @@ function markTiles() {
   const p = setup.players[editing], t = readFit(p.fit), skin = skinOf(editing);
   const doll = (fit, s, up) => { const f = makeFighter(skin, -2, 0, MAINS[0], SIDES[0]); f.bare = f.on = true; f.color = skin.color; f.fit = fit; g.translate(75, up); g.scale(s, s); drawFighter(f, 0); };
   const gunPic = (w) => { const back = gunBack(w), long = gunLength(w), k = Math.min(2.3, 128 / (long + back)); g.translate(75 - (long - back) / 2 * k, 58); g.scale(k, k); drawGun(w); };
+  const hero = heroOf(p);
   const tile = (id, name, body) => {
-    const o = tileOf[id], x = o.c.getContext('2d'), kept = !!(p.lock >> TILES.findIndex((q) => q[0] === id) & 1);
+    const o = tileOf[id], x = o.c.getContext('2d'), kept = SUBS.some((s) => s[1] === id && p.lock & s[3]);
     x.clearRect(0, 0, 150, 110); paint(x, 0, 0, 150, 110, () => { g.lineJoin = 'round'; g.lineCap = 'round'; body(); });
-    o.name.textContent = name; o.b.classList.toggle('kept', kept); o.b.setAttribute('aria-label', o.word + ': ' + name + (kept ? ', kept' : '')); o.b.title = o.word + ': ' + name;
+    o.b.classList.toggle('kept', kept); o.b.setAttribute('aria-label', o.word + ': ' + name + (kept ? ', kept' : '')); o.b.title = o.word + ': ' + name;
   };
+  tile('hero', hero ? hero.name : 'your own', () => { if (hero) doll({ h: t.h, b: t.b, c: t.c, a: t.a }, 1.06, 103); else star(75, 57, 44, '#ffcf3f'); });
   tile('emote', skin.name, () => g.drawImage(skin.img, 29, 8, 92, 92));
-  tile('head', HATS[t.h].name, () => doll({ h: t.h, b: t.b, c: t.c, a: [] }, 1.45, 138));
-  tile('body', OUTFITS[t.b].name, () => doll({ h: 9, b: t.b, c: t.c, a: [] }, 2, 100));
-  tile('color', PAINT_NAMES[t.c], () => { g.beginPath(); g.arc(75, 55, 34, 0, TAU); g.lineWidth = 2; ink(PAINTS[t.c] || skin.color, 21, 89); });
-  for (const slot of SLOTS) {
-    const n = t.a.find((k) => PARTS[k].slot === slot), id = slotTile(slot);
-    if (n === undefined) tile(id, 'Nothing', () => { g.setLineDash([9, 9]); g.beginPath(); g.arc(75, 55, 32, 0, TAU); g.strokeStyle = '#c98aa9'; g.lineWidth = 4; g.stroke(); g.setLineDash([]); g.beginPath(); g.moveTo(75, 43); g.lineTo(75, 67); g.moveTo(63, 55); g.lineTo(87, 55); g.lineWidth = 5; g.stroke(); });
-    else tile(id, PARTS[n].name, () => doll({ h: 9, b: t.b, c: t.c, a: [n] }, slot === 'legs' ? 2.1 : 1.35, slot === 'legs' ? 92 : 100));
-  }
-  tile('mains', gunById(p.main, MAINS).name, () => gunPic(gunById(p.main, MAINS)));
-  tile('sides', gunById(p.side, SIDES).name, () => gunPic(gunById(p.side, SIDES)));
-  tile('tool', TOOLS[p.tool].name, () => { g.translate(75, 56); g.scale(3, 3); toolPic(p.tool); });
-  tile('tal', spent(p.tal) + ' of ' + POINTS + ' points', () => BRANCHES.forEach((B, b) => { for (const [k, x, y] of [[0, 0, 0], [1, -11, 26], [2, 11, 26], [3, 0, 52]]) { const on = p.tal >> b * 4 + k & 1; disc(35 + b * 40 + x, 28 + y, on ? 10 : 7, on ? B.color : '#dcb9cb'); if (on) disc(32 + b * 40 + x, 25 + y, 3, '#ffffff'); } const left = POINTS - spent(p.tal); if (left > 0) { disc(131, 19, 15, '#ffffff'); disc(131, 19, 13, '#ffc21f'); plain('+' + left, 131, 20, 15, 'center'); } }));
+  tile('clothes', HATS[t.h].name + ', ' + OUTFITS[t.b].name, () => doll({ h: t.h, b: t.b, c: t.c, a: [] }, 1.45, 138));
+  tile('weapons', [gunById(p.main, MAINS).name, gunById(p.side, SIDES).name, TOOLS[p.tool].name].join(', '), () => gunPic(gunById(p.main, MAINS)));
+  // The powers: the talent tree, with a golden number for points that are still to spend
+  tile('powers', t.a.map((k) => PARTS[k].name).concat(spent(p.tal) + ' of ' + POINTS + ' talent points').join(', '), () => { BRANCHES.forEach((B, b) => { for (const [k, x, y] of [[0, 0, 0], [1, -11, 26], [2, 11, 26], [3, 0, 52]]) { const on = p.tal >> b * 4 + k & 1; disc(35 + b * 40 + x, 28 + y, on ? 10 : 7, on ? B.color : '#dcb9cb'); if (on) disc(32 + b * 40 + x, 25 + y, 3, '#ffffff'); } }); const left = POINTS - spent(p.tal); if (left > 0) { disc(131, 19, 15, '#ffffff'); disc(131, 19, 13, '#ffc21f'); plain('+' + left, 131, 20, 15, 'center'); } });
   $('partSay').textContent = partNews || t.a.length + ' of 2 parts';
-  { const kept = !!(p.lock >> TILES.findIndex((q) => q[0] === tileWas) & 1); $('lockBtn').setAttribute('aria-pressed', String(kept)); $('lockBtn').textContent = kept ? 'Kept' : 'Keep'; $('lockBtn').hidden = !mixed && !p.lock; $('lockBtn').title = kept ? 'Surprise me leaves this alone' : 'Surprise me will leave this alone'; $('lockBtn').setAttribute('aria-label', kept ? 'Kept in Surprise me' : 'Keep in Surprise me'); }
+  { const mine = subInfo(subWas)[3], kept = !!(p.lock & mine); $('lockBtn').setAttribute('aria-pressed', String(kept)); $('lockBtn').textContent = kept ? 'Kept' : 'Keep'; $('lockBtn').hidden = !mine || (!mixed && !p.lock); $('lockBtn').title = kept ? 'Surprise me leaves this alone' : 'Surprise me will leave this alone'; $('lockBtn').setAttribute('aria-label', kept ? 'Kept in Surprise me' : 'Keep in Surprise me'); }
   for (const { b, c, o } of heroTiles) {
     const x = c.getContext('2d');
-    b.setAttribute('aria-pressed', String(p.fit === heroFit(o) && p.main === o.main && p.side === o.side && p.tool === o.tool && p.tal === o.tal));
-    x.clearRect(0, 0, 150, 126); paint(x, 0, 0, 150, 126, () => doll({ h: o.h, b: o.b, c: o.c, a: o.a }, 1.22, 119));
+    b.setAttribute('aria-pressed', String(o === hero));
+    if (sub !== 'hero') continue; // out of sight, painted when they are opened
+    x.clearRect(0, 0, 270, 227); paint(x, 0, 0, 270, 227, () => { g.scale(1.8, 1.8); doll({ h: o.h, b: o.b, c: o.c, a: o.a }, 1.22, 119); });
   }
   markStats();
 }
 // The words beside the fighter: what the thing you are looking at is and does.
 function sayLook() {
-  const p = setup.players[editing], t = readFit(p.fit), gun = (id, list) => { const w = gunById(id, list); return [w.name, w.role]; }, here = t.a.find((k) => PARTS[k].slot === slotNow());
-  const [head, text] = sub === 'head' ? [HATS[t.h].name, ''] : sub === 'body' ? [OUTFITS[t.b].name, ''] : sub === 'color' ? [PAINT_NAMES[t.c], '']
-    : slotNow() ? (here === undefined ? ['Nothing extra', 'Pick a part for this place. Two in all.'] : [PARTS[here].name, PARTS[here].tip])
+  const p = setup.players[editing], t = readFit(p.fit), gun = (id, list) => { const w = gunById(id, list); return [w.name, w.role + (SISTER[w.id] ? '. Comes later, ' + gunById(SISTER[w.id], GUNS).name + ' first' : '')]; }, here = partHere(t), hero = heroOf(p);
+  const [head, text] = sub === 'hero' ? (hero ? [hero.name, hero.tip] : ['Your own fighter', 'Ready to play as you are, or pick a hero.']) : sub === 'head' ? [HATS[t.h].name, ''] : sub === 'body' ? [OUTFITS[t.b].name, ''] : sub === 'color' ? [PAINT_NAMES[t.c], '']
+    : sub === 'parts' ? (here < 0 ? ['Body parts', 'Pick up to two. Each one does something.'] : [PARTS[here].name, PARTS[here].tip])
     : sub === 'mains' ? gun(p.main, MAINS) : sub === 'sides' ? gun(p.side, SIDES) : sub === 'tool' ? [TOOLS[p.tool].name, TOOLS[p.tool].tip]
     : sub === 'tal' ? [spent(p.tal) + ' of ' + POINTS + ' points used', ''] : sub === 'match' ? [levelName(setup.map), ABOUT[setup.map]] : [skinOf(editing).name, ''];
   $('pvSay').children[0].textContent = head; $('pvSay').children[1].textContent = text || '';
@@ -12285,7 +12303,7 @@ function menuPad(now) {
   if (!pad) return;
   const on = (n) => !!(pad.buttons[n] && pad.buttons[n].pressed), ax = pad.axes, is = { up: on(12) || ax[1] < -0.6, down: on(13) || ax[1] > 0.6, left: on(14) || ax[0] < -0.6, right: on(15) || ax[0] > 0.6, a: on(0), b: on(1), y: on(3) };
   const hit = (k) => is[k] && (!menuPadWas[k] || (k.length > 1 && now - menuPadAt > 260)); // a held direction repeats
-  const slot = (d) => { audio(); sfx.click(); if (page !== 'you') showPage('you'); else openTile(TILES[(TILES.findIndex((t) => t[0] === sub) + d + TILES.length) % TILES.length][0]); };
+  const slot = (d) => { audio(); sfx.click(); if (page !== 'you') showPage('you'); else nextSub(d); };
   if (hit('up')) { menuPadAt = now; slot(-1); } else if (hit('down')) { menuPadAt = now; slot(1); }
   else if (hit('left')) { menuPadAt = now; flick(-1); } else if (hit('right')) { menuPadAt = now; flick(1); }
   else if (hit('y')) { audio(); sfx.click(); showPage(page === 'match' ? 'you' : 'match'); }
@@ -12293,16 +12311,19 @@ function menuPad(now) {
   else if (hit('a')) { menuPadWas = is; $('playBtn').click(); return; }
   menuPadWas = is;
 }
+function nextSub(d) { openSub(SUBS[(SUBS.findIndex((s) => s[0] === sub) + d + SUBS.length) % SUBS.length][0]); }
 function flick(dir) {
   const p = setup.players[editing], turn = (list, now) => list[(list.indexOf(now) + dir + list.length) % list.length], count = (n) => Array.from({ length: n }, (_, i) => i);
   if ($('pvNext').disabled) return;
-  if (sub === 'emote') choose(turn(allSkins(), skinOf(editing)));
+  if (sub === 'hero') { const now = HEROES.indexOf(heroOf(p)); beHero(now < 0 ? HEROES[dir > 0 ? 0 : HEROES.length - 1] : turn(HEROES, HEROES[now])); }
+  else if (sub === 'emote') choose(turn(allSkins(), skinOf(editing)));
   else if (sub === 'head') setFit((t) => { t.h = turn(myHats(), t.h); });
   else if (sub === 'body') setFit((t) => { t.b = turn(count(OUTFITS.length), t.b); });
   else if (sub === 'color') setFit((t) => { t.c = turn(count(PAINTS.length), t.c); });
-  else if (slotNow()) {
-    const slot = slotNow(), here = readFit(p.fit).a.find((k) => PARTS[k].slot === slot);
-    setPart(slot, turn([-1].concat(count(PARTS.length).filter((k) => PARTS[k].slot === slot)), here === undefined ? -1 : here));
+  else if (sub === 'parts') {
+    // The part last touched makes way for the next one; the other one stays on
+    const t = readFit(p.fit), here = partHere(t), rest = t.a.filter((k) => k !== here).slice(-1), n = turn([-1].concat(count(PARTS.length).filter((k) => !rest.some((o) => PARTS[o].slot === PARTS[k].slot))), here);
+    partAt = n; partNews = ''; setFit((q) => { q.a = n < 0 ? rest : rest.concat(n); });
   }
   else if (sub === 'mains' || sub === 'sides') { const list = (sub === 'mains' ? MAINS : SIDES).slice().sort((a, b) => a.tier - b.tier), key = sub === 'mains' ? 'main' : 'side'; p[key] = turn(list, gunById(p[key], list)).id; keep(); markGuns(); }
   else if (sub === 'tool') { p.tool = turn(count(TOOLS.length), p.tool); keep(); markTool(); }
@@ -12317,8 +12338,8 @@ function hopLook(trick) { if (!pvF) return; pvF.an.sqv += 5; if (trick) { pvF.an
 $('preview').addEventListener('click', (e) => {
   audio();
   const r = $('preview').getBoundingClientRect(), x = (((e.clientX - r.left) / r.width * 320 - 160) / pvCam.z + pvCam.x - 142) / 2.5, y = (((e.clientY - r.top) / r.height * 320 - 160) / pvCam.z + pvCam.y - 284) / 2.5 - (pvF ? pvF.y : 0);
-  const id = page !== 'you' || Math.abs(x) > 60 || y > 14 ? '' : y < -59 ? 'head' : y < -27 && Math.abs(x) < 19 ? 'emote' : x > 13 && y < -8 ? (sub === 'sides' ? 'sides' : 'mains') : x < -12 && y < -8 ? 'back' : y < -11 ? 'body' : 'legs';
-  if (id && id !== sub) { sfx.click(); openTile(id); hopLook(); } else { hopLook(true); sfx.jump(); }
+  const id = page !== 'you' || Math.abs(x) > 60 || y > 14 ? '' : y < -59 ? 'head' : y < -27 && Math.abs(x) < 19 ? 'emote' : x > 13 && y < -8 ? (sub === 'sides' ? 'sides' : 'mains') : x < -12 && y < -8 ? 'parts' : y < -11 ? 'body' : 'parts';
+  if (id && id !== sub) { sfx.click(); openSub(id); hopLook(); } else { hopLook(true); sfx.jump(); }
 });
 
 // ----- Hats, outfits and body parts, shown on your own emote -----
@@ -12328,16 +12349,16 @@ function buildDress() {
   const add = (box2, list, kind, from) => list.forEach((o, i) => {
     const b = document.createElement('button'), c = blank(150, 126), n = i + (from || 0);
     b.type = 'button'; b.append(c, o.name);
-    if (kind === 'a') { const tip = document.createElement('small'); tip.textContent = o.tip; b.append(tip); }
+    if (kind === 'a') { const tip = document.createElement('small'); tip.textContent = (n < 0 ? '' : WHERE[o.slot] + '. ') + o.tip; b.append(tip); }
     if (kind === 'h' && n >= FIRST_PRIZE) b.append(document.createElement('small')); // whether it is won yet, see markDress
     b.addEventListener('click', () => {
       if (kind === 'h' && !hasHat(n)) { openSlots(HATS[n].name + ' is a prize hat. Three bows win one!'); return; }
-      if (kind === 'a') setPart(slotNow(), b.getAttribute('aria-pressed') === 'true' ? -1 : n); else setFit((t) => { t[kind] = n; });
+      if (kind === 'a') setPart(n, b.getAttribute('aria-pressed') === 'true'); else setFit((t) => { t[kind] = n; });
       audio(); sfx.click();
     });
     $(box2).appendChild(b); dressBits.push({ b, c, kind, n });
   });
-  add('d-head', HATS, 'h'); add('d-body', OUTFITS, 'b'); add('d-parts', [{ name: 'Nothing', tip: 'Keeps a place free for another part' }].concat(PARTS), 'a', -1); // -1 is nothing
+  add('d-head', HATS, 'h'); add('d-body', OUTFITS, 'b'); add('d-parts', [{ name: 'None', tip: 'Take everything off' }].concat(PARTS), 'a', -1); // -1 is nothing
   TOOLS.forEach((T, n) => {
     const b = document.createElement('button'), c = blank(150, 100), tip = document.createElement('small');
     b.type = 'button'; tip.textContent = T.tip; b.append(c, T.name, tip);
@@ -12353,15 +12374,13 @@ function setFit(change) {
 }
 function markDress() {
   stale = true;
-  const slot = slotNow(), open = slot ? 'a' : { head: 'h', body: 'b', color: 'c' }[sub];
+  const open = { head: 'h', body: 'b', color: 'c', parts: 'a' }[sub];
   if (!open) return;
   const p = setup.players[editing], t = readFit(p.fit), skin = skinOf(editing);
   for (const { b, c, kind, n } of dressBits) {
     if (kind !== open) continue;
-    if (kind === 'a') b.hidden = n >= 0 && PARTS[n].slot !== slot; // only what fits the open slot
-    if (b.hidden) continue;
     if (kind === 'h' && n >= FIRST_PRIZE) { b.classList.toggle('locked', !hasHat(n)); b.lastElementChild.textContent = hasHat(n) ? 'Prize hat' : 'Win it on the slots'; }
-    b.setAttribute('aria-pressed', String(kind !== 'a' ? t[kind] === n : n < 0 ? !t.a.some((k) => PARTS[k].slot === slot) : t.a.includes(n)));
+    b.setAttribute('aria-pressed', String(kind !== 'a' ? t[kind] === n : n < 0 ? !t.a.length : t.a.includes(n)));
     const f = makeFighter(skin, -2, 0, MAINS[0], SIDES[0]), x = c.getContext('2d');
     f.bare = true; f.on = true; f.color = skin.color; f.fit = kind === 'h' ? { h: n, b: t.b, c: t.c, a: [] } : kind === 'b' ? { h: 9, b: n, c: t.c, a: [] } : { h: 9, b: t.b, c: t.c, a: n < 0 ? [] : [n] };
     // Each picture zooms in on the part it is about
@@ -12632,18 +12651,20 @@ $('wearBtn').addEventListener('click', () => { if (slot.hat < 0) return; setFit(
 
 // ----- How to play: everything the i explains. The buttons come first, one way of playing at a time; the rest is folded away. -----
 const WAYS = ['', 'Keyboard and mouse', 'Player 2', 'Controller', 'Touch'];
-const BUTTONS = [['Move', 'A D', 'Arrows', 'Left stick', 'Left thumb'], ['Fly', 'W, Space or right click', 'Up', 'A', 'Push up'], ['Duck, drop, use', 'S', 'Down', 'Stick down', 'Pull down'],
-  ['Aim and shoot', 'Mouse. F aims by itself', 'Period', 'Right stick, right trigger', 'Right thumb'], ['Slash', 'V', 'K', 'Right bumper', 'Melee'], ['Slam down', 'Ctrl or C, in the air', 'Right Ctrl or L', 'Left bumper', 'Slam, in the air'],
-  ['Use your gadget', 'G or middle click', 'Slash', 'B', 'The button with its name'], ['Next gadget', 'T', 'N', 'Back', 'Next gadget'], ['Swap weapon', 'Q or wheel', 'Comma', 'Y', 'Swap'], ['Reload', 'R', 'M', 'X', 'By itself'],
-  ['Silly loot', 'S or X', 'Down or B', 'Stick click', 'Wear it'], ['Pick an accessory', '1, 2 or 3', 'Arrows, then Up', 'Left stick, then A', 'Tap it'], ['Pause', 'P or Esc', 'P or Esc', 'Start', 'The two bars on top'], ['Big scoreboard', 'Hold Tab', 'Hold Tab', 'On a keyboard: hold Tab.', 'Tap the scoreboard'],
-  ['Race: run', 'W A S D', 'Arrows', 'Left stick', 'Left thumb'], ['Race: jump, hold to hover', 'Space', 'Enter', 'A', 'Right thumb'], ['Race: dive, shove, shoot', 'C, V, F', 'L, K, Period', 'Left bumper, right bumper, right trigger', 'Dive, Shove, Shoot'],
-  ['Dig: dig', 'Push into it, or hold the mouse on it', 'Push into it', 'Push into it', 'Push into it, or right thumb'], ['Dig: spade, elbows, scoop, mole', '1, 2, 3, 4', 'Comma, Slash, M, L', 'Y, B, X, Left bumper', 'Tap the card'], ['Dig: bonk a rival', 'V', 'K', 'Right bumper', 'Bonk']];
+// The last word says where a button matters: 'main' for the seven to know, 'more' for the rest, 'race' and 'dig' for those two levels, 'both' for main and dig.
+const BUTTONS = [['Move', 'A D', 'Arrows', 'Left stick', 'Left thumb', 'both'], ['Fly', 'W, Space or right click', 'Up', 'A', 'Push up', 'both'], ['Aim and shoot', 'Mouse. F aims by itself', 'Period', 'Right stick, right trigger', 'Right thumb', 'main'],
+  ['Use what is beside you, duck, drop', 'S', 'Down', 'Stick down', 'Pull down', 'main'], ['Use your gadget', 'G or middle click', 'Slash', 'B', 'The button with its name', 'main'], ['Slash', 'V', 'K', 'Right bumper', 'Melee', 'main'], ['Slam down', 'Ctrl or C, in the air', 'Right Ctrl or L', 'Left bumper', 'Slam, in the air', 'main'],
+  ['Next gadget', 'T', 'N', 'Back', 'Next', 'more'], ['Swap weapon', 'Q or wheel', 'Comma', 'Y', 'Swap', 'more'], ['Reload early', 'R', 'M', 'X', 'By itself', 'more'],
+  ['Take off silly loot', 'X', 'B', 'Stick click', 'Take off', 'more'], ['Pick an accessory', '1, 2 or 3', 'Arrows, then Up', 'Left stick, then A', 'Tap it', 'more'], ['Pause', 'P or Esc', 'P or Esc', 'Start', 'The two bars on top', 'more'], ['Big scoreboard', 'Hold Tab', 'Hold Tab', 'On a keyboard: hold Tab.', 'Tap the scoreboard', 'more'],
+  ['Race: run', 'W A S D', 'Arrows', 'Left stick', 'Left thumb', 'race'], ['Race: jump, hold to hover', 'Space', 'Enter', 'A', 'Right thumb', 'race'], ['Race: dive, shove, shoot', 'C, V, F', 'L, K, Period', 'Left bumper, right bumper, right trigger', 'Dive, Shove, Shoot', 'race'],
+  ['Dig: dig', 'Push into it, or hold the mouse on it', 'Push into it', 'Push into it', 'Push into it, or right thumb', 'dig'], ['Dig: spade, elbows, scoop, mole', '1, 2, 3, 4', 'Comma, Slash, M, L', 'Y, B, X, Left bumper', 'Tap the card', 'dig'], ['Dig: bonk a rival', 'V', 'K', 'Right bumper', 'Bonk', 'dig']];
 let helpWay = 0; // 0: whatever fits this device
+// First only the buttons for the level you are on, everything else in the fold below them.
 function helpKeys() {
-  const way = helpWay || (touchMode ? 4 : 1), table = $('helpKeys');
+  const way = helpWay || (touchMode ? 4 : 1), here = mode === 'menu' ? 'main' : map.race ? 'race' : map.dig ? 'dig' : 'main';
   chips($('helpWays'), [1, 2, 3, 4].map((n) => [n, WAYS[n]]), way, (n) => { helpWay = n; helpKeys(); });
-  table.textContent = '';
-  for (const row of BUTTONS) { const tr = document.createElement('tr'); for (const n of [0, way]) { const td = document.createElement(n ? 'td' : 'th'); if (n && way < 4 && !row[n].includes('.')) keyCaps(td, row[n]); else td.textContent = row[n]; tr.appendChild(td); } table.appendChild(tr); }
+  $('helpKeys').textContent = $('helpMore').textContent = '';
+  for (const row of BUTTONS) { const tr = document.createElement('tr'); for (const n of [0, way]) { const td = document.createElement(n ? 'td' : 'th'); if (n && way < 4 && !row[n].includes('.')) keyCaps(td, row[n]); else td.textContent = row[n]; tr.appendChild(td); } $(row[5] === here || (row[5] === 'both' && here !== 'race') ? 'helpKeys' : 'helpMore').appendChild(tr); }
 }
 // 'Q or wheel' as little keys with the words between them.
 function keyCaps(td, text) {
@@ -12654,9 +12675,11 @@ function keyCaps(td, text) {
 }
 function buildHelp() {
   const box2 = $('helpBody'), make = (tag, text, into) => { const e = document.createElement(tag); if (text) e.textContent = text; (into || box2).appendChild(e); return e; };
-  const rows = (title, list) => {
-    const fold = make('details'); fold.className = 'more'; make('summary', title, fold);
-    const grid = make('div', '', fold); grid.className = 'helpgrid';
+  const folds = {}, fold = (id, title) => { const f = folds[id] = make('details'); f.className = 'more'; make('summary', title, f); return f; };
+  // One lot of explanations with a heading, in one of the folds
+  const rows = (into, title, list) => {
+    make('h3', title, folds[into]);
+    const grid = make('div', '', folds[into]); grid.className = 'helpgrid';
     for (const [name, text, body] of list) {
       const row = make('div', '', grid), c = blank(104), words = document.createElement('div'); row.className = 'helprow';
       paint(c.getContext('2d'), 0, 0, 104, 104, () => { g.scale(2, 2); g.translate(26, 26); g.lineJoin = 'round'; g.lineCap = 'round'; body(); });
@@ -12666,22 +12689,23 @@ function buildHelp() {
   const small = (s, body) => () => { g.scale(s, s); body(); }, item = (kind, n) => small(kind === 'special' ? 0.68 : 0.85, () => treat(kind, n, 0, 0, 1, 0));
   const lump = () => { g.beginPath(); g.moveTo(-20, -6); g.quadraticCurveTo(0, -14, 20, -6); g.quadraticCurveTo(18, 14, 0, 16); g.quadraticCurveTo(-18, 14, -20, -6); g.closePath(); g.fillStyle = sheen('#d9925f', -10, 16); g.fill(); g.strokeStyle = SOLID; g.lineWidth = 3.4; g.stroke(); g.beginPath(); g.moveTo(-18, -5); g.quadraticCurveTo(0, -13, 18, -5); g.strokeStyle = '#ff8fc0'; g.lineWidth = 5; g.stroke(); };
   const ways = make('div'), table = make('table'); ways.id = 'helpWays'; ways.className = 'row'; table.id = 'helpKeys'; table.className = 'keys';
-  make('p', 'Pop your rivals. First to 15 pops wins the level, and in teams the first to 25. After every level comes the scoreboard, where you pick one of three accessories, then the next level. Collect 6 hearts for a Sugar Rush: endless flying, more speed and harder hits.').className = 'note';
+  make('p', 'Pop your rivals. First to 15 pops wins the level, and in teams the first to 25. After every level you pick one of three accessories, then comes the next level. Collect 6 hearts for a Sugar Rush: endless flying, more speed and harder hits.').className = 'note';
+  const others = make('table', '', fold('keys', 'All the other buttons')); others.id = 'helpMore'; others.className = 'keys';
+  fold('moves', 'Moves and gadgets'); fold('things', 'Things in a level'); fold('arms', 'Weapons and loot'); fold('levels', 'The eight levels'); fold('you', 'Body parts, talents and accessories'); fold('screen', 'Signs on the screen'); fold('coins', 'Candy coins');
   const marker = (kind) => () => { g.scale(1.2, 1.2); drawMark({ popMark: kind === 'pop' ? 0.36 : 0, mark: kind === 'heavy' ? 0.26 : 0.18, markKind: kind, markBig: 0.4, markOn: { x: 0, y: 32 }, human: -1 }, (x) => x, (y) => y); };
-  rows('Candy coins, slots and shop', [
-    ['Candy coins', 'You earn them in every level, online too, and keep them for good, in one purse for everybody on this screen. Everybody catches their own: nobody can take yours.', () => coinPic(0, 0, 18)],
-    ...COIN_WAYS,
+  rows('coins', 'Slots, shop and goals', [
+    ['Candy coins', 'You earn them in every level, online too, and keep them for good, in one purse for everybody on this screen. Every way to earn them is under Goals, behind the Slots button.', () => coinPic(0, 0, 18)],
     ['Shop', 'Behind the Slots button. Jet trails and pop styles, only for looks. Friends in a room see them too.', () => { for (const [x, y, k] of [[-14, 8, '#ff9cc6'], [0, -8, '#ffd23f'], [14, 6, '#7fd8ff']]) star(x, y, 9, k); }],
-    ['Slots', 'In the menu, beside Online. A spin costs ' + SPIN_COST + '. Match pictures to win coins. The machine shows what everything pays.', () => reelPic(0)],
+    ['Slots', 'In the top corner of the menu. A spin costs ' + SPIN_COST + '. Match pictures to win coins. The machine shows what everything pays.', () => reelPic(0)],
     ['Prize hats', 'Three bows win one of ' + (HATS.length - FIRST_PRIZE) + ' hats that are found nowhere else. After ' + LUCKY_AT + ' spins at most you get one for sure, until you own them all.', () => reelPic(3)],
   ]);
-  rows('Gadgets', TOOLS.map((t, n) => [t.name, t.tip + '.', small(1.6, () => toolPic(n))]));
-  rows('Accessories, one after every level', EXTRAS.map((e) => [e.name, RARE[e.rare].name + '. ' + e.tip + '.', small(1.2, () => extraPic(e))]));
-  rows('Body parts', PARTS.map((p) => [p.name, WHERE[p.slot] + '. ' + p.tip + '.', () => { if (p.foot) { g.translate(-3, 0); g.scale(1.7, 1.7); p.foot(); } else if (p.hand) { g.scale(1.6, 1.6); p.hand(1); } else { g.translate(p.id === 'wings' ? 2 : p.id === 'mallow' ? -2 : 14, p.id === 'wings' ? 8 : 6); p.draw({ fc: 1, sw: 0, wide: 14, hem: 6, c: '#ff5fa2', trim: HOT, a: { t: 0, air: 0, sq: 0, fl: 0 } }); } }]));
-  rows('Did I hit?', [['Four thin ticks', 'A hit.', marker('light')], ['Four thick wedges', 'A heavy hit.', marker('heavy')], ['Blue shield', 'Blocked. They are safe or have a shield.', marker('blocked')], ['Red with a heart', 'Popped!', marker('pop')]]);
-  rows('The scoreboard', [['Dial by the clock', 'Fills up until the level does its thing again, and blinks just before.', () => { g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 14, 0, TAU); g.strokeStyle = '#f3c9de'; g.stroke(); g.beginPath(); g.arc(0, 0, 14, -Math.PI / 2, 2.6); g.strokeStyle = '#8f2560'; g.stroke(); }], ['A number on a face', 'Popped. Back in that many seconds.', () => { dot(0, 0, 16, '#f3c9de'); label('2', 0, 1, 22, 'center', '#d6213c', '#fff'); }], ['Golden heart', 'In a Sugar Rush: faster and hits harder.', () => { heartPath(0, 1, 13); g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#ffc21f'; g.fill(); }]]);
-  rows('Levels', LADDER.map((i) => [levelName(i), ABOUT[i] + '.', () => { dot(0, 0, 19, ['#ff8fc0', '#b98cff', '#7f6fe0', '#ffb35c', '#4fc9c0', '#e0954f', '#5fb4f5', '#d59a5e'][i]); label(String(levelNo(i)), 0, 1, 20, 'center', '#d92c7a', '#fff'); }]));
-  rows('Reading a level', [
+  rows('moves', 'Gadgets, you carry all four', TOOLS.map((t, n) => [t.name, t.tip + '.', small(1.6, () => toolPic(n))]));
+  rows('you', 'Accessories, one after every level', EXTRAS.map((e) => [e.name, RARE[e.rare].name + '. ' + e.tip + '.', small(1.2, () => extraPic(e))]));
+  rows('you', 'Body parts', PARTS.map((p) => [p.name, WHERE[p.slot] + '. ' + p.tip + '.', () => { if (p.foot) { g.translate(-3, 0); g.scale(1.7, 1.7); p.foot(); } else if (p.hand) { g.scale(1.6, 1.6); p.hand(1); } else { g.translate(p.id === 'wings' ? 2 : p.id === 'mallow' ? -2 : 14, p.id === 'wings' ? 8 : 6); p.draw({ fc: 1, sw: 0, wide: 14, hem: 6, c: '#ff5fa2', trim: HOT, a: { t: 0, air: 0, sq: 0, fl: 0 } }); } }]));
+  rows('screen', 'Did I hit?', [['Four thin ticks', 'A hit.', marker('light')], ['Four thick wedges', 'A heavy hit.', marker('heavy')], ['Blue shield', 'Blocked. They are safe or have a shield.', marker('blocked')], ['Red with a heart', 'Popped!', marker('pop')]]);
+  rows('screen', 'The scoreboard', [['Dial by the clock', 'Fills up until the level does its thing again, and blinks just before.', () => { g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 14, 0, TAU); g.strokeStyle = '#f3c9de'; g.stroke(); g.beginPath(); g.arc(0, 0, 14, -Math.PI / 2, 2.6); g.strokeStyle = '#8f2560'; g.stroke(); }], ['A number on a face', 'Popped. Back in that many seconds.', () => { dot(0, 0, 16, '#f3c9de'); label('2', 0, 1, 22, 'center', '#d6213c', '#fff'); }], ['Golden heart', 'In a Sugar Rush: faster and hits harder.', () => { heartPath(0, 1, 13); g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#ffc21f'; g.fill(); }]]);
+  rows('levels', 'All of them', LADDER.map((i) => [levelName(i), ABOUT[i] + '.', () => { dot(0, 0, 19, ['#ff8fc0', '#b98cff', '#7f6fe0', '#ffb35c', '#4fc9c0', '#e0954f', '#5fb4f5', '#d59a5e'][i]); label(String(levelNo(i)), 0, 1, 20, 'center', '#d92c7a', '#fff'); }]));
+  rows('things', 'Reading a level', [
     ['Dark edge', 'Solid. Stand on it or hide behind it.', lump],
     ['Golden glow', 'Use it! Pads, lifts, poles, rings and cannons all glow.', () => { stamp(0, 0, 26, 26, '#ffc21f', 1); golden(0, 0, 11); }],
     ['Pale and misty', 'Only scenery. You walk right past it.', () => { g.globalAlpha = 0.45; dot(0, -8, 11, '#ffb3d4'); g.beginPath(); g.moveTo(0, 3); g.lineTo(0, 20); tube(6, '#ffffff'); }],
@@ -12693,7 +12717,7 @@ function buildHelp() {
     ['In the dark cage', 'You see by your candle, and further where you aim. Wall lanterns light up when somebody comes near. Shots and fire give everybody away.', () => { g.beginPath(); g.moveTo(-16, 4); g.lineTo(24, -14); g.lineTo(24, 20); g.closePath(); g.fillStyle = 'rgba(255,201,61,0.55)'; g.fill(); stamp(-16, -8, 16, 16, '#ff9a3d', 0.9); part(-20, -4, 8, 20, '#ffffff', 2); oval(-16, -10, 3, 6, '#ffb02e'); }],
     ['Fluffle the seal', 'Hops, swims, naps and plays in every level but the race and the dig. Gets a terrible fright when you come near, so duck if you want a closer look. Cannot be hurt.', () => { const s = newSeal(0, 0); s.face = s.a.turn = 1; s.a.lx = 0.4; g.translate(-1, 21); g.scale(0.68, 0.68); drawSeal(s, 0); }],
   ]);
-  rows('Tricks', [
+  rows('moves', 'Tricks', [
     ['Loop the loop', 'Hook on, hold left or right and go right over the top.', () => { g.beginPath(); g.arc(0, 0, 17, 0.6, 5.6); tube(6, '#ffd0e4'); bow(0, 0, 8, HOT); }],
     ['Reel in', 'Hold fly on the hook. The ribbon only ever gets shorter, and a shorter one spins you faster. Your jet boots rest while it is out.', () => { g.beginPath(); g.moveTo(-14, 16); g.lineTo(9, -11); tube(6, '#ffd0e4'); bow(12, -14, 8, HOT); }],
     ['Fireball', 'Swing fast enough and you catch fire. Fly into rivals!', small(1.4, () => causePic('Fireball'))],
@@ -12709,20 +12733,20 @@ function buildHelp() {
     ['Sprint', 'Run on without shooting and you speed up.', () => { for (const [x, y] of [[-20, -9], [-24, 0], [-20, 9]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14, y); tube(4, '#ffffff'); } g.save(); g.translate(10, 4); g.scale(1.3, 1.3); boot(); g.restore(); }],
     ['Steady aim', 'Duck, and shoot in short bursts. Holding on sprays wide.', () => { g.strokeStyle = '#ff2e7e'; g.lineWidth = 3.4; for (const a of [0, 1, 2, 3]) { const c = Math.cos(a * TAU / 4), s = Math.sin(a * TAU / 4); g.beginPath(); g.moveTo(c * 8, s * 8); g.lineTo(c * 19, s * 19); g.stroke(); } disc(0, 0, 3, '#ff2e7e'); }],
   ]);
-  rows('Taffy Tunnels, the slide', [
+  rows('levels', 'Taffy Tunnels, the slide', [
     ['Syrup', 'Carries you to the right. Steer left to brake, right to race, and fly into another tunnel where they cross.', () => { for (const [x, y] of [[-20, -8], [-22, 2], [-16, 12]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 26, y + 5); tube(4.6, '#7fe8dc'); } poly([[8, -6], [23, 7], [6, 18]], '#7fe8dc'); }],
     ['Boost strip', 'Pink ones throw you forwards. Purple ones throw you up into the tunnel above.', () => { part(-22, -14, 44, 11, '#ff2e7e', 5); part(-22, 6, 44, 11, '#8a4fe8', 5); g.strokeStyle = '#ffe98a'; g.lineWidth = 3.4; for (const y of [-8.5, 11.5]) for (const x of [-12, 0, 12]) { g.beginPath(); g.moveTo(x - 3, y - 4); g.lineTo(x + 2, y); g.lineTo(x - 3, y + 4); g.stroke(); } }],
     ['Giant gumball', 'Bounces you away and gives you some fuel.', () => { dot(0, 0, 17, '#5fb4f5'); disc(-6, -7, 4, '#ffffff'); }],
     ['Doughnut portal', 'At the bottom end. It throws you out at the top again, as fast as you went in.', () => { g.beginPath(); g.ellipse(0, 0, 13, 20, 0, 0, TAU); g.fillStyle = '#4a1a8a'; g.fill(); tube(10, '#ff9cc8'); }],
     ['Jawbreaker', 'When the siren sounds one rolls down a tunnel. Fly over it, or shoot it to push it at your rivals.', () => jawbreaker(20, 0.2)],
   ]);
-  rows('Sprinkle Dash, the race', [
+  rows('levels', 'Sprinkle Dash, the race', [
     ['Run and jump', 'First over the line wins. Jump over the spinning lollipops, hold jump to hover for a moment.', () => { g.beginPath(); g.moveTo(-18, 8); g.lineTo(18, -4); tube(7, '#ffffff'); dot(19, -5, 6, '#ff8fc0'); dot(-19, 9, 6, '#7fd8ff'); }],
     ['Biscuit doors', 'The ones with a crack burst open. The others do not.', () => { part(-14, -21, 28, 42, '#d99a58', 4); heartPath(0, -6, 6); g.fillStyle = '#ff8fc0'; g.fill(); g.beginPath(); g.moveTo(-8, -18); g.lineTo(-4, -8); g.lineTo(-9, 2); g.lineTo(-3, 16); g.strokeStyle = '#50240f'; g.lineWidth = 2; g.stroke(); }],
     ['Dive, shove, shoot', 'A dive leaps far and bowls people over. Shots make them stumble, and a shot behind you kicks you forwards.', () => { poly([[-20, -6], [2, -6], [2, -14], [20, 0], [2, 14], [2, 6], [-20, 6]], '#ff5fa2'); }],
     ['Checkpoints', 'Fall in the cocoa and you are back at the last arch.', () => { for (const x of [-15, 15]) { g.beginPath(); g.moveTo(x, 20); g.lineTo(x, -10); tube(6, '#ffffff'); } part(-19, -18, 38, 11, '#ffd0e4', 4); bow(0, -12, 7, HOT); }],
   ]);
-  rows('Sweetie Dig, the pit', [
+  rows('levels', 'Sweetie Dig, the pit', [
     ['Dig', 'Push into the cake: sideways, down, or up with your boots. Deeper cake is much harder, but its sweeties are worth far more.', () => { g.rotate(0.7); g.translate(-15, 0); drawSpade(4, 0); }],
     ['Upgrades', 'Spade digs harder, Elbows faster, Scoop wider, and a gummy Mole digs for you all the time. A better one costs more every time.', () => { g.scale(1.4, 1.4); g.translate(0, 10); mole(); }],
     ['Clusters and jars', 'Three sweeties, or a whole jar worth ten. Right at the bottom lie three Sugar Hearts, worth a fortune.', () => { g.scale(0.9, 0.9); findArt(3, 0); }],
@@ -12730,16 +12754,16 @@ function buildHelp() {
     ['Bonk', 'Knock a rival over and some of their sweeties jump into your bag.', () => mitten(-3, 1, 1.6)],
     ['Golden spoons', 'You get some after every dig, more the deeper you were, and keep them for good. Each makes sweeties worth 1% more.', () => { g.rotate(-0.8); g.beginPath(); g.moveTo(-18, 0); g.lineTo(6, 0); tube(6, '#ffc93d'); oval(12, 0, 10, 7, '#ffd23f'); }],
   ]);
-  rows('Silly loot', GEAR.map((G, n) => [G.name, G.tip + '.', () => { g.translate(0, 2); drawGear(n, 1, { t: 0, on: false }); }]));
-  rows('Talents', TALENTS.map((t, i) => [t.name, t.tip + '.', TAL_ART[i]]));
-  rows('Things to pick up', [
+  rows('arms', 'Silly loot, press down to wear it', GEAR.map((G, n) => [G.name, G.tip + '.', () => { g.translate(0, 2); drawGear(n, 1, { t: 0, on: false }); }]));
+  rows('you', 'Talents', TALENTS.map((t, i) => [t.name, t.tip + '.', TAL_ART[i]]));
+  rows('things', 'Things to pick up', [
     ['Stars', 'How strong a weapon is, 1 to 4. Better ones turn up as the match goes on, and now and then one comes early.', () => { [1, 2, 3, 4].forEach((t) => star([-12, 12, -12, 12][t - 1], t < 3 ? -11 : 12, 10, TIERS[t].color)); }],
     ['Mint plate', 'Cake. +60 health.', item('cake')], ['Orange triangle', '2 cupcake bombs.', item('bombs')], ['Present', 'The weapon floating on it. If yours is stronger, press down to take it anyway.', item('gift', 3)],
     ['Golden rays', 'A one-off weapon. A few shots, no reloading.', item('special', 0)], ['Blue shield', 'A melee weapon. Yours until you are popped.', item('blade', 1)], ['Heart', 'A little health. Six make a Sugar Rush.', small(1.7, () => treat('heart', 0, 0, 0, 1, 0))], ['Round and cream', 'Silly loot. Press down to wear it for 60 seconds.', item('gear', { g: 2, dir: 1 })],
   ]);
-  rows('Melee weapons', BLADES.map((b, n) => [b.name, b.tip + '.', () => { g.rotate(-0.6); showBlade(n, 50); }]));
-  rows('One-off weapons', SPECIALS.map((w) => [w.name, w.tip + '. ' + w.mag + ' shots.', () => { const back = gunBack(w), long = gunLength(w), k = Math.min(1.1, 44 / (long + back)); g.scale(k, k); g.translate(-(long - back) / 2, 4); drawGun(w); }]));
-  rows('Toys in a level', [
+  rows('arms', 'Melee weapons', BLADES.map((b, n) => [b.name, b.tip + '.', () => { g.rotate(-0.6); showBlade(n, 50); }]));
+  rows('arms', 'One-off weapons', SPECIALS.map((w) => [w.name, w.tip + '. ' + w.mag + ' shots.', () => { const back = gunBack(w), long = gunLength(w), k = Math.min(1.1, 44 / (long + back)); g.scale(k, k); g.translate(-(long - back) / 2, 4); drawGun(w); }]));
+  rows('things', 'Toys to use', [
     ['Candy pole', 'Hold up to climb. The top flings you into the sky.', () => { g.save(); g.beginPath(); g.rect(-5, -16, 10, 38); g.clip(); g.fillStyle = '#fff'; g.fillRect(-5, -16, 10, 38); g.strokeStyle = '#e8246e'; g.lineWidth = 6; for (let y = -20; y < 28; y += 14) { g.beginPath(); g.moveTo(-8, y + 6); g.lineTo(8, y - 6); g.stroke(); } g.restore(); golden(0, -16, 8); }],
     ['Sky ring', 'Fly through for speed and a full tank, or hook onto it.', () => { g.beginPath(); g.arc(0, -2, 16, 0, TAU); tube(9, '#ffcf3f'); bow(0, 15, 8, HOT); }],
     ['Star pinata', 'Shoot it open: a one-off weapon, cake and hearts.', () => { star(0, 0, 23, '#ff8a4f'); star(0, 1, 13, '#ffcf3f'); disc(-3, 0, 1.6, INK); disc(3, 0, 1.6, INK); }],
@@ -12795,7 +12819,7 @@ function buildCam() {
   chips($('o-thumb'), [[false, 'Normal'], [true, 'Big']], setup.thumb, (on) => { setup.thumb = on; keep(); thumbs(); });
 }
 // Kinds of match with one press, and in a sentence what is picked now. id, name, rivals, toughness, teams or not.
-const MOODS = [['cosy', 'Cosy', 3, 0, 'ffa'], ['party', 'Party', 5, 1, 'ffa'], ['mayhem', 'Mayhem', 7, 2, 'ffa'], ['teams', 'Team battle', 5, 1, 'team']];
+const MOODS = [['easy', 'Easy', 3, 0, 'ffa'], ['normal', 'Normal', 5, 1, 'ffa'], ['hard', 'Hard', 7, 2, 'ffa'], ['teams', 'Teams', 5, 1, 'team']];
 function markMatch() {
   const now = MOODS.find((m) => m[2] === setup.bots && m[3] === setup.skill && m[4] === setup.mode), bots = setup.bots || (setup.n === 1 ? 1 : 0), race = MAPS[setup.map].race;
   chips($('o-mood'), MOODS.map((m) => [m[0], m[1]]), now ? now[0] : '', (id) => { const m = MOODS.find((q) => q[0] === id); Object.assign(setup, { bots: m[2], skill: m[3], mode: m[4] }); keep(); buildMatch(); });
@@ -12896,7 +12920,7 @@ addEventListener('paste', (e) => {
 const pv = $('preview').getContext('2d');
 let pvF = null, pvAt = 0;
 // How the stage is framed: how close, and which point is in the middle. Close to the face for emotes and hats, wide for body parts.
-const pvCam = { z: 1, x: 160, y: 160 }, PV_SHOTS = { emote: [1.35, 152, 152], head: [1.4, 150, 128], body: [1.4, 150, 200], color: [1.4, 150, 200], legs: [1.4, 150, 214], back: [1.25, 146, 190], arms: [1.3, 156, 194], belly: [1.4, 150, 202], mains: [1.35, 176, 194], sides: [1.35, 176, 194] };
+const pvCam = { z: 1, x: 160, y: 160 }, PV_SHOTS = { emote: [1.35, 152, 152], head: [1.4, 150, 128], body: [1.4, 150, 200], color: [1.4, 150, 200], parts: [1.2, 148, 190], mains: [1.35, 176, 194], sides: [1.35, 176, 194] };
 function drawPreview(now) {
   const p = setup.players[editing], skin = skinOf(editing), dt = clamp((now - pvAt) / 1000, 0, 0.03);
   pvAt = now;
@@ -12999,7 +13023,7 @@ function drawTitle(now) {
 function step(dt, now, muse) {
   if (!hosting()) { followHost(dt, now); return; }
   for (const f of fighters) {
-    if (f.human >= 0) { steer(f, now); if (mode !== 'play' && !net.on) return; } else if (f.bot) { if (map.race) thinkRace(f, dt); else if (map.dig) thinkDig(f, dt); else if (muse) think(f, muse); }
+    if (f.human >= 0) { steer(f, now); if (mode !== 'play' && !net.on) return; if (f.human === 0) learn(f, dt); } else if (f.bot) { if (map.race) thinkRace(f, dt); else if (map.dig) thinkDig(f, dt); else if (muse) think(f, muse); }
   }
   if (map.race) { moveRace(dt); return; }
   if (map.dig) { moveDig(dt); return; }
@@ -13538,7 +13562,7 @@ function glideRace(f, dt) {
 }
 function followHost(dt, now) {
   const me = fighters[0], fresh = performance.now() - net.heard < 600;
-  steer(me, now);
+  steer(me, now); learn(me, dt);
   PULSES.forEach((k, n) => {
     if (!me.in[k]) return;
     me.in[k] = false; net.cnt[n] = (net.cnt[n] + 1) % 1000;
@@ -13605,7 +13629,7 @@ function openLink() {
 
 say(HINT);
 $('matchBtn').addEventListener('click', () => { audio(); sfx.click(); showPage(page === 'match' ? 'you' : 'match'); });
-buildWho(); buildMatch(); buildCam(); buildMix(); buildTal(); buildGuns(); buildGrid(); buildDress(); buildTiles(); buildHeroes(); if (load('heroes', false)) showHeroes(true); buildHelp(); showPage('you');
+buildWho(); buildMatch(); buildCam(); buildMix(); buildTal(); buildGuns(); buildGrid(); buildDress(); buildTiles(); buildHeroes(); buildHelp(); showPage('you');
 playTheme(); soundLabel(); thumbs(); markPurse();
 firstQuality(); resize();
 requestAnimationFrame(frame);

@@ -20,12 +20,12 @@ Everything is in `index.html`.
   times popped, wins, accessories, the next level) and three accessories to pick one from. Once everybody has picked, the next level starts within 5 seconds
   (`takeBreak`). After the last level comes the first. Winners earn crowns, kept until someone goes back to the menu.
 - **Setting up a match:** the Level page of the menu. Levels come first, as pictures painted by the game itself (`arenaPic`). Below them four kinds of match with one press
-  (Cosy, Party, Mayhem, Team battle: `MOODS`) and a sentence that says what is set now (`markMatch`). Then the separate rules: players on this screen, rivals, their
+  (Easy, Normal, Hard, Teams: `MOODS`; a new device starts on Easy, three Sweet rivals) and a sentence that says what is set now (`markMatch`). Then the separate rules: players on this screen, rivals, their
   toughness, teams, and what comes after each match (next level, same level again, or stop after one, without accessories; a room never stops).
   Play and Make a room both start at once with what is picked there.
 - **Pause screen:** the level and your place on top (`fillPause`), Keep playing, Restart level (scores reset, crowns and accessories stay), sound and menu. In a room also
-  the link, Copy, Share (phones) and who is here. Folded away: your coin goals, your accessories with what they do, a player count, so people on the same
-  screen can join or leave in the middle of a round, three sound levels (effects, voices, music) and "Camera, picture and touch" (touch buttons Normal or Big, how close,
+  the link, Copy, Share (phones) and who is here. Three folds: "Goals and accessories" (with what they do), a player count, so people on the same
+  screen can join or leave in the middle of a round, and "Settings": three sound levels (effects, voices, music) and everything about camera, picture and touch (touch buttons Normal or Big, how close,
   screen shake on or off, picture By itself / Best / Fastest, and a small frame counter in the bottom left corner, off by default).
 - **Fighter:** 100 health, jet boots with fuel that refills (faster on the ground), a main weapon, a
   sidearm, and one gadget at a time. Popped fighters come back after 2.6 seconds and cannot be hurt until they move,
@@ -111,7 +111,7 @@ Pick with a click or tap, with 1 2 3, or with left and right and fly. Whoever do
 
 ## Talents
 
-A small talent tree in the Loadout row of the menu, with ready-made trees on top, for each player on the screen, remembered on the device and sent along to a room. Five points, three
+A small talent tree under Powers in the menu, with ready-made trees on top, for each player on the screen, remembered on the device and sent along to a room. Five points, three
 branches of four talents (`BRANCHES`, `TALENTS`, `buildTal`). The first of a branch opens the two in the middle, one of those opens the last. A tree is one
 number with a bit per talent (`readTal` refuses impossible ones), so new branches go at the END. Keep every talent small: skill decides, not the tree.
 
@@ -274,12 +274,13 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
 - **After a pop:** who did it, with what, and a ring that closes until you are back. Below it up to three emotes with a number: who hurt you most in that life (`f.took` in `hitFx`, `f.recap` in `popFx`; a heart stands for the arena or yourself).
 - **Indicators borrowed as ideas from big arena games (Mike), drawn our own way:** a notch for every 25 on health bars; the gadget on your card waits under a shade that sweeps away, with the seconds, and
   gets a golden ring when it works again; on the scoreboard a popped fighter's emote fades under the seconds until they are back, a golden heart marks a Sugar Rush, and a dial beside the clock
-  fills until the level's beat comes round; a bar under you runs out while you are zapped or in a bubble (`f.heldTop`); the Talents tile shows a golden +N while points are unspent.
+  fills until the level's beat comes round; a bar under you runs out while you are zapped or in a bubble (`f.heldTop`); the Powers tile shows a golden +N while points are unspent.
 - **Your name:** always in your top left corner with your emote, and above your fighter. Typed under Emote on the Fighter page or in the
   Online card (the same name); when empty it is the name of your emote.
 - **Help:** the yellow i. Top right in the menu; while playing in the bottom right corner with pause beside it, or next to the scoreboard on touch screens. Rest the
-  mouse on it to look, click or H to keep it open. The controls come first, for one way of playing at a time, as little key caps (`BUTTONS`, `keyCaps`); accessories, the arena, tricks, treats, weapons and
-  toys are folded away below (`buildHelp`). Offline the game waits while it is open. Keep it up to date with every new thing.
+  mouse on it to look, click or H to keep it open. The controls come first, for one way of playing at a time, as little key caps (`BUTTONS`, `keyCaps`), and only the seven that matter
+  on the level you are on (the race and the dig show theirs). Below are eight folds (`buildHelp`, it was eighteen): all the other buttons, moves and gadgets, things in a level, weapons and loot, the levels,
+  body parts with talents and accessories, signs on the screen, coins. How to earn coins is only explained in the coin card. Offline the game waits while it is open. Keep it up to date with every new thing.
 - **Camera, how far:** Normal shows about 15 fighters on top of each other in the open arenas and the tunnels, Close 12, Wide 19 (`CAM_SIZES`). It was 9. On small screens and split views nobody gets smaller than
   `LEAST`. The cage keeps its own close view, and the race and the dig theirs (`map.near`, `NEAR_SIZES`).
 - **Camera:** follows the fighter a little behind, so speed can be seen; they stand a little below the middle. The ground is only a strip along the bottom (`strip`: 16% of the height, 25% on touch screens
@@ -385,18 +386,30 @@ misty means scenery only (`mist`), and nothing is ever drawn in front of the fig
   the sunken square) to show how far from the middle you are.
 - On purpose not like this: the cage (one room) and the tunnels (a slide).
 
+## Keep it simple
+
+Preg-B: the game had become very complex and less intuitive, so it was consolidated. Nothing was taken out of play; there is just less to look at first. For everything new:
+
+- The way in is: pick a hero, press Play. Everything else is optional and one tap further.
+- The Fighter page has five tiles and no more. Something new to choose becomes a tab in one of them.
+- The i and the pause card have a fixed set of folds. Something new goes under a heading in one of those, not in a new fold. Say a thing in one place only.
+- One button for everything lying or standing beside you: down.
+- **First match** (`LESSONS`, `learn`, `lessonNow`): six short tips, one at a time, ticked off by doing them: move, fly, shoot, gadget, down beside glowing things, how to win. Each makes way after 14 seconds.
+  Seen once for each device (saved as `taught`), alone on the screen or online, not in the race or the dig, which have hints of their own.
+
 ## The menu
 
 One screen, few steps. Your fighter stands on the left (on top on a phone), always shows what you have now, zooms in on what you are changing and does a trick when
-tapped. The bottom bar is always there: the match button (`#matchBtn`: a picture of the level, its name and the match in a few words) swaps the picker for the Level page and back (`showPage`; tapping a slot also goes back), then Online, small, and Play, the only big button. Little is shown until it is wanted: the ready-made heroes fold away behind Heroes (`showHeroes`, remembered), Keep only appears beside Surprise me once that has been pressed or a slot is kept (`mixed`), the picker heading is left out where the slots carry their own words, and the lines under the fighter only say what a choice does, never that it is only for looks. Without a pointer: up and down pick a slot, left and right (or the wheel over the fighter) change it, Enter plays, 1 and 2 or Esc switch pages; a controller does the same with the d-pad or stick, A to play, Y for the level, B back (`menuPad`). On wide screens the arrows sit beside the name of what they change and each slot has its word under it. Slots is a coin counter in the top right corner (it opens the coin card with slots, shop and goals); Sound is in the top left. On the Level page the levels are pictures with a name, the four kinds of match are one press each, and the single rules sit folded under Custom (`#custom`).
+tapped. The bottom bar is always there: the match button (`#matchBtn`: a picture of the level, its name and the match in a few words) swaps the picker for the Level page and back (`showPage`; tapping a tile also goes back), then Online, small, and Play, the only big button. Little is shown until it is wanted: the menu opens on the ready-made heroes, Keep only appears beside Surprise me once that has been pressed or something is kept (`mixed`), and the lines under the fighter only say what a choice does, never that it is only for looks. Without a pointer: up and down go through everything that can be opened (`nextSub`), left and right (or the wheel over the fighter) change it, Enter plays, 1 and 2 or Esc switch pages; a controller does the same with the d-pad or stick, A to play, Y for the level, B back (`menuPad`). On wide screens the arrows sit beside the name of what they change. Every tile has its word under it at every size. Slots is a coin counter in the top right corner (it opens the coin card with slots, shop and goals); Sound is in the top left. On the Level page the levels are pictures with a name, the four kinds of match are one press each, and the single rules sit folded under "Players on this screen, rivals and more" (`#custom`).
 
-- **Fighter, everything on one page** (Preg-B: the best of how roguelites and dungeon crawlers do it, in our own way). Twelve tiles in three rows show what you have now (`TILES`):
-  Look (emote, hat, outfit, colour), Body parts (legs, back, arm, belly) and Loadout (weapon, sidearm, gadget, talents). The tiles are a rail of pictures only, with the fighter (`#rail`: beside it on wide screens, two rows
-  under it on a phone); a golden dot marks one kept in Surprise me. Tapping a tile puts its choices in the one picker (`openTile`, `#tray`), which never moves. The menu is one screen at every size: the page never scrolls, only the picker (or the level list) does; a window under 470px high, a phone on its side, falls back to a scrolling page. Cards in the picker show a picture and a name; what a choice is and does is said once, under the fighter (`sayLook`). Tapping a part of the fighter itself opens the tile for it.
-- **Heroes** (`HEROES`): six ready-made fighters to start from; they leave the emote alone. Beside them Surprise me, which skips every tile marked "Keep in Surprise me" (`lock`).
+- **Fighter, everything on one page** (Preg-B: the best of how roguelites and dungeon crawlers do it, in our own way). Five tiles in one row show what you have now (`TILES`, it was twelve):
+  Heroes, Emote (with your name), Clothes (tabs: hat, outfit, colour), Weapons (main, sidearm, gadget) and Powers (body parts, talents). What a tile holds is in `SUBS`. The row is under the fighter (`#rail`);
+  a golden dot marks one with something kept in Surprise me. Tapping a tile puts its choices in the one picker (`openSub`, `#tray`), which never moves, with the tabs on top, on the tab it was last left on. The menu is one screen at every size: the page never scrolls, only the picker (or the level list) does; a window under 470px high, a phone on its side, falls back to a scrolling page. Cards in the picker show a picture and a name; what a choice is and does is said once, under the fighter (`sayLook`); only heroes, body parts and gadgets have a line on the card as well, on screens with room for it. Tapping a part of the fighter itself opens the tile for it.
+- **Heroes** (`HEROES`, `heroOf`, `beHero`): six ready-made fighters, the first thing the menu shows, each with a line that says how they play; they leave the emote alone. Above the picker is Surprise me, which skips
+  everything marked "Keep in Surprise me" (`lock`, the bits are listed at `SUBS`; the four places for body parts are kept together).
 - **Bars** under the fighter (`powers`): speed, flying, firepower, toughness. Green or amber for a moment when a choice makes them better or worse. A rough picture, not exact.
-- A third body part takes the place of the oldest, and the page says so.
-- The arrows beside the fighter, or Left and Right on the keyboard, go to the next one of whatever is open (`flick`); Up and Down go to the next tile, 1 and 2 pick a tab.
+- All nine body parts are on one tab. A tap puts one on or takes it off; a third takes the place of the oldest, and the page says so.
+- The arrows beside the fighter, or Left and Right on the keyboard, go to the next one of whatever is open (`flick`); Up and Down go to the next tab or tile, 1 and 2 pick a page.
   The words under the fighter say what it is and does (`sayLook`). Play starts at once, without a card in between. Keep it that way: no new pages, no steps before playing.
 
 ## Candy coins: earning, slot machine, shop and goals
@@ -406,7 +419,7 @@ chum bucket pikky: every pop pays a global currency, to be spent on a slot machi
 - **One purse** for the device, shared by everybody on the screen, kept for good (`purse`, saved as `purse`, checked by `readPurse`, so older saves stay good). A new one holds 90, three
   spins. Fields: `c` coins, `p` prize hats, `m` spins since a hat, `tr` and `bg` what was bought, `g` the goals, `d` the last day with the daily bonus. Two tabs share it (`storage`).
 - **Everything about coins is local.** Each device hangs its own coins, only its own people see and catch them, and it pays them itself, host or guest. Nobody can take yours and nothing
-  about coins goes through a room. All earning goes through `payOut`. Amounts are in `COIN`, the explanations for players in `COIN_WAYS` (used by the coin card and the i).
+  about coins goes through a room. All earning goes through `payOut`. Amounts are in `COIN`, the explanations for players in `COIN_WAYS` (used by the coin card).
 - **Pops** (`payPop`): 10 (`POP_COINS`), 5 more for each step of a multi pop, 10 / 20 / 35 / 60 / 100 more at 3 / 5 / 7 / 10 / 13 in a row, 20 more for ending a run of 5, 10 more for the
   wearer of the golden bow.
 - **Coins to catch** (`coins`, `hangCoins`, `moveCoins`), in every level with pops. They fly to you from close by, and from far with the Magnet Tiara; each one in a row sounds a step higher.
@@ -629,6 +642,7 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
 - Preg-B, the character creator and the big tidy of every screen: a whole fighter made on one page, one random accessory out of three after every level, and
   menu, level page, card in play, pause, scoreboard, room, help and touch buttons all polished.
 - Preg-B, the candy coins built out: coins to catch in every level, prizes at the end of a level, goals, and a shop for jet trails and pop styles beside the slot machine.
+- Preg-B, the consolidation: the game had got too complex and less intuitive, so fewer choices up front, merged tiles, help and pause, plain names, and tips in the first match. See "Keep it simple".
 - Tactic-Al: a cute seal that roams every arena and gets scared when you come near. Later: make her better, so she got a new look, new animation and a mind of her own.
 - Tactic-Al: a gadget switch between bombs and a swinging hook that cannot hold the ground, fireball mode from
   swing speed, and the scoreboard above the pop messages. Your own name always clear and highlighted, different music
