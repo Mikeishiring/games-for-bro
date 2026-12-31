@@ -48,7 +48,7 @@ Everything is in `index.html`.
   - Not built: lying down (prone) and a dive roll.
 - **Ragdolls (`goLimp`, `ragStep`, `drawRag`):** whoever is popped goes limp like a plush toy, keeps the speed they had and takes the push of the last hit. Eleven points held together by
   bones, plus two for the dropped weapon, bump into the arena as it is at that moment, so they roll down hills, float in cocoa, slide on syrup and fall when the floor breaks. Shots jolt them, blasts
-  throw them (`blowRags`), runners push them along. After 5 seconds they puff into hearts. Only for looks: every device works out its own and nothing is sent. At most 8, 4 on slow devices.
+  throw them (`blowRags`), runners push them along. After 5 seconds they puff into hearts. They wear the same body as a living fighter, laid over the points (`drawBodyLimp`), and shrink away at the end instead of fading. Only for looks: every device works out its own and nothing is sent. At most 8, 4 on slow devices.
   Not in the race or the dig. No blood, ever. `drawRag` draws from the points alone, so new fighter art only has to replace that one function.
 - **Momentum:** speed won from a slide, dive, swing, slash or shot is kept until you steer against it (`with2`, `keepUp` in `updateFighter`).
   - *Slide:* down while running fast. A push at the start, little friction, downhill speeds up, uphill slows. Jumping out keeps the speed.
@@ -405,7 +405,7 @@ chum bucket pikky: every pop pays a global currency, to be spent on a slot machi
 
 10 hats and 8 prize hats (`HATS`), 8 outfits (`OUTFITS`), 9 outfit colours (`PAINTS`; teams wear their own colour), all only for looks, and 9 body parts (`PARTS`) that do something.
 Everyone picks at most 2 parts, one for each place. They replaced the old accessories of the wardrobe. Each player on the screen has their own, it is remembered on the device as a
-short text (`fitText`, `readFit`), and friends in a room see it. New things go at the END of these lists, or saved outfits change. Keep the effects small.
+short text (`fitText`, `readFit`), and friends in a room see it. New things go at the END of these lists, or saved outfits change. A new outfit also needs its cut in `SUITS` (see "Art style"). Keep the effects small.
 
 - **Legs:** Bunny legs (jump higher), Roller skates (8% faster on the ground), Frog legs (a second hop in the air).
 - **Back:** Sugar wings (glide on an empty tank), Soda tank (boots refill 35% faster), Fluffy tail (turn sharper in the air, reel in faster).
@@ -478,14 +478,34 @@ quick and subtle, and made of what is in this world: icing, sugar, hearts, crumb
 - Text on the canvas goes through `label` (with an edge, over the arena) or `plain` (on a panel or tag).
 
 Fighters are not drawn from a list of frames. Everything is worked out from how they really move (`animate`, `footPose`,
-`drawFighter`), so running, sprinting, braking, backing away, ducking, jumping, falling, flying, landing, rolling, swinging, climbing, slamming, flinching, cheering, being bored,
+`drawBody`), so running, sprinting, braking, backing away, ducking, jumping, falling, flying, landing, rolling, swinging, climbing, slamming, flinching, cheering, being bored,
 zapped or bubbled all look different and flow into each other. Turning round takes a few frames, the head follows a moment later, and the free hand travels
 from one job to the next instead of jumping (`a.pose`, `a.hand`). Nothing may snap from one pose to another.
 
-A fighter has to read as one body, not as parts (Mike). The emote is the head, drawn a little smaller (`HEAD`) and sitting on the shoulders so the
-chest shows. It shifts and tilts towards the aim and nods with the recoil. The body leans into the aim (`twist`) and the shoulders go with it. Arms and
-legs are thicker near the body than at the hand or foot (`limbT`), with a round sleeve on each shoulder. Standing still, they visibly breathe. The view
-sits a tenth closer than it used to, so fighters are big enough to read. Keep all of this when changing how fighters are drawn.
+A fighter has to read as one body, not as parts (Mike). Since v26 every fighter is drawn by `drawBody`: `drawFighter` hands over to it on its first
+line, and the fighter in loose parts below that line is the old art, no longer drawn (only when `RIG` is set to 0). `drawBody` works out a skeleton
+from the hips (waist, chest, neck, shoulders, hip joints; the sizes are in `BUILDS`, the one in use is `BUILDS[RIG]`, an athletic build), bends
+the spine and puts one skin over it. An arm or a leg is one tapered shape that bends (`boneLine`, `hose`), and parts that belong together share one
+outline (`wrap`), so there is one line round the body and not one round every piece. The neck and the hands take their colour from the emote
+(`toneOf`), and everything of one colour shares one fall of light (`bodyTone`). The emote is the head and sits on the neck; it tilts towards the aim,
+nods with the recoil and is never mirrored. The body leans into the aim and the shoulders go with it. Standing still, they visibly breathe.
+
+- The outfits are cut for this body in `SUITS`, in the same order as `OUTFITS` (which still gives the names and the leg colours). A new outfit needs
+  an entry in both, or it wears the first suit.
+- The weapon, the hands that hold it, reloading, hats, body parts and gear are placed inside `drawBody`. A change to how a fighter holds or wears
+  something goes there, not in the old lines of `drawFighter`.
+- Popped fighters wear the same body over the ragdoll's points (`drawBodyLimp`, called by `drawRag`).
+- The gun pivot (`shoulder`), `HW` and `FH` are rules of play, not looks: the body is drawn round them and does not move them.
+- Fighters are about 58 pixels tall on a 1600 wide screen. Anything new on a fighter has to read at that size.
+- In a match (`quickBody`, switched on by `drawLit` and `drawRag`) an arm or a leg is two thick lines with round ends (`stick`), hands are plain
+  circles, and limbs get one flat shade each (`flat`). The tapered shapes (`hose`) are only for the menu, the wardrobe and cards, where one
+  fighter is painted now and then. Timed on a laptop graphics chip: a filled curved shape costs three times a thick line and ten times a
+  circle, a stroked curved outline five times, and cutting to a shape (`clip`) more than any of them. The dark line round a shape is
+  therefore that shape again, a little fatter, painted first (`inkHose`), never a stroke, and a suit cuts to the trunk at most once (its
+  `on`). With six fighters in view a frame takes about half a millisecond longer than with the old fighter; the first version of this
+  body took 5 ms longer. New things on a fighter: lines, circles and cached pictures.
+
+Keep all of this when changing how fighters are drawn.
 
 **Title:** the big title is drawn in code (`drawTitle`): letters crash down one by one, dance on the beat, and every few seconds an emote rockets through
 them. Below it the fighter shows off on a little stage. Over the top on purpose. It keeps still for people who ask their device for less motion.
@@ -560,6 +580,8 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
 - Cool Piss Guy小便: a cartoon sitcom dad emote (built as Sofa Dad).
 - Mike (the host), built by hand: movement and camera closer to the classic 2D jetpack shooter, then improved with modern parkour. See "Momentum first" and "Camera".
   Later: the camera much further away, like the newest games of that kind, levels to match, more physics in the movement, and ragdolls. The gingerbread cage keeps its own style.
+- Mike (the host), built by hand: fighters have to feel like one single body, not floating pieces, and be animated in every move. Redrawn as one body
+  with one outline (`drawBody`, an athletic build). See "Art style".
 - Mike (the host), built by hand: rules for how an arena is laid out, for a camera that follows the fighter (see "How to lay out an arena"), and the three
   arenas that broke them reshaped: Teacup Towers, Biscuit Lane and the cave ends of Moonbow Valley.
 - Mike (the host), built by hand: the first level rebuilt. Macaron Hills now has real macarons to stand on, hills tall enough to be cover, a line to

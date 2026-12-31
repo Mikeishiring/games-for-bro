@@ -3110,7 +3110,7 @@ const BONES = [[0, 1, 17], [1, 2, 12], [1, 3, 10], [3, 4, 10], [1, 5, 10], [5, 6
 let rags = [], ragT = 0;
 function goLimp(f, from) {
   if (map.race || map.dig) return;
-  const a = f.an, fc = Math.cos(f.aim) >= 0 ? 1 : -1, hip = -19 + 8 * f.low, turn = a.turn + a.spin + (a.flip > 0 ? ease(1 - a.flip) * TAU * a.flipDir : 0) + a.lean, c = Math.cos(turn), s = Math.sin(turn), w = unit(f).w;
+  const a = f.an, fc = Math.cos(f.aim) >= 0 ? 1 : -1, hip = -(RIG ? BUILDS[RIG].hip : 19) + 8 * f.low, turn = a.turn + a.spin + (a.flip > 0 ? ease(1 - a.flip) * TAU * a.flipDir : 0) + a.lean, c = Math.cos(turn), s = Math.sin(turn), w = unit(f).w;
   const at = [[0, hip - 28], [0, hip - 12], [0, hip], [fc * 7, hip - 5], [fc * 14, hip - 9], [fc * 4, hip - 4], [fc * 12, hip - 11]];
   for (const j of [1, 0]) { const [x, y] = footPose(f, a, j, fc), k = joint(0, hip, x, y - 5, 10, fc); at.push([k[0], k[1]], [x, y - 5]); }
   // Which way the last hit came from. A blast has already thrown them, so it only adds spin.
@@ -3192,6 +3192,16 @@ function blowRags(x, y, rad) {
 }
 // The art of a limp fighter: everything is drawn from the points alone, so it can wear any body.
 function drawRag(r) {
+  if (RIG) {
+    // One body: the skin of a living fighter over the same points, with the weapon they dropped beside them. At the end it shrinks
+    // away instead of fading, because a see-through body shows its own insides.
+    const P = r.p, k = clamp((RAG_LIFE - r.t) / 0.25, 0, 1);
+    g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.globalAlpha = k;
+    g.save(); g.translate(P[11].x, P[11].y); g.rotate(Math.atan2(P[12].y - P[11].y, P[12].x - P[11].x)); g.scale(1, r.fc); drawGun(r.w); g.restore();
+    g.globalAlpha = 1; g.translate(P[2].x, P[2].y); g.scale(k, k); g.translate(-P[2].x, -P[2].y);
+    quickBody = true; try { drawBodyLimp(r, 0); } finally { quickBody = false; } g.restore();
+    return;
+  }
   const P = r.p, fit = r.fit, team = rules.mode === 'team', cloth = team || !fit.c ? r.color : PAINTS[fit.c], O2 = OUTFITS[fit.b], leg = PARTS[fit.a.find((k) => PARTS[k].slot === 'legs')], left = clamp((RAG_LIFE - r.t) / 0.25, 0, 1);
   const ang = (a, b) => Math.atan2(P[b].y - P[a].y, P[b].x - P[a].x), look = { c: cloth, trim: team ? r.color : HOT, fc: r.fc, a: r.f.an, wide: 14, hem: 6, sw: clamp((P[2].px - P[2].x) * 1.6, -5, 5) };
   const bone = (a, k, b, w, color) => {
@@ -4747,7 +4757,7 @@ function newAnim() {
     face: 1, curl: 0, rush: 0, glide: 0, hx: 0, hy: 0, hvx: 0, hvy: 0, vy: 0, hand: [0, 0], off: [0, 0], pose: '', handAt: 0,
     sprint: 0, skid: 0, acc: 0, vx: 0, hang: 0, climb: 0, clph: 0, slam: 0, land: 0, flin: 0, flinDir: 1, cheer: 0, turn: 0, idle: 0 };
 }
-function trail(list, n, x, y, len, dt, wind, t) {
+function trail(list, n, x, y, len, dt, wind, t, floor, back) {
   if (list.length !== n || Math.hypot(list[0].x - x, list[0].y - y) > 120) {
     list.length = 0;
     for (let i = 0; i < n; i++) list.push({ x, y: y + i * len, px: x, py: y + i * len });
@@ -4758,6 +4768,7 @@ function trail(list, n, x, y, len, dt, wind, t) {
     const p = list[i], q = list[i - 1], vx = (p.x - p.px) * damp, vy = (p.y - p.py) * damp;
     p.px = p.x; p.py = p.y;
     p.x += vx + (wind + Math.sin(t * 4 + i) * 260) * dt * dt; p.y += vy + 800 * dt * dt;
+    if (p.y > floor) { p.y = floor; p.x -= back * 46 * dt; } // a ribbon lies on the floor they stand on instead of hanging through it
     const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy);
     if (d > len) { p.x = q.x + dx * len / d; p.y = q.y + dy * len / d; }
   }
@@ -4801,7 +4812,7 @@ function animate(f, dt) {
   a.skv += ((clamp(-f.vx * 0.02, -6, 6) - a.sk) * 170 - a.skv * 13) * dt; a.sk += a.skv * dt;
   a.fl += ((f.on ? a.run * 0.25 : clamp(f.vy * 0.0012, -0.2, 0.4)) - a.fl) * k(10);
   a.flip = Math.max(0, a.flip - dt / 0.55); a.throwT = Math.max(0, a.throwT - dt);
-  trail(a.sash, 6, f.x - fc * 7, f.y - 21 + 8 * f.low, 6.5, dt, f.wind, a.t);
+  trail(a.sash, 6, f.x - fc * 7, f.y - 21 + 8 * f.low, 6.5, dt, f.wind, a.t, RIG && f.on ? f.y - 2 : undefined, fc);
   trail(a.tail, 5, f.x - fc * 10 + a.lean * 30, f.y - 59 + 8 * f.low, 5.5, dt, f.wind, a.t + 2);
 }
 // Timers that only matter for looks, so every device runs them for itself.
@@ -6144,7 +6155,7 @@ const QUALITY = [{ px: 1, lite: false, skip: 1 }, { px: 0.85, lite: false, skip:
 let quality = 0;
 function drawLit(f, now, k) {
   const every = f.human >= 0 ? 1 : Math.max(QUALITY[quality].skip, crowded > 3 ? 2 : 1);
-  if (lite && every === 1) { f.pic = null; drawFighter(f, now); return; }
+  if (lite && every === 1) { f.pic = null; quickBody = true; try { drawFighter(f, now); } finally { quickBody = false; } return; }
   k = Math.min(lite ? 2 : 2.5, Math.ceil(k * 2) / 2);
   const pw = Math.ceil(BOX.w * k), ph = Math.ceil(BOX.h * k), old = g;
   if (!f.pic) { f.pic = blank(pw, ph); f.picAt = -9; }
@@ -6157,12 +6168,12 @@ function drawLit(f, now, k) {
   try {
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, pw, ph);
     g.setTransform(k, 0, 0, k, (BOX.x - f.x) * k, (BOX.up - f.y) * k);
-    drawFighter(f, now);
+    quickBody = true; drawFighter(f, now);
     g.globalCompositeOperation = 'source-atop';
     // All the light that never changes in this arena is one picture
     if (!lite) { g.save(); g.translate(f.x, f.y); cached('light' + map.name, -BOX.x, -BOX.up, BOX.w, BOX.h, 1, bodyLight); g.restore(); }
     if (!lite && (f.blaze > 0 || f.jet)) { g.globalAlpha = f.blaze > 0 ? 0.5 : 0.3; stamp(f.x, f.y + 2, 46, 34, f.blaze > 0 ? '#ffb14d' : '#ffc4e2', 1); }
-  } finally { g = old; }
+  } finally { g = old; quickBody = false; }
   g.drawImage(f.pic, f.x - BOX.x, f.y - BOX.up, f.picW, f.picH);
 }
 function bodyLight() {
@@ -6192,8 +6203,507 @@ function drawFlash(f) {
   g.restore();
 }
 
+// ---------- One body ----------
+// A fighter is one creature: a skeleton (hips, waist, chest, neck, two arms, two legs) with a single skin over it. Parts that belong
+// together are outlined together (wrap), so there is one line round the whole body instead of one round every piece, and an arm or a
+// leg is one tapered shape that bends, not two sticks with a dot on the joint. The neck and the hands take their colour from the
+// emote itself (toneOf), so the head, the hands and the body read as the same little animal wearing an outfit.
+// head: size of the emote. hip: height of the hips. spine, neck: lengths. pel, waist, chest: half the width there. sh: where the
+// shoulders sit from the middle of the chest (back, up). arm, leg: bone lengths. armW, legW: half the width at the root, the joint and
+// the end. soft: how round a knee or an elbow bends, 0 a corner to 1 a noodle. hood: the emote looks out of a hood that is part of the suit.
+const BUILDS = [null,
+  { name: 'Toy', head: 0.72, hip: 23, spine: 11.5, neck: 16.8, pel: 6.4, waist: 5.9, chest: 7.6, sh: [1.6, -1.4], arm: [10.2, 10], armW: [3.5, 3, 2.5], leg: [9, 8.8], legW: [4.2, 3.4, 2.9], hand: 4.1, soft: 0.5, boot: 0.96 },
+  { name: 'Athlete', head: 0.66, hip: 24.5, spine: 12.5, neck: 16, pel: 5.8, waist: 4.8, chest: 7.3, sh: [1.6, -1.4], arm: [11, 10.8], armW: [3.3, 2.6, 2.1], leg: [10.4, 10.2], legW: [3.9, 2.9, 2.4], hand: 3.8, soft: 0.3, boot: 0.9 },
+  { name: 'Hooded', head: 0.7, hip: 23, spine: 11.5, neck: 16, pel: 6.4, waist: 5.9, chest: 7.6, sh: [1.6, -1.4], arm: [10.2, 10], armW: [3.5, 3, 2.5], leg: [9, 8.8], legW: [4.2, 3.4, 2.9], hand: 4.1, soft: 0.5, boot: 0.96, hood: true },
+];
+let RIG = 2;
+// True while drawLit or drawRag paints a fighter for a match. There an arm or a leg is two thick lines with round ends instead of
+// one tapered shape. Timed on a laptop's graphics chip, six fighters in view: a filled curved shape costs three times a thick
+// line and ten times a circle, a stroked curved outline five times, and cutting to a shape (clip) more than any of them. With
+// tapered shapes everywhere a frame took 3 ms longer than with the old fighter; like this it takes about the same.
+// Anywhere else (menu, wardrobe, cards) one fighter is painted now and then, and gets the fine shapes.
+let quickBody = false;
+
+// The colour the emote is mostly made of, for the neck and the hands.
+const tones = new WeakMap();
+function toneOf(skin) {
+  const img = skin.img;
+  if (tones.has(img)) return tones.get(img);
+  let tone = skin.color, seen = 0;
+  try {
+    const c = blank(32), x = c.getContext('2d'); x.drawImage(img, 0, 0, 32, 32);
+    const d = x.getImageData(4, 4, 24, 24).data, tally = new Map();
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 220) continue;
+      seen++;
+      const key = (d[i] >> 5) << 6 | (d[i + 1] >> 5) << 3 | d[i + 2] >> 5;
+      let o = tally.get(key);
+      if (!o) tally.set(key, o = [0, 0, 0, 0]);
+      o[0]++; o[1] += d[i]; o[2] += d[i + 1]; o[3] += d[i + 2];
+    }
+    let best = null;
+    // Nearly black is an outline or an eye, never what the creature is made of
+    for (const o of tally.values()) { o[4] = (o[1] + o[2] + o[3]) / o[0]; if (o[4] > 200 && (!best || o[0] * (300 + o[4]) > best[0] * (300 + best[4]))) best = o; }
+    if (best && best[0] > 12) {
+      // The shade on a round face would make murky hands, so the colour is brought up to the light
+      const v = [1, 2, 3].map((k) => best[k] / best[0]), up = clamp(238 / Math.max(v[0], v[1], v[2]), 1, 1.3);
+      tone = '#' + v.map((n) => Math.round(Math.min(255, n * up)).toString(16).padStart(2, '0')).join('');
+    }
+  } catch (e) { seen = 1; }
+  if (seen) tones.set(img, tone); // a picture that is still loading is asked again later
+  return tone;
+}
+
+// Like mix, but the answer is a hex colour again, so it can still be lit by sheen.
+const blends = new Map();
+function blend(a, b, k) {
+  const key = a + b + k;
+  let v = blends.get(key);
+  if (!v) {
+    const read = (h) => { h = h.slice(1); if (h.length === 3) h = h.replace(/./g, '$&$&'); return parseInt(h, 16); }, x = read(a), y = read(b);
+    v = '#' + [16, 8, 0].map((s) => Math.round(((x >> s) & 255) + (((y >> s) & 255) - ((x >> s) & 255)) * k).toString(16).padStart(2, '0')).join('');
+    blends.set(key, v);
+  }
+  return v;
+}
+// The light on a body: one soft fall from top to bottom shared by everything of that colour, so a sleeve, a trunk and a
+// trouser leg of the same cloth run into each other without a seam.
+const lights = new Map();
+function bodyTone(c, y0, y1) {
+  if (c[0] !== '#') return c;
+  const key = c + '|' + y0 + '|' + y1;
+  let q = lights.get(key);
+  if (!q) {
+    if (lights.size > 600) lights.clear();
+    q = g.createLinearGradient(0, y0, 0, y1);
+    q.addColorStop(0, blend(c, '#ffffff', 0.32)); q.addColorStop(0.24, blend(c, '#ffffff', 0.1)); q.addColorStop(0.5, c); q.addColorStop(0.82, blend(c, '#3a0a45', 0.12)); q.addColorStop(1, blend(c, '#3a0a45', 0.25));
+    lights.set(key, q);
+  }
+  return q;
+}
+// One closed shape round a middle line of points [x, y, half the width], with round ends. flat: cut straight across at the start.
+function hose(pts, flat) {
+  const n = pts.length, p = new Path2D(), back = [];
+  let nx = 0, ny = 0, t0 = 0;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i ? i - 1 : 0], b = pts[i < n - 1 ? i + 1 : i], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, r = pts[i][2];
+    nx = -dy / d; ny = dx / d;
+    if (i) p.lineTo(pts[i][0] + nx * r, pts[i][1] + ny * r); else { p.moveTo(pts[i][0] + nx * r, pts[i][1] + ny * r); t0 = Math.atan2(ny, nx); }
+    back.push(pts[i][0] - nx * r, pts[i][1] - ny * r);
+  }
+  const e = pts[n - 1], t = Math.atan2(ny, nx), s = pts[0];
+  p.arc(e[0], e[1], e[2], t, t - Math.PI, true);
+  for (let i = n - 2; i >= 0; i--) p.lineTo(back[i * 2], back[i * 2 + 1]);
+  if (!flat) p.arc(s[0], s[1], s[2], t0 - Math.PI, t0 - TAU, true);
+  p.closePath();
+  return p;
+}
+const orb = (x, y, r) => { const p = new Path2D(); p.arc(x, y, r, 0, TAU); return p; };
+// The dark line round a shape is that shape again, a little fatter, painted first. Filling it is far cheaper for a graphics chip
+// than stroking a curved outline, and a fighter is painted afresh every frame. skip: leave this many points at the start bare, so
+// an arm grows out of the body without a line across the shoulder.
+const inkHose = (pts, skip) => pts.length - (skip || 0) < 2 ? null : hose(pts.slice(skip || 0).map((p) => [p[0], p[1], p[2] + ST.out]), skip > 0);
+const inkOrb = (x, y, r) => orb(x, y, r + ST.out);
+// The middle line of an arm or a leg from a to b by way of the joint k: [x, y, half the width, how far along 0 to 1].
+function boneLine(a, k, b, r0, r1, r2, soft) {
+  const pts = [], at = (p, q, u) => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u], p1 = at(k, a, soft), p2 = at(k, b, soft);
+  const la = Math.hypot(k[0] - a[0], k[1] - a[1]), lb = Math.hypot(b[0] - k[0], b[1] - k[1]), sk = la / (la + lb || 1), s1 = sk * (1 - soft), s2 = sk + (1 - sk) * soft;
+  const add = (p, s) => pts.push([p[0], p[1], s < sk ? r0 + (r1 - r0) * s / (sk || 1) : r1 + (r2 - r1) * (s - sk) / (1 - sk || 1), s]);
+  for (let i = 0; i < 3; i++) add(at(a, p1, i / 3), s1 * i / 3);
+  for (let i = 0; i <= 6; i++) { const u = i / 6; add(at(at(p1, k, u), at(k, p2, u), u), s1 + (s2 - s1) * u); }
+  for (let i = 1; i <= 3; i++) add(at(p2, b, i / 3), s2 + (1 - s2) * i / 3);
+  return pts;
+}
+// The first part of such a line, a little wider: a sleeve, the leg of a pair of shorts. Also the line across where it ends.
+function upTo(pts, to, more, skip) {
+  const list = pts.filter((p) => p[3] <= to).map((p) => [p[0], p[1], p[2] + more]), n = list.length;
+  if (n < 2) return null;
+  const e = list[n - 1], b = list[n - 2], dx = e[0] - b[0], dy = e[1] - b[1], d = Math.hypot(dx, dy) || 1, rim = new Path2D();
+  rim.moveTo(e[0] - dy / d * e[2], e[1] + dx / d * e[2]); rim.quadraticCurveTo(e[0] + dx / d * e[2] * 0.7, e[1] + dy / d * e[2] * 0.7, e[0] + dy / d * e[2], e[1] - dx / d * e[2]);
+  return { path: hose(list), rim, ink: inkHose(list, skip) };
+}
+// A line of light along the upper side of an arm or a leg, the way a candy tube shines.
+function gleam(pts, fs) {
+  g.beginPath();
+  for (const p of pts) { if (p[3] < 0.1 || p[3] > 0.66) continue; g.lineTo(p[0] - p[2] * 0.42 * fs, p[1] - p[2] * 0.42); }
+  g.strokeStyle = 'rgba(255,255,255,0.34)'; g.lineWidth = 1.3; g.stroke();
+}
+const bone = (l) => { g.beginPath(); g.moveTo(l[0], l[1]); g.lineTo(l[2], l[3]); g.stroke(); };
+// A thick line from p to q for wrap. mx: mirrored with the body. inked: with a dark line round it.
+const stick = (p, q, w, c, mx, inked) => { const l = [p[0] * mx, p[1], q[0] * mx, q[1]]; return { l, w, c, k: inked ? l : null }; };
+const along = (p, q, u) => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u];
+// A path moved, turned or mirrored.
+function moved(path, m) { const q = new Path2D(); q.addPath(path, m); return q; }
+const turned = (path, ang, x, y) => moved(path, { a: Math.cos(ang), b: Math.sin(ang), c: -Math.sin(ang), d: Math.cos(ang), e: x || 0, f: y || 0 });
+// One line round everything in the list, then every colour. A part is [shape, colour, its dark line]: the line is the fatter shape
+// from inkHose or inkOrb, null for no line at all, and left out for a shape that has to be stroked (a skirt).
+// rims: thin lines drawn last, where one cloth ends on a limb.
+// A part can also be a thick line (stick): { l: from and to, w: how thick, c: colour, k: where its dark line runs, if it has one,
+// kb and b: the dark line or the colour is cut straight at the ends instead of round }. Or a ball: { o: [x, y, r], c: colour }.
+function wrap(parts, rims) {
+  g.fillStyle = g.strokeStyle = ST.ink;
+  for (const p of parts) {
+    if (p.o) { g.beginPath(); g.arc(p.o[0], p.o[1], p.o[2] + ST.out, 0, TAU); g.fill(); }
+    else if (p.l) { if (p.k) { g.lineWidth = p.w + ST.out * 2; if (p.kb) g.lineCap = 'butt'; bone(p.k); if (p.kb) g.lineCap = 'round'; } }
+    else if (p[2]) g.fill(p[2]);
+    else if (p[2] === undefined) { g.lineWidth = ST.out * 2; g.stroke(p[0]); }
+  }
+  for (const p of parts) {
+    if (p.o) { g.fillStyle = p.c; g.beginPath(); g.arc(p.o[0], p.o[1], p.o[2], 0, TAU); g.fill(); }
+    else if (p.l) { g.strokeStyle = p.c; g.lineWidth = p.w; if (p.b) g.lineCap = 'butt'; bone(p.l); if (p.b) g.lineCap = 'round'; }
+    else { g.fillStyle = p[1]; g.fill(p[0]); }
+  }
+  if (rims && rims.length) { g.strokeStyle = fade(ST.ink, 0.5); g.lineWidth = 1.1; for (const r of rims) g.stroke(r); }
+}
+// A skirt from the waist down, seen from the hips: wTop wide at yTop, wide at the hem, which has n scallops.
+function skirtPath(wTop, yTop, wide, hem, sw, n, drop) {
+  const p = new Path2D(), s = -2 * wide / n, mid = yTop + (hem - yTop) * 0.4;
+  p.moveTo(-wTop, yTop); p.lineTo(wTop, yTop); p.quadraticCurveTo(wide * 0.8 + sw * 0.4, mid, wide + sw, hem);
+  for (let i = 0; i < n; i++) p.quadraticCurveTo(wide + sw + (i + 0.5) * s, hem + drop, wide + sw + (i + 1) * s, hem);
+  p.quadraticCurveTo(-wide * 0.8 + sw * 0.4, mid, -wTop, yTop); p.closePath();
+  return p;
+}
+
+// The outfits again, cut for this body. Same order as OUTFITS, which still gives the names and the colours of the legs.
+// torso: its colour (the outfit's own when left out). fat: wider hips, waist, chest. sleeve: [colour, how far down the arm, cuff].
+// glove: colour of the hands when they are covered. shorts: [colour, how far down the thigh]. under: drawn behind the body.
+// back and parts: shapes that share the body's outline, behind and in front of it. on: painted on the trunk and cut to its shape
+// (one cut for the whole fighter, which is why it is apart). trim: everything else painted on top.
+// They draw facing right with the hips at 0,0; R has the points of the body: W waist, C chest, a1 and a2 how far the hips and the chest lean.
+const SUITS = [
+  { sleeve: ['c', 0.3, null],
+    parts(R) { const y = -R.B.spine * 0.36, wide = R.rp + 5.2 + R.fl * 4, hem = R.rp + 0.2 - R.fl * 3; return [[turned(skirtPath(R.rw - 0.6, y, wide - 1, hem + 2.4, R.sw, 5, 3.4), R.a1), '#ffffff'], [turned(skirtPath(R.rw - 0.1, y - 0.8, wide, hem, R.sw, 4, 3.8), R.a1), R.shade(R.cloth)]]; },
+    trim(R) {
+      const y = -R.B.spine * 0.36, wide = R.rp + 5.2 + R.fl * 4, hem = R.rp + 0.2 - R.fl * 3;
+      R.fr([0, 0], R.a1, () => {
+        g.strokeStyle = mix(R.cloth, INK, 0.3); g.lineWidth = 1.1; g.beginPath();
+        for (const k of [-0.5, 0, 0.5]) { g.moveTo(k * R.rw * 1.2, y + 2.4); g.quadraticCurveTo(k * wide * 1.3 + R.sw * 0.4, y + 5, k * wide * 1.5 + R.sw, hem + 1); }
+        g.stroke();
+      });
+      R.band(R.W, (R.a1 + R.a2) / 2, -1.2, 2.2, '#ffffff');
+      R.fr(R.inChest(1.2, R.rc * 0.62), R.a2, () => { oval(-3, 0, 3.4, 1.9, '#ffffff', 0.3); oval(3, 0, 3.4, 1.9, '#ffffff', -0.3); });
+    } },
+  { torso: '#ffffff', sleeve: ['#ffffff', 0.4, 'c'], shorts: ['c', 0.44],
+    on(R) {
+      const rc = R.rc;
+      R.fr(R.C, R.a2, () => {
+        g.beginPath(); g.moveTo(-rc - 2, -rc - 2); g.lineTo(rc + 2, -rc - 2); g.lineTo(rc + 2, -2.2); g.lineTo(3, 3); g.lineTo(-rc - 2, -0.4); g.closePath(); g.fillStyle = R.shade(R.cloth); g.fill();
+        g.strokeStyle = '#ffffff'; g.lineWidth = 1; g.beginPath(); g.moveTo(rc + 2, -3.6); g.lineTo(3, 1.5); g.lineTo(-rc - 2, -1.8); g.stroke();
+      });
+    },
+    trim(R) { R.fr(R.inChest(3.4, -2.6), R.a2, () => bow(0, 0, 3.6, R.trim)); } },
+  { torso: '#fff4e4', sleeve: ['#fff4e4', 0.36, null], shorts: ['c', 0],
+    on(R) {
+      const rc = R.rc;
+      R.fr(R.C, R.a2, () => {
+        g.strokeStyle = '#ff9cc6'; g.lineWidth = 1.5; g.beginPath(); for (const y of [-4.6, -1.4, 1.8]) { g.moveTo(-rc - 2, y); g.lineTo(rc + 2, y); } g.stroke();
+        roundBox(-2.6, -2.2, rc + 6, 12, 2.2); g.fillStyle = R.shade(R.cloth); g.fill(); g.strokeStyle = ST.ink; g.lineWidth = 1.1; g.stroke();
+        g.strokeStyle = R.cloth; g.lineWidth = 2.6; g.beginPath(); g.moveTo(-1.6, -1.6); g.lineTo(-2.6, -rc - 1); g.moveTo(5.4, -1.6); g.lineTo(5, -rc - 1); g.stroke();
+        disc(-1, -0.6, 1.3, '#ffd23f'); disc(5.2, -0.6, 1.3, '#ffd23f'); heartPath(2.6, 3.6, 2.1); g.fillStyle = '#ffffff'; g.fill();
+      });
+    } },
+  { fat: [0.3, 0.9, 0.5], sleeve: ['c', 1, 'c'],
+    back(R) { const p = R.inChest(-3.4, R.rc * 0.72); return [[orb(p[0], p[1], 6.4), R.shade(blend(R.cloth, INK, 0.08)), inkOrb(p[0], p[1], 6.4)]]; },
+    on(R) {
+      R.band([0, 0], R.a1, 2.2, 3.4, mix(R.cloth, INK, 0.14));
+      R.fr(R.W, (R.a1 + R.a2) / 2, () => { roundBox(0.6, -0.6, 9, 5.4, 2.4); g.fillStyle = mix(R.cloth, INK, 0.1); g.fill(); g.strokeStyle = fade(ST.ink, 0.5); g.lineWidth = 1; g.stroke(); });
+    },
+    trim(R) {
+      const a = R.inChest(2.6, R.rc * 0.5), b = R.inChest(3.4 + R.sw * 0.2, -2.6), c = R.inChest(5.6, R.rc * 0.42), d = R.inChest(6 + R.sw * 0.2, -1.8);
+      g.strokeStyle = '#ffffff'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.moveTo(c[0], c[1]); g.lineTo(d[0], d[1]); g.stroke(); disc(b[0], b[1], 1.1, '#ffffff'); disc(d[0], d[1], 1.1, '#ffffff');
+    } },
+  { torso: '#f4f6ff', fat: [0.6, 1.4, 0.8], sleeve: ['#f4f6ff', 1, 'c'], glove: '#ffffff',
+    on(R) {
+      R.band(R.W, (R.a1 + R.a2) / 2, 1.4, 3, R.cloth);
+      R.fr(R.C, R.a2, () => { roundBox(0.4, -3.8, 9, 6.4, 1.8); g.fillStyle = '#3b4470'; g.fill(); disc(2.6, -1.8, 1.05, '#ff5f7d'); disc(5.2, -1.8, 1.05, '#ffd23f'); g.fillStyle = '#8fd6ff'; g.fillRect(1.6, 0.2, 5.4, 1.3); });
+    },
+    trim(R) { R.fr(R.inChest(0.9, R.rc * 0.74), R.a2, () => oval(0, 0, 6.8, 2.5, '#dfe6f5')); } },
+  { torso: '#eec07f', sleeve: ['#d9a066', 1, '#8a5530'], cap: '#eec07f',
+    parts(R) { return [-5.4, 0, 5.4].map((x) => { const pts = [[x, 0.6, 3.5], [x + R.sw * 0.22, 6.2, 3.5]]; return [turned(hose(pts), R.a1), R.shade('#d9a066'), turned(inkHose(pts), R.a1)]; }); },
+    trim(R) {
+      R.band([0, 0], R.a1, -2.6, 3, '#8a5530');
+      R.fr(R.C, R.a2, () => { for (const [x, y] of [[-3.6, -3.6], [5, -3.4], [-3.6, 2.4], [5, 2.6]]) disc(x, y, 0.9, '#8a5530'); heartPath(1.2, -0.6, 3.5); ink(R.cloth, -4, 3); });
+    } },
+  { torso: '#ffcf2e', fat: [0.4, 1.7, 0.6], sleeve: ['#3a2a40', 1, null],
+    under(R) { const p = R.inChest(-R.rc + 1, 3.4); for (const k of [-1, 1]) oval(p[0] - 3 + k * 2, p[1] - 3 + (calm ? 0 : Math.sin(R.a.t * 40) * 1.6 * k), 8.6, 4.2, '#eaf6ff', -0.5 + k * 0.4); },
+    on(R) { R.fr(R.W, (R.a1 + R.a2) / 2, () => { g.fillStyle = 'rgba(58,30,50,0.88)'; g.fillRect(-14, -5.2, 28, 3.2); g.fillRect(-14, 1.2, 28, 3.2); }); },
+    trim(R) { R.fr(R.inChest(0.9, R.rc * 0.72), R.a2, () => oval(0, 0, 6.4, 2.4, R.cloth)); } },
+  { sleeve: ['c', 1, null],
+    back(R) { const p = R.inChest(-3.6, R.rc * 0.7); return [[orb(p[0], p[1], 5.4), R.shade(blend(R.cloth, INK, 0.08)), inkOrb(p[0], p[1], 5.4)]]; },
+    parts(R) { return [[turned(skirtPath(R.rw + 0.5, -R.B.spine * 0.52, R.rp + 4.6 + R.fl * 3, R.rp + 1.4, R.sw, 1, 0.9), R.a1), R.shade(R.cloth)]]; },
+    trim(R) {
+      const top = R.inChest(3, R.rc * 0.5), wide = R.rp + 4.6 + R.fl * 3, hem = R.rp + 1.4;
+      R.fr([0, 0], R.a1, () => {
+        g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 1.8; g.beginPath(); g.moveTo(-wide + 1.6 + R.sw, hem - 1.6); g.lineTo(wide - 1.6 + R.sw, hem - 1.6); g.stroke();
+        g.strokeStyle = mix(R.cloth, INK, 0.3); g.lineWidth = 1.1; g.beginPath(); g.moveTo(3 + R.sw * 0.3, -R.B.spine * 0.5); g.lineTo(3.6 + R.sw, hem); g.stroke();
+        for (const y of [-3, 1.2, 5.2]) disc(5.4 + R.sw * (y + 6) / 16, y, 1.3, '#ffffff');
+      });
+      g.strokeStyle = mix(R.cloth, INK, 0.3); g.lineWidth = 1.1; g.beginPath(); g.moveTo(top[0], top[1]); g.lineTo(R.W[0] + 3, R.W[1]); g.stroke();
+      R.fr(R.inChest(1, R.rc * 0.7), R.a2, () => oval(0, 0, 6.2, 2.2, R.cloth));
+    } },
+];
+
+// limp: a ragdoll to take every joint from instead of the fighter's own moves, see drawBodyLimp.
+function drawBody(f, now, limp) {
+  const B = BUILDS[RIG], digs = !!map.dig && mode !== 'menu', a = f.an, face2 = Math.cos(f.aim) >= 0 ? 1 : -1, w = digs ? MAINS[0] : unit(f).w, team = rules.mode === 'team', trim = team ? f.color : HOT, fit = f.fit;
+  const cloth = team || !fit.c ? f.color : PAINTS[fit.c], O2 = OUTFITS[fit.b], S2 = SUITS[fit.b] || SUITS[0], tone = toneOf(f.skin);
+  const still = (1 - a.run) * (1 - a.air), stride = Math.sin(a.ph * TAU);
+  const bob = Math.sin(a.t * 2.6) * 1.2 * still - Math.abs(stride) * (2.6 + 1.8 * a.sprint) * a.run - (a.cheer > 0 && f.on ? Math.abs(Math.sin(a.cheer * 14)) * 4 : 0);
+  const twist = Math.sin(f.aim) * face2 * 0.11 * (1 - a.slide) * (1 - a.curl), breath = calm || limp ? 0 : Math.sin(a.t * 2.6 + 0.9) * 0.04 * still;
+  const hipY = limp ? 0 : -B.hip + 8 * f.low + bob * (1 - a.slide) + (a.land * 6 + a.skid * 3) * (1 - a.air) * (1 - a.slide);
+  // How far the whole body is rolled: somersaults, swinging round the hook, tumbling in a bubble
+  const turn = limp ? 0 : a.turn + a.spin + (a.flip > 0 ? ease(1 - a.flip) * TAU * a.flipDir : 0) + (f.trap > 0 ? Math.sin(a.t * 2.2) * 0.6 : 0) + a.curl * 0.55 * face2 + a.glide * Math.sin(a.t * 3.2) * 0.13;
+  // Turning round takes a few frames: the body goes narrow, like a real one seen from the side, and opens up again the other way
+  const thin = 0.42 + 0.58 * Math.abs(a.face), fs = a.face < 0 ? -1 : 1, mir = fs * thin, M = { a: mir, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  const leg = PARTS[fit.a.find((k) => PARTS[k].slot === 'legs')], arm = PARTS[fit.a.find((k) => PARTS[k].slot === 'arms')];
+  const fat = S2.fat || [0, 0, 0], rp = B.pel + fat[0], rw = B.waist + fat[1], rc = (B.chest + fat[2]) * (1 + breath * 1.6);
+  const top = -(B.spine + B.chest + 1), shade = (c) => bodyTone(c, top, B.pel + 2), dimmed = (c) => shade(blend(c, INK, 0.2));
+  const wn = f.wear ? f.wear.g : 0, wid = f.wear ? GEAR[wn].id : '', worn = f.wear ? f.wear.t / GEAR_TIME : 0, wo = { t: a.t, on: wid === 'goose' ? f.honk > 0 : f.jet };
+  const look = { c: cloth, trim, fc: face2, a, wide: 14 + a.fl * 4, hem: 6 - a.fl * 4, sw: a.sk }, wearing = (at) => { for (const k of fit.a) if (PARTS[k].at === at) { g.save(); PARTS[k].draw(look); g.restore(); } };
+
+  // ----- The skeleton, facing right, measured from the hips -----
+  const leanB = a.lean * fs, twB = twist * fs, flB = a.flin * a.flinDir * fs, rock = stride * a.run;
+  // The hips rock with the legs and the chest goes the other way, so the spine bends instead of tipping over like a plank
+  // A limp body is measured from its hips, and its spine points wherever its chest is
+  const LP = limp ? limp.p : null, bs = (i) => [(LP[i].x - LP[2].x) / mir, LP[i].y - LP[2].y], off = (i) => [LP[i].x - LP[2].x, LP[i].y - LP[2].y], sp = LP ? bs(1) : null, la = LP ? Math.atan2(sp[0], -sp[1]) : 0;
+  const a1 = LP ? la : leanB * 0.55 + twB * 0.4 + rock * 0.07 - a.curl * 0.25, a2 = LP ? la : leanB * 1.2 + twB * 1.4 + flB * 0.38 - rock * 0.06 + a.curl * 0.55 + a.run * 0.04 + a.sprint * 0.07;
+  const ox = LP ? 0 : mir * (calm ? 0 : Math.sin(a.t * 1.3) * 0.7 * still), half = LP ? Math.hypot(sp[0], sp[1]) / 2 : B.spine / 2;
+  const W = [Math.sin(a1) * half, -Math.cos(a1) * half], C = [W[0] + Math.sin(a2) * half * (1 + breath), W[1] - Math.cos(a2) * half * (1 + breath)];
+  const up2 = [Math.sin(a2), -Math.cos(a2)], fw2 = [Math.cos(a2), Math.sin(a2)], inChest = (u, v) => [C[0] + fw2[0] * u + up2[0] * v, C[1] + fw2[1] * u + up2[1] * v];
+  const bored = a.idle > 2.5 && a.idle % 6 > 2.6 && a.idle % 6 < 5 ? Math.sin((a.idle % 6 - 2.6) * 2.6) : 0;
+  // The head sits on the chest, tips a little less than the body, and is on its own soft spring
+  const an = a2 * 0.7, Hb = LP ? bs(0) : [C[0] + Math.sin(an) * B.neck + 1.4 + (bored * 2.5 + a.hx) * fs + flB * 3, C[1] - Math.cos(an) * B.neck + Math.abs(stride) * (0.8 + 0.5 * a.sprint) * a.run - a.sq * 6 + a.hy + a.curl * 5 + Math.sin(f.aim) * 1.2];
+  const NB = inChest(0.6, rc * 0.5), Sn = inChest(-B.sh[0], B.sh[1]), Sf = inChest(B.sh[0], B.sh[1]);
+  const hipAt = (x) => [Math.cos(a1) * x - Math.sin(a1) * 2.2, Math.sin(a1) * x + Math.cos(a1) * 2.2];
+  const legs = [0, 1].map((j) => {
+    const h = hipAt(j ? 2 : -2);
+    let wx, fy, fr, an2, k;
+    if (LP) { an2 = bs(j ? 8 : 10); k = bs(j ? 7 : 9); wx = mir * an2[0]; fy = an2[1] + 6 * B.boot; fr = Math.atan2(k[0] - an2[0], an2[1] - k[1]); } // the boot points the way the shin does
+    else { [wx, fy, fr] = footPose(f, a, j, fs); an2 = [(wx - ox) / mir, fy - 6 * B.boot - hipY]; k = joint(h[0], h[1], an2[0], an2[1], (B.leg[0] + B.leg[1]) / 2 + a.sprint * 0.5, 1); }
+    const color = leg ? leg.leg : O2.legs[j] === 'c' ? cloth : O2.legs[j];
+    if (quickBody) return { wx, fy, fr, h, k, an2, color };
+    const pts = boneLine(h, k, an2, B.legW[0], B.legW[1], B.legW[2], B.soft);
+    return { wx, fy, fr, pts, path: moved(hose(pts), M), ink: moved(inkHose(pts), M), color };
+  });
+  // The colour of a thick line in a match: one flat shade for where it sits on the body (lv above 0 lighter, below darker)
+  // in place of the fall of light, which costs a graphics chip more on every line. far: the arm or leg on the far side.
+  const flat = (c, lv, far) => { if (c[0] !== '#') return c; if (far) c = blend(c, INK, 0.2); return lv > 0 ? blend(c, '#ffffff', lv) : lv < 0 ? blend(c, '#3a0a45', -lv) : c; };
+  const legOf = (j, tint) => { const L = legs[j]; return quickBody ? [stick(L.h, L.k, B.legW[0] + B.legW[1], flat(L.color, -0.16, !j), mir, true), stick(L.k, L.an2, B.legW[1] + B.legW[2], flat(L.color, -0.24, !j), mir, true)] : [[L.path, tint(L.color), L.ink]]; };
+  // The trunk: one shape round the hips, the waist and the chest
+  const spine = [];
+  for (let i = 0; i <= 6; i++) { const u = i / 6, v = 1 - u, cx = 2 * W[0] - C[0] / 2, cy = 2 * W[1] - C[1] / 2; spine.push([2 * v * u * cx + u * u * C[0], 2 * v * u * cy + u * u * C[1], u < 0.5 ? rp + (rw - rp) * ease(u * 2) : rw + (rc - rw) * ease(u * 2 - 1)]); }
+  const torso = hose(spine), torsoM = moved(torso, M), torsoInk = moved(inkHose(spine), M);
+  const R = { B, W, C, a1, a2, rp, rw, rc, cloth, trim, tone, a, sw: a.sk * fs, fl: a.fl, torso, inChest, shade,
+    fr(p, ang, body) { g.save(); g.translate(p[0], p[1]); g.rotate(ang); body(); g.restore(); },
+    // A band of colour right across the trunk: a belt, a hem, a sash. Only inside a suit's "on", where the trunk cuts it to shape
+    // p: R.W the waist, R.C the chest, anything else the hips. Fits by itself where the trunk has straight sides; lower down, on
+    // the round of the hips, it belongs in a suit's "on", which cuts it to shape.
+    band(p, ang, y, h, color) {
+      const hw = (p === W ? rw : p === C ? rc : rp) - 0.3;
+      R.fr(p, ang, () => {
+        g.lineCap = 'butt'; g.strokeStyle = color; g.lineWidth = h; g.beginPath(); g.moveTo(-hw, y + h / 2); g.lineTo(hw, y + h / 2); g.stroke();
+        g.strokeStyle = fade(ST.ink, 0.35); g.lineWidth = 0.9; g.beginPath(); g.moveTo(-hw, y + h - 0.05); g.lineTo(hw, y + h - 0.05); g.stroke(); g.lineCap = 'round';
+      });
+    } };
+
+  // ----- Where the hands go. Worked out in the gun's space, then turned into the body's, before anything is painted,
+  // because the far arm goes behind the body and the near one in front of it -----
+  const p = f.load > 0 ? clamp(1 - f.load / w.load, 0, 1) : 0, tilt = f.aim - face2 * Math.sin(p * Math.PI) * 0.4, c = Math.cos(tilt), s = Math.sin(tilt), lift = -shoulder(f);
+  const place = (x, y) => { x += 11 - f.kick; y *= face2; return [x * c - y * s, lift + x * s + y * c]; };
+  const rt = Math.cos(turn), ru = Math.sin(turn), roll = (q) => { const x = ox + mir * q[0], y = hipY + q[1]; return [x * rt - (y + 27) * ru, x * ru + (y + 27) * rt - 27]; };
+  const sN = roll(Sn), sF = roll(Sf), sx = (sN[0] + sF[0]) / 2, sy = (sN[1] + sF[1]) / 2 + 2;
+  const side = w.slot === 'side', magX = w.art.L - 15, hold = [side ? -1 : clamp(w.art.L - 6, 8, 14), side ? 6 : 1];
+  let far = hold, carry = false, farHand, grip, candle = false;
+  if (LP) { farHand = off(6); grip = off(4); }
+  else if (f.bare) {
+    // Without a weapon, for the wardrobe: the arms hang and swing a little
+    const sway = calm ? 0 : Math.sin(a.t * 2.6) * 0.8;
+    farHand = [sF[0] + (4 + sway) * face2, sF[1] + 15.5]; grip = [sN[0] + (0.5 - sway) * face2, sN[1] + 16.5];
+  } else {
+    if (w.art.two) far = [5, 0];
+    if (p > 0) { far = track(p, [[0, far[0], far[1]], [0.18, magX, 8], [0.42, -7, 20], [0.68, magX, 11], [0.8, magX, 6], [1, far[0], far[1]]]); carry = p > 0.45 && p < 0.7 && !!w.art.m; }
+    farHand = place(far[0], far[1]);
+    if (a.throwT > 0) { const th = -2.5 + ease(1 - a.throwT / 0.32) * 2.9; farHand = [sx + Math.cos(th) * 17 * face2, sy + Math.sin(th) * 17]; }
+    // The free hand has plenty to do: hold the ribbon, climb, show off a find, wave after a pop, reach down in a slam
+    const reach = (k, x, y) => { farHand = [farHand[0] + (x - farHand[0]) * k, farHand[1] + (y - farHand[1]) * k]; };
+    if (f.got && f.got.t < 0.9) reach(1, sx + 5 * face2, sy - 19);
+    else if (a.cheer > 0) reach(1, sx + (15 + Math.sin(a.cheer * 26) * 3) * face2, sy - 10 - Math.abs(Math.sin(a.cheer * 13)) * 6);
+    if (f.hook) { const d = Math.atan2(f.hook.y - f.y + 30, f.hook.x - f.x); reach(1, sx + Math.cos(d) * 18, sy + Math.sin(d) * 18); }
+    if (a.climb > 0.05) reach(a.climb, 0, sy - 5 + Math.sin(a.clph) * 5);
+    if (a.slam > 0.05) reach(a.slam, sx + 8 * face2, sy + 17);
+    if (f.trap > 0) reach(1, sx + 14 * face2, sy - 6 + Math.sin(a.t * 9) * 6); else if (f.stun > 0) reach(1, sx + 13 * face2, sy + 9);
+    if (a.slide > 0.05) reach(a.slide * (side ? 1 : 0.35), sx - 15 * face2, sy + 11); // steadies itself behind
+    if (a.dive > 0.05 && side) reach(a.dive, sx - 9 * face2, sy - 15);
+    if (f.slash) { const th = slashAngle(f.slash); reach(1, sx + Math.cos(th) * 17, sy + Math.sin(th) * 17); }
+    if (a.sprint > 0.4 && side && p <= 0 && a.throwT <= 0 && !f.slash) reach((a.sprint - 0.4) * 1.6, sx + Math.sin(a.ph * TAU) * 13 * face2, sy + 9); // arms pump in a sprint
+    // In the dark the free hand holds up a candle, unless it has something better to do
+    candle = !!map.th.dim && mode !== 'menu' && p <= 0 && a.throwT <= 0 && !f.hook && !f.slash && !f.got && a.climb < 0.05 && a.slam < 0.05 && f.trap <= 0;
+    if (candle) reach(1, sx - 15 * face2, sy - 5 + Math.sin(a.t * 3));
+    if (a.curl > 0.05) reach(a.curl, sx + 6 * face2, sy + 12);
+    if (a.rush > 0.05) reach(a.rush, sx + 15 * face2, sy - 13); // one fist first
+    if (a.glide > 0.05) reach(a.glide, sx - 16 * face2, sy - 4);
+    // Whenever the hand gets another job it travels there from where it was, instead of jumping
+    const job = face2 + (f.slash ? 'cut' : a.throwT > 0 ? 'throw' : f.hook ? 'hook' : f.got && f.got.t < 0.9 ? 'show' : a.cheer > 0 ? 'wave' : p > 0 ? 'load' : candle ? 'candle' : f.trap > 0 || f.stun > 0 ? 'stuck' : w.id);
+    if (a.pose !== job) { if (a.pose) { a.off = [a.hand[0] - farHand[0], a.hand[1] - farHand[1]]; a.handAt = a.t; } a.pose = job; }
+    { const u = clamp((a.t - a.handAt) / (f.slash ? 0.05 : 0.17), 0, 1), k = a.handAt ? 1 - ease(u) : 0; farHand = [farHand[0] + clamp(a.off[0], -34, 34) * k, farHand[1] + clamp(a.off[1], -34, 34) * k]; a.hand = farHand; }
+    grip = place(-2, 4);
+  }
+  // An arm, measured from the height of the hips so the light on a sleeve matches the light on the body it grows out of.
+  // The shoulder gives a little towards the hand, like a real one. Returns the shapes and where the wrist ended up.
+  const sl = S2.sleeve, slc = sl[0] === 'c' ? cloth : sl[0], cuff = sl[2] === 'c' ? cloth : sl[2];
+  // bare: how far from the shoulder the dark line starts, for the arm that lies over the body.
+  const armOf = (S, hand, dim, withHand, ang, el, bare) => {
+    const tint = dim ? dimmed : shade, dx = hand[0] - S[0], dy = hand[1] - S[1], d = Math.hypot(dx, dy) || 1, give = Math.min(2.2, d * 0.12), A = [S[0] + dx / d * give, S[1] + dy / d * give - hipY], Hd = [hand[0], hand[1] - hipY];
+    const k = el ? [el[0], el[1] - hipY] : joint(A[0], A[1], Hd[0], Hd[1], (B.arm[0] + B.arm[1]) / 2, -face2), rims = [], col = tint(sl[1] >= 1 ? slc : tone);
+    let parts, pts = null;
+    if (quickBody) {
+      const w0 = B.armW[0] + B.armW[1], w1 = B.armW[1] + B.armW[2], la = Math.hypot(k[0] - A[0], k[1] - A[1]) || 1, base = sl[1] >= 1 ? slc : tone, up = stick(A, k, w0, flat(base, 0.16, dim), 1, true);
+      if (bare) { const from = along(A, k, Math.min(0.9, bare / la)); up.k = [from[0], from[1], k[0], k[1]]; up.kb = true; }
+      parts = [up, stick(k, Hd, w1, flat(base, 0.04, dim), 1, true)];
+      // A sleeve is a fatter line down the first part of the arm; its round end reaches half its own width further
+      if (sl[1] < 1) parts.push(stick(A, along(A, k, clamp((sl[1] * (B.arm[0] + B.arm[1]) - w0 / 2 - 0.7) / la, 0.05, 1)), w0 + 1.4, flat(slc, 0.16, dim), 1));
+      if (cuff) { const band = stick(along(k, Hd, 0.56), along(k, Hd, 0.86), w1 + 1.4, flat(cuff, 0.04, dim), 1); band.b = true; parts.push(band); }
+    } else {
+      pts = boneLine(A, k, Hd, B.armW[0], B.armW[1], B.armW[2], B.soft);
+      let skip = 0;
+      if (bare) while (skip < pts.length - 2 && Math.hypot(pts[skip][0] - A[0], pts[skip][1] - A[1]) < bare) skip++;
+      parts = [[hose(pts), col, inkHose(pts, skip)]];
+      if (sl[1] < 1) { const q = upTo(pts, sl[1], 0.7, skip); if (q) { parts.push([q.path, tint(slc), q.ink]); rims.push(q.rim); } }
+      if (cuff) { const q = upTo(pts.filter((o) => o[3] > 0.78), 0.92, 0.7); if (q) { parts.push([q.path, tint(cuff), q.ink]); rims.push(q.rim); } }
+    }
+    if (withHand) parts.push(...mitt(Hd[0], Hd[1], ang, dim));
+    return { parts, rims, pts, hand: Hd };
+  };
+  // A hand: a round mitten with a thumb, the colour of the emote unless the suit has gloves.
+  const mitt = (x, y, ang, dim) => { const r = B.hand, t = ang - 1.15 * face2, col = dim ? blend(S2.glove || tone, INK, 0.2) : S2.glove || tone; const tx = x + Math.cos(t) * r * 0.78, ty = y + Math.sin(t) * r * 0.78; return [{ o: [tx, ty, r * 0.52], c: col }, { o: [x, y, r], c: col }]; };
+  const shine = (x, y, r) => { if (!lite) disc(x - r * 0.3, y - r * 0.36, r * 0.3, 'rgba(255,255,255,0.5)'); };
+  const farAng = Math.atan2(farHand[1] - sF[1], farHand[0] - sF[0]);
+
+  g.save(); g.translate(f.x + (calm ? 0 : f.stun > 0 ? Math.sin(a.t * 80) * 1.8 : a.wind > 0.5 ? Math.sin(a.t * 75) * 1.8 * a.wind : 0), f.y); g.lineJoin = 'round'; g.lineCap = 'round';
+  // Ribbons that trail behind, then the body, which squashes and stretches as one: flat on a landing, long on the way up
+  if (fit.h === 0) streamer(a.tail, f, 6, trim);
+  streamer(a.sash, f, 7, mix(cloth, '#ffffff', 0.35));
+  { const st = calm ? 0 : a.land * 0.09 * (1 - a.air) - clamp(-f.vy / 5200, 0, 0.09) * a.air; g.scale(1 + a.sq * 0.6 + st * 0.7, 1 - a.sq - st); }
+  // The far arm first: it comes out from behind the body
+  { const o = armOf(sF, farHand, true, f.bare, farAng, LP && off(5)); g.save(); g.translate(0, hipY); wrap(o.parts, o.rims); g.restore(); }
+  g.save();
+  if (turn) { g.translate(0, -27); g.rotate(turn); g.translate(0, 27); }
+  // What is worn on the back sits in the old place, a little larger, because this body is
+  const old = (ang, body) => { g.save(); g.translate(ox, hipY - 1.5); g.rotate(ang); g.scale(1.15, 1.15); body(); g.restore(); };
+  old(LP ? la * fs : a.lean, () => {
+    wearing('back');
+    if (f.blade && !f.slash && !f.bare) { g.save(); g.translate(face2 * 5, -4); g.rotate(face2 > 0 ? -2.3 : -0.84); g.scale(0.72, 0.72); drawBlade(f.blade); g.restore(); } // carried on the back
+  });
+  if (wid === 'cape') { g.save(); g.translate(-face2 * 3, hipY - 10); g.rotate(clamp(f.vx * 0.0012, -0.9, 0.9)); g.translate(0, 15); g.scale(1.2, 1.2); drawGear(wn, worn, wo); g.restore(); }
+  if (wid === 'shell' && f.low <= 0.5) { g.save(); g.translate(-face2 * 13, hipY - 5); g.scale(face2, 1); g.rotate(-0.25); drawGear(wn, worn, wo); g.restore(); }
+  const foot = (j) => {
+    const L = legs[j];
+    g.save(); g.translate(L.wx, L.fy - 6 * B.boot); g.scale(fs * B.boot, B.boot); g.rotate(L.fr);
+    if (f.jet && wid !== 'boot') {
+      const len = 13 + (calm ? 4 : Math.random() * 9);
+      for (const [k, col, al] of [[1.35, '#ffb3d4', 0.45], [1, '#ff8fc0', 1], [0.55, '#fff6c9', 1]]) { g.globalAlpha = al; g.fillStyle = col; g.beginPath(); g.moveTo(2 - 6 * k, 5); g.quadraticCurveTo(2, 5 + len * 1.9 * k, 2 + 6 * k, 5); g.fill(); }
+      g.globalAlpha = 1;
+    }
+    if (wid === 'boot' && j) { g.scale(fs * f.wear.dir * 0.95, 0.95); g.translate(1, -7); drawGear(wn, worn, wo); } else if (leg) cached(leg.id, -15, -13, 36, 26, 4, leg.foot); else boot();
+    if (wid !== 'boot') dressUp(f, 'foot', 1, a);
+    g.restore();
+  };
+  const sh = S2.shorts, shc = sh ? (sh[0] === 'c' ? cloth : sh[0]) : '', legRims = [[], []], shortLeg = (j) => {
+    if (!sh || sh[1] <= 0) return [];
+    const L = legs[j], c = quickBody ? flat(shc, -0.14, !j) : j ? shade(shc) : dimmed(shc);
+    if (quickBody) { const w = B.legW[0] + B.legW[1] + 1.2, la = Math.hypot(L.k[0] - L.h[0], L.k[1] - L.h[1]) || 1; return [stick(L.h, along(L.h, L.k, clamp((sh[1] * (B.leg[0] + B.leg[1]) - w / 2) / la, 0.05, 1)), w, c, mir)]; }
+    const q = upTo(L.pts, sh[1], 0.6); if (!q) return [];
+    legRims[j].push(moved(q.rim, M)); return [[moved(q.path, M), c, moved(q.ink, M)]];
+  };
+  // The far leg, then everything that is one piece with the trunk: hood, neck, near leg, trunk, skirt
+  g.save(); g.translate(ox, hipY);
+  if (S2.under) { g.save(); g.scale(mir, 1); S2.under(R); g.restore(); }
+  wrap([...legOf(0, dimmed), ...shortLeg(0)], legRims[0]);
+  g.restore(); foot(0); g.save(); g.translate(ox, hipY);
+  const flip = (list) => list.map((q) => q[2] ? [moved(q[0], M), q[1], moved(q[2], M)] : [moved(q[0], M), q[1]]), headR = 20 * B.head;
+  const core = [];
+  if (B.hood) { const nk = [[NB[0] - 1, NB[1] + 2, rc * 0.92], [Hb[0] - 1.6, Hb[1] + headR * 0.45, headR * 0.86]]; core.push(...flip([[hose(nk), shade(cloth), inkHose(nk)], [orb(Hb[0] - 1.2, Hb[1] - 0.4, headR + 2.3), bodyTone(cloth, -(B.spine + B.neck + headR + 3), -(B.spine + B.neck - headR - 3)), inkOrb(Hb[0] - 1.2, Hb[1] - 0.4, headR + 2.3)]])); }
+  if (S2.back) core.push(...flip(S2.back(R)));
+  core.push(stick(NB, Hb, 6.8, shade(tone), mir, true), ...legOf(1, shade), ...shortLeg(1), [torsoM, shade(S2.torso || cloth), torsoInk]);
+  if (S2.parts) core.push(...flip(S2.parts(R)));
+  wrap(core, legRims[1]);
+  g.save(); g.scale(mir, 1);
+  // Everything painted on the trunk is cut to its shape in one go: cutting is the dearest thing a fighter asks of a graphics chip
+  // The head keeps the light off the chest, which is what makes it sit there instead of floating above: a soft shadow cut to the
+  // trunk, or in a match a plain dark oval small enough to stay inside it
+  const soft = !lite && !quickBody;
+  if (sh || S2.on || soft) {
+    g.save(); g.clip(torso);
+    if (sh) R.fr([0, 0], a1, () => { g.fillStyle = quickBody ? flat(shc, -0.1) : shade(shc); g.fillRect(-16, -1.4, 32, 20); });
+    if (S2.on) S2.on(R);
+    if (soft) stamp(Hb[0] + 0.6, Hb[1] + headR * 0.86, headR * 0.95, headR * 0.42, '#3a0a45', 0.55);
+    g.restore();
+  }
+  if (!lite && quickBody) { g.fillStyle = 'rgba(58,10,69,0.2)'; g.beginPath(); g.ellipse(C[0] + up2[0] * rc * 0.5 + 0.5, C[1] + up2[1] * rc * 0.5, rc * 0.8, 2.8, a2, 0, TAU); g.fill(); }
+  if (S2.trim) S2.trim(R);
+  g.restore(); g.restore();
+  foot(1);
+  old((a1 + a2) / 2 * fs, () => {
+    g.scale(thin, 1); wearing('belly'); dressUp(f, 'chest', face2, a);
+    if (wid === 'spring') { g.save(); g.translate(0, 5); g.scale(0.92, 0.92); drawGear(wn, worn, wo); g.restore(); }
+    if (wid === 'tub') { g.save(); g.translate(0, 1); g.scale(face2, 1); drawGear(wn, worn, wo); g.restore(); }
+  });
+  // The head, never mirrored: always tipped a little towards where they aim, looking round when bored, wobbling when zapped, thrown back by a hit
+  g.save(); g.translate(ox + mir * Hb[0], hipY + Hb[1]); g.scale(B.head, B.head);
+  g.rotate(LP ? Math.atan2(LP[0].x - LP[1].x, LP[1].y - LP[0].y) : a.lean * 0.5 + twist * 0.6 - f.kick * face2 * 0.03 + Math.sin(f.aim) * face2 * 0.22 + bored * 0.16 + (calm ? 0 : Math.sin(a.t * 1.3 + 1) * 0.03 * still) + a.flin * a.flinDir * 0.68 + (f.stun > 0 ? Math.sin(a.t * 9) * 0.25 : 0));
+  g.drawImage(f.skin.img, -20, -20, 40, 40);
+  if (f.ouch > 0) { g.globalAlpha = 0.55; disc(0, 0, 18, '#fff'); g.globalAlpha = 1; }
+  if (f.wear && GEAR[wn].head) { g.save(); g.translate(0, -25); g.scale(face2, 1); g.rotate(clamp(-Math.abs(f.vx) * 0.0004, -0.25, 0)); drawGear(wn, worn, wo); g.restore(); }
+  else { g.save(); HATS[fit.h].draw(look); g.restore(); }
+  dressUp(f, 'head', face2, a);
+  g.restore();
+  // Ducked inside the snail shell: only the emote peeks out
+  if (wid === 'shell' && f.low > 0.5) { g.save(); g.translate(-face2 * 3, -19); g.scale(face2 * 1.45, 1.45); if (f.on && !calm) g.rotate(a.ph * 3); drawGear(wn, worn, wo); g.restore(); }
+  g.restore();
+
+  // ----- Weapon and the near arm -----
+  const nearArm = () => {
+    const o = armOf(sN, grip, false, true, f.bare ? Math.PI / 2 : tilt, LP && off(3), B.armW[0] + 1);
+    g.save(); g.translate(0, hipY); wrap(o.parts, o.rims); if (!lite && o.pts) gleam(o.pts, 1); shine(o.hand[0], o.hand[1], B.hand);
+    if (S2.cap) { dot(sN[0], sN[1] - hipY - 0.6, B.armW[0] + 1.3, S2.cap); disc(sN[0], sN[1] - hipY - 0.6, 0.9, '#8a5530'); }
+    g.restore();
+  };
+  if (f.bare) { nearArm(); g.restore(); return; }
+  if (candle) {
+    const [hx, hy] = farHand, w2 = calm ? 0 : Math.sin(a.t * 17) * 1.2 + clamp(f.vx * -0.012, -5, 5);
+    part(hx - 2.6, hy - 12, 5.2, 13, '#fff2f8', 1.6); stamp(hx, hy - 17, 24, 24, '#ffb35c', 0.9, true);
+    g.beginPath(); g.moveTo(hx - 3, hy - 14); g.quadraticCurveTo(hx - 3 + w2, hy - 19, hx + w2, hy - 25); g.quadraticCurveTo(hx + 4 + w2 * 0.5, hy - 18, hx + 3, hy - 14); g.closePath(); g.fillStyle = '#ffd23f'; g.fill(); disc(hx, hy - 15, 1.7, '#ffffff');
+  }
+  const gunAt = (dx, dy, body) => { g.save(); g.translate(0, lift); g.rotate(tilt); g.scale(1, face2); g.translate(11 - f.kick + dx, dy); body(); g.restore(); };
+  if (w.art.two) gunAt(6, -5, () => drawGun(w));
+  gunAt(0, 0, () => {
+    if (digs) { g.rotate(f.kick * -0.035); drawSpade(f.dg ? f.dg.lv[0] : 0, f.dg ? f.dg.lv[2] : 0); return; } // in the dig everybody holds a spade
+    drawGun(w, f.spin, p > 0.18 && p < 0.7);
+    if (carry) part(far[0] - 3, far[1] - 9, 6, 10, w.art.a);
+    if (map.th.dim && mode !== 'menu') { const l = Math.max(4, gunLength(w) - 13); part(l, 3.4, 10, 4.6, '#54405c', 1.6); disc(l + 10.5, 5.7, 2.6, '#fff6c9'); } // the little lamp under the barrel
+  });
+  // The far hand closes round the weapon, the near arm lies over it
+  if (arm) { g.save(); g.translate(farHand[0], farHand[1]); arm.hand(face2); g.restore(); } else { g.save(); g.translate(0, hipY); wrap(mitt(farHand[0], farHand[1] - hipY, farAng, true)); shine(farHand[0], farHand[1] - hipY, B.hand); g.restore(); }
+  nearArm();
+  if (f.trin) { g.save(); g.translate(grip[0] - 4 * face2, grip[1]); dressUp(f, 'hand', face2, a); g.restore(); dressUp(f, 'over', 1, a); }
+  g.restore();
+}
+// A fighter with no life left in it, drawn from the points of a ragdoll alone, in world units. r.p, each { x, y }: 0 head, 1 chest (the
+// arms start here), 2 hips, 3 4 near elbow and hand, 5 6 far elbow and hand, 7 8 near knee and ankle, 9 10 far knee and ankle.
+// r.fc: which way it faces. r.skin, r.fit, r.color: as on a fighter. r.f: the fighter it was, when there is one.
+function drawBodyLimp(r, now) {
+  let d = r.doll;
+  if (!d) {
+    d = r.doll = Object.create(r.f || makeFighter(r.skin, -2, 0, r.w || MAINS[0], SIDES[0]));
+    Object.assign(d, { skin: r.skin, fit: r.fit, color: r.color, an: newAnim(), bare: true, low: 0, kick: 0, load: 0, vx: 0, vy: 0, on: false, jet: false, hook: null, slash: null, got: null, trap: 0, stun: 0, ouch: 0, wear: null, blade: null, pole: null });
+  }
+  d.an.face = r.fc < 0 ? -1 : 1; d.aim = r.fc < 0 ? Math.PI : 0; d.x = r.p[2].x; d.y = r.p[2].y;
+  drawBody(d, now, r);
+}
+
 const HEAD = 0.82; // how big the emote is on its body
 function drawFighter(f, now) {
+  if (RIG) return drawBody(f, now); // what follows is the old fighter in loose parts, only drawn when RIG is 0
   const digs = !!map.dig && mode !== 'menu', a = f.an, face2 = Math.cos(f.aim) >= 0 ? 1 : -1, w = digs ? MAINS[0] : unit(f).w, team = rules.mode === 'team', trim = team ? f.color : HOT, fit = f.fit, cloth = team || !fit.c ? f.color : PAINTS[fit.c], O2 = OUTFITS[fit.b];
   const bob = Math.sin(a.t * 2.6) * 1.2 * (1 - a.run) * (1 - a.air) - Math.abs(Math.sin(a.ph * TAU)) * (2.6 + 1.8 * a.sprint) * a.run - (a.cheer > 0 && f.on ? Math.abs(Math.sin(a.cheer * 14)) * 4 : 0);
   const twist = Math.sin(f.aim) * face2 * 0.11 * (1 - a.slide) * (1 - a.curl), breath = calm ? 0 : Math.sin(a.t * 2.6 + 0.9) * 0.035 * (1 - a.run) * (1 - a.air);
