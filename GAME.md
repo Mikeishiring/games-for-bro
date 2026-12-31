@@ -231,6 +231,8 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
 - **Scoreboard:** top right corner, above the score feed. A bar on top with time left, round and pops to win, in teams a pink and blue bar below it, then the
   top 5 (3 on low screens), always including you, with crowns and a soft bar for how far everybody is. Your own row
   is a solid hot pink bar with white letters and a YOU tag (P1 to P4 on a shared screen).
+- **Big scoreboard** (`drawRoster`): while Tab is held, or for 5 seconds after a tap on the little one. Everybody, with pops, times popped, damage done (`f.dealt`, counted in `hitFx` on every device) and
+  levels won. Not in the race or the dig. The narrator's banner moves down on small screens while your own pop recap is up.
 - **After a pop:** who did it, with what, and a ring that closes until you are back. Below it up to three emotes with a number: who hurt you most in that life (`f.took` in `hitFx`, `f.recap` in `popFx`; a heart stands for the arena or yourself).
 - **Indicators borrowed as ideas from big arena games (Mike), drawn our own way:** a notch for every 25 on health bars; the gadget on your card waits under a shade that sweeps away, with the seconds, and
   gets a golden ring when it works again; on the scoreboard a popped fighter's emote fades under the seconds until they are back, a golden heart marks a Sugar Rush, and a dial beside the clock
