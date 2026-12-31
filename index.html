@@ -57,17 +57,21 @@
   body.bigthumbs .thumb { transform: scale(1.18); }
   body.resting .thumb, body.roster .thumb { display: none; }
   body.popped .thumb { visibility: hidden; } /* nothing to press while popped, and the recap needs the room */
-  #bombBtn { right: calc(14px + env(safe-area-inset-right)); }
-  #swapBtn { right: calc(86px + env(safe-area-inset-right)); }
+  /* What moves and fights you is nearest to the thumb, changing things (Swap, Next) is further in. Where there is no hook, the button beside it takes its place. */
+  #hookBtn { right: calc(14px + env(safe-area-inset-right)); background: #ffb3d4; border-color: #ff5fa2; opacity: 0.92; }
+  #bombBtn { right: calc(86px + env(safe-area-inset-right)); }
+  #hookBtn[hidden] ~ #bombBtn { right: calc(14px + env(safe-area-inset-right)); }
   #toolBtn { right: calc(158px + env(safe-area-inset-right)); font-size: 12px; line-height: 1.1; }
   #meleeBtn { right: calc(14px + env(safe-area-inset-right)); bottom: calc(230px + env(safe-area-inset-bottom)); background: #bfe6ff; }
   #slamBtn { right: calc(86px + env(safe-area-inset-right)); bottom: calc(230px + env(safe-area-inset-bottom)); background: #ffe08a; }
-  #gearBtn { right: calc(158px + env(safe-area-inset-right)); bottom: calc(230px + env(safe-area-inset-bottom)); font-size: 12px; line-height: 1.1; background: #e3d2ff; }
+  #swapBtn { right: calc(158px + env(safe-area-inset-right)); bottom: calc(230px + env(safe-area-inset-bottom)); }
+  #gearBtn { right: calc(14px + env(safe-area-inset-right)); bottom: calc(302px + env(safe-area-inset-bottom)); font-size: 12px; line-height: 1.1; background: #e3d2ff; }
   @media (max-height: 480px) {
     #meleeBtn { right: calc(158px + env(safe-area-inset-right)); bottom: calc(158px + env(safe-area-inset-bottom)); }
     #slamBtn { right: calc(230px + env(safe-area-inset-right)); bottom: calc(158px + env(safe-area-inset-bottom)); }
-    #toolBtn { right: calc(302px + env(safe-area-inset-right)); }
-    #gearBtn { right: calc(374px + env(safe-area-inset-right)); bottom: calc(158px + env(safe-area-inset-bottom)); }
+    #swapBtn { right: calc(302px + env(safe-area-inset-right)); bottom: calc(158px + env(safe-area-inset-bottom)); }
+    #toolBtn { right: calc(374px + env(safe-area-inset-right)); }
+    #gearBtn { right: calc(330px + env(safe-area-inset-right)); bottom: calc(230px + env(safe-area-inset-bottom)); }
   }
   /* The information bubble: top right corner in the menu, see #pauseBtn for where it is while playing. */
   #helpBtn {
@@ -436,6 +440,7 @@
 <button id="slamBtn" class="thumb" type="button" tabindex="-1" hidden><canvas width="96" height="96"></canvas><span>Slam</span></button>
 <button id="meleeBtn" class="thumb" type="button" tabindex="-1" hidden><canvas width="96" height="96"></canvas><span>Melee</span></button>
 <button id="toolBtn" class="thumb" type="button" tabindex="-1" aria-label="Next gadget" hidden><canvas width="96" height="96"></canvas><span>Next</span></button>
+<button id="hookBtn" class="thumb" type="button" tabindex="-1" hidden><canvas width="96" height="96"></canvas><span>Hook</span></button>
 <button id="swapBtn" class="thumb" type="button" tabindex="-1" aria-label="Swap weapon" hidden><canvas width="96" height="96"></canvas><span>Swap</span></button>
 <button id="bombBtn" class="thumb" type="button" tabindex="-1" hidden><canvas width="96" height="96"></canvas><span>Bomb</span></button>
 <button id="pauseBtn" type="button" tabindex="-1" aria-label="Pause" hidden></button>
@@ -481,7 +486,7 @@
       <div id="p-mains" class="panel" hidden><div id="mains" class="guns"></div></div>
       <div id="p-sides" class="panel" hidden><div id="sides" class="guns"></div></div>
       <div id="p-tool" class="panel" hidden>
-        <p class="note">You always carry all four. This is the one you start with.</p>
+        <p class="note">You always carry all three. This is the one you start with. Your ribbon hook comes on top, on a button of its own.</p>
         <div id="d-tool" class="guns parts"></div>
       </div>
       <div id="p-tal" class="panel" hidden>
@@ -1808,12 +1813,14 @@ let coinsWon = 0; // on this level, for the scoreboard after it
 // n: how many you start with, 0 for a gadget that never runs out but has to rest for `rest` seconds. New ones go at the END.
 const TOOLS = [
   { id: 'bomb', name: 'Cupcake bombs', short: 'Bomb', color: '#ff8fc0', n: 3, tip: 'Three to throw. Pick up more on the way' },
-  { id: 'hook', name: 'Ribbon hook', short: 'Hook', color: '#ff5fa2', n: 0, rest: 0, tip: 'Swing from anything solid. Let go at the bottom to fly' },
+  { id: 'hook', name: 'Ribbon hook', short: 'Hook', color: '#ff5fa2', n: 0, rest: 0, tip: 'Swing from anything solid. Let go at the bottom to fly' }, // everybody has it on a button of its own, so it is never the gadget: see BAG
   { id: 'jelly', name: 'Jelly pop-up', short: 'Jelly', color: '#6fd3a8', n: 0, rest: 7, tip: 'Throw down a trampoline. It bounces everybody, rivals too' },
   { id: 'fizz', name: 'Fizzy bottle', short: 'Fizz', color: '#ff9a3d', n: 0, rest: 3.2, tip: 'Shake and shoot off where you aim, bowling rivals over' },
 ];
 const JELLY_LIFE = 8, FIZZ_SPEED = 1080;
-const readTool = (v) => (Number.isInteger(v) && TOOLS[v] ? v : 0);
+// The gadgets behind the gadget button, as numbers in TOOLS. The numbers stay as they were, so old saves stay good.
+const BAG = TOOLS.map((_, n) => n).filter((n) => TOOLS[n].id !== 'hook');
+const readTool = (v) => (BAG.includes(v) ? v : 0), nextTool = (n) => BAG[(BAG.indexOf(readTool(n)) + 1) % BAG.length];
 
 // ---------- Accessories: pick one of three after every level ----------
 // Kept until somebody goes back to the menu, one of each at most. All small: they add up over a night of playing. A collection is one
@@ -1889,7 +1896,7 @@ const SKILLS = [
 const setup = { lv: 1, n: 1, bots: 3, skill: 0, mode: 'ffa', party: true, map: 0, stay: false, cam: 1, shake: true, pic: 0, fps: false, thumb: false, players: [] }; // thumb: bigger touch buttons. // pic: 0 the game finds its own pace, 1 always the best picture, 2 always the fastest
 // The room this device is in, if any. See "Online play" further down.
 const net = { on: false, ready: false, ws: null, code: '', id: 0, host: 0, peers: new Map(), mode: 'ffa', bots: 0, skill: 0,
-  ev: [], cnt: [0, 0, 0, 0, 0, 0, 0], sendT: 0, heard: 0, wait: 0, back: '', ticker: null, next: null }; // next: the arena after this one, as the host says
+  ev: [], cnt: [0, 0, 0, 0, 0, 0, 0, 0], sendT: 0, heard: 0, wait: 0, back: '', ticker: null, next: null }; // next: the arena after this one, as the host says
 // True on the device that decides what happens: always when playing offline, and for the host of a room.
 const hosting = () => !net.on || net.id === net.host;
 // The rules in force right now: the menu's own, or the room's.
@@ -2722,7 +2729,8 @@ const newBot = () => ({ t: 0, foe: null, err: 0, side: 0, see: false, seeT: 0, r
 function makeFighter(skin, human, team, main, side) {
   return {
     nid: nextNid++, peer: 0, cpu: false, tx: 0, ty: 0, free: true, look: { x: 0, y: 0 },
-    // gad: which of TOOLS, gadT: seconds until it works again. blaze: above 0 is fireball mode. swung: seconds on the ribbon so far.
+    // gad: which of TOOLS (one of BAG), gadT: seconds until it works again. blaze: above 0 is fireball mode. swung: seconds on the ribbon so far.
+    // fling: flying free, 1 out of a sky ring and 2 off the ribbon, see slung.
     gad: -1, gadT: 0, hook: null, fling: 0, blaze: 0, singe: 0, tips: 2, swung: 0,
     // Forgiving feet: coy, seconds after an edge in which a jump still counts; wasUp, to see a fresh press; hops, second hops left in this flight (frog legs); wallT, a wall touched a moment ago and wallD which side it is on;
     // stomp, seconds after a slam in which a jump goes extra high; fizz, seconds left of a bottle ride; scald, until hot ground hurts again.
@@ -2758,7 +2766,7 @@ function makeFighter(skin, human, team, main, side) {
     dg: null, trin: 0, offer: null, pick: -1, sel: 0, selOn: false, selWas: null, starT: 0, badgeT: 0, hpLag: 0, hudAt: 0,
     line: null, got: null, card: null, flashV: 0, bare: false, pic: null, picW: 0, picH: 0,
     in: { mx: 0, mz: 0, jump: false, up: false, down: false, // mz and jump: only in the race, where up is forwards
- fire: false, swap: false, nade: false, reload: false, tool: false, gear: false, slam: false, melee: false },
+ fire: false, swap: false, nade: false, reload: false, tool: false, gear: false, slam: false, melee: false, hook: false },
     bot: human === -1 ? newBot() : null,
   };
 }
@@ -2773,7 +2781,7 @@ function spawn(f) {
     for (const o of fighters) if (o !== f && o.dead <= 0 && !ally(o, f)) d = Math.min(d, Math.hypot(o.x - s.x, o.y - s.y));
     if (d > bestD) { bestD = d; bestSpot = s; }
   }
-  if (f.bot) { f.guns[0].w = pick(MAINS.filter(allowed)); f.guns[1].w = pick(SIDES.filter(allowed)); f.gad = pick([0, 0, 0, 1, 1, 2, 3]); f.tal = f.tal || randomTal([2, 4, 5][rules.skill]); }
+  if (f.bot) { f.guns[0].w = pick(MAINS.filter(allowed)); f.guns[1].w = pick(SIDES.filter(allowed)); f.gad = pick([0, 0, 0, 2, 3]); f.tal = f.tal || randomTal([2, 4, 5][rules.skill]); }
   else {
     const k = kit(f);
     equip(f.guns[0], gunById(k.main, MAINS)); equip(f.guns[1], gunById(k.side, SIDES));
@@ -2926,7 +2934,7 @@ function fillPause() {
 // The touch buttons. Slam and Wear are only there when they can do something, see toolLabel.
 function thumbs() {
   document.body.classList.toggle('bigthumbs', setup.thumb);
-  $('swapBtn').hidden = $('toolBtn').hidden = !(touchMode && mode === 'play') || map.race || map.dig; $('meleeBtn').hidden = !(touchMode && mode === 'play'); $('bombBtn').hidden = !(touchMode && mode === 'play') || map.dig; $('slamBtn').hidden = $('gearBtn').hidden = true;
+  $('hookBtn').hidden = $('swapBtn').hidden = $('toolBtn').hidden = !(touchMode && mode === 'play') || !!map.race || !!map.dig; $('meleeBtn').hidden = !(touchMode && mode === 'play'); $('bombBtn').hidden = !(touchMode && mode === 'play') || map.dig; $('slamBtn').hidden = $('gearBtn').hidden = true;
   document.body.classList.toggle('touch', touchMode);
 }
 function soundLabel() { $('soundBtn').textContent = $('menuSound').textContent = 'Sound: ' + (muted ? 'off' : 'on'); }
@@ -3462,7 +3470,7 @@ function tossNade(f, vx, vy) {
     dmg: 80, grav: 1000, boom: knows(f, 'baker') ? 138 : 115, life: 1.7, t: 0, r: 6, how: 'Cupcake Bomb', gone: false });
   sfx.toss(f.x, f.y);
 }
-// The gadget button, for every gadget but the hook.
+// The gadget button. The hook has its own, see throwHook.
 function useTool(f) {
   const n = f.gad, tool = TOOLS[n];
   if (n === 0) { throwNade(f); return; }
@@ -3672,19 +3680,22 @@ function reaches(x, y, a) {
   return false;
 }
 function throwHook(f) {
-  if (f.mount) leaveCannon(f);
-  if (f.slam > 0) { f.slam = 0; f.slamT = 0.8; } // catching yourself calls the slam off
   const x = f.x, y = f.y - shoulder(f), easy = !!f.bot || f.free;
   // Without aiming, it goes up and forwards. Either way it bends a little towards something it can hold.
   const dir = Math.sign(f.in.mx) || (Math.abs(f.vx) > 60 ? Math.sign(f.vx) : f.face), base = easy ? (dir > 0 ? -0.85 : 0.85 - Math.PI) : f.aim;
-  const off = (easy ? [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6] : [0, 0.06, -0.06, 0.13, -0.13, 0.2, -0.2]).find((o) => reaches(x, y, base + o)) || 0;
+  // The last try without aiming is straight up.
+  const grip = (easy ? [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6, -0.72 * dir] : [0, 0.06, -0.06, 0.13, -0.13, 0.2, -0.2]).find((o) => reaches(x, y, base + o)), off = grip || 0;
+  if (f.bot && grip === undefined) return; // rivals do not throw at nothing
+  if (f.mount) leaveCannon(f);
+  if (f.slam > 0) { f.slam = 0; f.slamT = 0.8; } // catching yourself calls the slam off
+  f.pole = null;
   f.hook = { on: false, x, y, vx: Math.cos(base + off) * HOOK_SPEED, vy: Math.sin(base + off) * HOOK_SPEED, len: 0 };
   f.an.throwT = 0.32;
   sfx.whip(x, y);
 }
 function dropHook(f) {
   if (f.hook && f.hook.on && !f.on) {
-    f.fling = 1; f.vy -= 60;
+    f.fling = 2; f.vy -= 60;
     // Letting go while the swing carries you up and forwards is worth a real push. Too early or too late is just letting go.
     const sp = Math.hypot(f.vx, f.vy), up = Math.atan2(-f.vy, Math.abs(f.vx)), sweet = f.swung > 0.25 && sp > 380 && up > 0.3 && up < 1.1;
     if (sweet) { const k = 1.16 + 40 / sp; f.vx *= k; f.vy *= k; f.fuel = Math.min(1, f.fuel + 0.3); f.zip = Math.max(f.zip, 0.35); if (!f.bot) shout(f, 'Perfect swing!', 15); toolFx(f, 3, f.x, f.y); tell('d', f.nid, 3, Math.round(f.x), Math.round(f.y)); }
@@ -3740,11 +3751,13 @@ function swing(f, h, dt) {
   h.pull = (far - now) / dt;
   f.vx = (h.x + Math.cos(at) * far - f.x) / dt; f.vy = (h.y + Math.sin(at) * far - f.y + 30) / dt;
 }
+// On the ribbon, or in the air just after it.
+const slung = (f) => (!!f.hook && f.hook.on) || f.fling === 2;
 // Fireball mode: fast enough on (or just off) the ribbon, and touching a rival hurts them.
 function heat(f, dt) {
   const sp = Math.hypot(f.vx, f.vy), tail = knows(f, 'comet') && !f.on && f.slam <= 0, comet = tail && Math.abs(f.vx) > (map.slick ? 820 : 600); // the talent does it without a ribbon
-  const flying = (f.gad === 1 && ((f.hook && f.hook.on) || f.fling > 0)) || tail;
-  if (comet || (flying && !tail && sp > BLAZE_AT) || (f.gad === 1 && f.fling > 0 && sp > BLAZE_AT) || (f.hook && f.hook.on && sp > BLAZE_AT)) {
+  const flying = slung(f) || tail;
+  if (comet || (slung(f) && sp > BLAZE_AT)) {
     if (f.blaze <= 0) { shout(f, 'FIREBALL!', 18); sfx.blaze(f.x, f.y); }
     f.blaze = 0.6;
   } else f.blaze = flying ? Math.max(0, f.blaze - dt) : 0;
@@ -3946,7 +3959,7 @@ function moveToys(dt) {
     for (const f of fighters) {
       if (f.dead > 0 || f.hook || f.slam > 0 || f.trap > 0 || Math.hypot(f.x - r.x, f.y - 28 - r.y) > 38) continue;
       const sp = Math.hypot(f.vx, f.vy), v = Math.max(sp, 760);
-      r.t = 5; f.fuel = 1; f.dry = false; f.fling = 1; f.zip = 0.8; f.on = false;
+      r.t = 5; f.fuel = 1; f.dry = false; f.fling = Math.max(f.fling, 1); f.zip = 0.8; f.on = false;
       if (sp > 120) { f.vx *= v / sp; f.vy *= v / sp; } else { f.vx = f.face * 480; f.vy = -560; }
       ringFx(r); tell('o', map.rings.indexOf(r));
       break;
@@ -4896,7 +4909,7 @@ function updateFighter(f, dt) {
     return;
   }
   // Fresh from a pop, nobody can hurt you until you do something. After that the bubble lasts one more second.
-  if (f.safe) { f.shield = 1; if (Math.abs(i.mx) > 0.15 || i.up || i.down || i.fire || i.nade || i.slam || i.melee) f.safe = false; }
+  if (f.safe) { f.shield = 1; if (Math.abs(i.mx) > 0.15 || i.up || i.down || i.fire || i.nade || i.slam || i.melee || i.hook) f.safe = false; }
   else f.shield = Math.max(0, f.shield - dt);
   for (const k of ['rush', 'zip', 'slamT', 'poleT', 'numb', 'skate', 'slideT', 'cut', 'cutAsk', 'pushT', 'stomp', 'wallT', 'coy', 'badgeT']) f[k] = Math.max(0, f[k] - dt);
   // Zapped, or caught in a bubble: no control until it wears off. Holding fly wriggles out of a bubble sooner.
@@ -5137,15 +5150,12 @@ function updateFighter(f, dt) {
   if (w.spin) f.spin = clamp(f.spin + (i.fire ? dt / w.spin : -dt * 2), 0, 1);
   if ((i.fire || f.burst > 0) && f.load <= 0 && f.gap <= 0 && u.ammo > 0 && (!w.spin || f.spin >= 1)) { fire(f); f.shield = 0; }
   if (i.tool) {
-    dropHook(f); f.gad = (f.gad + 1) % TOOLS.length;
+    f.gad = nextTool(f.gad);
     chime(f, 'click'); shout(f, TOOLS[f.gad].name);
     if (f.human >= 0) { setup.players[f.human].tool = f.gad; keep(); }
   }
-  if (i.nade) {
-    if (f.gad !== 1) { useTool(f); f.shield = 0; }
-    else if (f.hook) dropHook(f);
-    else { f.pole = null; throwHook(f); }
-  }
+  if (i.nade) { useTool(f); f.shield = 0; }
+  if (i.hook) { if (f.hook) dropHook(f); else throwHook(f); } // the same button throws it and lets go
   for (const k of PULSES) i[k] = false;
 }
 
@@ -5373,12 +5383,10 @@ function think(f, dt) {
   // A rival high above somebody sometimes comes down on them.
   if (foe && b.see && !f.on && f.slamT <= 0 && !f.pole && Math.abs(foe.x - f.x) < 46 && foe.y - f.y > 130 && foe.y - f.y < 560 && Math.random() < dt * (1 + rules.skill * 1.5)) i.slam = true;
   if (f.slam > 0) i.mx = foe && Math.abs(foe.x - f.x) > 8 ? Math.sign(foe.x - f.x) : 0; // and drifts over their head while winding up
-  // Some rivals carry the hook and take a quick swing on the way.
-  if (f.gad === 1) {
-    b.hang -= dt;
-    if (f.hook) { if (f.hook.on && b.hang <= 0) i.nade = true; }
-    else if (mx && !f.mount && f.slam <= 0 && b.hang < -1&& Math.random() < dt * 0.8) { i.nade = true; b.hang = rand(0.6, 1.2); }
-  }
+  // Rivals have the hook too and take a quick swing on the way, more often when they want to go up.
+  b.hang -= dt;
+  if (f.hook) { if (f.hook.on && b.hang <= 0) i.hook = true; }
+  else if (mx && !f.mount && !f.pole && f.slam <= 0 && b.hang < -2 && Math.random() < dt * (climb > 150 ? 0.7 : 0.25)) { i.hook = true; b.hang = rand(0.6, 1.2); }
 
   // Aim and shoot, and slash at whoever comes close.
   if (foe && b.see) {
@@ -5400,10 +5408,10 @@ function think(f, dt) {
 
 // ---------- Player controls ----------
 const KEYS = [
-  { left: ['KeyA'], right: ['KeyD'], up: ['KeyW', 'Space'], down: ['KeyS'], fire: ['KeyF'], nade: ['KeyG'], swap: ['KeyQ', 'KeyE'], reload: ['KeyR'], tool: ['KeyT'], gear: ['KeyX'], slam: ['ControlLeft', 'KeyC'], melee: ['KeyV'] },
-  { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], fire: ['Period', 'Enter'], nade: ['Slash'], swap: ['Comma'], reload: ['KeyM'], tool: ['KeyN'], gear: ['KeyB'], slam: ['ControlRight', 'KeyL'], melee: ['KeyK'] },
+  { left: ['KeyA'], right: ['KeyD'], up: ['KeyW', 'Space'], down: ['KeyS'], fire: ['KeyF'], nade: ['KeyG'], swap: ['KeyQ'], reload: ['KeyR'], tool: ['KeyT'], gear: ['KeyX'], slam: ['ControlLeft', 'KeyC'], melee: ['KeyV'], hook: ['KeyE'] },
+  { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], fire: ['Period', 'Enter'], nade: ['Slash'], swap: ['Comma'], reload: ['KeyM'], tool: ['KeyN'], gear: ['KeyB'], slam: ['ControlRight', 'KeyL'], melee: ['KeyK'], hook: ['KeyJ'] },
 ];
-const PULSES = ['swap', 'nade', 'reload', 'tool', 'gear', 'slam', 'melee']; // things that happen once per press
+const PULSES = ['swap', 'nade', 'reload', 'tool', 'gear', 'slam', 'melee', 'hook']; // things that happen once per press. A room counts them in this order, so new ones go at the END
 const GAME_KEYS = new Set(KEYS.flatMap((m) => Object.values(m).flat()));
 const keys = new Set();
 let outWas = false, rosterKey = false, rosterTill = 0, rosterAt = 0, boardBox = null, rosterBox = null; // the big scoreboard: Tab held, or a tap on the little one
@@ -5484,7 +5492,9 @@ function steer(f, now) {
     if ((ax[1] || 0) > 0.7 || on(13)) i.down = true;
     if (on(7)) i.fire = true;
     if (Math.hypot(ax[2] || 0, ax[3] || 0) > 0.35) { aim = assist(f, Math.atan2(ax[3], ax[2])); look = { x: ax[2] * 0.28, y: ax[3] * 0.28 }; }
-    const now2 = { swap: on(3), melee: on(5), nade: on(1), slam: on(4), reload: on(2), tool: on(8) || on(11), gear: on(10), start: on(9) };
+    // The hook is on the left bumper, so both thumbs stay on the sticks. The race and the dig have no hook, there that button is still the slam.
+    const odd = !!map.race || !!map.dig;
+    const now2 = { swap: on(3), melee: on(5), nade: on(1), hook: !odd && on(4), slam: odd ? on(4) : on(11), reload: on(2), tool: on(8), gear: on(10), start: on(9) };
     for (const k of PULSES) if (now2[k] && !was[k]) i[k] = true;
     padWas[p] = now2;
     if (now2.start && !was.start) { pause(); return; }
@@ -5565,6 +5575,7 @@ stage.addEventListener('wheel', (e) => {
 addEventListener('contextmenu', (e) => { if (mode === 'play') e.preventDefault(); });
 function pulse(p, what) { const f = fighters.find((o) => o.human === p); if (f && mode === 'play') f.in[what] = true; }
 $('bombBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); pulse(0, 'nade'); });
+$('hookBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); pulse(0, 'hook'); });
 $('swapBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); pulse(0, 'swap'); });
 $('toolBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); pulse(0, 'tool'); });
 $('gearBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); audio(); pulse(0, 'gear'); });
@@ -5592,9 +5603,10 @@ function toolLabel() {
   // A shadow goes round the gadget button until it works again
   const wait = race || !me ? 0 : n ? (TOOLS[n].rest ? Math.ceil(clamp(me.gadT / TOOLS[n].rest, 0, 1) * 24) / 24 : 0) : bombs ? 0 : 1;
   if (wait !== waitShown) { waitShown = wait; $('bombBtn').style.setProperty('--wait', String(wait)); }
-  const key = shown + (me ? me.blade : 0);
+  const out = !!me && !!me.hook, key = shown + (me ? me.blade : 0) + out;
   if (key === toolShown) return;
   toolShown = key;
+  thumbFace('hookBtn', out ? 'Let go' : 'Hook', () => toolPic(1));
   thumbFace('bombBtn', shown, () => { if (race) { g.scale(0.8, 0.8); g.translate(-8, 2); drawGun(MAINS[0]); } else toolPic(n); });
   thumbFace('slamBtn', race ? 'Dive' : 'Slam', () => { if (race) { g.rotate(-1.1); } causePic('Slam'); });
   thumbFace('meleeBtn', race ? 'Shove' : map.dig ? 'Bonk' : 'Melee', () => { if (race || map.dig) mitten(-2, 1, 0.9); else { g.rotate(-0.7); showBlade(me ? me.blade : 0, 28); } });
@@ -11437,11 +11449,11 @@ function drawFight(v, f, sx, sy, now) {
   // Zapped or in a bubble: a bar under you runs out until you can move again
   { const held = Math.max(f.stun, f.trap); f.heldTop = held > 0 ? Math.max(f.heldTop || 0, held) : 0; if (held > 0) meter(x - 24, sy(f.y) + 9, 48, 4, held / f.heldTop, f.trap > 0 ? '#7fb8ff' : '#ffe27a'); }
   // Swing speed: fill this bar to catch fire
-  if (f.gad === 1 && ((f.hook && f.hook.on) || f.fling > 0)) {
+  if (slung(f)) {
     meter(x - 28, sy(f.y) + 18, 56, 5, Math.hypot(f.vx, f.vy) / BLAZE_AT, f.blaze > 0 ? '#ff6a2a' : '#ffc93d');
   } else if (f.safe) pill('Safe until you move', x, sy(f.y) + 22, 12, '#d92c7a');
   else if (f.trap > 0) pill('Hold fly to wriggle out', x, sy(f.y) + 26, 12, '#2f6fd0');
-  else if (!usingMouse() && f.load <= 0 && !f.mount && unit(f).w.mag > 3 && unit(f).ammo <= unit(f).w.mag * 0.25) pill(unit(f).ammo + ' left', x, sy(f.y) + 20, 11, '#d6213c'); // with a mouse the crosshair shows it
+  else if (f.load <= 0 && !f.mount && unit(f).w.mag > 3 && unit(f).ammo <= unit(f).w.mag * 0.25) pill(unit(f).ammo + ' left', x, sy(f.y) + 20, 11, '#d6213c'); // the crosshair says nothing about ammo
 }
 // The hit marker: on the crosshair with a mouse, otherwise on whoever was hit. Four kinds, told apart by shape and not only by colour:
 // light is four thin white ticks, heavy four thick pink wedges that snap in, blocked a little blue shield, a pop red wedges round a heart.
@@ -11449,7 +11461,7 @@ function drawMark(f, sx, sy) {
   const pop = f.popMark > 0, kind = pop ? 'pop' : f.markKind, all = pop ? 0.45 : kind === 'heavy' ? 0.32 : 0.22, k = clamp((pop ? f.popMark : f.mark) / all, 0, 1), mine = f.human === 0 && usingMouse(), o = f.markOn;
   if (k <= 0 || !o) return;
   const x = mine ? mouse.x : sx(o.x), y = mine ? mouse.y : sy(o.y - 32), p = 1 - k, snap = calm ? 1 : p < 0.25 ? 1.7 - p / 0.25 * 0.7 : 1 + (p - 0.25) * 0.25; // starts wide, bites, drifts off
-  g.save(); g.translate(x, y); g.scale(snap, snap); g.globalAlpha = clamp(k * 2.6, 0, 1); g.lineCap = g.lineJoin = 'round';
+  g.save(); g.translate(x, y); g.scale(snap * (mine ? 0.8 : 1), snap * (mine ? 0.8 : 1)); g.globalAlpha = clamp(k * 2.6, 0, 1); g.lineCap = g.lineJoin = 'round'; // a bit smaller round the little crosshair
   if (kind === 'blocked') {
     g.beginPath(); g.moveTo(0, -12); g.quadraticCurveTo(6, -8, 11, -9); g.quadraticCurveTo(12, 5, 0, 13); g.quadraticCurveTo(-12, 5, -11, -9); g.quadraticCurveTo(-6, -8, 0, -12); g.closePath();
     g.strokeStyle = '#ffffff'; g.lineWidth = 7; g.stroke(); g.strokeStyle = '#2f6fd0'; g.lineWidth = 3; g.stroke(); g.fillStyle = 'rgba(160,215,255,0.55)'; g.fill();
@@ -11496,20 +11508,17 @@ function drawHerald() {
   label([herald.name, more].filter(Boolean).join(': '), 0, size * 0.98, clamp(size * 0.44, 12, 20), 'center', herald.color, '#fff');
   g.restore();
 }
-// A crosshair that opens up with spread and recoil. The ring around it is the ammo left, or how far reloading is.
+// The crosshair: a dot and four short ticks that open a little with spread and recoil, and nothing else. White with a thin dark edge,
+// so it shows on pale cake as well as in the dark. Ammo is on the card, reloading is the bar over your head.
 function drawCross() {
   const f = fighters[0], show = !touchMode && mode === 'play' && mouse.t > 0 && !!f && f.human === 0 && !map.race && breakT <= 0, cursor = show ? 'none' : breakT > 0 ? (overCard ? 'pointer' : 'default') : '';
   if (stage.style.cursor !== cursor) stage.style.cursor = cursor;
   if (!show) return;
-  const u = unit(f), x = mouse.x, y = mouse.y, gap = map.dig ? 6 + f.kick * 0.4 : 6 + Math.min(22, aimWide(f, u.w) * 110) + f.kick * 1.5, left = map.dig ? 0 : f.load > 0 ? 1 - f.load / loadOf(f, u.w) : u.ammo / u.w.mag;
+  const x = mouse.x, y = mouse.y, gap = 5 + (map.dig ? 0 : Math.min(9, aimWide(f, unit(f).w) * 50)) + f.kick * 0.5;
   g.globalAlpha = usingMouse() ? 1 : 0.4; g.lineCap = 'round'; g.beginPath();
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(x + dx * gap, y + dy * gap); g.lineTo(x + dx * (gap + 8), y + dy * (gap + 8)); }
-  g.strokeStyle = '#fff'; g.lineWidth = 6; g.stroke(); g.strokeStyle = INK; g.lineWidth = 2.6; g.stroke();
-  disc(x, y, 3.4, '#fff'); disc(x, y, 2, '#ff2e7e');
-  if (left > 0.01) {
-    g.beginPath(); g.arc(x, y, gap + 15, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(left, 0, 1));
-    g.strokeStyle = '#fff'; g.lineWidth = 5; g.stroke(); g.strokeStyle = f.load > 0 ? '#ffb01f' : left <= 0.25 ? '#e0243f' : '#ff8fc0'; g.lineWidth = 2.6; g.stroke();
-  }
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(x + dx * gap, y + dy * gap); g.lineTo(x + dx * (gap + 4.5), y + dy * (gap + 4.5)); }
+  g.strokeStyle = INK; g.lineWidth = 4; g.stroke(); g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.stroke();
+  disc(x, y, 2.4, INK); disc(x, y, 1.4, '#ffffff');
   g.globalAlpha = 1;
 }
 // Who has the most pops, in the top right corner. Returns where it ends, so the pop messages can go below.
@@ -11567,12 +11576,14 @@ function drawBoard() {
 }
 // ----- The first match on a device: one thing to try at a time, ticked off by doing it. After the last one it never comes back. -----
 // n: which of LESSONS, t: how long it has been up, did: how long they have been doing it. off: seen before.
-const lesson = { n: 0, t: 0, did: 0, off: load('taught', false) === true };
+// solo: somebody who had their lessons before the hook got its own button sees only that one (number 3), once.
+const lesson = { n: load('taught', false) === true ? 3 : 0, t: 0, did: 0, solo: load('taught', false) === true, off: load('taught', false) === true && load('hooked', false) === true };
 // Words for keyboard and mouse, touch and controller, then what counts as doing it. One that is not done makes way by itself after 14 seconds.
 const LESSONS = [
   [['Move with A and D', 'Left thumb: slide to move', 'Move with the left stick'], (f) => Math.abs(f.in.mx) > 0.3],
   [['Hold W or Space to fly', 'Left thumb: push up to fly', 'Hold A to fly'], (f) => f.in.up && !f.on],
   [['Aim with the mouse, hold the button to shoot', 'Right thumb: hold to shoot', 'Right stick aims, right trigger shoots'], (f) => f.in.fire],
+  [['Press E to throw your ribbon hook up at something solid, E again lets go', 'Tap Hook to swing on your ribbon, tap again to let go', 'Left bumper throws your ribbon hook, again to let go'], (f) => !!f.hook && f.hook.on],
   [['Press G for your gadget', 'Tap the button with the picture of your gadget', 'Press B for your gadget'], (f) => f.in.nade],
   [['Press S beside glowing things to use them', 'Pull down beside glowing things to use them', 'Stick down beside glowing things to use them'], (f) => f.in.down],
   [['First to # pops wins. Press H for every button', 'First to # pops wins. The i has the rest', 'First to # pops wins. Press H for every button'], () => lesson.t > 5],
@@ -11583,13 +11594,19 @@ function lessonNow() { return lessonOn() ? LESSONS[lesson.n][0][touchMode ? 1 : 
 function learn(f, dt) {
   if (!lessonOn() || f.dead > 0 || breakT > 0 || ending >= 0) return;
   lesson.t += dt;
-  const quick = lesson.n === 3 || lesson.n > 4; // a single press is enough
+  const quick = lesson.n === 3 || lesson.n === 4 || lesson.n > 5; // a single press is enough
   if (LESSONS[lesson.n][1](f)) lesson.did += dt;
   if (lesson.t < 1 && !quick) return; // long enough to be read
   if (!(quick ? lesson.did > 0 : lesson.did > 0.4) && lesson.t < 14) return;
   if (lesson.did > 0 && lesson.n < LESSONS.length - 1) sfx.click();
   lesson.n++; lesson.t = lesson.did = 0;
-  if (lesson.n >= LESSONS.length) { lesson.n = 0; lesson.off = true; save('taught', true); }
+  if (lesson.solo || lesson.n >= LESSONS.length) { lesson.n = 0; lesson.off = true; save('taught', true); save('hooked', true); }
+}
+// The key or button somebody has for the hook or the gadget ('nade'), for the little tags on their card. Keep in step with KEYS and steer.
+function keyName(f, what) {
+  const hook = what === 'hook', p = f.human;
+  if (padFor(p) && !(p === 0 && mouse.live)) return hook ? 'LB' : 'B';
+  return p > 1 ? '' : p === 1 ? (hook ? 'J' : '/') : hook ? 'E' : 'G';
 }
 function drawHud(v, f, now) {
   if (map.race) { drawRaceHud(v, f, now); return; }
@@ -11667,7 +11684,7 @@ function drawHud(v, f, now) {
   // Who you are, always at the top of your own corner
   // One small card: you, your health and hearts on top, what is in your hands below. Time and rounds are on the scoreboard, the
   // fuel is the curve beside the fighter, and names of things only show for a moment when they change.
-  const slim = v.w < 480, bw = slim ? Math.min(148, v.w * 0.385) : 216, bh = slim ? 78 : 86, x = v.x + 10 + (v.x < 1 ? inset.l : 0), y = v.y + 10 + (v.y < 1 ? inset.t : 0), u = unit(f);
+  const slim = v.w < 480, keyed = !slim && !touchMode, bw = slim ? Math.min(148, v.w * 0.385) : keyed ? 250 : 216, bh = slim ? 78 : 86, x = v.x + 10 + (v.x < 1 ? inset.l : 0), y = v.y + 10 + (v.y < 1 ? inset.t : 0), u = unit(f);
   const px = x + (slim ? 40 : 50), er = slim ? 14 : 18, weak = f.hp < 35;
   panel(x, y, bw, bh, 16, weak ? '#ff3d5e' : '');
   disc(x + er + 6, y + er + 6, er + 2, weak ? '#ffc4cf' : '#ffd9ea'); g.drawImage(f.skin.img, x + 6, y + 6, er * 2, er * 2);
@@ -11691,7 +11708,12 @@ function drawHud(v, f, now) {
   g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.translate(x + 9 + room2 / 2 - (gunLength(u.w) - back2) / 2 * k2, gy2 + 1); g.scale(k2, k2); if (f.load > 0) g.globalAlpha = 0.45; drawGun(u.w); g.restore();
   const ax = x + room2 + 17, aw = plain(f.load > 0 ? '…' : String(u.ammo), ax, gy2, slim ? 16 : 19, 'left', few && f.load <= 0 ? '#d6213c' : INK);
   if (!slim && f.load <= 0 && !odd) plain('/' + u.w.mag, ax + aw + 2, gy2 + 2, 11, 'left', '#a0708f');
-  if (f.blade && !slim) { g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.translate(x + bw - 68, gy2); g.rotate(-0.6); showBlade(f.blade, 30); g.restore(); }
+  if (f.blade && !slim) { g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.translate(x + bw - (keyed ? 103 : 68), gy2); g.rotate(-0.6); showBlade(f.blade, 30); g.restore(); }
+  // The ribbon hook, always there, with a golden glow while it is out. On touch screens its button says so already.
+  if (keyed) {
+    if (f.hook) stamp(x + bw - 66, gy2, 20, 18, '#ffc21f', 0.9);
+    g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.translate(x + bw - 66, gy2 - 2); g.scale(0.9, 0.9); toolPic(1); g.restore();
+  }
   // The gadget: bombs with how many, the others with a pie that closes until they work again
   { const rest = (TOOLS[f.gad] || TOOLS[0]).rest || 0, wait = rest ? clamp(f.gadT / rest, 0, 1) : 0, cx = x + bw - (f.gad > 0 ? 20 : 32);
     g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.translate(cx, gy2); if (wait > 0 || (f.gad === 0 && !f.nades)) g.globalAlpha = 0.4; g.scale(0.9, 0.9); toolPic(f.gad); g.restore();
@@ -11701,6 +11723,12 @@ function drawHud(v, f, now) {
     const fresh = (now - (f.readyAt || -1e9)) / 420;
     if (fresh < 1 && wait <= 0) { g.beginPath(); g.arc(cx, gy2, calm ? 14 : 12 + fresh * 9, 0, TAU); g.globalAlpha = 1 - fresh; g.strokeStyle = '#ffc21f'; g.lineWidth = 3; g.stroke(); g.globalAlpha = 1; } }
   if (f.gad <= 0) plain(String(f.nades), x + bw - 20, gy2, slim ? 13 : 15, 'left', f.nades ? INK : '#d6213c');
+  // The hook and the gadget say which key they are on
+  if (keyed) for (const [what, kx] of [['hook', x + bw - 75], ['nade', x + bw - (f.gad > 0 ? 29 : 41)]]) {
+    const key = keyName(f, what), kw = wideOf(key, 9) + 7;
+    if (!key) continue;
+    roundBox(kx - kw / 2, gy2 + 3, kw, 11, 4); g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = '#e3a5c4'; g.lineWidth = 1; g.stroke(); plain(key, kx, gy2 + 9, 9, 'center', '#8f2560');
+  }
   // Below the card, only while it matters: what you wear in a ring that runs out, and the name of a weapon you just took out
   let below = y + bh + 6;
   if (f.wear) {
@@ -12161,7 +12189,7 @@ function openSub(id) {
 const HEROES = [
   { name: 'Rocket Rabbit', tip: 'Quick, jumps high, always in the air', h: 1, b: 1, c: 1, a: [0, 3], main: 'bunny', side: 'cherries', tool: 3, tal: 271 },
   { name: 'Cake Knight', tip: 'Tough, and best up close', h: 4, b: 5, c: 7, a: [6, 7], main: 'petal', side: 'rosy', tool: 0, tal: 3856 },
-  { name: 'Pond Ninja', tip: 'Swings about on the ribbon hook', h: 8, b: 3, c: 3, a: [2, 5], main: 'cotton', side: 'cupid', tool: 1, tal: 787 },
+  { name: 'Pond Ninja', tip: 'Reels in the ribbon hook fastest', h: 8, b: 3, c: 3, a: [2, 5], main: 'cotton', side: 'cupid', tool: 0, tal: 787 },
   { name: 'Star Sniper', tip: 'Pops rivals from far away', h: 6, b: 4, c: 8, a: [4], main: 'swan', side: 'peach', tool: 2, tal: 179 },
   { name: 'Boom Baker', tip: 'Blows everything up', h: 5, b: 2, c: 4, a: [4, 8], main: 'bonbon', side: 'flare', tool: 0, tal: 976 },
   { name: 'Busy Bee', tip: 'Runs rings round everybody', h: 3, b: 6, c: 6, a: [1, 3], main: 'lolly', side: 'giggle', tool: 3, tal: 271 },
@@ -12193,7 +12221,7 @@ function shuffleLook() {
   if (free('emote')) p.skin = pick(allSkins()).id;
   if (free('mains')) p.main = pick(MAINS).id;
   if (free('sides')) p.side = pick(SIDES).id;
-  if (free('tool')) p.tool = Math.floor(Math.random() * TOOLS.length);
+  if (free('tool')) p.tool = pick(BAG);
   if (free('tal')) p.tal = randomTal(POINTS);
   partNews = ''; partAt = null;
   setFit((t) => {
@@ -12326,7 +12354,7 @@ function flick(dir) {
     partAt = n; partNews = ''; setFit((q) => { q.a = n < 0 ? rest : rest.concat(n); });
   }
   else if (sub === 'mains' || sub === 'sides') { const list = (sub === 'mains' ? MAINS : SIDES).slice().sort((a, b) => a.tier - b.tier), key = sub === 'mains' ? 'main' : 'side'; p[key] = turn(list, gunById(p[key], list)).id; keep(); markGuns(); }
-  else if (sub === 'tool') { p.tool = turn(count(TOOLS.length), p.tool); keep(); markTool(); }
+  else if (sub === 'tool') { p.tool = turn(BAG, p.tool); keep(); markTool(); }
   else if (sub === 'match') pickLevel(turn(LADDER, setup.map));
   audio(); sfx.click(); sayLook(); hopLook();
 }
@@ -12359,15 +12387,15 @@ function buildDress() {
     $(box2).appendChild(b); dressBits.push({ b, c, kind, n });
   });
   add('d-head', HATS, 'h'); add('d-body', OUTFITS, 'b'); add('d-parts', [{ name: 'None', tip: 'Take everything off' }].concat(PARTS), 'a', -1); // -1 is nothing
-  TOOLS.forEach((T, n) => {
-    const b = document.createElement('button'), c = blank(150, 100), tip = document.createElement('small');
+  BAG.forEach((n) => {
+    const T = TOOLS[n], b = document.createElement('button'), c = blank(150, 100), tip = document.createElement('small');
     b.type = 'button'; tip.textContent = T.tip; b.append(c, T.name, tip);
     paint(c.getContext('2d'), 0, 0, 150, 100, () => { g.translate(75, 52); g.scale(2.7, 2.7); g.lineJoin = 'round'; g.lineCap = 'round'; toolPic(n); });
     b.addEventListener('click', () => { setup.players[editing].tool = n; keep(); markTool(); sayLook(); hopLook(); audio(); sfx.click(); });
     $('d-tool').appendChild(b);
   });
 }
-function markTool() { stale = true; [...$('d-tool').children].forEach((b, n) => b.setAttribute('aria-pressed', String(n === setup.players[editing].tool))); }
+function markTool() { stale = true; [...$('d-tool').children].forEach((b, k) => b.setAttribute('aria-pressed', String(BAG[k] === setup.players[editing].tool))); }
 function setFit(change) {
   const p = setup.players[editing], t = readFit(p.fit);
   change(t); p.fit = fitText(t); keep(); markDress(); sayLook(); hopLook();
@@ -12651,9 +12679,10 @@ $('wearBtn').addEventListener('click', () => { if (slot.hat < 0) return; setFit(
 
 // ----- How to play: everything the i explains. The buttons come first, one way of playing at a time; the rest is folded away. -----
 const WAYS = ['', 'Keyboard and mouse', 'Player 2', 'Controller', 'Touch'];
-// The last word says where a button matters: 'main' for the seven to know, 'more' for the rest, 'race' and 'dig' for those two levels, 'both' for main and dig.
-const BUTTONS = [['Move', 'A D', 'Arrows', 'Left stick', 'Left thumb', 'both'], ['Fly', 'W, Space or right click', 'Up', 'A', 'Push up', 'both'], ['Aim and shoot', 'Mouse. F aims by itself', 'Period', 'Right stick, right trigger', 'Right thumb', 'main'],
-  ['Use what is beside you, duck, drop', 'S', 'Down', 'Stick down', 'Pull down', 'main'], ['Use your gadget', 'G or middle click', 'Slash', 'B', 'The button with its name', 'main'], ['Slash', 'V', 'K', 'Right bumper', 'Melee', 'main'], ['Slam down', 'Ctrl or C, in the air', 'Right Ctrl or L', 'Left bumper', 'Slam, in the air', 'main'],
+// The last word says where a button matters: 'main' for the eight to know, 'more' for the rest, 'race' and 'dig' for those two levels, 'both' for main and dig.
+const BUTTONS = [['Move', 'A D', 'Arrows', 'Left stick', 'Left thumb', 'both'], ['Fly', 'W, Space or right click', 'Up', 'A or left trigger', 'Push up', 'both'], ['Aim and shoot', 'Mouse. F aims by itself', 'Period', 'Right stick, right trigger', 'Right thumb', 'main'],
+  ['Ribbon hook: throw, let go', 'E', 'J', 'Left bumper', 'Hook', 'main'],
+  ['Use what is beside you, duck, drop', 'S', 'Down', 'Stick down', 'Pull down', 'main'], ['Use your gadget', 'G or middle click', 'Slash', 'B', 'The button with its name', 'main'], ['Slash', 'V', 'K', 'Right bumper', 'Melee', 'main'], ['Slam down', 'Ctrl or C, in the air', 'Right Ctrl or L', 'Click the right stick, in the air', 'Slam, in the air', 'main'],
   ['Next gadget', 'T', 'N', 'Back', 'Next', 'more'], ['Swap weapon', 'Q or wheel', 'Comma', 'Y', 'Swap', 'more'], ['Reload early', 'R', 'M', 'X', 'By itself', 'more'],
   ['Take off silly loot', 'X', 'B', 'Stick click', 'Take off', 'more'], ['Pick an accessory', '1, 2 or 3', 'Arrows, then Up', 'Left stick, then A', 'Tap it', 'more'], ['Pause', 'P or Esc', 'P or Esc', 'Start', 'The two bars on top', 'more'], ['Big scoreboard', 'Hold Tab', 'Hold Tab', 'On a keyboard: hold Tab.', 'Tap the scoreboard', 'more'],
   ['Race: run', 'W A S D', 'Arrows', 'Left stick', 'Left thumb', 'race'], ['Race: jump, hold to hover', 'Space', 'Enter', 'A', 'Right thumb', 'race'], ['Race: dive, shove, shoot', 'C, V, F', 'L, K, Period', 'Left bumper, right bumper, right trigger', 'Dive, Shove, Shoot', 'race'],
@@ -12699,7 +12728,8 @@ function buildHelp() {
     ['Slots', 'In the top corner of the menu. A spin costs ' + SPIN_COST + '. Match pictures to win coins. The machine shows what everything pays.', () => reelPic(0)],
     ['Prize hats', 'Three bows win one of ' + (HATS.length - FIRST_PRIZE) + ' hats that are found nowhere else. After ' + LUCKY_AT + ' spins at most you get one for sure, until you own them all.', () => reelPic(3)],
   ]);
-  rows('moves', 'Gadgets, you carry all four', TOOLS.map((t, n) => [t.name, t.tip + '.', small(1.6, () => toolPic(n))]));
+  rows('moves', 'Everybody has one, on its own button', [[TOOLS[1].name, TOOLS[1].tip + '. The same button lets go. Rivals have it too.', small(1.6, () => toolPic(1))]]);
+  rows('moves', 'Gadgets, you carry all three', BAG.map((n) => [TOOLS[n].name, TOOLS[n].tip + '.', small(1.6, () => toolPic(n))]));
   rows('you', 'Accessories, one after every level', EXTRAS.map((e) => [e.name, RARE[e.rare].name + '. ' + e.tip + '.', small(1.2, () => extraPic(e))]));
   rows('you', 'Body parts', PARTS.map((p) => [p.name, WHERE[p.slot] + '. ' + p.tip + '.', () => { if (p.foot) { g.translate(-3, 0); g.scale(1.7, 1.7); p.foot(); } else if (p.hand) { g.scale(1.6, 1.6); p.hand(1); } else { g.translate(p.id === 'wings' ? 2 : p.id === 'mallow' ? -2 : 14, p.id === 'wings' ? 8 : 6); p.draw({ fc: 1, sw: 0, wide: 14, hem: 6, c: '#ff5fa2', trim: HOT, a: { t: 0, air: 0, sq: 0, fl: 0 } }); } }]));
   rows('screen', 'Did I hit?', [['Four thin ticks', 'A hit.', marker('light')], ['Four thick wedges', 'A heavy hit.', marker('heavy')], ['Blue shield', 'Blocked. They are safe or have a shield.', marker('blocked')], ['Red with a heart', 'Popped!', marker('pop')]]);
@@ -13175,7 +13205,7 @@ function roomSendTo(data, to) {
 function leaveRoom() {
   const ws = net.ws;
   clearTimeout(net.wait); keepTicking(false); net.peers.clear(); netBusy(false);
-  Object.assign(net, { on: false, ready: false, ws: null, id: 0, host: 0, ev: [], cnt: [0, 0, 0, 0, 0, 0, 0], sendT: 0, back: '' });
+  Object.assign(net, { on: false, ready: false, ws: null, id: 0, host: 0, ev: [], cnt: PULSES.map(() => 0), sendT: 0, back: '' });
   if (ws) { try { ws.close(); } catch (e) { /* already closed */ } }
 }
 function connect(code) {
@@ -13326,7 +13356,7 @@ function sendWorld() {
 function packFighter(f) {
   const q = Math.round, h = f.hook;
   return [f.nid, q(f.x), q(f.y), q(f.vx), q(f.vy), q(f.aim * 1000), Math.ceil(f.hp),
-    (f.on ? 1 : 0) + (f.jet ? 2 : 0) + (f.dry ? 4 : 0) + (f.blaze > 0 ? 8 : 0) + (f.cur ? 16 : 0) + (f.gad === 1 ? 32 : 0) + (f.fling > 0 ? 64 : 0) + (f.safe ? 128 : 0) + (f.slide ? 256 : 0) + (f.flat ? 512 : 0),
+    (f.on ? 1 : 0) + (f.jet ? 2 : 0) + (f.dry ? 4 : 0) + (f.blaze > 0 ? 8 : 0) + (f.cur ? 16 : 0) + (f.fling === 2 ? 32 : 0) + (f.fling > 0 ? 64 : 0) + (f.safe ? 128 : 0) + (f.slide ? 256 : 0) + (f.flat ? 512 : 0),
     GUNS.indexOf(f.guns[0].w), GUNS.indexOf(f.guns[1].w), unit(f).ammo, q(f.load * 100), q(f.fuel * 100), f.nades, f.hearts,
     Math.ceil(f.rush * 10), Math.ceil(f.dead * 10), Math.ceil(f.shield * 10), f.score, f.falls, f.crowns,
     f.mount ? map.turrets.indexOf(f.mount) : -1, q(f.low * 10), Math.ceil(f.burn * 10), q(f.spin * 10), h ? (h.on ? 2 : 1) : 0, h ? q(h.x) : 0, h ? q(h.y) : 0,
@@ -13466,7 +13496,7 @@ function unpackFighter(f, a) {
   f.hp = a[6]; f.on = !!(b & 1); f.jet = !!(b & 2); f.dry = !!(b & 4); f.flat = !!(b & 512);
   if (f.on && air) f.an.sqv += 3;
   if ((b & 8) && f.blaze <= 0) sfx.blaze(f.x, f.y);
-  f.blaze = b & 8 ? 0.3 : 0; f.gad = b & 32 ? 1 : 0; f.fling = b & 64 ? 1 : 0;
+  f.blaze = b & 8 ? 0.3 : 0; f.fling = b & 32 ? 2 : b & 64 ? 1 : 0;
   f.guns[0].w = GUNS[a[8]] || MAINS[0]; f.guns[1].w = GUNS[a[9]] || SIDES[0];
   const odd = SPECIALS[a[32]];
   if (!odd) f.guns.length = 2; else if (f.guns[2]) f.guns[2].w = odd; else f.guns[2] = { w: odd, ammo: odd.mag };
@@ -13566,7 +13596,7 @@ function followHost(dt, now) {
   PULSES.forEach((k, n) => {
     if (!me.in[k]) return;
     me.in[k] = false; net.cnt[n] = (net.cnt[n] + 1) % 1000;
-    if (k === 'tool') { setup.players[0].tool = (Math.max(0, me.gad) + 1) % TOOLS.length; keep(); }
+    if (k === 'tool') { setup.players[0].tool = nextTool(me.gad); keep(); }
   });
   for (const f of fighters) {
     cool(f, dt);

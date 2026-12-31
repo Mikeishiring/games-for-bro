@@ -59,8 +59,9 @@ Everything is in `index.html`.
   shove. Counts for 1.3x in the air, less when ducking. Shooting the floor with a heavy gun is a jump. Never past `RECOIL_TOP`. Keep it useful, not over the top.
 - **Flying stamina:** a slim curved bar beside your own fighter (`drawStamina`), only visible while some fuel is gone. Blue, honey, pink; a pale piece
   shows what was just used, and it blinks when empty. It is the only place that shows fuel.
-- **Gadgets** (`TOOLS`, `useTool`): everybody always carries all four and steps through them with one press. The one picked in the menu is out first.
-  *Cupcake bombs* (3), *Ribbon hook*, *Jelly pop-up* (throw down a trampoline that bounces everybody, 8 seconds, ready again after 7), *Fizzy bottle* (shoots you
+- **Gadgets** (`TOOLS`, `BAG`, `useTool`): everybody always carries all three and steps through them with one press. The one picked in the menu is out first.
+  The ribbon hook is not one of them any more (Preg-B): it has its own button. It keeps its place (1) in `TOOLS`, `BAG` leaves it out.
+  *Cupcake bombs* (3), *Jelly pop-up* (throw down a trampoline that bounces everybody, 8 seconds, ready again after 7), *Fizzy bottle* (shoots you
   off where you aim and bowls rivals over, ready again after 3.2).
   Each is the real object (`cupcake`, `grapnel`, `jellyMould`, `fizzBottle`): a cupcake in a pleated paper case with a cherry bomb on top, whose fuse burns while
   it flies; a steel grapnel on a satin ribbon that tumbles on the way out and digs in when it bites; a fluted jelly on a gold-rimmed plate with cream and a cherry;
@@ -69,11 +70,12 @@ Everything is in `index.html`.
   - *Perfect swing:* letting go while the ribbon carries you up and forwards adds speed and fuel. Hooking on keeps the speed you came with.
   - *Stomp jump:* jumping within 0.38 seconds after a slam lands shoots you up twice as high.
   - *Wall kick:* press fly again right after touching a wall in the air. *Late jump:* a jump still counts for 0.1 seconds after leaving an edge (`coy`).
-- **Ribbon hook:** grabs isles, waffle blocks, clouds and sky rings, never the ground. The ribbon passes through everything, so
+- **Ribbon hook:** every fighter has it all the time, rivals included, on a button of its own that throws it and lets go (E, J, left bumper, the pink Hook button). Bombs and the other gadgets
+  work while hanging on it. Without aiming it goes up and forwards, or straight up when nothing else is in reach. Not in the race or the dig. Grabs isles, waffle blocks, clouds and sky rings, never the ground. The ribbon passes through everything, so
   whole circles round the hook are possible. Left or right pushes you round, over the top and on. Holding fly (jump) reels in, and a shorter
   ribbon spins faster: half the length is twice the speed (angular momentum). The length is set the moment the hook lands and never gets longer, by nothing at
-  all; holding jump is the only thing that changes it. The jet boots are off from the throw until the ribbon is gone. The gadget button lets go and keeps the speed. See `swing`.
-  About 3 in 10 rivals carry it.
+  all; holding jump is the only thing that changes it. The jet boots are off from the throw until the ribbon is gone. The hook button lets go and keeps the speed. See `swing`.
+  Rivals take a short swing now and then, more often on the way up, and only throw when there is something to hold.
 - **Fireball mode:** only with the hook. Going faster than `BLAZE_AT` while swinging (moving on the ribbon is enough to get there), or in the
   air just after, sets the fighter alight; touching a rival then hurts and knocks them away. A bar under the fighter shows swing speed.
 - **Slam:** Ctrl (or C) in the air lets go of the hook, winds up for 0.8 seconds (`WIND_UP`) and then shoots you straight down, through clouds and through rivals, who are hurt on
@@ -257,11 +259,13 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
 - **Pops:** "You popped ..." for yourself; multi pops and streaks are the narrator's.
 - **Score feed** (`drawFeed`): under the scoreboard. Emote and name of who scored, a picture of the weapon or cause (with its name on wide screens), emote
   and name of who was popped. Lines with you in them are pink.
-- **Aiming:** the crosshair opens with spread, bloom and recoil; its ring shows ammo or reloading. "Low ammo" under you.
+- **Aiming:** the crosshair is minimalist on purpose (Preg-B): a small dot and four short ticks, white with a thin dark edge so it shows in every level, that open a little with spread, bloom and recoil.
+  No ring, no colours, no decoration. Ammo is on the card, "... left" under you when it runs low, reloading is the bar over your head.
   Cupcake bombs close to you get a ring and an exclamation mark.
 - **Clean screen, keep it that way:** every fact is shown in one place only, and things that matter for a moment show for a moment. Hints are small rounded
   tags (`pill`) and come one at a time. All buttons are explained behind the i, nothing of that is written across the screen.
-- **Your card:** top left, small, on a frosted panel (`panel`): emote, name, health, hearts, weapon picture, ammo, melee weapon if you found one, gadget. The name
+- **Your card:** top left, small, on a frosted panel (`panel`): emote, name, health, hearts, weapon picture, ammo, melee weapon if you found one, ribbon hook, gadget. The hook (golden glow while it is out)
+  and the gadget wear a tiny tag with their key (`keyName`); on touch screens the buttons do that job, so the hook is not on the card there. The name
   of a weapon shows for two seconds when you take it out, and what you wear has a ring with seconds below the card. The health bar has the number beside it, a pale piece
   for what was just lost and a golden end for extra health. Your accessories show below it for the first 7 seconds of a level only.
 - **The leader** wears a golden bow over their name (not in teams).
@@ -278,7 +282,7 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
 - **Your name:** always in your top left corner with your emote, and above your fighter. Typed under Emote on the Fighter page or in the
   Online card (the same name); when empty it is the name of your emote.
 - **Help:** the yellow i. Top right in the menu; while playing in the bottom right corner with pause beside it, or next to the scoreboard on touch screens. Rest the
-  mouse on it to look, click or H to keep it open. The controls come first, for one way of playing at a time, as little key caps (`BUTTONS`, `keyCaps`), and only the seven that matter
+  mouse on it to look, click or H to keep it open. The controls come first, for one way of playing at a time, as little key caps (`BUTTONS`, `keyCaps`), and only the eight that matter
   on the level you are on (the race and the dig show theirs). Below are eight folds (`buildHelp`, it was eighteen): all the other buttons, moves and gadgets, things in a level, weapons and loot, the levels,
   body parts with talents and accessories, signs on the screen, coins. How to earn coins is only explained in the coin card. Offline the game waits while it is open. Keep it up to date with every new thing.
 - **Camera, how far:** Normal shows about 15 fighters on top of each other in the open arenas and the tunnels, Close 12, Wide 19 (`CAM_SIZES`). It was 9. On small screens and split views nobody gets smaller than
@@ -394,7 +398,8 @@ Preg-B: the game had become very complex and less intuitive, so it was consolida
 - The Fighter page has five tiles and no more. Something new to choose becomes a tab in one of them.
 - The i and the pause card have a fixed set of folds. Something new goes under a heading in one of those, not in a new fold. Say a thing in one place only.
 - One button for everything lying or standing beside you: down.
-- **First match** (`LESSONS`, `learn`, `lessonNow`): six short tips, one at a time, ticked off by doing them: move, fly, shoot, gadget, down beside glowing things, how to win. Each makes way after 14 seconds.
+- **First match** (`LESSONS`, `learn`, `lessonNow`): seven short tips, one at a time, ticked off by doing them: move, fly, shoot, ribbon hook, gadget, down beside glowing things, how to win. Each makes way after 14 seconds.
+  Whoever had the tips before the hook got its own button sees only the hook tip, once (saved as `hooked`).
   Seen once for each device (saved as `taught`), alone on the screen or online, not in the race or the dig, which have hints of their own.
 
 ## The menu
@@ -458,21 +463,23 @@ short text (`fitText`, `readFit`), and friends in a room see it. New things go a
 ## Controls
 
 - **Touch:** left thumb moves (push up to fly, down to drop, duck or use a cannon), right thumb aims and shoots (just holding
-  aims by itself), a button with the name of your gadget, Next gadget, Swap and Melee. Slam is only there in the air, Wear it only beside loot.
+  aims by itself), a pink Hook button nearest to the thumb (it says Let go while the ribbon is out), a button with the name of your gadget, Melee, and further in Next gadget and Swap.
+  Slam is only there in the air, Wear it only beside loot.
   Each has a picture and a word (`thumbFace`); a shadow goes round the gadget button until it is ready again.
 - **In the race:** WASD or the left thumb runs, Space or the right thumb jumps and hovers when held, C dives, V shoves, F shoots. Player 2: arrows, Enter, L, K, Period.
   Controller: left stick, A, left bumper, right bumper, right trigger. Touch has Dive, Shove and Shoot buttons (`steerRace`).
 - **In the dig:** move and fly as always, pushing digs. Upgrades: 1 to 4, a click or a tap on the cards; player 2 comma, slash, M, L; controller Y, B, X, left bumper
   (`DIG_KEYS`). Bonk is the melee button. Touch has only Bonk as a button.
+- **Ribbon hook:** E, player 2 J, controller left bumper, touch Hook. The same button lets go.
 - **Melee:** V, player 2 K, controller right bumper, touch Melee. **Slide:** down while running fast.
 - **Silly loot:** down beside it, or X (player 2: B, controller: left stick click, touch: the Wear it button).
 - **Keyboard and mouse:** A D move, hold W, Space or the right mouse button to fly, S drop, duck or use a cannon, mouse aims and shoots, G or a middle click
-  uses the gadget, T takes the next one, Q / E / wheel swap, R reload, Ctrl or C slam, H help. F shoots with automatic aim, so no mouse is
+  uses the gadget, T takes the next one, E ribbon hook, Q or wheel swap, R reload, Ctrl or C slam, H help. F shoots with automatic aim, so no mouse is
   needed. Once the mouse has moved, the aim is always the crosshair, however long it rests; pressing F hands it back to automatic aim (`mouse.live`). Alone, the arrows with period, slash and comma also work. P or Esc pauses.
 - Ctrl with W closes a browser page, so the page asks first when Ctrl was pressed just before. C does the same slam without that.
 - **Player 2:** arrows, period or Enter shoots, slash uses the gadget, N takes the next one, comma swap, M reload, right Ctrl or L slam.
-- **Controllers:** left stick, right stick aims, right trigger shoots, A or left trigger flies, B uses the gadget, left bumper slam,
-  Back or right stick click takes the next gadget, Y swap, right bumper melee, X reload, Start pauses.
+- **Controllers:** left stick, right stick aims, right trigger shoots, A or left trigger flies, B uses the gadget, left bumper ribbon hook, right stick click slam
+  (in the race and the dig the left bumper is still dive and Mole), Back takes the next gadget, Y swap, right bumper melee, X reload, Start pauses.
 
 ## Multiplayer
 
@@ -643,8 +650,9 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
   menu, level page, card in play, pause, scoreboard, room, help and touch buttons all polished.
 - Preg-B, the candy coins built out: coins to catch in every level, prizes at the end of a level, goals, and a shop for jet trails and pop styles beside the slot machine.
 - Preg-B, the consolidation: the game had got too complex and less intuitive, so fewer choices up front, merged tiles, help and pause, plain names, and tips in the first match. See "Keep it simple".
+- Preg-B, the hook and the controls: the ribbon hook was buried among the gadgets, so every fighter now has it on a button of its own; controls reviewed around that. A minimalist crosshair.
 - Tactic-Al: a cute seal that roams every arena and gets scared when you come near. Later: make her better, so she got a new look, new animation and a mind of her own.
-- Tactic-Al: a gadget switch between bombs and a swinging hook that cannot hold the ground, fireball mode from
+- Tactic-Al: a gadget switch between bombs and a swinging hook that cannot hold the ground (the hook has since got its own button), fireball mode from
   swing speed, and the scoreboard above the pop messages. Your own name always clear and highlighted, different music
   every round, and no harm after coming back until you move. The ribbon passes through terrain for full circles, holding jump reels in and spins you
   faster, moving on the ribbon is enough for fireball mode, and Ctrl lets go and slams down with damage on the way and around.
