@@ -275,7 +275,7 @@ Order of play (`LADDER`): 1 Macaron Hills, 2 Teacup Towers, 3 Moonbow Valley, 4 
 A new one goes at the END of `MAPS` (saves and rooms name them by number) and anywhere in `LADDER`. Each level has a look and one thing of its own that it does.
 Three have a "beat" (`beat`, `beatNow`, `moveLevel`): something that happens every so often, with a warning first.
 
-Sized like a classic 2D jetpack shooter: about 3 screens wide and 2 to 3 tall, with the camera pulled far back and leaning towards where you aim. All mirrored left to right, except the tunnels, Macaron Hills and Teacup Towers (`whole` on an arena: written out in full, its two halves are different places).
+Sized like a classic 2D jetpack shooter: about 3 screens wide and 2 to 3 tall, with the camera pulled far back and leaning towards where you aim. All mirrored left to right, except the tunnels, Macaron Hills, Teacup Towers and Moonbow Valley (`whole` on an arena: written out in full, its two halves are different places).
 The four open arenas are written down small in `MAPS` (4000 x 1700, 3600 x 1900, 4400 x 1920, 3800 x 1700) and built 1.3 times as big (`ROOMY`, `grown` in `makeMap`), so distances between things grew with the view
 while fighters stayed the same. Lay them out in the small numbers: one screen is about 1370 x 770 of them. The hook and pellets reach further there by the same factor (`map.size`).
 The cage and the tunnels are built as written.
@@ -305,14 +305,17 @@ The layouts are our own; do not copy another game's maps.
   The bubble lifts boil over every 24 seconds and shoot people up twice as fast.
   The giant teacup is a solid isle with a look of its own (`cup: true` on an isle, drawn by `drawCup` from `drawIsle`): white porcelain, a pink
   band of hearts, a gold rim, tea in it. Thick dark edge, it cracks and breaks like cake, nothing grows on it.
-- **Moonbow Valley:** caves under both cliffs with a shaft each and a chimney up the wall at the far end, a great arch over a wide pool. Cannon on top.
+- **Moonbow Valley:** not mirrored. Closed in and low in the west, open and high in the east:
+  - *West:* caves under two hanging cliffs, with a bubble shaft between them and a chimney up the wall.
+  - *Hollow and hill:* a dip with a jelly pad, then a hill with a candy pole on it, which hides the west from the pool.
+  - *Middle:* the moonbow itself, a solid rainbow that arches over the cocoa pool. The cannon stands on its back and a stone lies in the pool under it.
+  - *East:* a rise, a second hollow with a jelly pad, and stones that float up like stairs to a high mesa with a pole, the highest ground.
   Lighter gravity (`float`), so everybody jumps higher and floats.
-- **Biscuit Lane:** a gingerbread street at dusk, lit by its own windows: iced houses to go into, rooftops, street lamps and icing firs. The street steps down
-  towards the middle: the outer houses on a terrace, the inner ones a storey lower, then a sunken square with a mound in the middle. Every 30 seconds the oven
-  under the street heats up (3.5 seconds of warning), and for 6 seconds the street burns whoever stands on it. Get onto a roof.
-- **Gingerdread Cage:** a locked fighting cage in an old gingerbread castle cellar, tiny on purpose (1680 x 980) and dark (`dim` in `TH`). Everybody holds up a candle,
+  The solid rainbow is an isle with a look of its own (`bow: true` on an isle, drawn by `drawBow` from `drawIsle`): seven sugar bands on a body of
+  cloud, with the thick dark edge. The pale rainbow in the sky stays scenery.
+- **Gingerdread Cage:** a locked fighting cage in an old gingerbread castle cellar, tiny on purpose (1680 x 980) and as good as black outside the light (`dim` in `TH`): you see what your candle, your lamp or a lit lantern shows you and nothing else. Everybody holds up a candle,
   which gives soft, warm light around them that creeps a little round corners (`CANDLE`), and has a lamp on the gun, which lights a cone where they aim. Wall
-  lanterns (`lamps`) light up for 8 seconds when somebody comes near, and show everybody there. Keep the light soft and warm: candles, not torches. Walls stop the light; shots, fire and bangs light things up for a
+  lanterns (`lamps`) light a small circle for 5 seconds when somebody comes near, and show everybody there. Keep the light soft and warm: candles, not torches. Walls stop the light; shots, fire and bangs light things up for a
   moment (`drawGloom`). Nothing gives away somebody you cannot see: no names, arrows or automatic aim, and rivals need their light too (`spotted`). Far-off
   candles are tiny sparks. Harmless spooks: eyes in the dark (`watchers`), chains, creaks, gingerbread graves, the two creepy bands. Spooky and cute, never gory.
 - **Taffy Tunnels:** one endless slide (6600 x 2460). Three tunnels run downhill, split and meet again, and syrup carries everybody to the right (`slick`, `flowFor`).
@@ -613,6 +616,8 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
 - Mike (the host), built by hand: the first level rebuilt. Macaron Hills now has real macarons to stand on, hills tall enough to be cover, a line to
   ride from the wall to the cannon, and a breeze you can see coming. Then no longer mirrored: every section is its own place.
 - Mike (the host), built by hand: the second level rebuilt the same way. Teacup Towers has one tall tower, a giant teacup to stand on and a tea house, and is no longer mirrored.
+- Mike (the host), built by hand: the third level rebuilt the same way. Moonbow Valley has caves in the west, a solid rainbow over the pool and floating stones up to a high mesa in the east, and is no longer mirrored.
+- Mike (the host), built by hand: the Gingerdread Cage is much darker outside the light, so you have to get close or aim your lamp. Lanterns light less and for a shorter time.
 
 ## Ideas for later
 
