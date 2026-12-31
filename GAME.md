@@ -502,8 +502,8 @@ nods with the recoil and is never mirrored. The body leans into the aim and the 
   fighter is painted now and then. Timed on a laptop graphics chip: a filled curved shape costs three times a thick line and ten times a
   circle, a stroked curved outline five times, and cutting to a shape (`clip`) more than any of them. The dark line round a shape is
   therefore that shape again, a little fatter, painted first (`inkHose`), never a stroke, and a suit cuts to the trunk at most once (its
-  `on`). With six fighters in view a frame takes about half a millisecond longer than with the old fighter; the first version of this
-  body took 5 ms longer. New things on a fighter: lines, circles and cached pictures.
+  `on`). One fighter takes 1.2 ms to paint on that chip, against 1.05 for the old fighter and 1.9 for the
+  first version of this body. New things on a fighter: lines, circles and cached pictures.
 - Flying on the jet boots (`footPose`, `animate`): one boot pushes at a time. The leg that pushes is stretched out along the exhaust with a
   long flame, the other is tucked up in front with its boot only ticking over, and they change places every half second (`a.lead`), or at
   once when the push changes sides. Both legs swing against the push (`a.jway`): straight down in a hover, trailing behind in fast flight,
