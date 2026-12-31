@@ -514,7 +514,7 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
 - **Keeping up** (`keepPace`, `QUALITY`): while playing, too slow twice in a row goes one of five steps down (sharpness first, then light), a good while without trouble
   tries one step up. The step is remembered on the device. A screen that shows fewer than 60 by itself (a power saver) keeps the best picture. Never fewer than 0.7 pixels for each step of the screen, so names stay readable.
 - **Measured** (v24, a laptop with Intel graphics, 1920 by 1080, five rivals): the rules and rivals take 0.3 ms of a frame and the game's own code about 2 ms. The rest is painting.
-  A whole frame took 7 to 15 ms on a normal canvas and takes 3.5 to 6 ms with the pen, 2.1 to 3.5 times as fast depending on the arena.
+  In v26 a whole frame takes 8 to 18 ms on a normal canvas and 3 to 6 ms with the pen, 2 to 3.8 times as fast depending on the arena.
   Without the pen a round-ended line stroked costs 15 to 30 microseconds, a bow or a swirl 50 to 70, a filled disc or a copied picture about 3.
   So straight lines with round ends go through `rod` (filled, not stroked), bows are pictures (`bow`), and swirls that come nearer all the time use `swirlAt`.
 - **Still slow somewhere?** Ask for the device and the arena; the frame counter on the pause card gives the number.
