@@ -457,10 +457,13 @@
     const unit = chosenUnit();
     if (unit && order('turn', unit.tile, (unit.dir + by + 4) % 4)) TD.sound.turn();
   }
-  function changeAim(by) {
+  function setAim(aim) {
     const unit = chosenUnit();
-    if (!unit || !UNITS[unit.type].picks) return;
-    if (order('aim', unit.tile, (unit.aim + by + TD.PRIORITY.length) % TD.PRIORITY.length)) TD.sound.turn();
+    if (unit && UNITS[unit.type].picks && unit.aim !== aim && order('aim', unit.tile, aim)) TD.sound.turn();
+  }
+  function changeAim(by) {
+    const unit = chosenUnit(), all = TD.PRIORITY.length;
+    if (unit) setAim((unit.aim + by + all) % all);
   }
   function upgrade(path) {
     const unit = chosenUnit(), tier = unit ? TD.nextTier(unit.level, path) : 0;
@@ -769,6 +772,15 @@
   // Opens for a chosen unit, with everything that can be done to it, and between waves for any other
   // tile, to say what it is or to read a page of the story.
   const drawer = $('drawer'), ups = [$('up0'), $('up1')];
+  // Everyone a unit can be told to go for, side by side, with the one it goes for now lit up.
+  const aims = TD.PRIORITY.map((word, i) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = word;
+    button.addEventListener('click', () => { setAim(i); toBoard(); });
+    $('aims').append(button);
+    return button;
+  });
   // A unit's numbers as small badges, then what the district adds, then a short note.
   function badgesFor(unit) {
     const { stats, note } = TD.badgesOf(unit.type, TD.statsOf(unit.type, unit.level, unit.tile)), perk = TD.perkOf(unit.type, unit.tile);
@@ -850,7 +862,8 @@
     $('tilePlace').textContent = role + ' · ' + TD.pathsOf(unit.level).join('-');
     $('tileStats').replaceChildren(...badgesFor(unit));
     $('cycler').classList.toggle('still', !picks);
-    $('priority').textContent = picks ? TD.PRIORITY[unit.aim] : unit.type === TD.TYPE.stargazer ? 'Heals whoever is worst off' : 'Hits whoever it holds';
+    $('aimNote').textContent = picks ? '' : unit.type === TD.TYPE.stargazer ? 'Heals whoever is worst off' : 'Hits whoever it holds';
+    aims.forEach((button, i) => button.setAttribute('aria-pressed', String(!!picks && unit.aim === i)));
     ups.forEach((button, path) => fillPath(unit, path));
     $('drive').title = 'Overdrive: ' + drive;
     const gold = session.goldBack(unit), dp = session.dpBack(unit);
@@ -946,7 +959,8 @@
     rig.now.sy = rig.goal.sy;
     requestAnimationFrame(resize);
     toBoard();
-    if (!session.units.size && alone()) tip('start', 'Drag a Lamplighter onto the lane to hold them up, and a Lookout onto high ground to shoot.');
+    if (renderer.software && !told.has('slow')) tip('slow', 'Your browser is drawing this without your graphics card, so it will be slow. Turn on "hardware acceleration" in its settings and restart it.');
+    else if (!session.units.size && alone()) tip('start', 'Drag a Lamplighter onto the lane to hold them up, and a Lookout onto high ground to shoot.');
   }
 
   function goHome() {
@@ -1337,17 +1351,22 @@
     for (const [id, tag] of tags) if (!live.has(id)) { tag.remove(); tags.delete(id); }
   }
 
-  // Full sharpness is capped at 2x; slow devices step down until it runs smoothly (steady.js).
-  const steady = new TD.Steady();
+  // The picture has every dot of the screen, up to 2x. Slow devices leave out other things first (see
+  // steady.js). Only a very fine screen may get fewer dots, and never fewer than full HD, or 1.4 to a
+  // point on a small one. Without a graphics card there is no such floor: slow is worse than soft.
+  const steady = new TD.Steady(), FULL_HD = 1920 * 1080;
   let frames = 0, spent = 0;
   // Only the picture changes size here: nothing on the page, and not the view.
   function sharpen() {
     if (!renderer) return;
-    const scale = Math.min(window.devicePixelRatio || 1, 2) * steady.scale;
-    // Even sizes when scaled down, so the half-size glow lines up with it.
-    const fit = (v) => (steady.grade ? 2 * Math.round(v * scale / 2) : v * scale);
+    const dense = Math.min(window.devicePixelRatio || 1, 2), points = rig.w * rig.h, dots = points * dense * dense;
+    steady.fit(dots, renderer.software ? dots * 0.25 : Math.min(FULL_HD, points * 2));
+    const { scale, rich, smooth } = steady.now;
+    // Multiples of four when scaled down, so the small pictures of the glow line up with it.
+    const fit = (v) => (scale < 1 ? 4 * Math.round(v * dense * scale / 4) : v * dense);
     renderer.resize(fit(rig.w), fit(rig.h));
-    renderer.frugal = steady.scale < 0.7;
+    renderer.frugal = !rich;
+    renderer.smooth = smooth;
   }
   function resize() {
     rig.resize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight); // as laid out, not as guessed
@@ -1358,12 +1377,12 @@
   }
   function watchSpeed(ms) {
     if (steady.feed(ms, session.sim.phase === 'wave')) sharpen();
-    if (ms > 250) return; // the tab was away
+    if (ms > 1000) return; // the tab was away
     frames++; spent += ms;
     if (frames < 45) return;
     const crowd = session.sim.enemies.size;
     const count = Math.round(1000 * frames / spent) + ' frames a second, ' + (renderer ? renderer.drawCalls : 0) + ' draw calls, '
-      + crowd + (crowd === 1 ? ' enemy' : ' enemies') + (steady.grade ? ', picture at ' + Math.round(steady.scale * 100) + '%' : '');
+      + crowd + (crowd === 1 ? ' enemy' : ' enemies') + (steady.grade ? ', fewer extras' + (steady.now.scale < 1 ? ', picture at ' + Math.round(steady.now.scale * 100) + '%' : '') : '');
     if (!$('look').hidden) $('speed').textContent = count;
     // The corner counter: when switched on, and always while the parade is out.
     $('counter').hidden = !(TD.look.counter || (session.sim.show && session.sim.phase === 'wave'));
@@ -1457,6 +1476,8 @@
     try {
       renderer = new TD.SceneRenderer(canvas, board);
       resize();
+      // Drawn on the processor: start with as little as there is, and do not expect that to be enough.
+      if (renderer.software) { steady.helped = true; steady.move(steady.grades.length - 1); sharpen(); }
     } catch (error) { cannotDraw(error); }
   }
   canvas.addEventListener('webglcontextlost', (event) => { event.preventDefault(); renderer = null; });

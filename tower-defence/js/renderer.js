@@ -1,19 +1,23 @@
 // Draws a board. Reads board state, never changes it.
 // Every solid thing is an instance of one of three shapes (block, drum, gem), so the whole
-// board is one draw call per shape, twice: once for the shadow map, once for the picture.
+// board is one draw call per shape. There are two shadow maps: a fine one for the town, drawn once
+// and kept until the sun or a model changes, and a small one for whatever moves, drawn every frame.
 // Units that are only planned go in a third set of lists, `ghost`, drawn as holograms.
 // Units, landmarks and gates are named in TD.assets (assets.js), which says how each one looks right
 // now. Built looks come from the recipes in here; anything else is drawn by drawCasts().
-// post.js then adds contact shading and glow. Only things with glow power above the glow
+// post.js then adds glow and sharpens. Only things with glow power above the glow
 // threshold (TD.look) bloom: give projectiles and tower cores a power of 2 or more.
 (function (root) {
   const TD = root.TD = root.TD || {};
   const M = TD.M, LAYER = TD.LAYER;
-  const SHADOW_SIZE = 2048;
+  const SHADOW_SIZE = 2048, CAST_SHADOW = 1024; // the town's, and the one for what moves (half as fine: see keyShadow)
+  // What the Graphics choice in the Look panel means: looks per dot along edges, texture sharpness at a
+  // slant, and raindrops.
+  const GRAPHICS = { balanced: { samples: 2, slant: 4, rain: 240 }, high: { samples: 4, slant: 8, rain: 420 } };
   const MAX_GLOWS = 640, GLOW_SIZE = 16;
   const UNIT_LAMPS = 8;               // units whose cores light up the ground round them
   const CHARGE_BITS = 12;             // pieces in the charge ring round a unit
-  const DUST = 240, RAIN = 420, SPARKS = 34; // sparks are per gate and per goal
+  const DUST = 240, FEW_DROPS = 120, SPARKS = 34; // sparks are per gate and per goal
   const UNIT_SIZE = 1.35;            // units are drawn this much bigger than their recipes say
   const CASTS = 80, CAST_SIZE = 12;  // most swapped-in models of one sort, numbers for each
   const KIND = { prop: 0, ground: 1, high: 2, lane: 3, gate: 4, goal: 5, unit: 6, table: 7 };
@@ -25,6 +29,7 @@
   // Paint for props, as numbered in the scene shader.
   const TINT = { brass: 1, verdigris: 2, rose: 3, cream: 4, teal: 5, violet: 6, copper: 7, ink: 8, ivory: 9 };
   const NOWHERE = { add() {} }; // a list that keeps nothing
+  const PLAIN = {}, NO_MORE = [0, 0, 1, 0];
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const RED = [1, 0.10, 0.06], BLUE = [0.12, 0.5, 1], AMBER = [1, 0.55, 0.2], CYAN = [0.2, 0.75, 0.9];
   const EMBER = [1, 0.34, 0.08], PAPER = [1, 0.74, 0.44], PEAR = [0.85, 0.85, 0.22];
@@ -262,16 +267,17 @@
   // ---- instance list -----------------------------------------------------
   class Instances {
     constructor(capacity) { this.capacity = capacity; this.data = new Float32Array(capacity * 16); this.count = 0; }
-    add(x, y, z, hx, hy, hz, look) {
+    // turn and kind, when given, count instead of the ones in look. Runs hundreds of times a frame, so
+    // it makes nothing that has to be cleaned up.
+    add(x, y, z, hx, hy, hz, look, turn, kind) {
       if (this.count >= this.capacity) return;
-      const o = look || {}, glow = o.glow || [0, 0, 0], power = o.power === undefined ? 1 : o.power;
-      this.data.set([
-        x, y, z, o.turn || 0,
-        hx, hy, hz, o.bevel === undefined ? Math.min(0.015, hx * 0.4, hy * 0.4, hz * 0.4) : o.bevel,
-        o.layer === undefined ? LAYER.metal : o.layer, o.kind || 0, o.seed || 0, o.edges || 0,
-        glow[0] * power, glow[1] * power, glow[2] * power, o.tint || 0, // tint: a TINT on props, the district on tiles
-      ], this.count * 16);
-      this.count++;
+      const o = look || PLAIN, d = this.data, i = this.count++ * 16, glow = o.glow, power = o.power === undefined ? 1 : o.power;
+      d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = turn === undefined ? o.turn || 0 : turn;
+      d[i + 4] = hx; d[i + 5] = hy; d[i + 6] = hz; d[i + 7] = o.bevel === undefined ? Math.min(0.015, hx * 0.4, hy * 0.4, hz * 0.4) : o.bevel;
+      d[i + 8] = o.layer === undefined ? LAYER.metal : o.layer; d[i + 9] = kind === undefined ? o.kind || 0 : kind;
+      d[i + 10] = o.seed || 0; d[i + 11] = o.edges || 0;
+      d[i + 12] = glow ? glow[0] * power : 0; d[i + 13] = glow ? glow[1] * power : 0; d[i + 14] = glow ? glow[2] * power : 0;
+      d[i + 15] = o.tint || 0; // a TINT on props, the district on tiles
     }
   }
 
@@ -406,7 +412,12 @@ void main() {
       this.paths = board.paths();
       this.lastTime = 0;
       this.busy = 0;             // eases to 1 while a wave is on
-      this.frugal = false;        // set on slow devices: skips contact shading, and less light in the air
+      this.frugal = false;        // set on slow devices: fewer looks at each texture, less light in the air, less rain
+      this.smooth = true;         // whether edges are smoothed at all
+      this.baked = false;         // whether the town's shadows are up to date
+      // A browser without the graphics card does all of this on the processor, which is slow whatever we leave out.
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      this.software = /swiftshader|llvmpipe|softpipe|basic render|software/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
       this.layOut();
       this.setUp();
     }
@@ -416,7 +427,8 @@ void main() {
       const board = this.board, block = this.solid.block;
       const w = board.cols, d = board.rows;
 
-      for (const tile of board.tiles) {
+      // Nearest first, so what they hide behind them is never painted.
+      for (const tile of board.tiles.slice().reverse()) {
         const x = tile.c + 0.5, z = tile.r + 0.5;
         const middle = (tile.height + board.floor) / 2, half = (tile.height - board.floor) / 2;
         block.add(x, middle, z, 0.485, half, 0.485, {
@@ -464,6 +476,7 @@ void main() {
     takeAssets() {
       if (this.assetsAt === TD.assets.version) return;
       this.assetsAt = TD.assets.version;
+      this.baked = false;
       const gl = this.gl;
       for (const list of Object.values(this.solid)) list.count = 0;
       this.lamps = []; this.airGlows = []; this.sparkSpots = []; this.props = [];
@@ -844,14 +857,19 @@ void main() {
         gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT);
         gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
-        if (aniso) {
-          gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT,
-            Math.min(16, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-        }
         return texture;
       };
       this.colourMap = stack(gl.SRGB8_ALPHA8, art.colour);
       this.detailMap = stack(gl.RGBA8, art.detail);
+      this.slantTo = (much) => {
+        if (!aniso || this.slant === much) return;
+        this.slant = much;
+        gl.activeTexture(gl.TEXTURE0);
+        for (const map of [this.colourMap, this.detailMap]) {
+          gl.bindTexture(gl.TEXTURE_2D_ARRAY, map);
+          gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(much, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+        }
+      };
 
       // Tile heights with a one-tile border, for the contact shading.
       const w = this.board.cols + 2, h = this.board.rows + 2;
@@ -873,24 +891,41 @@ void main() {
 
     setUpShadow() {
       const gl = this.gl;
-      this.shadowMap = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, this.shadowMap);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
-      this.plain(gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
-      this.shadowTarget = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowTarget);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowMap, 0);
-      gl.drawBuffers([gl.NONE]);
-      gl.readBuffer(gl.NONE);
+      const make = (size) => {
+        const map = gl.createTexture(), target = gl.createFramebuffer();
+        gl.bindTexture(gl.TEXTURE_2D, map);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, size, size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+        this.plain(gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, map, 0);
+        gl.drawBuffers([gl.NONE]);
+        gl.readBuffer(gl.NONE);
+        return { size, map, target };
+      };
+      this.townShadow = make(SHADOW_SIZE);
+      this.quickShadow = make(CAST_SHADOW);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+
+    // Draws one shadow map afresh: the town's, or that of everything that moves.
+    castShadows(shadow, town) {
+      const gl = this.gl, { program, at } = this.prog.shadow;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.target);
+      gl.viewport(0, 0, shadow.size, shadow.size);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(program);
+      gl.uniformMatrix4fv(at.uLight, false, this.lightMatrix);
+      this.drawBatches((batch) => !batch.ghost && batch.still === town, true);
+      if (!town) this.drawCasts(this.rig, true);
     }
 
     // Points the key light, then fits its view tightly round the board.
     aimSun(direction, height) {
       if (this.sunAt === direction + ',' + height) return;
       this.sunAt = direction + ',' + height;
+      this.baked = false;
       const a = direction * Math.PI / 180, e = height * Math.PI / 180;
       this.key = [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)];
       const b = M.basis(this.key.map((v) => -v));
@@ -916,10 +951,10 @@ void main() {
     // more and reach are only for range tiles and chevrons; see the glow shader.
     glow(x, y, z, type, w, h, phase, r, g, b, strength, more, reach) {
       if (this.glowCount >= MAX_GLOWS) return;
-      const at = this.glowCount * GLOW_SIZE;
-      this.glows.set([x, y, z, type, w, h, phase, reach || 0, r, g, b, strength], at);
-      this.glows.set(more || [0, 0, 1, 0], at + 12);
-      this.glowCount++;
+      const i = this.glowCount++ * GLOW_SIZE, d = this.glows, m = more || NO_MORE;
+      d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = type; d[i + 4] = w; d[i + 5] = h; d[i + 6] = phase; d[i + 7] = reach || 0;
+      d[i + 8] = r; d[i + 9] = g; d[i + 10] = b; d[i + 11] = strength;
+      d[i + 12] = m[0]; d[i + 13] = m[1]; d[i + 14] = m[2]; d[i + 15] = m[3];
     }
 
     // Seconds since `what` ("carry" or "hover") moved to this tile.
@@ -939,10 +974,8 @@ void main() {
       const part = (angle) => {
         const c = Math.cos(angle) * S, s = Math.sin(angle) * S;
         return (shape, lx, ly, lz, hx, hy, hz, look) => {
-          const turn = angle + (look.turn || 0);
-          lists[shape].add(x + c * lx + s * lz, y + ly * S, z - s * lx + c * lz, hx * S, hy * S, hz * S, real
-            ? Object.assign({ kind: KIND.unit }, look, { turn })
-            : { bevel: look.bevel, turn, kind: beam, glow: colour, power: look.glow ? 1.8 : 1 });
+          lists[shape].add(x + c * lx + s * lz, y + ly * S, z - s * lx + c * lz, hx * S, hy * S, hz * S,
+            real ? look : { bevel: look.bevel, glow: colour, power: look.glow ? 1.8 : 1 }, angle + (look.turn || 0), real ? KIND.unit : beam);
         };
       };
       const foot = part(pose.angle), ink = { layer: LAYER.concrete, tint: TINT.ink };
@@ -1255,11 +1288,12 @@ void main() {
       for (const id of [...this.markers.keys()]) if (!seen.has(id)) this.markers.delete(id);
     }
 
+    // which: says yes to the lists wanted. shadows: leave the desk out.
     // mute: only when drawing the board itself, [uniform, how far the town is drained of colour].
-    drawBatches(shadows, ghosts, mute) {
+    drawBatches(which, shadows, mute) {
       const gl = this.gl;
       for (const batch of this.batches) {
-        if (batch.ghost !== !!ghosts) continue;
+        if (!which(batch)) continue;
         const count = batch.list.count - (shadows && batch.desk ? 1 : 0);
         if (count <= 0) continue;
         if (mute) gl.uniform1f(mute[0], batch.still ? mute[1] : 0);
@@ -1271,9 +1305,10 @@ void main() {
     render(rig, scene) {
       const gl = this.gl;
       if (gl.isContextLost()) return;
-      const look = scene.look, w = this.canvas.width, h = this.canvas.height;
+      const look = scene.look, w = this.canvas.width, h = this.canvas.height, grade = GRAPHICS[look.graphics] || GRAPHICS.balanced;
+      this.slantTo(grade.slant);
       if (this.post) {
-        try { this.post.fit(w, h); } catch (error) { this.post = null; console.warn('Glow is off on this device.', error); }
+        try { this.post.fit(w, h, this.smooth ? grade.samples : 0); } catch (error) { this.post = null; console.warn('Glow is off on this device.', error); }
       }
       this.tally.calls = 0;
       this.rig = rig;
@@ -1294,42 +1329,29 @@ void main() {
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, cast.data, 0, cast.count * CAST_SIZE);
       }
 
-      // 1. Shadow map from the key light.
-      gl.activeTexture(gl.TEXTURE2);
-      gl.bindTexture(gl.TEXTURE_2D, null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowTarget);
-      gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+      // 1. Shadows from the key light. The town's are kept from one picture to the next.
+      for (const unit of [gl.TEXTURE2, gl.TEXTURE6]) { gl.activeTexture(unit); gl.bindTexture(gl.TEXTURE_2D, null); }
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
       gl.enable(gl.CULL_FACE); gl.disable(gl.BLEND);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
-      gl.useProgram(this.prog.shadow.program);
-      gl.uniformMatrix4fv(this.prog.shadow.at.uLight, false, this.lightMatrix);
-      this.drawBatches(true);
-      this.drawCasts(rig, true);
+      if (!this.baked) { this.castShadows(this.townShadow, true); this.baked = true; }
+      this.castShadows(this.quickShadow, false);
       gl.disable(gl.POLYGON_OFFSET_FILL);
 
-      // 2. Backdrop.
+      // 2. The board.
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.post ? this.post.canvas : null);
       gl.viewport(0, 0, w, h);
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.disable(gl.DEPTH_TEST);
-      gl.useProgram(this.prog.back.program);
-      gl.uniform2f(this.prog.back.at.uRes, w, h);
-      gl.uniform1f(this.prog.back.at.uExposure, look.exposure);
-      gl.bindVertexArray(this.emptyVao);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.enable(gl.DEPTH_TEST);
-
-      // 3. The board.
       const { program, at } = this.prog.scene;
       gl.useProgram(program);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.colourMap);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.detailMap);
-      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.shadowMap);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.townShadow.map);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.heightMap);
+      gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.quickShadow.map);
       gl.uniform1i(at.uColour, 0); gl.uniform1i(at.uDetail, 1);
-      gl.uniform1i(at.uShadow, 2); gl.uniform1i(at.uHeights, 3);
+      gl.uniform1i(at.uShadow, 2); gl.uniform1i(at.uHeights, 3); gl.uniform1i(at.uCast, 6);
+      gl.uniform1f(at.uRich, this.frugal ? 0 : 1);
       gl.uniformMatrix4fv(at.uViewProj, false, rig.viewProj);
       gl.uniformMatrix4fv(at.uLight, false, this.lightMatrix);
       gl.uniform2f(at.uRes, w, h);
@@ -1347,8 +1369,15 @@ void main() {
       gl.uniform3fv(at.uLampPos, lamps.flatMap((lamp) => lamp.at));
       gl.uniform3fv(at.uLampCol, lamps.flatMap((lamp) => lamp.colour));
       gl.uniform1f(at.uBusy, this.busy);
-      this.drawBatches(false, false, [at.uMute, 1 - look.colour * (1 - 0.6 * this.busy)]);
+      this.drawBatches((batch) => !batch.ghost, false, [at.uMute, 1 - look.colour * (1 - 0.6 * this.busy)]);
       this.drawCasts(rig, false, look.exposure);
+
+      // 3. The backdrop, wherever nothing else is, and then the battle.
+      gl.useProgram(this.prog.back.program);
+      gl.uniform2f(this.prog.back.at.uRes, w, h);
+      gl.uniform1f(this.prog.back.at.uExposure, look.exposure);
+      gl.bindVertexArray(this.emptyVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
       this.swarm.drawSolid(rig, { w, h, exposure: look.exposure, key: this.key, light: this.lightMatrix });
 
       // 4. Holograms, then light in the air and on the ground, then dust, rain and sparks.
@@ -1360,7 +1389,7 @@ void main() {
       gl.uniformMatrix4fv(holo.at.uViewProj, false, rig.viewProj);
       gl.uniform3fv(holo.at.uEye, rig.eye);
       gl.uniform1f(holo.at.uTime, time);
-      this.drawBatches(false, true);
+      this.drawBatches((batch) => batch.ghost);
 
       gl.disable(gl.CULL_FACE);
       const air = this.prog.glow, speck = this.prog.speck;
@@ -1381,7 +1410,7 @@ void main() {
       gl.uniform1f(speck.at.uAmount, scene.rain);
       gl.uniform4fv(speck.at.uSpots, this.sparkSpots.flatMap((spot) => spot.at));
       gl.uniform3fv(speck.at.uTints, this.sparkSpots.flatMap((spot) => spot.colour));
-      const drops = scene.rain > 0.01 ? RAIN : 0;
+      const drops = scene.rain > 0.01 ? (this.frugal ? FEW_DROPS : grade.rain) : 0;
       gl.uniform2f(speck.at.uCounts, DUST, drops);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, DUST + drops + SPARKS * this.sparkSpots.length);
       this.swarm.drawLight(rig);
@@ -1389,8 +1418,8 @@ void main() {
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
 
-      // 5. Contact shading, glow, vignette and sharpening, onto the screen.
-      if (this.post) this.post.finish(rig, look, this.frugal, scene.slow);
+      // 5. Glow, sharpening and vignette, onto the screen.
+      if (this.post) this.post.finish(look, scene.slow);
       this.drawCalls = this.tally.calls;
     }
   }

@@ -103,8 +103,10 @@ flat in vec3 vSize;
 flat in vec2 vTurn;
 uniform sampler2DArray uColour;
 uniform sampler2DArray uDetail;
-uniform sampler2DShadow uShadow;
+uniform sampler2DShadow uShadow; // the town's own shadows, drawn once and kept
+uniform sampler2DShadow uCast;   // shadows of whatever moves, half as fine
 uniform sampler2D uHeights;
+uniform float uRich;             // 0 on a device that cannot keep up: fewer looks at each texture
 uniform vec3 uEye;
 uniform vec3 uForward;
 uniform float uFocus;
@@ -136,7 +138,8 @@ float tileTop(ivec2 cell) {
   return texelFetch(uHeights, clamp(cell + 1, ivec2(0), ivec2(13, 9)), 0).r;
 }
 
-// Soft darkness where a tile meets a taller neighbour, and down in the gaps.
+// Darkness where a tile meets a taller neighbour, and down in the gaps: a wide soft part, and a
+// thin dark line right in the crease.
 float contact(vec3 p, vec3 n) {
   ivec2 cell = ivec2(floor(p.xz + n.xz * 0.06));
   vec2 f = clamp(p.xz - vec2(cell), 0.0, 1.0);
@@ -146,23 +149,24 @@ float contact(vec3 p, vec3 n) {
   vec4 diagRise = clamp((diag - p.y) / 0.42, 0.0, 1.0);
   vec4 sideDist = vec4(f.x, 1.0 - f.x, f.y, 1.0 - f.y);
   vec4 diagDist = vec4(length(f), length(f - vec2(1.0, 0.0)), length(f - vec2(0.0, 1.0)), length(f - vec2(1.0)));
-  vec4 a = 1.0 - sideRise * exp(-sideDist * 5.0) * 0.58;
-  vec4 b = 1.0 - diagRise * exp(-diagDist * 5.5) * 0.35;
+  vec4 a = 1.0 - sideRise * (exp(-sideDist * 4.6) * 0.52 + exp(-sideDist * 26.0) * 0.34);
+  vec4 b = 1.0 - diagRise * (exp(-diagDist * 5.5) * 0.35 + exp(-diagDist * 26.0) * 0.2);
   float flatTop = a.x * a.y * a.z * a.w * b.x * b.y * b.z * b.w;
-  float gap = p.y - tileTop(cell);
-  float wall = gap < -0.03 ? 0.2 : 1.0 - 0.6 * exp(-max(gap, 0.0) * 6.5);
+  float gap = max(p.y - tileTop(cell), 0.0);
+  float wall = p.y - tileTop(cell) < -0.03 ? 0.14 : 1.0 - 0.52 * exp(-gap * 5.5) - 0.32 * exp(-gap * 28.0);
   return mix(wall, flatTop, smoothstep(0.2, 0.7, n.y));
 }
 
+// Every look at a shadow map already blends four of its dots, so four looks make a soft edge.
 float keyShadow() {
-  if (any(lessThan(vShadow.xy, vec2(0.0))) || any(greaterThan(vShadow.xy, vec2(1.0))) || vShadow.z > 1.0) return 1.0;
-  float sum = 0.0;
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      sum += textureLod(uShadow, vec3(vShadow.xy + vec2(float(x), float(y)) * uTexel * 1.35, vShadow.z - 0.0007), 0.0);
-    }
-  }
-  return sum / 9.0;
+  if (any(lessThan(vShadow, vec3(0.0))) || any(greaterThan(vShadow, vec3(1.0)))) return 1.0;
+  vec3 still = vec3(vShadow.xy, vShadow.z - 0.0007), moving = vec3(vShadow.xy, vShadow.z - 0.0016);
+  if (uRich < 0.5) return min(textureLod(uShadow, still, 0.0), textureLod(uCast, moving, 0.0));
+  float s = uTexel * 0.85, m = uTexel;
+  float town = textureLod(uShadow, still + vec3(s, s, 0.0), 0.0) + textureLod(uShadow, still + vec3(-s, s, 0.0), 0.0)
+    + textureLod(uShadow, still + vec3(s, -s, 0.0), 0.0) + textureLod(uShadow, still + vec3(-s, -s, 0.0), 0.0);
+  float units = textureLod(uCast, moving + vec3(m, m, 0.0), 0.0) + textureLod(uCast, moving - vec3(m, m, 0.0), 0.0);
+  return min(town * 0.25, units * 0.5);
 }
 
 // What a shiny surface sees: twilight sky, a low sunset behind the board, a broad cool light.
@@ -185,6 +189,13 @@ vec3 lit(vec3 L, vec3 N, vec3 V, vec3 diffuse, vec3 f0, float rough) {
   float gloss = min(a2 / (d * d) * 0.5 / max(mix(2.0 * nl * nv, nl + nv, a), 0.001), 40.0);
   vec3 fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(V, h), 0.0), 5.0);
   return nl * (diffuse * (1.0 - fres) + gloss * fres);
+}
+
+// The same for every light but the sun, much cheaper: a soft half and a highlight about as wide.
+// tight and peak are how small and how bright that highlight is; they follow from the roughness.
+vec3 quick(vec3 L, vec3 N, vec3 V, vec3 diffuse, vec3 f0, float tight, float peak) {
+  float nh = max(dot(N, normalize(L + V)), 0.0);
+  return max(dot(N, L), 0.0) * (diffuse + f0 * peak * exp2(tight * (nh - 1.0)));
 }
 
 void main() {
@@ -217,6 +228,8 @@ void main() {
     else { uv = p.xy; }
   }
 
+  // How fast this runs over the screen: worked out here, because further down not every dot gets there.
+  vec2 uvX = dFdx(uv), uvY = dFdy(uv);
   vec2 q = vLocal.xz, aq = abs(q);
   float aa = max(length(fwidth(q)), 0.002);
   float edge = 0.485 - max(aq.x, aq.y);
@@ -325,18 +338,17 @@ void main() {
   if (swapped) uvA = uvA.yx;
   // Painted floor tiles line up with the frame: four across.
   if (pattern) uvA = q / 1.54 + floor(vec2(seed, fract(seed * 31.0)) * 8.0) / 8.0;
-  const float E = 1.5 / 512.0;
+  // detail is slope across, slope down (both level at 128), roughness, cavity: all in one look.
+  const float LEVEL = 128.0 / 255.0;
   vec4 colour = texture(uColour, vec3(uvA, layer));
   vec4 detail = texture(uDetail, vec3(uvA, layer));
-  vec2 slope = vec2(texture(uDetail, vec3(uvA + vec2(E, 0.0), layer)).g, texture(uDetail, vec3(uvA + vec2(0.0, E), layer)).g) - detail.g;
-  vec4 colourB = texture(uColour, vec3(uvB, layerB));
-  vec4 detailB = texture(uDetail, vec3(uvB, layerB));
-  vec2 slopeB = vec2(texture(uDetail, vec3(uvB + vec2(E, 0.0), layerB)).g, texture(uDetail, vec3(uvB + vec2(0.0, E), layerB)).g) - detailB.g;
+  vec2 slope = detail.rg - LEVEL;
   if (swapped) slope = slope.yx;
-  // What the district has scattered over the lanes: soot, moss, salt or star glass.
-  vec3 uvC = lane ? vec3(vWorld.xz * 0.5, float(4 + 2 * zone)) : vec3(uvA, layer);
-  vec4 colourC = texture(uColour, uvC), detailC = texture(uDetail, uvC);
-  vec3 selfLit = colour.rgb * (layer > 4.5 ? detail.a : 0.0);
+  // On three layers the last colour number is not how metallic it is (see textures.js).
+  float spare = 0.0;
+  if ((layer > 5.5 && layer < 6.5) || layer > 11.5) { spare = colour.a; colour.a = 0.0; }
+  else if (layer > 1.5 && layer < 2.5) { spare = colour.a; colour.a = clamp(0.3 + (0.58 - detail.b) * 1.5, 0.2, 0.65); } // worn smooth is bare steel
+  vec3 selfLit = colour.rgb * (layer > 4.5 ? spare : 0.0);
   // Floors units stand on keep their pattern but say it quietly. Walls and bevels stay loud.
   bool deploy = top && kind < 2.5;
   if (deploy) {
@@ -347,24 +359,36 @@ void main() {
   }
   if (lane) {
     // Dark matt steel from the gates to the core, with only a trace of the district on it.
-    float grown = smoothstep(0.35, 0.65, detail.a) * 0.25;
+    float grown = smoothstep(0.35, 0.65, spare) * 0.25;
     colour.rgb *= mix(vec3(1.0), ROAD[zone], 0.25) * 0.55;
     colour.a *= 0.6;
-    colour = mix(colour, vec4(colourC.rgb * 0.5, colourC.a), grown);
-    detail = mix(detail, detailC, grown);
-    slope *= 1.0 - grown * 0.7;
-    selfLit = colourC.rgb * detailC.a * grown;
+    if (grown > 0.01 && zone > 0 && uRich > 0.5) {
+      // What the district has scattered over the lanes: soot, moss, salt or star glass.
+      vec3 uvC = vec3(vWorld.xz * 0.5, float(4 + 2 * zone));
+      float far = max(log2(aa * 256.0) - 0.7, 0.0);
+      vec4 colourC = textureLod(uColour, uvC, far), detailC = textureLod(uDetail, uvC, far);
+      colour = mix(colour, vec4(colourC.rgb * 0.5, 0.0), grown);
+      detail = mix(detail, detailC, grown);
+      slope *= 1.0 - grown * 0.7;
+      selfLit = colourC.rgb * colourC.a * grown;
+    }
   }
-  if (isTile && kind < 2.5 && layerB < 4.5) colourB.rgb *= TRIM[zone];
-  colour = mix(colour, colourB, inlay);
-  detail = mix(detail, detailB, inlay);
-  slope = mix(slope, slopeB, inlay);
-  selfLit *= 1.0 - inlay;
+  if (inlay > 0.001) {
+    // Only where there is a frame, a stripe or a stone let into the floor.
+    float grow = lane ? 1.0 : 0.5;
+    vec4 colourB = textureGrad(uColour, vec3(uvB, layerB), uvX * grow, uvY * grow);
+    vec4 detailB = textureGrad(uDetail, vec3(uvB, layerB), uvX * grow, uvY * grow);
+    if (isTile && kind < 2.5 && layerB < 4.5) colourB.rgb *= TRIM[zone];
+    colour = mix(colour, colourB, inlay);
+    detail = mix(detail, detailB, inlay);
+    slope = mix(slope, detailB.rg - LEVEL, inlay);
+    selfLit *= 1.0 - inlay;
+  }
 
   vec3 base = colour.rgb * (0.86 + 0.28 * fract(seed * 5.3));
   float metal = colour.a;
-  float rough = detail.r;
-  float cavity = detail.b;
+  float rough = detail.b;
+  float cavity = detail.a;
   float painted = mark * (lane ? 0.95 : 0.7);
   base = mix(base, markTone, painted);
   metal *= 1.0 - painted;
@@ -372,15 +396,17 @@ void main() {
   base *= 1.0 - 0.8 * groove;
   cavity *= 1.0 - 0.6 * groove;
 
-  if (isTile && vFace.y > 0.5 && !onTop) { base *= 1.6; rough *= 0.85; } // worn, bright bevels
+  bool bevel = isTile && vFace.y > 0.5 && !onTop;
+  if (bevel) { base *= 1.6; rough *= 0.85; } // worn, bright bevels
 
   // Brick, cinders, concrete and packed earth are dead matt, so that what is wet stands out.
   float matte = kind < 5.5 && (layer < 0.5 || (layer > 4.5 && layer < 6.5)) && paint == 0 ? 1.0 - inlay : 0.0;
   if (isTile && vFace.y < 0.1) {
     // Cut-away slab edge: packed core showing under the finished surface.
     float core = 1.0 - smoothstep(-0.37, -0.35, vWorld.y);
-    float strata = 0.5 + 0.5 * sin(vWorld.y * 44.0 + detail.g * 8.0 + seed * 9.0);
-    base = mix(base, mix(EARTH_A[zone], EARTH_B[zone], strata) * (0.6 + detail.g), core);
+    float grain = clamp(0.5 + (slope.x + slope.y) * 1.5, 0.0, 1.0);
+    float strata = 0.5 + 0.5 * sin(vWorld.y * 44.0 + grain * 6.0 + seed * 9.0);
+    base = mix(base, mix(EARTH_A[zone], EARTH_B[zone], strata) * (0.6 + grain), core);
     metal *= 1.0 - core;
     selfLit *= 1.0 - core;
     matte = max(matte, core);
@@ -415,8 +441,9 @@ void main() {
 
   // Puddles lie on the lanes and the low ground, wherever the slate's own hollows say. They are
   // the only mirrors on the board. Rain spreads them and sets them trembling.
-  float hollow = texture(uDetail, vec3(vWorld.xz * 0.27 + 0.13, 1.0)).r, puddle = 0.0;
+  float puddle = 0.0;
   if (lane || (top && kind < 1.5)) {
+    float hollow = textureLod(uDetail, vec3(vWorld.xz * 0.27 + 0.13, 1.0), max(log2(aa * 138.0) - 0.7, 0.0)).b;
     puddle = (1.0 - smoothstep(0.18 + 0.10 * uWet, 0.26 + 0.14 * uWet, hollow)) * (1.0 - max(mark, 0.9 * inlay)) * smoothstep(0.0, 0.04, edge);
     base *= 1.0 - 0.6 * puddle;
     metal *= 1.0 - puddle;
@@ -426,6 +453,8 @@ void main() {
     N = normalize(mix(N, N0 + shiver, puddle));
   }
   float ao = cavity * contact(vWorld, N0);
+  // The lower half of a bevel sinks into the gap between two tiles: a dark line under a bright edge.
+  if (bevel) ao *= mix(0.4, 1.0, smoothstep(0.0, 0.03, vLocal.y - vSize.y + 0.045));
 
   vec3 diffuse = base * (1.0 - metal);
   vec3 f0 = mix(vec3(0.04), base, metal) * (1.0 - 0.9 * matte);
@@ -434,23 +463,39 @@ void main() {
   // On drained ground both lose most of their warmth, or the slate would turn brown.
   vec3 sun = mix(vec3(1.0, 0.79, 0.58), vec3(0.78, 0.84, 0.92), mute * 0.8);
   vec3 glance = mix(vec3(1.0, 0.52, 0.22), vec3(0.50, 0.55, 0.64), mute * 0.7);
-  vec3 light = lit(uKey, N, V, diffuse, f0, rough) * sun * 3.6 * keyShadow();
+  float facing = dot(N, uKey);
+  float shadow = facing > 0.0 ? keyShadow() : 0.0; // turned away from the sun: no need to look
+  float sunlit = shadow * smoothstep(0.0, 0.3, facing);
+  vec3 light = lit(uKey, N, V, diffuse, f0, rough) * sun * 3.6 * shadow;
   float open = mix(0.3, 1.0, ao);
-  light += lit(vec3(0.905, 0.302, -0.302), N, V, diffuse, f0, rough) * vec3(0.16, 0.44, 0.58) * 0.8 * open;
-  light += lit(vec3(-0.690, 0.483, -0.539), N, V, diffuse, f0, rough) * glance * 0.45 * open;
-  light += diffuse * mix(vec3(0.030, 0.022, 0.042), vec3(0.135, 0.140, 0.250), N.y * 0.5 + 0.5) * ao;
+  float a2 = max(rough * rough * rough * rough, 0.0015), tight = 2.88 * (1.0 / a2 - 1.0), peak = min(0.66 / a2, 40.0);
+  light += quick(vec3(0.905, 0.302, -0.302), N, V, diffuse, f0, tight, peak) * vec3(0.16, 0.44, 0.58) * 0.8 * open;
+  light += quick(vec3(-0.690, 0.483, -0.539), N, V, diffuse, f0, tight, peak) * glance * 0.45 * open;
+  // What the sun misses sinks into plum and indigo, which makes the lit edges look warmer.
+  light += diffuse * mix(vec3(0.030, 0.022, 0.042), vec3(0.135, 0.140, 0.250), N.y * 0.5 + 0.5)
+    * mix(vec3(0.80, 0.66, 1.18), vec3(1.0), sunlit) * ao;
+  if (bevel) {
+    // Amber where the sun catches an edge, and a thin cold line along the edges seen from the side.
+    float side = 1.0 - max(dot(N0, V), 0.0);
+    side *= side;
+    light += mix(vec3(1.0, 0.56, 0.22), vec3(0.72, 0.70, 0.70), uMute * 0.4) * 0.09 * sunlit;
+    light += vec3(0.34, 0.40, 0.62) * side * side * 0.2 * open;
+  }
 
   // Lanterns, fires, doors and unit cores: small warm pools with an end to them, and their
-  // glints in the wet.
+  // glints in the wet: a sharp spark inside a softer one.
   vec3 mirror = reflect(-V, N);
   for (int i = 0; i < LAMPS; i++) {
     vec3 to = uLampPos[i] - vWorld;
-    float d2 = dot(to, to), reach = clamp(1.0 - d2 * d2 / 24.0, 0.0, 1.0);
-    if (reach <= 0.0) continue;
-    vec3 L = to / sqrt(d2 + 0.0001);
-    float fall = reach * reach / (d2 + 0.14);
-    light += lit(L, N, V, diffuse, f0, rough) * uLampCol[i] * 2.0 * fall * open;
-    light += uLampCol[i] * puddle * pow(max(dot(mirror, L), 0.0), 90.0) * fall * 1.5;
+    float d2 = dot(to, to);
+    if (d2 >= 7.8) continue;
+    float reach = 1.0 - d2 * d2 / 60.84, fall = reach * reach / (d2 + 0.14);
+    vec3 L = to * inversesqrt(d2 + 0.0001);
+    light += quick(L, N, V, diffuse, f0, tight, peak) * uLampCol[i] * 1.8 * fall * open;
+    if (puddle > 0.01) {
+      float off = dot(mirror, L) - 1.0;
+      light += uLampCol[i] * puddle * fall * (1.4 * exp2(off * 130.0) + 4.5 * exp2(off * 1100.0));
+    }
   }
 
   float nv = max(dot(N, V), 0.02);
@@ -460,7 +505,10 @@ void main() {
   light += surroundings(mirror, rough) * (f0 * ab.x + ab.y) * ao * (1.0 - 0.9 * matte) * 1.4;
   light += glowing(emit, 0.75) * form;
   // A pale edge cuts units out from whatever they stand in front of.
-  if (kind > 5.5) light += vec3(0.62, 0.72, 0.90) * pow(1.0 - max(dot(N0, V), 0.0), 3.5) * 0.8;
+  if (kind > 5.5) {
+    float rim = 1.0 - max(dot(N0, V), 0.0);
+    light += vec3(0.62, 0.72, 0.90) * (rim * rim * rim * 0.55 + smoothstep(0.55, 0.78, rim) * 0.3);
+  }
 
   // Exponential fog: thickens with depth, and in the mist under the board.
   float deep = max(dot(vWorld - uEye, uForward) - (uFocus - 3.0), 0.0) * 0.042;
@@ -491,10 +539,11 @@ void main() {
   outColour = vec4(vGlow.rgb * a, 0.02 + 0.25 * beam + 0.08 * rim);
 }`;
 
+  // One triangle over the whole screen, behind everything else. post.js uses it too.
   const BACK_VS = HEAD + `
 void main() {
   vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+  gl_Position = vec4(p * 2.0 - 1.0, 1.0, 1.0);
 }`;
   const BACK_FS = HEAD + 'out vec4 outColour;\n' + FINISH + 'void main() { outColour = vec4(finish(backdrop()), 0.0); }';
 

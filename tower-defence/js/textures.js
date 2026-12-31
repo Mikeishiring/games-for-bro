@@ -1,7 +1,9 @@
 // Every surface is painted here, pixel by pixel, when the game opens.
-// Each layer has two maps: colour + metalness, and roughness + bump + cavity + spare.
-// spare is how strongly a spot shines by itself (coals, star glass). On the lane plate it
-// is where the district has crept over the steel.
+// Each layer has two maps: colour + metalness, and slope across + slope down + roughness + cavity.
+// The slopes come from the bumps, worked out once here (see slopes()), so the shader reads them
+// in one go. Three layers are never both metal and special, and keep something else where the
+// others keep their metalness: ash and star glass how strongly a spot shines by itself, and the
+// lane plate where the district has crept over the steel. The scene shader knows which.
 (function (root) {
   const TD = root.TD = root.TD || {};
   // From brick on: two per district, high ground then low ground. The scene shader counts on it.
@@ -125,8 +127,24 @@
   // Star glass: the mortar, then the chips.
   const CHIPS = [[94, 62, 138], [58, 74, 142], [62, 118, 138], [164, 88, 128], [140, 118, 164], [170, 158, 166]];
 
+  // Turns one layer's bumps into slopes: a 3 by 3 Sobel, wrapping round at the edges. Level is 128.
+  const STEEP = 59.5; // the shader takes 128 off and reads 255 as a slope of a half
+  function slopes(bump, layer, size, detail) {
+    const last = size - 1, from = layer * size * size;
+    for (let y = 0; y < size; y++) {
+      const up = from + ((y + last) % size) * size, row = from + y * size, down = from + ((y + 1) % size) * size;
+      for (let x = 0; x < size; x++) {
+        const l = (x + last) % size, r = (x + 1) % size, k = (row + x) * 4;
+        const a = bump[up + l], b = bump[up + r], c = bump[down + l], d = bump[down + r];
+        detail[k] = 128 + (b - a + 2 * (bump[row + r] - bump[row + l]) + d - c) * STEEP;
+        detail[k + 1] = 128 + (c - a + 2 * (bump[down + x] - bump[up + x]) + d - b) * STEEP;
+      }
+    }
+  }
+
   function paint(size) {
     const count = 13, plane = size * size * 4;
+    const bumps = new Float32Array(size * size * count);
     const colour = new Uint8ClampedArray(plane * count);
     const detail = new Uint8ClampedArray(plane * count);
     const big = noise(size, 4, 4, 6, 11);
@@ -144,8 +162,9 @@
     // r, g, b 0..255; metal, rough, bump, cavity, spare 0..1
     const put = (layer, i, r, g, b, metal, rough, bump, cavity, spare) => {
       const k = layer * plane + i * 4;
-      colour[k] = r; colour[k + 1] = g; colour[k + 2] = b; colour[k + 3] = metal * 255;
-      detail[k] = rough * 255; detail[k + 1] = bump * 255; detail[k + 2] = cavity * 255; detail[k + 3] = (spare || 0) * 255;
+      colour[k] = r; colour[k + 1] = g; colour[k + 2] = b; colour[k + 3] = (spare === undefined ? metal : spare) * 255;
+      detail[k + 2] = rough * 255; detail[k + 3] = cavity * 255;
+      bumps[k >> 2] = Math.max(0, Math.min(1, bump));
     };
 
     for (let y = 0; y < size; y++) {
@@ -310,6 +329,7 @@
         }
       }
     }
+    for (let layer = 0; layer < count; layer++) slopes(bumps, layer, size, detail);
     return { size, count, colour: new Uint8Array(colour.buffer), detail: new Uint8Array(detail.buffer) };
   }
 

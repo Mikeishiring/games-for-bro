@@ -372,7 +372,7 @@ void main() {
       this.drawLetters();
       this.tints = TD.CREATURES.tiers.map(onLetters);
       this.heads = new Map(); // tile -> how its unit is shown; the renderer hands this over
-      this.blobs = this.list([4, 1], most);
+      this.blobs = this.list([4, 1], most + 40); // and one under every unit
       this.strips = this.list([4, 4, 4, 2], BOLTS * TRAIL + BEAMS + SHELLS * TRAIL);
       this.ringList = this.list([4, 4, 2], RINGS + CHILLED + POOLS * 2);
       this.shards = this.list([4, 4, 4], SHARDS);
@@ -386,7 +386,8 @@ void main() {
       this.pools = pool(POOLS, () => ({ at: -100, x: 0, z: 0, size: 1 }));
       this.rings = pool(RINGS, () => ({ at: -100, life: 0.1, x: 0, y: 0, z: 0, size: 1, colour: BLUE, style: 0, power: 1 }));
       this.numbers = pool(NUMBERS, () => ({ at: -100, x: 0, y: 0, z: 0, value: 0, sign: '', word: '', size: 1, colour: CHIP }));
-      this.shardAt = 0; this.shardLo = SHARDS; this.shardHi = 0; this.lastShard = -100;
+      this.shardAt = 0; this.shardTop = 0; // top: how many have been used since the last quiet moment; only those are drawn
+      this.shardLo = SHARDS; this.shardHi = 0; this.lastShard = -100;
 
       this.views = new Map(); // enemy id -> how it is shown right now
       this.units = [];
@@ -510,6 +511,7 @@ void main() {
 
     shatter(x, y, z, ground, count, spread, colour) {
       const d = this.shards.data;
+      if (this.now - this.lastShard >= SHARD_LIFE) this.shardAt = this.shardTop = 0; // all have landed: start over
       for (let n = 0; n < count; n++) {
         const i = this.shardAt * 12, a = Math.random() * Math.PI * 2, out = (0.5 + Math.random()) * spread;
         d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = this.now;
@@ -520,6 +522,7 @@ void main() {
         d[i + 11] = ground;
         this.shardLo = Math.min(this.shardLo, this.shardAt);
         this.shardHi = Math.max(this.shardHi, this.shardAt + 1);
+        this.shardTop = Math.max(this.shardTop, this.shardAt + 1);
         this.shardAt = (this.shardAt + 1) % SHARDS;
       }
       this.lastShard = this.now;
@@ -737,6 +740,7 @@ void main() {
         const left = 1 - (now - v.gone) / 0.25;
         if (left > 0) this.pose(v, dt, left); else this.views.delete(v.id);
       }
+      for (const { tile } of scene.units) this.blob(tile.c + 0.5, tile.height + 0.02, tile.r + 0.5, 0.6, 0.6);
       this.shoot();
 
       // Coals left by an Ember Pool.
@@ -887,11 +891,16 @@ void main() {
       const flash = Math.max(now - v.flashAt < FLASH ? v.flash * (this.calm ? 0.5 : 1) : 0, ice ? 0.3 : 0);
       this.creature(this.models[kind][v.tier - 1], v.x, y, v.z, Math.atan2(-s.dz, s.dx), size, stretch, bank, flash, TD.CREATURES.tiers[v.tier], step % 6283.18, traits);
 
-      const b = this.blobs, i = b.count * 5;
-      if (b.count++ >= b.capacity) { b.count = b.capacity; return; }
-      b.data[i] = v.x; b.data[i + 1] = v.ground + 0.02; b.data[i + 2] = v.z;
-      b.data[i + 3] = SHADE[kind] * (size / SIZE[kind]) * (1 - y * 0.9 * (kind ? 0 : 1));
-      b.data[i + 4] = kind === KITE || kind === SHIP ? 0.45 : flags & CAMO ? 0.4 : 0.68;
+      this.blob(v.x, v.ground + 0.02, v.z, SHADE[kind] * (size / SIZE[kind]) * (1 - y * 0.9 * (kind ? 0 : 1)),
+        kind === KITE || kind === SHIP ? 0.45 : flags & CAMO ? 0.4 : 0.68);
+    }
+
+    // A soft round shadow on the ground, right under something. size: how far it reaches. dark: 0 to 1.
+    blob(x, y, z, size, dark) {
+      const b = this.blobs, d = b.data;
+      if (b.count >= b.capacity) return;
+      const i = b.count++ * 5;
+      d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = size; d[i + 4] = dark;
     }
 
     // Shots chase what they were aimed at, each trailing a ribbon. Beams thin out and die.
@@ -986,7 +995,7 @@ void main() {
         gl.bindVertexArray(this.crowd.vao);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, CHUNK, this.crowd.count);
       }
-      if (this.now - this.lastShard < SHARD_LIFE) {
+      if (this.shardTop && this.now - this.lastShard < SHARD_LIFE) {
         const { program, at } = this.prog.shard;
         gl.disable(gl.CULL_FACE);
         gl.useProgram(program);
@@ -996,7 +1005,7 @@ void main() {
         gl.uniform2f(at.uRes, env.w, env.h);
         gl.uniform1f(at.uExposure, env.exposure);
         gl.bindVertexArray(this.shards.vao);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, SHARDS);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.shardTop);
         gl.enable(gl.CULL_FACE);
       }
       gl.bindVertexArray(null);

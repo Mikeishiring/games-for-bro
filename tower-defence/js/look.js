@@ -19,13 +19,18 @@
     ['hitstop', 'Tiny freeze when a Bailiff breaks', true],
     ['counter', 'Speed counter in the corner', false],
   ];
-  const WEATHER = { auto: 'Changing', dust: 'Dry and dusty', rain: 'Rain' };
+  // name -> the value of each choice and what it is called, the normal one first. Each has a <select>
+  // with that id in index.html.
+  const CHOICES = {
+    graphics: { balanced: 'Balanced, for a steady 60', high: 'High, with the smoothest edges' },
+    weather: { auto: 'Changing', dust: 'Dry and dusty', rain: 'Rain' },
+  };
 
   const look = {};
   const reset = () => {
     for (const knob of KNOBS) look[knob[0]] = knob[5];
     for (const [name, , normal] of SWITCHES) look[name] = normal;
-    look.weather = 'auto';
+    for (const [name, words] of Object.entries(CHOICES)) look[name] = Object.keys(words)[0];
   };
   reset();
   try {
@@ -34,7 +39,7 @@
       if (Number.isFinite(kept[name])) look[name] = Math.max(low, Math.min(high, kept[name]));
     }
     for (const [name] of SWITCHES) if (typeof kept[name] === 'boolean') look[name] = kept[name];
-    if (Object.prototype.hasOwnProperty.call(WEATHER, kept.weather)) look.weather = kept.weather;
+    for (const [name, words] of Object.entries(CHOICES)) if (Object.keys(words).includes(kept[name])) look[name] = kept[name];
   } catch (e) { /* private browsing, or nothing kept */ }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(look)); } catch (e) { /* private browsing */ } };
 
@@ -68,14 +73,16 @@
       $('switches').append(row);
       show.push(() => { input.checked = look[name]; });
     }
-    const weather = $('weather');
-    for (const [value, text] of Object.entries(WEATHER)) weather.append(new Option(text, value));
-    weather.addEventListener('change', () => { look.weather = weather.value; keep(); });
-    show.push(() => { weather.value = look.weather; });
+    for (const [name, words] of Object.entries(CHOICES)) {
+      const box = $(name);
+      for (const [value, text] of Object.entries(words)) box.append(new Option(text, value));
+      box.addEventListener('change', () => { look[name] = box.value; keep(); });
+      show.push(() => { box.value = look[name]; });
+    }
     const drawAll = () => show.forEach((draw) => draw());
     $('lookReset').addEventListener('click', () => { reset(); keep(); drawAll(); });
     $('lookCopy').addEventListener('click', async () => {
-      const text = KNOBS.map(([name, label]) => label + ' ' + Number(look[name].toFixed(2))).join(', ') + ', Weather ' + WEATHER[look.weather];
+      const text = KNOBS.map(([name, label]) => label + ' ' + Number(look[name].toFixed(2))).join(', ') + ', Weather ' + CHOICES.weather[look.weather];
       try { await navigator.clipboard.writeText(text); say('Copied. Paste it in the channel to make it the look for everyone.'); }
       catch (e) { say(text); }
     });

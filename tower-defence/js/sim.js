@@ -86,15 +86,19 @@
         // Above zero when it turns to the right.
         this.bend.push((this.dx[a] * this.dz[b] - this.dz[a] * this.dx[b]) / (Math.max(1, b - a) * step));
       }
+      for (const key of ['x', 'z', 'dx', 'dz', 'bend']) this[key] = Float64Array.from(this[key]);
     }
 
-    // Fills out with x, z, the heading dx, dz, and how sharply it bends there.
+    // Fills out with x, z, the heading dx, dz, and how sharply it bends there. Runs tens of thousands of
+    // times a second in a big wave, so it is written out in full.
     at(d, out) {
       const f = Math.max(0, Math.min(1, d / this.length)) * this.last;
-      const i = Math.min(this.last - 1, Math.floor(f)), t = f - i;
-      for (const key of ['x', 'z', 'dx', 'dz', 'bend']) out[key] = this[key][i] + (this[key][i + 1] - this[key][i]) * t;
-      const l = Math.hypot(out.dx, out.dz) || 1;
-      out.dx /= l; out.dz /= l;
+      const i = Math.min(this.last - 1, Math.floor(f)), j = i + 1, t = f - i, u = 1 - t;
+      const dx = this.dx[i] * u + this.dx[j] * t, dz = this.dz[i] * u + this.dz[j] * t, l = Math.sqrt(dx * dx + dz * dz) || 1;
+      out.x = this.x[i] * u + this.x[j] * t;
+      out.z = this.z[i] * u + this.z[j] * t;
+      out.dx = dx / l; out.dz = dz / l;
+      out.bend = this.bend[i] * u + this.bend[j] * t;
       return out;
     }
   }
@@ -270,7 +274,7 @@
       }
       return v;
     }
-    offsetOf(e) { const v = Math.sin(e.id * 12.9898) * 43758.5453; return (v - Math.floor(v) - 0.5) * 2 * KINDS[e.kind].sway; }
+    offsetOf(e) { return e.off; }
     hpOf(kind, tier) {
       const n = this.wave;
       const grow = this.show ? 1 : kind === AIRSHIP ? 1 + Math.max(0, n - 10) * 0.12 : kind === BAILIFF ? 0.5 + n * 0.1 : kind === DOORMAN ? 1 + n * 0.03
@@ -301,10 +305,12 @@
     // An enemy. hold: the lane tile a unit is holding it on, or -1. past: the last one it got past.
     // bite: seconds until its next blow while held. born: the layers it started with, low: the fewest it has
     // had (layers that grew back pay nothing). grow: seconds since it was last hit. The rest are seconds
-    // left: chilled, frozen, brittle, freshly split, seen in spite of its Camo.
+    // left: chilled, frozen, brittle, freshly split, seen in spite of its Camo. off: how far beside the
+    // middle of the lane it walks, always the same for the same id.
     make(id, kind, route) {
+      const lot = Math.sin(id * 12.9898) * 43758.5453, off = (lot - Math.floor(lot) - 0.5) * 2 * KINDS[kind].sway;
       return {
-        id, kind, route, tier: 1, hp: 1, d: 0, x: 0, z: 0, v: 0, flags: 0, traits: 0, iron: false, fast: false, hold: -1, past: -1, bite: 0,
+        id, kind, route, off, tier: 1, hp: 1, d: 0, x: 0, z: 0, v: 0, flags: 0, traits: 0, iron: false, fast: false, hold: -1, past: -1, bite: 0,
         born: 1, low: 9, grow: 0, chill: 0, cold: 0, ice: 0, brittle: 0, fresh: 0, seen: 0, knocks: 0,
       };
     }
@@ -339,7 +345,11 @@
       const walls = this.wallsOf(units);
       for (const cell of this.cells) cell.length = 0;
       for (const e of this.enemies.values()) {
-        for (const clock of ['chill', 'ice', 'brittle', 'fresh', 'seen']) if (e[clock] > 0) e[clock] -= TICK;
+        if (e.chill > 0) e.chill -= TICK;
+        if (e.ice > 0) e.ice -= TICK;
+        if (e.brittle > 0) e.brittle -= TICK;
+        if (e.fresh > 0) e.fresh -= TICK;
+        if (e.seen > 0) e.seen -= TICK;
         this.regrow(e);
         this.halt(e, walls);
         e.v = this.paceOf(e);
@@ -605,11 +615,22 @@
       for (const e of this.inLine(x, z, dx / far, dz / far, s.beamReach, s.beamWide)) this.hurt(e, s.beam, unit, s);
     }
 
+    // Both of these make their list first, so that hurting those in it, and what falls out of them, is safe.
     inLine(x, z, dx, dz, reach, wide) {
-      return [...this.enemies.values()].filter((e) => {
+      const out = [];
+      for (const e of this.enemies.values()) {
         const along = (e.x - x) * dx + (e.z - z) * dz;
-        return along > 0 && along < reach && Math.abs((e.x - x) * dz - (e.z - z) * dx) < wide;
-      });
+        if (along > 0 && along < reach && Math.abs((e.x - x) * dz - (e.z - z) * dx) < wide) out.push(e);
+      }
+      return out;
+    }
+    within(x, z, wide) {
+      const out = [], most = wide * wide;
+      for (const e of this.enemies.values()) {
+        const dx = e.x - x, dz = e.z - z;
+        if (dx * dx + dz * dz < most) out.push(e);
+      }
+      return out;
     }
 
     // Where an enemy will be when a shell comes down.
@@ -656,9 +677,7 @@
 
     blast(x, z, wide, hit, unit, s, letter) {
       if (letter) this.fireAt(letter, wide * 100, x, z);
-      for (const e of [...this.enemies.values()]) {
-        if (!KINDS[e.kind].air && Math.hypot(e.x - x, e.z - z) < wide) this.hurt(e, hit, unit, s);
-      }
+      for (const e of this.within(x, z, wide)) if (!KINDS[e.kind].air) this.hurt(e, hit, unit, s);
     }
 
     // ---- Overdrive and the Sky Clock ---------------------------------------
@@ -784,9 +803,9 @@
       const now = this.bursts.filter((b) => (b.left -= TICK) <= 0);
       this.bursts = this.bursts.filter((b) => b.left > 0);
       for (const b of now) {
-        for (const e of [...this.enemies.values()]) {
+        for (const e of this.within(b.x, b.z, BURST_REACH)) {
           if (e.id === b.id || (e.id > b.last - KINDS[DOORMAN].crack.count && e.id <= b.last)) continue;
-          if (Math.hypot(e.x - b.x, e.z - b.z) < BURST_REACH) this.hurt(e, e.kind === DOORMAN ? 5 : 1, b.unit);
+          this.hurt(e, e.kind === DOORMAN ? 5 : 1, b.unit);
         }
       }
     }

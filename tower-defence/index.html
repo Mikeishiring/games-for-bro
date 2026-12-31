@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1016">
 <title>Tower Defence</title>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body class="at-home">
 <canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom. 1 to 5 pick up a unit, R turns it, F puts it down. On a chosen unit R turns it, T changes its target, U and I upgrade it, E lets its Overdrive go, X retreats it. 6 to 0 let go of any unit's Overdrive. G starts the next wave, N switches Auto-start, Space pauses, V changes the speed, B opens the story, L opens the look panel."></canvas>
@@ -89,17 +89,18 @@
     <div id="unitBar" hidden>
       <div class="counts">
         <span class="health" title="Health"><svg viewBox="0 0 24 24" width="15" height="15" role="img" aria-label="Health"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z" fill="currentColor"/></svg><b id="unitHp"></b></span>
-        <span class="pops" title="Layers popped"><svg viewBox="0 0 24 24" width="17" height="17" role="img" aria-label="Pops"><path d="M12 1l2.500 6.200L21 4l-3 6.500 6 1.500-6 2.500 3 6-6.500-2.800L12 23l-2.500-5.300L3 20.500l3-6L0 12l6-1.500L3 4l6.500 3.200z" fill="currentColor"/></svg><b id="unitPops"></b> pops</span>
+        <span class="pops" title="Layers popped"><svg viewBox="0 0 24 24" width="17" height="17" role="img" aria-label="Pops"><path d="M12 1l2.500 6.200L21 4l-3 6.500 6 1.500-6 2.500 3 6-6.500-2.800L12 23l-2.500-5.300L3 20.500l3-6L0 12l6-1.500L3 4l6.500 3.200z" fill="currentColor"/></svg><b id="unitPops"></b></span>
+        <div class="turns">
+          <button id="turnLeft" class="cut icon" type="button" title="Turn (Shift+R)" aria-label="Turn left"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 2v4h5a7 7 0 1 1-7 7h3a4 4 0 1 0 4-4H8v4L2 7.500z" fill="currentColor"/></svg></button>
+          <button id="turnRight" class="cut icon" type="button" title="Turn (R)" aria-label="Turn right"><svg viewBox="0 0 24 24" width="18" height="18" style="transform:scaleX(-1)" aria-hidden="true"><path d="M8 2v4h5a7 7 0 1 1-7 7h3a4 4 0 1 0 4-4H8v4L2 7.500z" fill="currentColor"/></svg></button>
+        </div>
       </div>
       <div id="tileStats"></div>
-      <div id="aimRow">
-        <div id="cycler" role="group" aria-label="Who it goes for">
-          <button id="aimPrev" class="cut icon" type="button" aria-label="Previous target"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M17 3v18L5 12z" fill="currentColor"/></svg></button>
-          <span id="priority" role="status"></span>
-          <button id="aimNext" class="cut icon" type="button" aria-label="Next target"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 3l12 9L7 21z" fill="currentColor"/></svg></button>
-        </div>
-        <button id="turnLeft" class="cut icon" type="button" title="Turn (Shift+R)" aria-label="Turn left"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 2v4h5a7 7 0 1 1-7 7h3a4 4 0 1 0 4-4H8v4L2 7.500z" fill="currentColor"/></svg></button>
-        <button id="turnRight" class="cut icon" type="button" title="Turn (R)" aria-label="Turn right"><svg viewBox="0 0 24 24" width="18" height="18" style="transform:scaleX(-1)" aria-hidden="true"><path d="M8 2v4h5a7 7 0 1 1-7 7h3a4 4 0 1 0 4-4H8v4L2 7.500z" fill="currentColor"/></svg></button>
+      <div id="cycler" role="group" aria-label="Who it goes for">
+        <button id="aimPrev" class="cut icon" type="button" aria-label="Previous target"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M17 3v18L5 12z" fill="currentColor"/></svg></button>
+        <div id="aims"></div>
+        <button id="aimNext" class="cut icon" type="button" title="Next target (T)" aria-label="Next target"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 3l12 9L7 21z" fill="currentColor"/></svg></button>
+        <span id="aimNote"></span>
       </div>
       <div id="paths">
         <button id="up0" class="cut path" type="button"><span class="way"><em></em><span class="pips"><i></i><i></i><i></i></span><span class="price"></span></span><b></b><small></small></button>
@@ -127,6 +128,8 @@
 
   <section id="look" class="cut" aria-labelledby="lookTitle" hidden>
     <div class="top"><h2 id="lookTitle">Look</h2><button id="lookClose" class="cut small" type="button">Close</button></div>
+    <label for="graphics">Graphics</label>
+    <select id="graphics"></select>
     <label class="tick"><input id="sandbox" type="checkbox">Sandbox: free units, no limit</label>
     <button id="parade" class="cut small" type="button">Parade of 360</button>
     <p id="speed">Send 360 harmless enemies at once.</p>
@@ -197,20 +200,20 @@
 <script src="js/board.js?v=8"></script>
 <script src="js/units.js?v=8"></script>
 <script src="js/story.js?v=6"></script>
-<script src="js/sim.js?v=8"></script>
+<script src="js/sim.js?v=9"></script>
 <script src="js/session.js?v=8"></script>
 <script src="js/camera.js?v=8"></script>
-<script src="js/textures.js?v=2"></script>
-<script src="js/shaders.js?v=6"></script>
+<script src="js/textures.js?v=3"></script>
+<script src="js/shaders.js?v=7"></script>
 <script src="js/creatures.js?v=8"></script>
-<script src="js/swarm.js?v=8"></script>
-<script src="js/post.js?v=6"></script>
-<script src="js/look.js?v=5"></script>
+<script src="js/swarm.js?v=9"></script>
+<script src="js/post.js?v=7"></script>
+<script src="js/look.js?v=6"></script>
 <script src="js/assets.js?v=5"></script>
-<script src="js/renderer.js?v=8"></script>
-<script src="js/steady.js?v=1"></script>
+<script src="js/renderer.js?v=9"></script>
+<script src="js/steady.js?v=2"></script>
 <script src="js/sound.js?v=8"></script>
 <script src="js/net.js?v=1"></script>
-<script src="js/main.js?v=8"></script>
+<script src="js/main.js?v=9"></script>
 </body>
 </html>
