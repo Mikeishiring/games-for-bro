@@ -796,7 +796,8 @@ const BUILT_IN = [
 const CUSTOM_COLORS = ['#9775fa', '#3bc9db', '#ff8c42', '#f06595', '#51cf66', '#4dabf7'];
 const MAX_CUSTOM = 24;
 
-function blank(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h || w; return c; }
+// A canvas to paint on. ver counts how often somebody began to paint on it, so the pen knows when to look at it again.
+function blank(w, h) { const c = document.createElement('canvas'), get = c.getContext; c.width = w; c.height = h || w; c.ver = 0; c.getContext = function (...a) { this.ver++; return get.apply(this, a); }; return c; }
 // Light from the top left, shade underneath and a little pink bouncing back up, so a flat drawing looks round.
 function roundOff(c, n) {
   const spot = (x, y, r0, r1, stops) => {
@@ -4767,7 +4768,10 @@ function newAnim() {
     // face: turns from -1 to 1 instead of jumping. curl: rolled up before a slam. rush: stretched out on a fizzy bottle. hx, hy: the head
     // lags a little behind the body. hand, off, pose: when the free hand gets something else to do it glides there, see drawFighter.
     face: 1, curl: 0, rush: 0, glide: 0, hx: 0, hy: 0, hvx: 0, hvy: 0, vy: 0, hand: [0, 0], off: [0, 0], pose: '', handAt: 0,
-    sprint: 0, skid: 0, acc: 0, vx: 0, hang: 0, climb: 0, clph: 0, slam: 0, land: 0, flin: 0, flinDir: 1, cheer: 0, turn: 0, idle: 0 };
+    sprint: 0, skid: 0, acc: 0, vx: 0, hang: 0, climb: 0, clph: 0, slam: 0, land: 0, flin: 0, flinDir: 1, cheer: 0, turn: 0, idle: 0,
+    // Flying on the boots. jway: how far the exhaust is swung off straight down, towards where they came from. lead: which leg is
+    // pushing, 0 the far one, 1 the near one, and it glides from one to the other. leadT: seconds until they swap. jside: the side last pushed to.
+    jway: 0, lead: 1, leadTo: 1, leadT: 0, jside: 0 };
 }
 function trail(list, n, x, y, len, dt, wind, t, floor, back) {
   if (list.length !== n || Math.hypot(list[0].x - x, list[0].y - y) > 120) {
@@ -4818,6 +4822,18 @@ function animate(f, dt) {
   a.run += ((f.on ? clamp(Math.abs(f.vx) / 200, 0, 1) : 0) - a.run) * k(14);
   a.air += ((f.on ? 0 : 1) - a.air) * k(17);
   a.jet += ((f.jet ? 1 : 0) - a.jet) * k(11);
+  // One boot pushes at a time. The legs swing against the push, so they trail behind in fast flight, and the pushing leg changes
+  // every half second, or at once when the push changes sides. Stretched out flat, the exhaust points nearly straight back.
+  const push = f.flat && f.jet ? (Math.sign(f.vx) || f.face) * 1.2 : clamp(f.vx / 520, -1, 1) * 0.62 + clamp(a.acc / 4200, -0.26, 0.26);
+  a.jway += ((f.jet ? push : 0) - a.jway) * k(f.jet ? 9 : 5);
+  if (f.jet) {
+    const to = Math.abs(push) > 0.22 ? Math.sign(push) : a.jside;
+    a.leadT -= dt;
+    if (f.wear && GEAR[f.wear.g].id === 'boot') a.leadTo = 1; // the lonely boot is on the near leg
+    else if ((to !== a.jside && a.jside) || (a.leadT <= 0 && !calm)) { a.leadTo = 1 - a.leadTo; a.leadT = f.flat ? 0.62 : 0.46; }
+    a.jside = to;
+  }
+  a.lead += (a.leadTo - a.lead) * k(15);
   toward('lean', held || f.pole ? 0 : f.fizz > 0 || (f.flat && f.jet) ? clamp(f.vx * 0.0016, -1.3, 1.3) : f.slide ? -Math.sign(f.vx) * 0.62 : a.dive > 0.3 ? clamp(f.vx * 0.0016, -0.75, 0.75) : f.on ? clamp(f.vx * 0.0009, -0.24, 0.24) + Math.sign(f.vx) * (a.sprint * 0.16 - a.skid * 0.42) : clamp(f.vx * (f.jet ? 0.0016 : 0.0009), -0.42, 0.42), 11);
   // Squeezed like a spring in a wind-up
   a.sqv += ((winding ? (a.wind < 0.78 ? 70 : -45) * a.wind : 0) - a.sq * 420 - a.sqv * 20) * dt; a.sq = clamp(a.sq + a.sqv * dt, -0.2, 0.26);
@@ -4855,7 +4871,12 @@ function glitter(f, dt) {
   // Sliding throws up icing sugar, and real speed leaves streaks in the air
   if (f.slide && often(map.slick ? 16 : 55)) { dust(f.x + Math.sign(f.vx) * 8, f.y, 1, 70, 12, '#ffe3ef'); if (Math.random() < 0.5) puff(f.x, f.y - 3, map.th.tuft, 150, 5); }
   if (f.slam <= 0 && bits.length < 300 && Math.hypot(f.vx, f.vy) > 640 && often(36)) bits.push({ x: f.x + rand(-14, 14), y: f.y - rand(4, 52), vx: f.vx * 0.85, vy: f.vy * 0.85, t: 0, life: 0.2, size: 2, color: '#ffffff', kind: 'spark' });
-  if (f.jet && often(40) && bits.length < 380) bits.push(trailBit(flairOf(f, 'tr'), f));
+  if (f.jet && often(40) && bits.length < 380) {
+    // The trail comes out of the boot that is pushing and flies off the way its flame points
+    const a = f.an, b = trailBit(flairOf(f, 'tr'), f), p = footPose(f, a, a.lead > 0.5 ? 1 : 0, a.face < 0 ? -1 : 1), go = rand(80, 170);
+    b.x = f.x + p[0] + rand(-3, 3); b.y = f.y + p[1] + 2; b.vx = -Math.sin(a.jway) * go + rand(-25, 25) - f.vx * 0.1; b.vy = Math.cos(a.jway) * go;
+    bits.push(b);
+  }
 }
 // One footstep: a puff of dust and a sound that depends on the floor.
 function footfall(f) {
@@ -5684,15 +5705,703 @@ document.addEventListener('visibilitychange', () => {
   roomHidden(document.hidden);
 });
 
+// ---------- The pen ----------
+// Everything is drawn with the calls of a canvas (g.fill, g.drawImage and so on). On the screen itself each of those would be a job of
+// its own for the graphics card, hundreds on every frame. makePen gives the very same calls on top of WebGL: it turns them into
+// triangles, collects those in one long list and hands it over in a few lumps. Nobody who draws has to know about it.
+// It cannot do shadows and 'overlay'. Those belong in pictures that are painted once, on a canvas from blank().
+// Without WebGL (or with ?gl=0 behind the address) makePen gives null and the game draws on a normal canvas, just slower.
+//
+// What a gradient or a pattern is made of cannot be asked of them afterwards, so it is written down when they are made.
+{
+  const P = CanvasRenderingContext2D.prototype, G = CanvasGradient.prototype, lin = P.createLinearGradient, rad = P.createRadialGradient, pat = P.createPattern, add = G.addColorStop;
+  P.createLinearGradient = function (...a) { const q = lin.apply(this, a); q.at = a; q.stops = []; return q; };
+  P.createRadialGradient = function (...a) { const q = rad.apply(this, a); q.at = a; q.stops = []; return q; };
+  P.createPattern = function (img, how) { const q = pat.call(this, img, how); q.img = img; return q; };
+  G.addColorStop = function (o, c) { add.call(this, o, c); if (this.stops) { this.stops.push([o, c]); this.row = undefined; } };
+}
+// The same for a path that is kept: every Path2D remembers its own steps (o).
+{
+  const Old = Path2D;
+  window.Path2D = class Path2D extends Old { constructor(p) { if (p === undefined) super(); else super(p); this.o = p === undefined ? [] : p.o ? p.o.slice() : null; } };
+  for (const n of ['moveTo', 'lineTo', 'arc', 'arcTo', 'ellipse', 'rect', 'roundRect', 'quadraticCurveTo', 'bezierCurveTo', 'closePath']) if (Old.prototype[n]) window.Path2D.prototype[n] = function (...a) { Old.prototype[n].apply(this, a); if (this.o) this.o.push([n, a]); };
+  window.Path2D.prototype.addPath = function (p, m) { if (m) Old.prototype.addPath.call(this, p, m); else Old.prototype.addPath.call(this, p); if (this.o && p.o) this.o.push(['add', [p.o.slice(), m]]); else this.o = null; };
+}
+function makePen(canvas) {
+  const off = () => { try { return sessionStorage.getItem('gl') === '0'; } catch (e) { return false; } }, without = () => { try { sessionStorage.setItem('gl', '0'); } catch (e) { return; } location.reload(); };
+  if (/[?&]gl=0/.test(location.search) || off()) return null;
+  let gl = null;
+  try { gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: true, failIfMajorPerformanceCaveat: true }); } catch (e) { /* then without */ }
+  if (!gl) return null;
+
+  // ----- The list of triangles -----
+  // One corner is twelve numbers. x y: where, px py: the same place seen from the shape, bx by r: a box with round corners in that view,
+  // l: half the thickness of a line round it (-1: filled, -2: filled, measured by the graphics card itself), u v: place in a picture or
+  // a gradient, the colour, and k: 0 plain colour, 1 picture, 2 gradient in a line, 3 round gradient.
+  const MOST = 48000, F = new Float32Array(MOST * 12), U = new Uint32Array(F.buffer), I = new Uint32Array(MOST * 5);
+  let nv = 0, ni = 0, prog, view, ring, hole, bend, dot, buf, idx, rows, born = 0, epoch = 0, frameN = 0;
+  let target = null, tex = null, blend = -1, deep = 0, sx0 = 0, sy0 = 0, sx1 = 0, sy1 = 0, soft = null, R = [0, 0, 0, 0];
+  const own = [], layers = [], stats = { calls: 0, corners: 0, last: 0, lastCorners: 0 };
+  const VS = `#version 300 es
+layout(location=0) in vec4 a; layout(location=1) in vec4 b; layout(location=2) in vec2 c; layout(location=3) in vec4 d; layout(location=4) in float e;
+uniform vec4 view; out vec2 p, at; flat out vec4 s; out vec2 uv; flat out vec4 col; flat out float k;
+void main() { at = a.xy; p = a.zw; s = b; uv = c; col = d; k = e; gl_Position = vec4(a.xy * view.xy + view.zw, 0., 1.); }`;
+  const FS = `#version 300 es
+precision highp float;
+in vec2 p, at; flat in vec4 s; in vec2 uv; flat in vec4 col; flat in float k;
+uniform sampler2D pic, rows; uniform vec4 ring, hole; uniform float bend; out vec4 o;
+void main() {
+  vec2 q = abs(p) - s.xy; float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - s.z, w = 1.;
+  if (s.w >= 0.) d = abs(d) - s.w; else if (s.w < -1.5) w = max(length(vec2(dFdx(d), dFdy(d))), 1e-5);
+  float cover = clamp(.5 - d / w, 0., 1.);
+  if (bend >= 0.) { vec2 n = abs(at - hole.xy) - hole.zw; cover *= clamp(.5 - (length(max(n, 0.)) + min(max(n.x, n.y), 0.) - bend), 0., 1.); }
+  vec4 c = col;
+  if (k > .5) {
+    if (k < 1.5) c *= textureLod(pic, uv, 0.);
+    else {
+      float t = uv.x, row = uv.y;
+      if (k > 2.5) {
+        vec2 cd = -ring.xy, pd = uv - ring.xy; float dr = 1. - ring.z, A = dot(cd, cd) - dr * dr, B = dot(pd, cd) + ring.z * dr, C = dot(pd, pd) - ring.z * ring.z;
+        if (abs(A) < 1e-6) t = C / (2. * B); else { float S = sqrt(max(B * B - A * C, 0.)), t1 = (B + S) / A, t2 = (B - S) / A; t = max(t1, t2); if (ring.z + t * dr < 0.) t = min(t1, t2); }
+        row = ring.w;
+      }
+      c *= textureLod(rows, vec2((clamp(t, 0., 1.) * 255. + .5) / 256., row), 0.);
+    }
+  }
+  o = c * cover;
+}`;
+  function init() {
+    const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(o)); return o; };
+    prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
+    view = gl.getUniformLocation(prog, 'view'); ring = gl.getUniformLocation(prog, 'ring'); hole = gl.getUniformLocation(prog, 'hole'); bend = gl.getUniformLocation(prog, 'bend'); gl.uniform1f(bend, -1); soft = null;
+    gl.uniform1i(gl.getUniformLocation(prog, 'pic'), 0); gl.uniform1i(gl.getUniformLocation(prog, 'rows'), 1);
+    buf = gl.createBuffer(); idx = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx);
+    for (const [n, size, type, at] of [[0, 4, gl.FLOAT, 0], [1, 4, gl.FLOAT, 16], [2, 2, gl.FLOAT, 32], [3, 4, gl.UNSIGNED_BYTE, 40], [4, 1, gl.FLOAT, 44]]) { gl.enableVertexAttribArray(n); gl.vertexAttribPointer(n, size, type, type === gl.UNSIGNED_BYTE, 48, at); }
+    gl.activeTexture(gl.TEXTURE1); rows = newTex(256, ROWS); gl.activeTexture(gl.TEXTURE0); dot = newTex(1, 1);
+    gl.enable(gl.BLEND); gl.enable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    born++; epoch++; pages.length = 0; words.clear(); rowOf.clear(); target = tex = null; blend = -1; deep = 0; nv = ni = 0; R = [0, 0, 0, 0];
+  }
+  function newTex(w, h, again) {
+    const t = gl.createTexture(), wrap = again ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    if (w) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    return t;
+  }
+  function flush() {
+    if (!ni) { nv = 0; return; }
+    gl.bufferData(gl.ARRAY_BUFFER, F.subarray(0, nv * 12), gl.STREAM_DRAW); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I.subarray(0, ni), gl.STREAM_DRAW);
+    gl.drawElements(gl.TRIANGLES, ni, gl.UNSIGNED_INT, 0);
+    stats.calls++; stats.corners += nv; nv = ni = 0;
+  }
+  // Everything that has to be the same for a whole lump. If something changes, what is in the list goes out first.
+  function aim(T) {
+    flush();
+    if (T.layer) { T.make(); if (tex === T.t) { tex = dot; gl.bindTexture(gl.TEXTURE_2D, dot); } /* nothing can be painted into the picture that is being read */ gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb); gl.uniform4f(view, 2 / T.w, 2 / T.h, -1, -1); } else { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.uniform4f(view, 2 / T.w, -2 / T.h, -1, 1); }
+    target = T; gl.viewport(0, 0, T.w, T.h); sx0 = -1;
+  }
+  const OPS = { 'source-over': 0, lighter: 1, 'destination-out': 2, 'source-atop': 3 };
+  function setBlend(b) { flush(); blend = b; if (b === 0) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); else if (b === 1) gl.blendFunc(gl.ONE, gl.ONE); else if (b === 2) gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA); else if (b === 3) gl.blendFunc(gl.DST_ALPHA, gl.ONE_MINUS_SRC_ALPHA); else gl.blendFunc(gl.ZERO, gl.ZERO); }
+  function setDeep(n) { flush(); deep = n; if (n) { gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, n, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); } else gl.disable(gl.STENCIL_TEST); }
+  function ready(p, t) {
+    const T = p.T;
+    if (T !== target || T.stale) aim(T);
+    if (p.x0 !== sx0 || p.y0 !== sy0 || p.x1 !== sx1 || p.y1 !== sy1) {
+      flush(); sx0 = p.x0; sy0 = p.y0; sx1 = p.x1; sy1 = p.y1;
+      gl.scissor(sx0, T.layer ? sy0 : T.h - sy1, Math.max(0, sx1 - sx0), Math.max(0, sy1 - sy0));
+    }
+    const b = OPS[p.globalCompositeOperation] || 0;
+    if (b !== blend) setBlend(b);
+    if (p.deep !== deep) setDeep(p.deep);
+    if (p.soft !== soft) { flush(); soft = p.soft; gl.uniform1f(bend, soft ? soft[4] : -1); if (soft) gl.uniform4f(hole, soft[0], soft[1], soft[2], soft[3]); }
+    if (t && t !== tex) { flush(); tex = t; gl.bindTexture(gl.TEXTURE_2D, t); }
+    if (nv > MOST - 6000 || ni > MOST * 5 - 50000) flush();
+  }
+
+  // ----- Pictures -----
+  // Small ones that never change share a few big sheets (pages), so that they can go out in one lump. Larger ones, and those that are
+  // painted again (blank() counts that in ver), have a texture of their own.
+  const PAGE = 2048, pages = [], words = new Map();
+  function place(w, h) {
+    for (const p of pages) {
+      if (p.x + w > PAGE) { if (p.y + p.tall + h > PAGE) continue; p.x = 0; p.y += p.tall; p.tall = 0; }
+      if (p.y + h > PAGE) continue;
+      const o = { t: p.t, x: p.x, y: p.y }; p.x += w; p.tall = Math.max(p.tall, h); return o;
+    }
+    flush();
+    if (pages.length >= 4) { for (const p of pages) gl.deleteTexture(p.t); pages.length = 0; words.clear(); epoch++; }
+    pages.push({ t: newTex(PAGE, PAGE), x: 0, y: 0, tall: 0 }); tex = null;
+    return place(w, h);
+  }
+  function onPage(src, w, h) {
+    const o = place(w + 2, h + 2);
+    flush(); tex = o.t; gl.bindTexture(gl.TEXTURE_2D, o.t);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, o.x + 1, o.y + 1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    return { t: o.t, u0: (o.x + 1) / PAGE, v0: (o.y + 1) / PAGE, u1: (o.x + 1 + w) / PAGE, v1: (o.y + 1 + h) / PAGE, w, h, epoch, born, own: false, ver: 0, at: frameN };
+  }
+  function picOf(img, again) {
+    if (img.layer) { img.make(); img.used = frameN; return img; }
+    const e = img.gpu, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, ver = img.ver || 0;
+    if (e && e.born === born && e.ver === ver && e.w === w && e.h === h && (e.own || e.epoch === epoch)) { e.at = frameN; return e; }
+    if (!(w > 0 && h > 0) || img.complete === false) return null;
+    if (!again && ver < 2 && w <= 256 && h <= 256 && !(e && e.own)) { const o = onPage(img, w, h); o.ver = ver; img.gpu = o; return o; }
+    flush();
+    let o = e && e.own && e.born === born ? e : null;
+    if (!o) { o = { t: newTex(0, 0, again), u0: 0, v0: 0, u1: 1, v1: 1, own: true, born, img }; own.push(o); img.gpu = o; }
+    tex = o.t; gl.bindTexture(gl.TEXTURE_2D, o.t);
+    if (o.w === w && o.h === h) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, img); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    o.w = w; o.h = h; o.ver = ver; o.at = frameN;
+    return o;
+  }
+
+  // ----- Colours -----
+  const colours = new Map(), asker = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  function colour(s) {
+    let c = colours.get(s);
+    if (c) return c;
+    let m;
+    if (s[0] === '#' && (s.length === 7 || s.length === 4)) { const n = s.length === 4 ? s.slice(1).replace(/./g, '$&$&') : s.slice(1), v = parseInt(n, 16); c = [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255, 1]; }
+    else if ((m = /^rgba?\(([^)]+)\)$/.exec(s))) { const v = m[1].split(',').map(parseFloat); c = [v[0] / 255, v[1] / 255, v[2] / 255, v.length > 3 ? clamp(v[3], 0, 1) : 1]; }
+    else { asker.clearRect(0, 0, 1, 1); asker.fillStyle = '#000'; asker.fillStyle = s; asker.fillRect(0, 0, 1, 1); const d = asker.getImageData(0, 0, 1, 1).data; c = [d[0] / 255, d[1] / 255, d[2] / 255, d[3] / 255]; }
+    if (colours.size > 6000) colours.clear();
+    colours.set(s, c);
+    return c;
+  }
+  const pack = (r, g2, b, a) => ((a * 255 + 0.5 | 0) << 24 | (b * 255 + 0.5 | 0) << 16 | (g2 * 255 + 0.5 | 0) << 8 | (r * 255 + 0.5 | 0)) >>> 0;
+  // Every run of colours is one row in a small texture, however many gradients use it.
+  const ROWS = 1024, rowOf = new Map(), strip = new Uint8Array(1024);
+  function rowFor(q) {
+    if (q.row !== undefined && q.rowAt === born + epochRows) return q.row;
+    const key = q.stops.map((s) => s[0] + s[1]).join('|');
+    let n = rowOf.get(key);
+    if (n === undefined) {
+      flush();
+      if (rowOf.size >= ROWS) { rowOf.clear(); epochRows += 1000; }
+      n = rowOf.size; rowOf.set(key, n);
+      const S = q.stops.map(([o, c]) => [o, colour(c)]).sort((a, b) => a[0] - b[0]);
+      for (let i = 0; i < 256; i++) {
+        const t = i / 255; let j = 0; while (j < S.length && S[j][0] <= t) j++;
+        const a = S[Math.max(0, j - 1)] || [0, [0, 0, 0, 0]], b = S[Math.min(S.length - 1, j)] || a, k = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0]), 0, 1) : 0, al = a[1][3] + (b[1][3] - a[1][3]) * k;
+        for (let c = 0; c < 3; c++) strip[i * 4 + c] = (a[1][c] + (b[1][c] - a[1][c]) * k) * al * 255 + 0.5;
+        strip[i * 4 + 3] = al * 255 + 0.5;
+      }
+      gl.activeTexture(gl.TEXTURE1); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, n, 256, 1, gl.RGBA, gl.UNSIGNED_BYTE, strip);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.activeTexture(gl.TEXTURE0);
+    }
+    q.row = (n + 0.5) / ROWS; q.rowAt = born + epochRows;
+    return q.row;
+  }
+  let epochRows = 0;
+  // What the next triangles are filled with. PA to PF turn a place on the screen into one in the gradient or the pattern.
+  let K = 0, COL = 0, PA = 0, PB = 0, PC = 0, PD = 0, PE = 0, PF = 0;
+  function fillWith(p, style) {
+    const al = clamp(p.globalAlpha, 0, 1);
+    if (typeof style === 'string') {
+      const c = colour(style), a = c[3] * al;
+      if (a < 0.002) return false;
+      COL = pack(c[0] * a, c[1] * a, c[2] * a, a); K = 0; ready(p, null); return true;
+    }
+    const D = p.a * p.d - p.b * p.c;
+    if (!style || al < 0.002 || Math.abs(D) < 1e-9) return false;
+    const ia = p.d / D, ib = -p.b / D, ic = -p.c / D, id = p.a / D, ie = -(p.e * ia + p.f * ic), jf = -(p.e * ib + p.f * id);
+    COL = pack(al, al, al, al);
+    if (style.img) {
+      const e = picOf(style.img, true); if (!e) return false;
+      ready(p, e.t); K = 1; PA = ia / e.w; PC = ic / e.w; PE = ie / e.w; PB = ib / e.h; PD = id / e.h; PF = jf / e.h; return true;
+    }
+    const q = style.at;
+    if (!q || !style.stops.length) return false;
+    const row = rowFor(style);
+    if (q.length === 4) {
+      const dx = q[2] - q[0], dy = q[3] - q[1], L = dx * dx + dy * dy; if (!L) return false;
+      ready(p, null); K = 2; PA = (ia * dx + ib * dy) / L; PC = (ic * dx + id * dy) / L; PE = ((ie - q[0]) * dx + (jf - q[1]) * dy) / L; PB = PD = 0; PF = row; return true;
+    }
+    const r = q[5]; if (!(r > 0)) return false;
+    ready(p, null);
+    const a = (q[0] - q[3]) / r, b = (q[1] - q[4]) / r, c = q[2] / r;
+    if (R[0] !== a || R[1] !== b || R[2] !== c || R[3] !== row) { flush(); R = [a, b, c, row]; gl.uniform4f(ring, a, b, c, row); }
+    K = 3; PA = ia / r; PC = ic / r; PE = (ie - q[3]) / r; PB = ib / r; PD = id / r; PF = (jf - q[4]) / r;
+    return true;
+  }
+
+  // ----- Shapes -----
+  let squash = null; // four numbers while a line is painted that is wider one way than the other
+  function corner(x, y, px, py, bx, by, r, l) {
+    const i = nv++ * 12;
+    if (squash) { const v = squash[0] * x + squash[2] * y; y = squash[1] * x + squash[3] * y; x = v; }
+    F[i] = x; F[i + 1] = y; F[i + 2] = px; F[i + 3] = py; F[i + 4] = bx; F[i + 5] = by; F[i + 6] = r; F[i + 7] = l;
+    F[i + 8] = PA * x + PC * y + PE; F[i + 9] = PB * x + PD * y + PF; U[i + 10] = COL; F[i + 11] = K;
+  }
+  function two(a, b, c, d) { I[ni++] = a; I[ni++] = b; I[ni++] = c; I[ni++] = c; I[ni++] = b; I[ni++] = d; }
+  // A box with round corners round cx cy, that also makes circles and straight lines. u v: its two directions, hx hy: how far to paint.
+  function boxy(cx, cy, ux, uy, vx, vy, hx, hy, bx, by, r, l) {
+    const n = nv;
+    corner(cx - ux * hx - vx * hy, cy - uy * hx - vy * hy, -hx, -hy, bx, by, r, l); corner(cx + ux * hx - vx * hy, cy + uy * hx - vy * hy, hx, -hy, bx, by, r, l);
+    corner(cx - ux * hx + vx * hy, cy - uy * hx + vy * hy, -hx, hy, bx, by, r, l); corner(cx + ux * hx + vx * hy, cy + uy * hx + vy * hy, hx, hy, bx, by, r, l);
+    two(n, n + 1, n + 2, n + 3);
+  }
+  // A closed outline, filled, with an edge one pixel wide that fades out. Triangles are cut off it one ear at a time when it has dents.
+  let X = new Float64Array(8192), Y = new Float64Array(8192), NX = new Float64Array(8192), NY = new Float64Array(8192), V = new Int32Array(8192);
+  function tidy(P, from, to) {
+    let n = 0;
+    for (let i = from; i < to && n < 3900; i++) { const x = P[i * 2], y = P[i * 2 + 1]; if (n && Math.abs(x - X[n - 1]) < 0.06 && Math.abs(y - Y[n - 1]) < 0.06) continue; X[n] = x; Y[n++] = y; }
+    return n;
+  }
+  // An outline that crosses or touches itself (a bow is a figure of eight) is cut into loops first.
+  function loops(q, plain, deep) {
+    const n = q.length;
+    for (let i = 0; i < n && deep < 24; i++) {
+      const [ax, ay] = q[i], [bx, by] = q[(i + 1) % n];
+      for (let j = i + 2; j < n; j++) {
+        if (i === 0 && j === n - 1) continue;
+        const [cx, cy] = q[j], [dx, dy] = q[(j + 1) % n];
+        let x = ax, y = ay, hit = Math.abs(ax - cx) < 0.06 && Math.abs(ay - cy) < 0.06;
+        if (!hit) {
+          const D = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx); if (Math.abs(D) < 1e-9) continue;
+          const t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / D, k = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / D;
+          hit = t > -1e-6 && t < 1 - 1e-6 && k > -1e-6 && k < 1 - 1e-6; x = ax + (bx - ax) * t; y = ay + (by - ay) * t;
+        }
+        if (hit) { loops([[x, y], ...q.slice(i + 1, j + 1)], plain, deep + 1); loops([[x, y], ...q.slice(j + 1), ...q.slice(0, i + 1)], plain, deep + 1); return; }
+      }
+    }
+    let m = 0; for (const [x, y] of q) { if (m && Math.abs(x - X[m - 1]) < 0.06 && Math.abs(y - Y[m - 1]) < 0.06) continue; X[m] = x; Y[m++] = y; }
+    shape(m, plain, true);
+  }
+  const around = (from, to) => { let a = 0; for (let i = from, j = to - 1; i < to; j = i++) a += X[j] * Y[i] - X[i] * Y[j]; return a; };
+  function flip(from, to) { for (let i = from, j = to - 1; i < j; i++, j--) { let t = X[i]; X[i] = X[j]; X[j] = t; t = Y[i]; Y[i] = Y[j]; Y[j] = t; } }
+  // ends: where each hole in the outline begins and ends, when there are any: X and Y hold them behind the outline
+  function shape(n, plain, whole, ends) {
+    if (!ends) {
+      while (n > 2 && Math.abs(X[n - 1] - X[0]) < 0.06 && Math.abs(Y[n - 1] - Y[0]) < 0.06) n--;
+      if (n < 3) return;
+      if (!whole && n > 3) { // how many times does it turn round?
+        let turns = 0, ux = X[0] - X[n - 1], uy = Y[0] - Y[n - 1];
+        for (let i = 0; i < n; i++) { const j = i + 1 < n ? i + 1 : 0, vx = X[j] - X[i], vy = Y[j] - Y[i], c = ux * vy - uy * vx; if (uy < 0 && vy >= 0 && c > 0) turns++; else if (uy >= 0 && vy < 0 && c < 0) turns--; ux = vx; uy = vy; }
+        if (turns !== 1 && turns !== -1) { const q = []; for (let i = 0; i < n; i++) q.push([X[i], Y[i]]); loops(q, plain, 0); return; }
+      }
+      const area = around(0, n);
+      if (Math.abs(area) < 0.02) return;
+      if (area < 0) flip(0, n);
+    }
+    const all = ends ? ends[ends.length - 1] : n;
+    if (nv + all * 2 > MOST) flush();
+    const at = nv, s = plain ? 1 : 2;
+    let dents = !!ends;
+    for (let from = 0, e = 0; from < all; e++) {
+      const to = ends ? ends[e] : n;
+      for (let i = from; i < to; i++) { const j = i + 1 < to ? i + 1 : from, dx = X[j] - X[i], dy = Y[j] - Y[i], d = Math.hypot(dx, dy) || 1; NX[i] = dy / d; NY[i] = -dx / d; }
+      for (let i = from, j = to - 1; i < to; j = i++) {
+        const cross = NX[j] * NY[i] - NY[j] * NX[i], dot2 = NX[j] * NX[i] + NY[j] * NY[i];
+        if (cross < -1e-4) dents = true;
+        if (plain) { corner(X[i], Y[i], 0, 0, 0, 0, 1000, -1); continue; }
+        const k = 0.5 / Math.max(0.3, 1 + dot2), mx = (NX[j] + NX[i]) * k, my = (NY[j] + NY[i]) * k;
+        corner(X[i] - mx, Y[i] - my, 999.5, 0, 0, 0, 1000, -1); corner(X[i] + mx, Y[i] + my, 1000.5, 0, 0, 0, 1000, -1);
+      }
+      if (!plain) for (let i = from, j = to - 1; i < to; j = i++) two(at + j * 2, at + j * 2 + 1, at + i * 2, at + i * 2 + 1);
+      from = to;
+    }
+    if (!dents) { for (let i = 2; i < n; i++) { I[ni++] = at; I[ni++] = at + (i - 1) * s; I[ni++] = at + i * s; } return; }
+    let left = ends ? ends[0] : n, i = 0, tries = 0;
+    for (let q = 0; q < left; q++) V[q] = q;
+    // A hole is tied to the outline where they are closest, there and back, which makes it one outline again
+    if (ends) for (let e = 1; e < ends.length; e++) {
+      const from = ends[e - 1], m = ends[e] - from; let best = 1e18, bv = 0, bh = 0;
+      for (let q = 0; q < left; q++) for (let h = 0; h < m; h++) { const dx = X[V[q]] - X[from + h], dy = Y[V[q]] - Y[from + h], d = dx * dx + dy * dy; if (d < best) { best = d; bv = q; bh = h; } }
+      for (let q = left - 1; q > bv; q--) V[q + m + 2] = V[q];
+      for (let h = 0; h <= m; h++) V[bv + 1 + h] = from + (bh + h) % m;
+      V[bv + m + 2] = V[bv]; left += m + 2;
+    }
+    while (left > 3) {
+      const a = V[(i + left - 1) % left], b = V[i % left], c = V[(i + 1) % left], ax = X[a], ay = Y[a], bx = X[b], by = Y[b], cx = X[c], cy = Y[c];
+      const turn = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      let ear = turn > 0;
+      if (ear) for (let q = 0; q < left; q++) {
+        const o = V[q]; if (o === a || o === b || o === c) continue;
+        const x = X[o], y = Y[o];
+        if ((bx - ax) * (y - ay) - (by - ay) * (x - ax) > 1e-7 && (cx - bx) * (y - by) - (cy - by) * (x - bx) > 1e-7 && (ax - cx) * (y - cy) - (ay - cy) * (x - cx) > 1e-7) { ear = false; break; }
+      }
+      if (ear || tries > left || Math.abs(turn) < 1e-9) {
+        if (turn > 0) { I[ni++] = at + a * s; I[ni++] = at + b * s; I[ni++] = at + c * s; }
+        const cut = i % left; for (let q = cut; q < left - 1; q++) V[q] = V[q + 1];
+        left--; tries = 0; i = cut >= left ? 0 : cut;
+      } else { i = (i + 1) % left; tries++; }
+    }
+    I[ni++] = at + V[0] * s; I[ni++] = at + V[1] * s; I[ni++] = at + V[2] * s;
+  }
+  // Several outlines in one path: one that lies in another and goes round the other way (or any, with
+  // 'evenodd') is a hole in it, all others are just filled.
+  function shapes(P, S, count, np, plain, odds) {
+    if (count === 1) { shape(tidy(P, S[0], np), plain); return; }
+    const L = [];
+    for (let s = 0; s < count; s++) {
+      let n = tidy(P, S[s], s + 1 < count ? S[s + 1] : np); while (n > 2 && Math.abs(X[n - 1] - X[0]) < 0.06 && Math.abs(Y[n - 1] - Y[0]) < 0.06) n--;
+      if (n < 3) continue;
+      const o = { n, area: around(0, n), x: Array.from(X.subarray(0, n)), y: Array.from(Y.subarray(0, n)), holes: null, inside: false };
+      o.x0 = Math.min(...o.x); o.x1 = Math.max(...o.x); o.y0 = Math.min(...o.y); o.y1 = Math.max(...o.y); L.push(o);
+    }
+    for (const h of L) for (const o of L) if (o !== h && !h.inside && !o.inside && (odds || o.area * h.area < 0) && h.x0 >= o.x0 && h.x1 <= o.x1 && h.y0 >= o.y0 && h.y1 <= o.y1) {
+      let odd = false; for (let i = 0, j = o.n - 1; i < o.n; j = i++) if ((o.y[i] > h.y[0]) !== (o.y[j] > h.y[0]) && h.x[0] < (o.x[j] - o.x[i]) * (h.y[0] - o.y[i]) / (o.y[j] - o.y[i]) + o.x[i]) odd = !odd;
+      if (odd) { h.inside = true; (o.holes || (o.holes = [])).push(h); }
+    }
+    for (const o of L) {
+      if (o.inside) continue;
+      let m = 0; const ends = [], put = (q) => { for (let i = 0; i < q.n; i++) { X[m] = q.x[i]; Y[m++] = q.y[i]; } ends.push(m); };
+      put(o); if (!o.holes) { shape(m, plain); continue; }
+      o.holes.forEach(put);
+      for (let e = 0; e < ends.length; e++) { const from = e ? ends[e - 1] : 0; if ((around(from, ends[e]) > 0) !== (e === 0)) flip(from, ends[e]); }
+      shape(m, plain, true, ends);
+    }
+  }
+  // A line along the n places in X and Y, h: half its thickness in pixels. Gentle bends share their corners, sharp ones get a round dot.
+  function band(n, closed, h, cap, join, thin) {
+    if (closed) while (n > 1 && Math.abs(X[n - 1] - X[0]) < 0.06 && Math.abs(Y[n - 1] - Y[0]) < 0.06) n--;
+    if (!n) return;
+    const w = h + 1;
+    if (n === 1) { if (cap === 'round') boxy(X[0], Y[0], 1, 0, 0, 1, w, w, 0, 0, h, -1); return; }
+    if (n === 2) {
+      const dx = X[1] - X[0], dy = Y[1] - Y[0], d = Math.hypot(dx, dy) || 1e-6, u = dx / d, v = dy / d, half = d / 2;
+      if (cap === 'round') boxy((X[0] + X[1]) / 2, (Y[0] + Y[1]) / 2, u, v, -v, u, half + w, w, half, 0, h, -1);
+      else { const q = cap === 'square' ? half + h : half; boxy((X[0] + X[1]) / 2, (Y[0] + Y[1]) / 2, u, v, -v, u, q + 1, w, q, h, 0, -1); }
+      return;
+    }
+    if (nv + n * 12 > MOST) flush();
+    const m = closed ? n : n - 1;
+    for (let i = 0; i < m; i++) { const j = i + 1 < n ? i + 1 : 0, dx = X[j] - X[i], dy = Y[j] - Y[i], d = Math.hypot(dx, dy) || 1e-6; NX[i] = dx / d; NY[i] = dy / d; }
+    const pair = (x, y, ox, oy, px) => { corner(x + ox * w, y + oy * w, px, w, 0, 0, h, -1); corner(x - ox * w, y - oy * w, px, -w, 0, 0, h, -1); return nv - 2; };
+    let prev;
+    const first = () => {
+      const u = NX[0], v = NY[0];
+      if (cap === 'round') { const a = pair(X[0] - u * w, Y[0] - v * w, -v, u, -w); prev = pair(X[0], Y[0], -v, u, 0); two(a, a + 1, prev, prev + 1); }
+      else { const q = cap === 'square' ? h : 0; prev = pair(X[0] - u * q, Y[0] - v * q, -v, u, 0); }
+    };
+    const bend = (i, a, b, end) => { // from the direction of piece a to that of piece b
+      const u0 = NX[a], v0 = NY[a], u1 = NX[b], v1 = NY[b], c = u0 * u1 + v0 * v1;
+      if (c > 0.6 || (join === 'miter' && c > -0.98) || (thin && c > -0.7)) {
+        const k = 1 / (1 + c), now = pair(X[i], Y[i], -(v0 + v1) * k, (u0 + u1) * k, 0);
+        if (prev !== undefined) two(prev, prev + 1, now, now + 1); prev = now; return;
+      }
+      if (prev !== undefined) { const now = pair(X[i], Y[i], -v0, u0, 0); two(prev, prev + 1, now, now + 1); }
+      if (!end) boxy(X[i], Y[i], 1, 0, 0, 1, w, w, 0, 0, h, -1);
+      prev = pair(X[i], Y[i], -v1, u1, 0);
+    };
+    if (closed) { bend(0, n - 1, 0); for (let i = 1; i < n; i++) bend(i, i - 1, i); bend(0, n - 1, 0, true); return; }
+    first();
+    for (let i = 1; i < n - 1; i++) bend(i, i - 1, i);
+    const u = NX[n - 2], v = NY[n - 2], z = n - 1, q = cap === 'square' ? h : 0, now = pair(X[z] + u * q, Y[z] + v * q, -v, u, 0);
+    two(prev, prev + 1, now, now + 1);
+    if (cap === 'round') { const e = pair(X[z] + u * w, Y[z] + v * w, -v, u, w); two(now, now + 1, e, e + 1); }
+  }
+
+  // ----- The calls themselves -----
+  const NO_DASH = [];
+  function copy(o, s) {
+    o.a = s.a; o.b = s.b; o.c = s.c; o.d = s.d; o.e = s.e; o.f = s.f; o.globalAlpha = s.globalAlpha; o.globalCompositeOperation = s.globalCompositeOperation; o.fillStyle = s.fillStyle; o.strokeStyle = s.strokeStyle; o.lineWidth = s.lineWidth;
+    o.lineCap = s.lineCap; o.lineJoin = s.lineJoin; o.dash = s.dash; o.font = s.font; o.textAlign = s.textAlign; o.textBaseline = s.textBaseline; o.x0 = s.x0; o.y0 = s.y0; o.x1 = s.x1; o.y1 = s.y1; o.deep = s.deep; o.soft = s.soft;
+  }
+  class Pen {
+    constructor(T) { this.T = T; this.canvas = T.c || T; this.stack = []; this.cuts = []; this.P = []; this.S = []; this.C = []; this.reset(); }
+    reset() {
+      this.a = 1; this.b = 0; this.c = 0; this.d = 1; this.e = 0; this.f = 0; this.globalAlpha = 1; this.globalCompositeOperation = 'source-over'; this.fillStyle = '#000000'; this.strokeStyle = '#000000'; this.lineWidth = 1; this.lineCap = 'butt'; this.lineJoin = 'miter';
+      this.dash = NO_DASH; this.font = '10px sans-serif'; this.textAlign = 'start'; this.textBaseline = 'alphabetic'; this.x0 = 0; this.y0 = 0; this.x1 = this.T.w; this.y1 = this.T.h; this.deep = 0; this.soft = null;
+      this.sp = 0; this.cuts.length = 0; this.np = 0; this.ns = 0; this.hint = 0; this.shut = false; this.ha = this.hb = this.hc = this.hd = this.he = this.hf = 0; this.q0 = this.q1 = this.q2 = this.q3 = this.q4 = 0;
+    }
+    save() { const s = this.stack[this.sp] || (this.stack[this.sp] = {}); this.sp++; copy(s, this); }
+    restore() {
+      if (!this.sp) return;
+      const s = this.stack[--this.sp];
+      while (this.cuts.length > s.deep) { const c = this.cuts.pop(); this.x0 = c.x0; this.y0 = c.y0; this.x1 = c.x1; this.y1 = c.y1; this.stencil(c, gl.DECR); this.deep--; }
+      copy(this, s);
+    }
+    setTransform(a, b, c, d, e, f) { this.a = a; this.b = b; this.c = c; this.d = d; this.e = e; this.f = f; }
+    transform(a, b, c, d, e, f) { const s = this, A = s.a, B = s.b, C = s.c, D = s.d; s.a = A * a + C * b; s.b = B * a + D * b; s.c = A * c + C * d; s.d = B * c + D * d; s.e += A * e + C * f; s.f += B * e + D * f; }
+    translate(x, y) { this.e += this.a * x + this.c * y; this.f += this.b * x + this.d * y; }
+    scale(x, y) { this.a *= x; this.b *= x; this.c *= y; this.d *= y; }
+    rotate(r) { const c = Math.cos(r), s = Math.sin(r), A = this.a, B = this.b; this.a = A * c + this.c * s; this.b = B * c + this.d * s; this.c = this.c * c - A * s; this.d = this.d * c - B * s; }
+    setLineDash(l) { this.dash = l.length ? l : NO_DASH; }
+    get size() { return Math.sqrt(Math.abs(this.a * this.d - this.b * this.c)); } // pixels for each step
+    even(a, b, c, d) { const m = a * a + b * b, n = c * c + d * d; return Math.abs(m - n) < 0.03 * m && Math.abs(a * c + b * d) < 0.02 * m; } // the same size in every direction?
+
+    // A path is kept as places on the screen, and curves become short straight pieces at once. One whole circle or box is only
+    // noted down (hint 1 and 2), because those can be painted without any pieces.
+    beginPath() { this.np = this.ns = 0; this.hint = 0; this.shut = false; }
+    put(x, y) { const n = this.np++; this.P[n * 2] = x; this.P[n * 2 + 1] = y; }
+    start(x, y) { this.S[this.ns] = this.np; this.C[this.ns++] = false; this.shut = false; this.put(x, y); }
+    spell() { // the noted circle or box, written out after all
+      const h = this.hint; this.hint = 0;
+      const { a, b, c, d, e, f } = this; this.a = this.ha; this.b = this.hb; this.c = this.hc; this.d = this.hd; this.e = this.he; this.f = this.hf;
+      if (h === 1) { this.round(this.q0, this.q1, this.q2, this.q3, this.q4, 0, TAU); this.closePath(); }
+      else {
+        const x = this.q0, y = this.q1, w = this.q2, t = this.q3, r = this.q4;
+        if (r <= 0) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + t); this.lineTo(x, y + t); }
+        else { this.round(x + w - r, y + r, r, r, 0, -TAU / 4, 0); this.round(x + w - r, y + t - r, r, r, 0, 0, TAU / 4); this.round(x + r, y + t - r, r, r, 0, TAU / 4, TAU / 2); this.round(x + r, y + r, r, r, 0, TAU / 2, TAU * 0.75); }
+        this.closePath();
+      }
+      this.a = a; this.b = b; this.c = c; this.d = d; this.e = e; this.f = f;
+    }
+    note(h, a, b, c, d, e) { this.hint = h; this.q0 = a; this.q1 = b; this.q2 = c; this.q3 = d; this.q4 = e; this.ha = this.a; this.hb = this.b; this.hc = this.c; this.hd = this.d; this.he = this.e; this.hf = this.f; }
+    moveTo(x, y) { if (this.hint) this.spell(); this.start(this.a * x + this.c * y + this.e, this.b * x + this.d * y + this.f); }
+    lineTo(x, y) { this.to(this.a * x + this.c * y + this.e, this.b * x + this.d * y + this.f); }
+    to(x, y) {
+      if (this.hint) this.spell();
+      if (this.shut) { const s = this.S[this.ns - 1]; this.start(this.P[s * 2], this.P[s * 2 + 1]); }
+      if (this.ns) this.put(x, y); else this.start(x, y);
+    }
+    closePath() { if (this.hint || !this.ns) return; this.C[this.ns - 1] = true; this.shut = true; }
+    quadraticCurveTo(x1, y1, x2, y2) {
+      const { a, b, c, d, e, f } = this, bx = a * x1 + c * y1 + e, by = b * x1 + d * y1 + f, ex = a * x2 + c * y2 + e, ey = b * x2 + d * y2 + f;
+      if (!this.ns || this.shut || this.hint) this.to(bx, by);
+      const x0 = this.P[this.np * 2 - 2], y0 = this.P[this.np * 2 - 1], n = Math.min(40, Math.ceil(Math.sqrt(Math.hypot(x0 - 2 * bx + ex, y0 - 2 * by + ey) * 1.7)) || 1);
+      for (let i = 1; i <= n; i++) { const t = i / n, s = 1 - t; this.put(s * s * x0 + 2 * s * t * bx + t * t * ex, s * s * y0 + 2 * s * t * by + t * t * ey); }
+    }
+    bezierCurveTo(x1, y1, x2, y2, x3, y3) {
+      const { a, b, c, d, e, f } = this, bx = a * x1 + c * y1 + e, by = b * x1 + d * y1 + f, cx = a * x2 + c * y2 + e, cy = b * x2 + d * y2 + f, ex = a * x3 + c * y3 + e, ey = b * x3 + d * y3 + f;
+      if (!this.ns || this.shut || this.hint) this.to(bx, by);
+      const x0 = this.P[this.np * 2 - 2], y0 = this.P[this.np * 2 - 1], n = Math.min(50, Math.ceil(Math.sqrt(Math.max(Math.hypot(x0 - 2 * bx + cx, y0 - 2 * by + cy), Math.hypot(bx - 2 * cx + ex, by - 2 * cy + ey)) * 5)) || 1);
+      for (let i = 1; i <= n; i++) { const t = i / n, s = 1 - t, p = s * s * s, q = 3 * s * s * t, r = 3 * s * t * t, z = t * t * t; this.put(p * x0 + q * bx + r * cx + z * ex, p * y0 + q * by + r * cy + z * ey); }
+    }
+    round(x, y, rx, ry, rot, from, to) {
+      const n = Math.max(2, Math.ceil(Math.abs(to - from) * Math.sqrt(Math.max(rx, ry) * this.size) * 1.15 + 0.5)), c = Math.cos(rot), s = Math.sin(rot);
+      for (let i = 0; i <= n; i++) { const t = from + (to - from) * i / n, p = Math.cos(t) * rx, q = Math.sin(t) * ry; this.lineTo(x + p * c - q * s, y + p * s + q * c); }
+    }
+    ellipse(x, y, rx, ry, rot, from, to, back) {
+      let sweep = to - from;
+      if (!back && sweep < 0) sweep = sweep % TAU + TAU; else if (back && sweep > 0) sweep = sweep % TAU - TAU;
+      sweep = clamp(sweep, -TAU, TAU);
+      if (Math.abs(sweep) > TAU - 1e-4 && !this.ns && !this.hint) { this.note(1, x, y, Math.abs(rx), Math.abs(ry), rot); return; }
+      this.round(x, y, rx, ry, rot, from, from + sweep);
+    }
+    arc(x, y, r, from, to, back) { this.ellipse(x, y, r, r, 0, from, to, back); }
+    arcTo(x1, y1, x2, y2, r) {
+      if (this.hint) this.spell();
+      if (!this.ns) { this.moveTo(x1, y1); return; }
+      const D = this.a * this.d - this.b * this.c, px = this.P[this.np * 2 - 2] - this.e, py = this.P[this.np * 2 - 1] - this.f, x0 = (this.d * px - this.c * py) / D, y0 = (this.a * py - this.b * px) / D;
+      let ux = x0 - x1, uy = y0 - y1, vx = x2 - x1, vy = y2 - y1; const l = Math.hypot(ux, uy), m = Math.hypot(vx, vy);
+      if (l < 1e-6 || m < 1e-6 || r <= 0) { this.lineTo(x1, y1); return; }
+      ux /= l; uy /= l; vx /= m; vy /= m;
+      const c = ux * vx + uy * vy, s = ux * vy - uy * vx;
+      if (Math.abs(s) < 1e-6) { this.lineTo(x1, y1); return; }
+      const t = r / Math.tan(Math.acos(clamp(c, -1, 1)) / 2), k = Math.hypot(ux + vx, uy + vy), far = Math.hypot(t, r), cx = x1 + (ux + vx) / k * far, cy = y1 + (uy + vy) / k * far;
+      const a0 = Math.atan2(y1 + uy * t - cy, x1 + ux * t - cx); let a1 = Math.atan2(y1 + vy * t - cy, x1 + vx * t - cx) - a0;
+      if (a1 > Math.PI) a1 -= TAU; else if (a1 < -Math.PI) a1 += TAU;
+      this.round(cx, cy, r, r, 0, a0, a0 + a1);
+    }
+    rect(x, y, w, h) { if (!this.ns && !this.hint) { this.note(2, x, y, w, h, 0); return; } this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath(); }
+    box(x, y, w, h, r) { this.beginPath(); this.note(2, x, y, w, h, r); } // roundBox asks for this one
+    roundRect(x, y, w, h, r) { r = Array.isArray(r) ? r[0] : r || 0; const alone = !this.ns && !this.hint; if (this.hint) this.spell(); this.note(2, x, y, w, h, Math.min(r, w / 2, h / 2)); if (!alone) this.spell(); }
+    // Do something with a kept path, and leave the path that is being drawn alone
+    add(o, m) {
+      const { a, b, c, d, e, f } = this; if (m) this.transform(m.a === undefined ? 1 : m.a, m.b || 0, m.c || 0, m.d === undefined ? 1 : m.d, m.e || 0, m.f || 0);
+      for (const [n, v] of o) this[n](...v);
+      this.a = a; this.b = b; this.c = c; this.d = d; this.e = e; this.f = f;
+    }
+    lend(path, what, how) {
+      if (!path.o) return; // made from a text or by somebody else: cannot be read
+      const { P, S, C, np, ns, hint, shut, q0, q1, q2, q3, q4, ha, hb, hc, hd, he, hf } = this, L = this.lent || (this.lent = { P: [], S: [], C: [] });
+      this.P = L.P; this.S = L.S; this.C = L.C; this.beginPath(); this.add(path.o); this[what](how);
+      this.P = P; this.S = S; this.C = C; this.np = np; this.ns = ns; this.hint = hint; this.shut = shut; this.q0 = q0; this.q1 = q1; this.q2 = q2; this.q3 = q3; this.q4 = q4; this.ha = ha; this.hb = hb; this.hc = hc; this.hd = hd; this.he = he; this.hf = hf;
+    }
+
+    // Paint the noted circle or box. l: half the line in pixels, or -1 to fill it. Tells whether that was possible.
+    quick(l) {
+      const a = this.ha, b = this.hb, c = this.hc, d = this.hd, q0 = this.q0, q1 = this.q1, q2 = this.q2, q3 = this.q3, fair = this.even(a, b, c, d), m = l > 0 ? l + 1 : 1;
+      if (this.hint === 1) {
+        const x = a * q0 + c * q1 + this.he, y = b * q0 + d * q1 + this.hf;
+        if (fair && Math.abs(q2 - q3) < 0.01 * q2) { const r = q2 * Math.sqrt(Math.abs(a * d - b * c)); if (l >= 0 && r > 140) return false; boxy(x, y, 1, 0, 0, 1, r + m, r + m, 0, 0, r, l); return true; }
+        if (l >= 0) return false;
+        const co = Math.cos(this.q4), si = Math.sin(this.q4), ux = (a * co + c * si) * q2, uy = (b * co + d * si) * q2, vx = (c * co - a * si) * q3, vy = (d * co - b * si) * q3, s1 = Math.hypot(ux, uy), s2 = Math.hypot(vx, vy), flat = Math.abs(ux * vy - uy * vx) / Math.max(s1, s2, 1e-6);
+        if (flat < 0.4) return true;
+        const n = nv, p = 1 + 1.6 / Math.min(s1, flat), q = 1 + 1.6 / Math.min(s2, flat);
+        for (const [i, j] of FOUR) corner(x + ux * i * p + vx * j * q, y + uy * i * p + vy * j * q, i * p, j * q, 0, 0, 1, -2);
+        two(n, n + 1, n + 2, n + 3); return true;
+      }
+      return this.slab(a, b, c, d, this.he, this.hf, q0, q1, q2, q3, this.q4, l, fair, m);
+    }
+    slab(a, b, c, d, e, f, x, y, w, h, r, l, fair, m) {
+      const s1 = Math.hypot(a, b), s2 = Math.hypot(c, d);
+      if (s1 < 1e-6 || s2 < 1e-6 || Math.abs(a * c + b * d) > 0.02 * s1 * s2 || (!fair && (r > 0 || l >= 0))) return false;
+      const hw = Math.abs(w) * s1 / 2, hh = Math.abs(h) * s2 / 2, k = r * s1; x += w / 2; y += h / 2;
+      boxy(a * x + c * y + e, b * x + d * y + f, a / s1, b / s1, c / s2, d / s2, hw + m, hh + m, hw - k, hh - k, k, l);
+      return true;
+    }
+    fill(path, how) {
+      if (path && typeof path === 'object') { this.lend(path, 'fill', how); return; }
+      if ((!this.ns && !this.hint) || !fillWith(this, this.fillStyle)) return;
+      if (this.hint) { if (this.quick(-1)) return; this.spell(); }
+      shapes(this.P, this.S, this.ns, this.np, false, path === 'evenodd');
+    }
+    stroke(path) {
+      if (path) { this.lend(path, 'stroke'); return; }
+      if ((!this.ns && !this.hint) || !fillWith(this, this.strokeStyle)) return;
+      const k = this.size, h = this.lineWidth * k / 2;
+      if (h <= 0) return;
+      const dashed = this.dash.length > 0;
+      if (this.hint) { if (!dashed && this.quick(h)) return; this.spell(); }
+      const thin = (COL >>> 24) < 250, M = this.even(this.a, this.b, this.c, this.d) ? null : [this.a / k, this.b / k, this.c / k, this.d / k], D = M ? M[0] * M[3] - M[1] * M[2] : 1;
+      for (let s = 0; s < this.ns; s++) {
+        const from = this.S[s], to = s + 1 < this.ns ? this.S[s + 1] : this.np, n = tidy(this.P, from, to);
+        if (M) for (let i = 0; i < n; i++) { const x = X[i], y = Y[i]; X[i] = (M[3] * x - M[2] * y) / D; Y[i] = (M[0] * y - M[1] * x) / D; }
+        squash = M;
+        if (n === 1 && this.dot0(from, to)) continue; // a line of no length at all is nothing, as on a canvas
+        if (dashed) this.dashes(n, this.C[s], h, k); else band(n, this.C[s], h, this.lineCap, this.lineJoin, thin);
+        squash = null;
+      }
+    }
+    dot0(from, to) { for (let i = from + 1; i < to; i++) if (this.P[i * 2] !== this.P[from * 2] || this.P[i * 2 + 1] !== this.P[from * 2 + 1]) return false; return true; }
+    dashes(n, closed, h, k) {
+      const px = Array.from(X.subarray(0, n)), py = Array.from(Y.subarray(0, n)); if (closed) { px.push(px[0]); py.push(py[0]); }
+      const D = this.dash.map((v) => Math.max(0.05, v * k)); if (D.length % 2) D.push(...D);
+      let di = 0, left = D[0], m = 0, x = px[0], y = py[0]; const go = () => { if (m > 1) band(m, false, h, this.lineCap, this.lineJoin, false); m = 0; };
+      X[m] = x; Y[m++] = y;
+      for (let i = 1, guard = 0; i < px.length && guard < 6000; guard++) {
+        const dx = px[i] - x, dy = py[i] - y, d = Math.hypot(dx, dy);
+        if (d <= left) { left -= d; x = px[i]; y = py[i]; i++; if (di % 2 === 0) { X[m] = x; Y[m++] = y; } continue; }
+        x += dx / d * left; y += dy / d * left;
+        if (di % 2 === 0) { X[m] = x; Y[m++] = y; go(); } else { m = 0; X[m] = x; Y[m++] = y; }
+        di = (di + 1) % D.length; left = D[di];
+      }
+      if (di % 2 === 0) go();
+    }
+    fillRect(x, y, w, h) {
+      if (!fillWith(this, this.fillStyle)) return;
+      const { a, b, c, d, e, f } = this;
+      if (this.slab(a, b, c, d, e, f, x, y, w, h, 0, -1, true, 1)) return;
+      X[0] = a * x + c * y + e; Y[0] = b * x + d * y + f; X[1] = X[0] + a * w; Y[1] = Y[0] + b * w; X[2] = X[1] + c * h; Y[2] = Y[1] + d * h; X[3] = X[0] + c * h; Y[3] = Y[0] + d * h; shape(4, false);
+    }
+    strokeRect(x, y, w, h) { this.beginPath(); this.note(2, x, y, w, h, 0); this.stroke(); }
+    clearRect(x, y, w, h) {
+      ready(this, null); flush();
+      if (x <= 0 && y <= 0 && w * this.a >= this.T.w && h * this.d >= this.T.h) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); return; }
+      const c = this.fillStyle, al = this.globalAlpha; this.fillStyle = '#000000'; this.globalAlpha = 1; setBlend(4); K = 0; COL = 0xffffffff;
+      const e = this.a, i = nv; corner(x * e + this.e, y * this.d + this.f, 0, 0, 0, 0, 1000, -1); corner((x + w) * e + this.e, y * this.d + this.f, 0, 0, 0, 0, 1000, -1); corner(x * e + this.e, (y + h) * this.d + this.f, 0, 0, 0, 0, 1000, -1); corner((x + w) * e + this.e, (y + h) * this.d + this.f, 0, 0, 0, 0, 1000, -1);
+      two(i, i + 1, i + 2, i + 3); flush(); blend = -1; this.fillStyle = c; this.globalAlpha = al;
+    }
+    // Only paint inside the path from here on. A straight box is a setting of the graphics card, one box with round corners or one
+    // circle is worked out for every pixel (smooth edges), and anything else is a stencil.
+    clip(path) {
+      if (path && typeof path === 'object') { this.lend(path, 'clip'); return; }
+      if (this.hint === 2 && this.q4 <= 0 && Math.abs(this.hb) + Math.abs(this.hc) < 1e-6) {
+        const x = this.ha * this.q0 + this.he, y = this.hd * this.q1 + this.hf, X1 = x + this.ha * this.q2, Y1 = y + this.hd * this.q3;
+        this.x0 = Math.max(this.x0, Math.round(Math.min(x, X1))); this.y0 = Math.max(this.y0, Math.round(Math.min(y, Y1))); this.x1 = Math.max(this.x0, Math.min(this.x1, Math.round(Math.max(x, X1)))); this.y1 = Math.max(this.y0, Math.min(this.y1, Math.round(Math.max(y, Y1)))); return;
+      }
+      if (this.hint && !this.soft && this.even(this.ha, this.hb, this.hc, this.hd)) {
+        const { ha: a, hb: b, hc: c, hd: d, q0, q1, q2, q3, q4 } = this, k = Math.sqrt(Math.abs(a * d - b * c));
+        if (this.hint === 1 && Math.abs(q2 - q3) < 0.01 * q2) { this.soft = [a * q0 + c * q1 + this.he, b * q0 + d * q1 + this.hf, 0, 0, q2 * k]; return; }
+        if (this.hint === 2 && Math.abs(b) + Math.abs(c) < 1e-6) { const x = q0 + q2 / 2, y = q1 + q3 / 2, r = q4 * k; this.soft = [a * x + this.he, d * y + this.hf, Math.abs(q2) * k / 2 - r, Math.abs(q3) * k / 2 - r, r]; return; }
+      }
+      if (this.hint) this.spell();
+      const cut = { P: this.P.slice(0, this.np * 2), S: this.S.slice(0, this.ns), n: this.np, x0: this.x0, y0: this.y0, x1: this.x1, y1: this.y1 };
+      this.stencil(cut, gl.INCR); this.cuts.push(cut); this.deep++;
+    }
+    stencil(cut, how) {
+      ready(this, null); flush();
+      gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, this.deep, 255); gl.stencilOp(gl.KEEP, gl.KEEP, how); gl.colorMask(false, false, false, false);
+      K = 0; COL = 0xffffffff;
+      shapes(cut.P, cut.S, cut.S.length, cut.n, true);
+      flush(); gl.colorMask(true, true, true, true); deep = -1;
+    }
+    drawImage(img, a, b, c, d, x, y, w, h) {
+      if (this.globalAlpha < 0.002) return;
+      const e = picOf(img); if (!e) return;
+      let u0 = e.u0, v0 = e.v0, u1 = e.u1, v1 = e.v1;
+      if (w !== undefined) { const ku = (u1 - u0) / e.w, kv = (v1 - v0) / e.h; u1 = u0 + (a + c) * ku; v1 = v0 + (b + d) * kv; u0 += a * ku; v0 += b * kv; } else { x = a; y = b; w = c === undefined ? e.w : c; h = d === undefined ? e.h : d; }
+      this.sheet(e.t, x, y, w, h, u0, v0, u1, v1, this.globalAlpha);
+    }
+    sheet(t, x, y, w, h, u0, v0, u1, v1, al) {
+      const { a, b, c, d, e, f } = this, x0 = a * x + c * y + e, y0 = b * x + d * y + f, ux = a * w, uy = b * w, vx = c * h, vy = d * h;
+      // Out of sight: not worth a corner
+      if (Math.max(x0, x0 + ux, x0 + vx, x0 + ux + vx) < this.x0 || Math.min(x0, x0 + ux, x0 + vx, x0 + ux + vx) > this.x1 || Math.max(y0, y0 + uy, y0 + vy, y0 + uy + vy) < this.y0 || Math.min(y0, y0 + uy, y0 + vy, y0 + uy + vy) > this.y1) return;
+      ready(this, t); K = 1; COL = pack(al, al, al, al); al = clamp(al, 0, 1); PA = PB = PC = PD = 0;
+      const n = nv; PE = u0; PF = v0; corner(x0, y0, 0, 0, 0, 0, 1000, -1); PE = u1; corner(x0 + ux, y0 + uy, 0, 0, 0, 0, 1000, -1); PE = u0; PF = v1; corner(x0 + vx, y0 + vy, 0, 0, 0, 0, 1000, -1); PE = u1; corner(x0 + ux + vx, y0 + uy + vy, 0, 0, 0, 0, 1000, -1);
+      two(n, n + 1, n + 2, n + 3);
+    }
+    // Words are written once on a small canvas, exactly as large as needed, and kept on the sheets with the other pictures.
+    measureText(t) { asker.font = this.font; return asker.measureText(t); }
+    fillText(t, x, y) { this.word(String(t), x, y, false); }
+    strokeText(t, x, y) { this.word(String(t), x, y, true); }
+    word(t, x, y, line) {
+      const style = line ? this.strokeStyle : this.fillStyle, straight = Math.abs(this.b) + Math.abs(this.c) < 1e-6, s = this.size;
+      if (!t || s < 0.02 || typeof style !== 'string') return;
+      const k = straight && Math.abs(s - base) < 1e-3 ? s : Math.max(0.25, Math.ceil(s * 4) / 4), key = this.font + k + style + (line ? this.lineWidth : '') + this.textBaseline[0] + t;
+      let e = words.get(key);
+      if (!e) {
+        const big = parseFloat((/([\d.]+)px/.exec(this.font) || [0, 10])[1]); asker.font = this.font;
+        const wide = asker.measureText(t).width, pad = Math.ceil(((line ? this.lineWidth : 0) + big * 0.2) * k) + 2, w = Math.min(PAGE - 4, Math.ceil(wide * k) + pad * 2), h = Math.min(PAGE - 4, Math.ceil(big * 1.5 * k) + pad * 2), c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const q = c.getContext('2d', { willReadFrequently: true }), mid = this.textBaseline === 'middle' ? h / 2 : h / 2 + big * 0.35 * k;
+        q.scale(k, k); q.font = this.font; q.textBaseline = this.textBaseline;
+        if (line) { q.lineWidth = this.lineWidth; q.lineJoin = this.lineJoin; q.strokeStyle = style; q.strokeText(t, pad / k, Math.round(mid) / k); } else { q.fillStyle = style; q.fillText(t, pad / k, Math.round(mid) / k); }
+        if (words.size > 1500) words.clear();
+        e = onPage(c, w, h); e.wide = wide; e.ox = pad / k; e.oy = Math.round(mid) / k; e.k = k; words.set(key, e);
+      }
+      let px = x - e.ox - (this.textAlign === 'center' ? e.wide / 2 : this.textAlign === 'right' || this.textAlign === 'end' ? e.wide : 0), py = y - e.oy;
+      if (straight && e.k === s) { px = (Math.round(px * s + this.e) - this.e) / s; py = (Math.round(py * s + this.f) - this.f) / s; }
+      this.sheet(e.t, px, py, e.w / e.k, e.h / e.k, e.u0, e.v0, e.u1, e.v1, this.globalAlpha);
+    }
+    createLinearGradient(...a) { return asker.createLinearGradient(...a); }
+    createRadialGradient(...a) { return asker.createRadialGradient(...a); }
+    createPattern(...a) { return asker.createPattern(...a); }
+  }
+  // A call of a normal canvas that is missing above does nothing here, instead of stopping the game
+  for (const n of Object.getOwnPropertyNames(CanvasRenderingContext2D.prototype)) {
+    const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, n);
+    if (typeof d.value === 'function' && !(n in Pen.prototype)) { let told = false; Pen.prototype[n] = () => { if (!told) console.warn('The pen cannot do ' + n + ', see Speed in GAME.md'); told = true; }; }
+  }
+  const FOUR = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+  // A picture of its own that the pen paints, for what is painted anew all the time (fighters, the dark, the sky). Used like a canvas.
+  class Layer {
+    constructor(w, h) { this.layer = true; this.w = w; this.h = h; this.stale = true; this.u0 = this.v0 = 0; this.u1 = this.v1 = 1; this.used = frameN; this.born = -1; this.fb = this.t = this.rb = null; this.pen = new Pen(this); }
+    get width() { return this.w; } set width(v) { if (v !== this.w) { this.w = v; this.stale = true; } this.pen.reset(); }
+    get height() { return this.h; } set height(v) { if (v !== this.h) { this.h = v; this.stale = true; } this.pen.reset(); }
+    getContext() { return this.pen; }
+    make() {
+      this.used = frameN;
+      if (!this.stale && this.born === born) return;
+      flush(); this.drop();
+      this.stale = false; this.born = born; this.t = newTex(Math.max(1, this.w), Math.max(1, this.h)); tex = this.t; this.fb = gl.createFramebuffer(); this.rb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, this.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.STENCIL_INDEX8, Math.max(1, this.w), Math.max(1, this.h));
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.t, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.RENDERBUFFER, this.rb);
+      gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST);
+      target = null; layers.push(this);
+    }
+    drop() { if (this.fb && this.born === born) { gl.deleteFramebuffer(this.fb); gl.deleteTexture(this.t); gl.deleteRenderbuffer(this.rb); if (tex === this.t) tex = null; } this.fb = null; this.stale = true; const i = layers.indexOf(this); if (i >= 0) layers.splice(i, 1); }
+  }
+  const screen = { c: canvas, w: canvas.width, h: canvas.height, layer: false, stale: false };
+  let base = 1;
+  const pen = new Pen(screen);
+  pen.fresh = () => { flush(); screen.w = canvas.width; screen.h = canvas.height; pen.reset(); target = null; }; // the canvas has a new size
+  pen.base = (k) => { base = k; }; // pixels for each step of the screen, so words can be written exactly that sharp
+  pen.layer = (w, h) => new Layer(w, h);
+  // The picture is finished: hand over the rest, and now and then forget pictures nobody has asked for in a while.
+  pen.done = () => {
+    flush(); frameN++; stats.last = stats.calls; stats.lastCorners = stats.corners; stats.calls = stats.corners = 0;
+    if (frameN % 300 === 0) {
+      for (let i = own.length - 1; i >= 0; i--) if (own[i].born !== born || own[i].at < frameN - 600) { if (own[i].born === born) gl.deleteTexture(own[i].t); if (own[i].img.gpu === own[i]) own[i].img.gpu = null; own.splice(i, 1); }
+      for (const l of layers.slice()) if (l.used < frameN - 600) l.drop();
+      tex = null; target = null;
+    }
+  };
+  pen.stats = stats; pen.gl = gl; pen.kept = () => ({ own: own.length, layers: layers.length, pages: pages.length, words: words.size, rows: rowOf.size });
+  let away = 0; const wait = () => { away = setTimeout(() => (document.hidden ? wait() : without()), 5000); };
+  try { init(); } catch (e) { without(); return null; }
+  // The graphics card can be taken away (sleep, a new driver) and comes back empty: everything is made again, and pictures as they are
+  // needed. If it does not come back within a few seconds, the game starts over on a normal canvas.
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); wait(); });
+  canvas.addEventListener('webglcontextrestored', () => { clearTimeout(away); own.length = layers.length = 0; init(); pen.fresh(); if (typeof fitStage === 'function') fitStage(); });
+  return pen;
+}
+// A canvas for something that is painted anew all the time and then put on the screen.
+const redrawn = (w, h) => (g.layer ? main.layer(w, h) : blank(w, h));
 // ---------- Drawing helpers (g is whatever canvas is being painted) ----------
-const main = stage.getContext('2d', { alpha: false }) || stage.getContext('2d'); // nothing shows through it, which is cheaper to put on the screen
+const main = makePen(stage) || stage.getContext('2d', { alpha: false }) || stage.getContext('2d'); // nothing shows through it, which is cheaper to put on the screen
 let g = main, W = 0, H = 0, views = [], inset = { t: 0, r: 0, l: 0 }; // inset: room for the notch of a phone
 
 // ----- Paint once, stamp after that -----
 // Anything that looks the same every time is painted onto a small canvas of its own the first time, and copied from then on, which
 // costs next to nothing. key: its name, l t w h: the box round it, k: how many pixels for each step.
 const sprites = new Map();
-function cached(key, l, t, w, h, k, body) {
+function sprite(key, l, t, w, h, k, body) {
   let c = sprites.get(key);
   if (!c) {
     const old = g;
@@ -5700,6 +6409,10 @@ function cached(key, l, t, w, h, k, body) {
     try { body(); } finally { g = old; }
     sprites.set(key, c);
   }
+  return c;
+}
+function cached(key, l, t, w, h, k, body) {
+  const c = sprite(key, l, t, w, h, k, body);
   g.drawImage(c, l, t, c.width / k, c.height / k);
 }
 // How wide a text is, remembered, because measuring is slow.
@@ -5762,6 +6475,7 @@ function pill(text, x, y, size, color, fill) {
 function disc(x, y, r, color) { g.fillStyle = color; g.beginPath(); g.arc(x, y, Math.max(0, r), 0, TAU); g.fill(); }
 function roundBox(x, y, w, h, r) {
   r = Math.max(0, Math.min(r, w / 2, h / 2));
+  if (g.box) { g.box(x, y, w, h, r); return; } // the pen paints these in one go
   g.beginPath(); g.moveTo(x + r, y);
   g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
   g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
@@ -5831,7 +6545,14 @@ function poly(points, fill) {
   let y0 = Infinity, y1 = -Infinity;
   g.beginPath(); points.forEach((p, i) => { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }); g.closePath(); ink(fill, y0, y1);
 }
+// Bows are everywhere, so each colour and size (to half a step) is one picture. Only a huge one is painted every time.
 function bow(x, y, s, color) {
+  const n = Math.round(s * 2) / 2;
+  if (n < 2 || n > 32) { paintBow(x, y, s, color); return; }
+  const k = s / n, c = sprite('bow' + color + n + ST.ink, -n * 1.5 - 2, -n * 1.2 - 2, n * 3 + 4, n * 2.1 + 4, 3, () => paintBow(0, 0, n, color));
+  g.drawImage(c, x - (n * 1.5 + 2) * k, y - (n * 1.2 + 2) * k, c.width / 3 * k, c.height / 3 * k);
+}
+function paintBow(x, y, s, color) {
   g.beginPath(); g.moveTo(x, y);
   g.quadraticCurveTo(x - s, y - s * 1.1, x - s * 1.25, y - s * 0.5); g.quadraticCurveTo(x - s * 1.4, y + s * 0.7, x, y);
   g.quadraticCurveTo(x + s, y - s * 1.1, x + s * 1.25, y - s * 0.5); g.quadraticCurveTo(x + s * 1.4, y + s * 0.7, x, y); g.closePath(); ink(color, y - s * 0.9, y + s * 0.6);
@@ -5857,6 +6578,11 @@ function tube(w, color) {
   g.strokeStyle = color; g.lineWidth = Math.max(1, w - 3.4); g.stroke();
   if (w > 5) { const was = g.globalAlpha; g.globalAlpha = was * 0.45; g.strokeStyle = '#ffffff'; g.lineWidth = w * 0.2; g.stroke(); g.globalAlpha = was; }
 }
+// A straight line with round ends, w thick. Filled like this it costs a fifth of a stroke.
+function rod(x0, y0, x1, y1, w, color) {
+  const a = Math.atan2(y1 - y0, x1 - x0) + Math.PI / 2;
+  g.beginPath(); g.arc(x0, y0, w / 2, a, a + Math.PI); g.arc(x1, y1, w / 2, a + Math.PI, a + TAU); g.closePath(); g.fillStyle = color; g.fill();
+}
 // Where the knee or elbow goes between two points, for two bones of length l.
 function joint(ax, ay, bx, by, l, bend) {
   const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 0.01, h = Math.sqrt(Math.max(0, l * l - d * d / 4));
@@ -5869,7 +6595,7 @@ function limb(ax, ay, bx, by, l, bend, w, color) {
 // The same, but shaped like a real limb: the half nearest the body is thicker than the half that ends in a hand or a foot.
 function limbT(ax, ay, bx, by, l, bend, w, color) {
   const k = joint(ax, ay, bx, by, l, bend), up = w + 1.8, low = w - 0.6;
-  const half = (x0, y0, x1, y1, wd, c) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.strokeStyle = c; g.lineWidth = wd; g.stroke(); };
+  const half = rod;
   half(ax, ay, k[0], k[1], up, ST.ink); half(k[0], k[1], bx, by, low, ST.ink);
   half(ax, ay, k[0], k[1], up - 3.4, color); half(k[0], k[1], bx, by, Math.max(1, low - 3.4), color);
   const was = g.globalAlpha; g.globalAlpha = was * 0.4; half(ax, ay, k[0], k[1], up * 0.2, '#ffffff'); g.globalAlpha = was;
@@ -6070,8 +6796,11 @@ function footPose(f, a, j, fc) {
   // In the air: tuck when rising, dangle when falling, trail behind when flying.
   const up = clamp(0.5 - f.vy / 500, 0, 1), sway = Math.sin(a.t * 13 + j * Math.PI) * 1.5, mixTo = (u, v, k) => u + (v - u) * k;
   let ax = j ? mixTo(6, 8, up) : mixTo(-9, -6, up), ay = (j ? mixTo(-2, -10, up) : mixTo(-6, -2, up)) + sway, ar = j ? mixTo(-0.25, 0.1, up) : mixTo(0.8, 0.6, up);
-  ax = mixTo(ax, clamp(-f.vx * fc * 0.035, -10, 10) + side * 3.5, a.jet); ay = mixTo(ay, (j ? -3 : 0) + sway * 0.6, a.jet);
-  ar = mixTo(ar, clamp(f.vx * fc * 0.0018, -0.55, 0.55) + 0.2, a.jet);
+  // Flying on the boots: the leg that is pushing is stretched out along the exhaust, the other one is tucked up in front of it.
+  // The boot turns with the leg, so each flame points the way its sole does.
+  const hipH = (RIG ? BUILDS[RIG].hip : 19) - 2.2, th = a.jway * fc, ld = ease(j ? a.lead : 1 - a.lead), ang = th + 0.16 * ld - 0.78 * (1 - ld), far = mixTo(12.6, 17.9, ld) * hipH / 22.3;
+  ax = mixTo(ax, -Math.sin(ang) * far + side * 1.2, a.jet); ay = mixTo(ay, Math.cos(ang) * far - hipH + 5.4 + sway * 0.4 * (1 - ld), a.jet);
+  ar = mixTo(ar, th + 0.16 * ld + 0.1 * (1 - ld), a.jet);
   let v = [mixTo(x, ax, a.air), mixTo(y, ay, a.air), mixTo(r, ar, a.air)];
   // Special poses are blended on top: braking, hanging from the ribbon, climbing, slamming down, floating in a bubble.
   const pose = (k, px, py, pr) => { if (k > 0.02) v = [mixTo(v[0], px, k), mixTo(v[1], py, k), mixTo(v[2], pr, k)]; };
@@ -6082,7 +6811,7 @@ function footPose(f, a, j, fc) {
   pose(a.climb, j ? 4 : -3, -6 + Math.sin(a.clph + j * Math.PI) * 6, 0.3);
   pose(a.slam, j ? 3 : -7, j ? 1 : -11, j ? 1 : 0.6);
   pose(a.curl, j ? 7 : 1, j ? -15 : -13, 0.5);
-  pose(a.rush, j ? -10 : -15, j ? -7 : -12, 1.2);
+  pose(a.rush * (f.fizz > 0 ? 1 : 1 - a.jet), j ? -10 : -15, j ? -7 : -12, 1.2); // flat out on the boots the legs keep their flying pose
   pose(a.glide, side * 6 - 3, -3 + Math.sin(a.t * 6 + j * 2) * 3, 0.5);
   if (f.trap > 0) pose(1, side * 7, -7 + Math.sin(a.t * 6 + j * 2.4) * 4, 0.5);
   else if (f.stun > 0) pose(1, side * 8, 0, 0);
@@ -6090,6 +6819,14 @@ function footPose(f, a, j, fc) {
   if (j && a.idle > 2.5 && a.idle % 6 < 2) v = [v[0] + 1.5, v[1], -0.3 * Math.max(0, Math.sin(a.t * 13))];
   return [v[0] * fc, v[1], v[2]];
 }
+// The glow of the boot that is pushing, a little way down its flame. x, y: where the fighter stands.
+function jetGlow(f, x, y) {
+  if (f.wear && GEAR[f.wear.g].id === 'boot') { stamp(x, y + 12, 34, 40, '#ff9cc6', 0.7, true); return; } // the lonely boot has its own flame
+  const a = f.an, p = footPose(f, a, a.lead > 0.5 ? 1 : 0, a.face < 0 ? -1 : 1);
+  stamp(x + p[0] - Math.sin(a.jway) * 8, y + p[1] + Math.cos(a.jway) * 8, 24, 27, '#ff9cc6', 0.6, true);
+}
+// A jet flame, from the glow round it to the hot middle: how wide, what colour, how see-through
+const FLAME = [[1.4, '#ff8fc0', 0.42], [1, '#ff4f9a', 1], [0.62, '#ffd23f', 1], [0.3, '#fffdf0', 1]];
 function boot() { cached('boot', -17, -10, 32, 20, 4, paintBoot); }
 function paintBoot() {
   g.beginPath(); g.moveTo(-4, 0); g.quadraticCurveTo(-11, -8, -14, -3); g.quadraticCurveTo(-12, 2, -4, 3); g.closePath(); ink('#fff');
@@ -6136,7 +6873,7 @@ function drawAura(f, now, front) {
       g.strokeStyle = '#ffffff'; g.lineWidth = 3;
       for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(0, -28, r, t + k * TAU / 3, t + k * TAU / 3 + 0.4 + 0.7 * u); g.stroke(); }
     }
-    if (f.jet) stamp(0, 12, 34, 40, '#ff9cc6', 0.7, true);
+    if (f.jet) jetGlow(f, 0, 0);
     if (f.burn > 0) stamp(0, -26, 50, 54, '#ff8a3d', 0.55, true);
   } else {
     if (f.shield > 0) {
@@ -6169,8 +6906,11 @@ function drawLit(f, now, k) {
   const every = f.human >= 0 ? 1 : Math.max(QUALITY[quality].skip, crowded > 3 ? 2 : 1);
   if (lite && every === 1) { f.pic = null; quickBody = true; try { drawFighter(f, now); } finally { quickBody = false; } return; }
   k = Math.min(lite ? 2 : 2.5, Math.ceil(k * 2) / 2);
+  // Coming nearer and dropping back in the race asks for a new size all the time, and a new canvas is dear: a slightly bigger one will do
+  if (map.race && f.pic && f.picK > k && f.picK <= k + 1) k = f.picK;
+  f.picK = k;
   const pw = Math.ceil(BOX.w * k), ph = Math.ceil(BOX.h * k), old = g;
-  if (!f.pic) { f.pic = blank(pw, ph); f.picAt = -9; }
+  if (!f.pic || (f.pic.layer && !g.box)) { f.pic = redrawn(pw, ph); f.picAt = -9; } // a picture the pen made cannot go on a plain canvas
   if (f.pic.width !== pw || f.pic.height !== ph) { f.pic.width = pw; f.pic.height = ph; f.picAt = -9; }
   f.picW = pw / k; f.picH = ph / k;
   // On a shared screen every view shows the same picture of them
@@ -6232,7 +6972,7 @@ let RIG = 2;
 // True while drawLit or drawRag paints a fighter for a match. There an arm or a leg is two thick lines with round ends instead of
 // one tapered shape. Timed on a laptop's graphics chip, six fighters in view: a filled curved shape costs three times a thick
 // line and ten times a circle, a stroked curved outline five times, and cutting to a shape (clip) more than any of them. With
-// tapered shapes everywhere a frame took 3 ms longer than with the old fighter; like this it takes about the same.
+// tapered shapes everywhere one fighter took 1.9 ms to paint against 1.05 for the old fighter; like this it takes 1.2.
 // Anywhere else (menu, wardrobe, cards) one fighter is painted now and then, and gets the fine shapes.
 let quickBody = false;
 
@@ -6612,8 +7352,9 @@ function drawBody(f, now, limp) {
     const L = legs[j];
     g.save(); g.translate(L.wx, L.fy - 6 * B.boot); g.scale(fs * B.boot, B.boot); g.rotate(L.fr);
     if (f.jet && wid !== 'boot') {
-      const len = 13 + (calm ? 4 : Math.random() * 9);
-      for (const [k, col, al] of [[1.35, '#ffb3d4', 0.45], [1, '#ff8fc0', 1], [0.55, '#fff6c9', 1]]) { g.globalAlpha = al; g.fillStyle = col; g.beginPath(); g.moveTo(2 - 6 * k, 5); g.quadraticCurveTo(2, 5 + len * 1.9 * k, 2 + 6 * k, 5); g.fill(); }
+      // The boot that is pushing burns long, the tucked one only ticks over. Longer still when braking a fall or flat out.
+      const pw = ease(j ? a.lead : 1 - a.lead), len = (15 + (calm ? 3 : Math.random() * 6)) * (0.3 + 0.7 * pw) * (f.flat ? 1.35 : f.vy > 60 ? 1.1 : 1); // straight down it has to stay inside the picture of the fighter (BOX)
+      for (let i = pw > 0.6 ? 0 : 1; i < (pw > 0.6 ? 4 : 3); i++) { const [k, col, al] = FLAME[i], wd = 6 * k * (0.62 + 0.38 * pw); g.globalAlpha = al; g.fillStyle = col; g.beginPath(); g.moveTo(2 - wd, 5); g.quadraticCurveTo(2, 5 + len * 1.9 * k, 2 + wd, 5); g.fill(); }
       g.globalAlpha = 1;
     }
     if (wid === 'boot' && j) { g.scale(fs * f.wear.dir * 0.95, 0.95); g.translate(1, -7); drawGear(wn, worn, wo); } else if (leg) cached(leg.id, -15, -13, 36, 26, 4, leg.foot); else boot();
@@ -6974,7 +7715,9 @@ function cloudPic(n, tint) {
   return c;
 }
 // The cellar round the fighting cage: old bricks that slide by slower than the rest, tall windows, and in front of them the bars.
-let bricks = null;
+// Bars, bolts, windows and chains never change, so each is one small picture (z: how sharp), and only where it goes is worked out anew.
+let bricks = null, brickFill = null;
+function iron(wide) { for (const [c, k, d] of [['#1c0f26', 1, 0], ['#8d7a9c', 0.72, 0], ['#d9c9e4', 0.2, -0.16]]) { g.save(); g.translate(d * wide, d * wide); g.strokeStyle = c; g.lineWidth = wide * k; g.stroke(); g.restore(); } }
 function cellar(w, h, cam, now) {
   if (!bricks) {
     bricks = blank(320, 160);
@@ -6986,26 +7729,33 @@ function cellar(w, h, cam, now) {
       p.fillStyle = q; p.fillRect(x + 2, y + 2, 76, 36); p.fillStyle = 'rgba(255,220,240,0.16)'; p.fillRect(x + 2, y + 2, 76, 3);
     }
   }
-  const s = cam.s, t = calm ? 0 : now;
+  const s = cam.s, t = calm ? 0 : now, z = Math.ceil(Math.min((cam.b || s) * Math.min(sharp, 2), 2.2) * 4) / 4;
   g.save(); g.scale(s, s);
   const ox = -cam.x * 0.6, oy = -cam.y * 0.6, ww = w / s, hh = h / s;
-  g.translate(ox, oy); g.fillStyle = g.createPattern(bricks, 'repeat'); g.fillRect(-ox, -oy, ww, hh);
+  g.translate(ox, oy); g.fillStyle = brickFill || (brickFill = g.createPattern(bricks, 'repeat')); g.fillRect(-ox, -oy, ww, hh);
   for (let i = -1; i < 6; i++) {
     const x = 130 + i * 330;
     if (x + 60 < -ox || x - 60 > ww - ox) continue;
-    g.beginPath(); g.moveTo(x - 44, 420); g.lineTo(x - 44, 220); g.quadraticCurveTo(x - 40, 150, x, 118); g.quadraticCurveTo(x + 40, 150, x + 44, 220); g.lineTo(x + 44, 420); g.closePath(); g.fillStyle = '#1a0c26'; g.fill(); g.strokeStyle = '#a98aa8'; g.lineWidth = 8; g.stroke();
-    stamp(x + 8, 210, 34, 34, '#ffe9c0', 0.8); g.beginPath(); g.moveTo(x, 122); g.lineTo(x, 418); g.moveTo(x - 42, 270); g.lineTo(x + 42, 270); g.strokeStyle = '#8a6d90'; g.lineWidth = 5; g.stroke();
+    g.save(); g.translate(x, 0);
+    cached('window' + z, -50, 106, 100, 322, z, () => {
+      g.lineJoin = 'miter'; g.lineCap = 'butt';
+      g.beginPath(); g.moveTo(-44, 420); g.lineTo(-44, 220); g.quadraticCurveTo(-40, 150, 0, 118); g.quadraticCurveTo(40, 150, 44, 220); g.lineTo(44, 420); g.closePath(); g.fillStyle = '#1a0c26'; g.fill(); g.strokeStyle = '#a98aa8'; g.lineWidth = 8; g.stroke();
+      stamp(8, 210, 34, 34, '#ffe9c0', 0.8); g.beginPath(); g.moveTo(0, 122); g.lineTo(0, 418); g.moveTo(-42, 270); g.lineTo(42, 270); g.strokeStyle = '#8a6d90'; g.lineWidth = 5; g.stroke();
+    });
+    g.restore();
   }
   g.restore();
   // The cage itself belongs to the arena, so it moves along with it
   g.save(); g.scale(s, s); g.translate(-cam.x, -cam.y); g.lineCap = 'butt';
   const x0 = Math.max(0, Math.floor(cam.x / 84) * 84), x1 = Math.min(WW, cam.x + ww);
-  const iron = (wide) => { for (const [c, k, d] of [['#1c0f26', 1, 0], ['#8d7a9c', 0.72, 0], ['#d9c9e4', 0.2, -0.16]]) { g.save(); g.translate(d * wide, d * wide); g.strokeStyle = c; g.lineWidth = wide * k; g.stroke(); g.restore(); } };
-  for (let x = x0; x <= x1 + 1; x += 84) { g.beginPath(); g.moveTo(x, -30); g.lineTo(x, groundY(clamp(x, 0, WW)) + 20); iron(x === 0 || x >= WW ? 22 : 11); }
-  for (const y of [6, 260, 560]) { g.beginPath(); g.moveTo(0, y); g.lineTo(WW, y); iron(y < 10 ? 22 : 12); }
-  for (let x = x0; x <= x1 + 1; x += 84) for (const y of [260, 560]) heartBolt(x, y);
+  for (let x = x0; x <= x1 + 1; x += 84) {
+    const wide = x === 0 || x >= WW ? 22 : 11, long = groundY(clamp(x, 0, WW)) + 50, c = sprite('bar' + wide + '|' + GH + '|' + z, -wide, -34, wide * 2, GH + 90, z, () => { g.lineCap = 'butt'; g.beginPath(); g.moveTo(0, -30); g.lineTo(0, GH + 60); iron(wide); });
+    const high = Math.min(c.height, Math.round((long + 4) * z)); g.drawImage(c, 0, 0, c.width, high, x - wide, -34, c.width / z, high / z);
+  }
+  for (const y of [6, 260, 560]) { const wide = y < 10 ? 22 : 12; g.save(); g.translate(0, y); cached('rail' + wide + '|' + WW + '|' + z, -4, -wide, WW + 8, wide * 2, z, () => { g.lineCap = 'butt'; g.beginPath(); g.moveTo(0, 0); g.lineTo(WW, 0); iron(wide); }); g.restore(); }
+  for (let x = x0; x <= x1 + 1; x += 84) for (const y of [260, 560]) { g.save(); g.translate(x, y); cached('bolt' + z, -13, -11, 26, 22, z, () => heartBolt(0, 0)); g.restore(); }
   // Two chains hang from the lid and sway
-  for (const [x, l] of [[620, 6], [1060, 5]]) { const a = Math.sin(t / 1300 + x) * 0.06; g.save(); g.translate(x, 14); g.rotate(a); for (let k = 0; k < l; k++) { g.beginPath(); g.ellipse(0, 10 + k * 19, k % 2 ? 3 : 7, 11, 0, 0, TAU); iron(6); } g.restore(); }
+  for (const [x, l] of [[620, 6], [1060, 5]]) { g.save(); g.translate(x, 14); g.rotate(Math.sin(t / 1300 + x) * 0.06); cached('chain' + l + '|' + z, -14, -8, 28, l * 19 + 20, z, () => { for (let k = 0; k < l; k++) { g.beginPath(); g.ellipse(0, 10 + k * 19, k % 2 ? 3 : 7, 11, 0, 0, TAU); iron(6); } }); g.restore(); }
   g.restore();
 }
 function heartBolt(x, y) { heartPath(x, y, 7); g.fillStyle = '#c04a7c'; g.fill(); g.strokeStyle = '#1c0f26'; g.lineWidth = 2; g.stroke(); }
@@ -7021,7 +7771,7 @@ function candySky(w, h, cam, now, slide, home) {
   const sx = w * 0.72 - slide * 0.03 + 30, sy = h * 0.2 + rise * 0.02, r = Math.min(w, h) * 0.09, EDGE = 12;
   if (posing) skyLight(w, h, t, slide, rise, u);
   else {
-    const o = (home || skyHome).sky || ((home || skyHome).sky = { c: blank(2), key: '', x: 0, y: 0, at: 0 }), k = Math.min(0.5, 960 / w), key = map.name + Math.round(w) + 'x' + Math.round(h) + lite;
+    const o = (home || skyHome).sky || ((home || skyHome).sky = { c: redrawn(2, 2), key: '', x: 0, y: 0, at: 0 }), k = Math.min(0.5, 960 / w), key = map.name + Math.round(w) + 'x' + Math.round(h) + lite;
     if (o.key !== key || Math.abs(sx - o.x) > EDGE - 1 || Math.abs(sy - o.y) > EDGE - 1 || now < o.at || now - o.at > 140) {
       const cw = Math.ceil((w + EDGE * 2) * k), ch = Math.ceil((h + EDGE * 2) * k), old = g;
       if (o.c.width !== cw || o.c.height !== ch) { o.c.width = cw; o.c.height = ch; }
@@ -7878,8 +8628,12 @@ function drawMoving(x0, x1, now) {
   for (const l of map.lamps) {
     if (l.x < x0 - 60 || l.x > x1 + 60) continue;
     const on = Math.min(1, l.lit), w = Math.sin(t / 130 + l.x) * 1.4;
-    g.beginPath(); g.moveTo(l.x, l.y + 24); g.quadraticCurveTo(l.x - 9, l.y + 17, l.x, l.y + 9); tube(5, '#c98a4b');
-    part(l.x - 9, l.y + 7, 18, 4.6, '#e0608f', 2); part(l.x - 3.6, l.y - 8, 7.2, 16, '#fff2f8', 2); part(l.x - 3.6, l.y - 8, 7.2, 5, '#ffd9a0', 2);
+    g.save(); g.translate(l.x, l.y);
+    cached('lantern' + map.name, -16, -14, 32, 46, 4, () => {
+      g.beginPath(); g.moveTo(0, 24); g.quadraticCurveTo(-9, 17, 0, 9); tube(5, '#c98a4b');
+      part(-9, 7, 18, 4.6, '#e0608f', 2); part(-3.6, -8, 7.2, 16, '#fff2f8', 2); part(-3.6, -8, 7.2, 5, '#ffd9a0', 2);
+    });
+    g.restore();
     if (on > 0) { stamp(l.x, l.y - 14, 34 * on, 38 * on, '#ffb35c', 0.95, true); g.beginPath(); g.moveTo(l.x - 4 * on, l.y - 11); g.quadraticCurveTo(l.x - 4, l.y - 17, l.x + w, l.y - 11 - 14 * on); g.quadraticCurveTo(l.x + 4, l.y - 16, l.x + 4 * on, l.y - 11); g.closePath(); g.fillStyle = '#ffe27a'; g.fill(); }
   }
   const beat = beatNow();
@@ -8267,7 +9021,7 @@ function drawGloom(v, w, h, cam, now) {
   const f = me.dead > 0 && me.slayer && me.slayer.dead <= 0 && fighters.includes(me.slayer) ? me.slayer : me;
   const cw = Math.max(1, Math.ceil(w / 2)), ch = Math.max(1, Math.ceil(h / 2)), t = calm ? 0 : now, k = cam.s / 2, x = f.x, y = f.y - shoulder(f) - 4;
   const flick = 1 + 0.035 * Math.sin(t / 90) + 0.03 * Math.sin(t / 37 + 2);
-  if (!gloomPic) gloomPic = blank(cw, ch);
+  if (!gloomPic) gloomPic = redrawn(cw, ch);
   if (gloomPic.width !== cw || gloomPic.height !== ch) { gloomPic.width = cw; gloomPic.height = ch; }
   const old = g;
   g = gloomPic.getContext('2d');
@@ -8662,6 +9416,13 @@ function aimRace(v, f, dt) {
   c.x += (RC + (f.x - RC) * 0.86 - c.x) * k(w); c.z += (f.z - c.z) * k(w * 1.6); c.h += (Math.max(-f.y, (COURSE.gates[f.gate - 1] || { h: 0 }).h - 60) - c.h) * k(f.on ? 6 : 3);
   v.flash = Math.max(0, (v.flash || 0) - dt);
 }
+// The swirl on a sweet of any size, for things that come nearer all the time: a picture in steps of a fifth.
+function swirlAt(x, y, r) {
+  if (r < 1) return;
+  if (r > 150) { swirl(x, y, r); return; }
+  const n = Math.pow(1.2, Math.ceil(Math.log(r) / 0.18232)), z = Math.max(1, Math.ceil(dpr * 4) / 4), k = r / n, c = sprite('swirl' + n.toFixed(2) + '|' + z, -n - 1, -n - 1, n * 2 + 2, n * 2 + 2, z, () => swirl(0, 0, n));
+  g.drawImage(c, x - (n + 1) * k, y - (n + 1) * k, c.width / z * k, c.height / z * k);
+}
 function drawRace(w, h, v, now) {
   const c = (v && v.race) || { x: RC, h: 40, z: 380 + (calm ? 0 : Math.sin(now / 9000) * 260) }, F = Math.min(h * 0.98, w * 1.06), eye = c.h + 178, cz = c.z - 345, cx = c.x, hy = h * 0.31, far = lite ? 1700 : 2700;
   const sh = v && !calm && setup.shake ? shake * 0.5 * Math.sin(now / 14) : 0;
@@ -8678,7 +9439,7 @@ function drawRace(w, h, v, now) {
   // Scenery drifting past on both sides
   for (let n = Math.max(0, Math.floor(cz / 240)); n < (cz + far) / 240; n++) for (const s of [-1, 1]) {
     const r = noise1(n * 3.1 + s), z = n * 240 + r * 90, x = RC + s * (400 + r * 330), tall = 210 + noise1(n + s * 9) * 260, col = ['#ff8fc0', '#a9d8ff', '#ffe08a', '#c9a7ff', '#a5ecd7'][Math.floor(r * 5)];
-    put(z, () => { const a = at(x, eye - 560, z), b = at(x, c.h - 60 + tall * 0.7, z), fog = fogAt(z), rr = (44 + r * 30) * b[2]; g.lineCap = 'round'; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = mistOf('#ffffff', fog); g.lineWidth = 13 * b[2]; g.stroke(); disc(b[0], b[1], rr, mistOf(col, fog)); if (fog < 0.6) { g.globalAlpha = 0.6; swirl(b[0], b[1], rr * 0.86); g.globalAlpha = 1; } stamp(b[0] - rr * 0.35, b[1] - rr * 0.4, rr * 0.5, rr * 0.4, '#ffffff', 0.7); });
+    put(z, () => { const a = at(x, eye - 560, z), b = at(x, c.h - 60 + tall * 0.7, z), fog = fogAt(z), rr = (44 + r * 30) * b[2]; rod(a[0], a[1], b[0], b[1], 13 * b[2], mistOf('#ffffff', fog)); disc(b[0], b[1], rr, mistOf(col, fog)); if (fog < 0.6) { g.globalAlpha = 0.6; swirlAt(b[0], b[1], rr * 0.86); g.globalAlpha = 1; } stamp(b[0] - rr * 0.35, b[1] - rr * 0.4, rr * 0.5, rr * 0.4, '#ffffff', 0.7); });
   }
   // Floors in short tiles, far ones first
   for (const p of COURSE.floors) {
@@ -8704,8 +9465,8 @@ function drawRace(w, h, v, now) {
       }]);
     }
   }
-  const candy = (a, b, wide, col) => { g.lineCap = 'round'; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = ST.ink; g.lineWidth = wide + 3; g.stroke(); g.strokeStyle = '#ffffff'; g.lineWidth = wide; g.stroke(); g.save(); g.lineCap = 'butt'; g.setLineDash([wide * 0.7, wide * 0.7]); g.strokeStyle = col; g.stroke(); g.restore(); g.beginPath(); g.moveTo(a[0], a[1] - wide * 0.25); g.lineTo(b[0], b[1] - wide * 0.25); g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = wide * 0.18; g.stroke(); };
-  const pop = (x, y, r, col) => { dot(x, y, r, col); swirl(x, y, r * 0.86); stamp(x - r * 0.35, y - r * 0.4, r * 0.45, r * 0.35, '#ffffff', 0.85); };
+  const candy = (a, b, wide, col) => { const u = wide * 0.25; rod(a[0], a[1], b[0], b[1], wide + 3, ST.ink); rod(a[0], a[1], b[0], b[1], wide, '#ffffff'); g.save(); g.lineCap = 'butt'; g.setLineDash([wide * 0.7, wide * 0.7]); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = col; g.lineWidth = wide; g.stroke(); g.restore(); rod(a[0], a[1] - u, b[0], b[1] - u, wide * 0.18, 'rgba(255,255,255,0.55)'); g.lineCap = 'round'; };
+  const pop = (x, y, r, col) => { dot(x, y, r, col); swirlAt(x, y, r * 0.86); stamp(x - r * 0.35, y - r * 0.4, r * 0.45, r * 0.35, '#ffffff', 0.85); };
   const shade = (x, up, z, r, k) => { const q = at(x, up + 1, z); stamp(q[0], q[1], r * q[2], r * 0.34 * q[2], '#24041f', k); };
   for (const b of COURSE.bars) {
     const t = clock * b.sp + b.ph, cc = Math.cos(t), s = Math.sin(t);
@@ -8735,7 +9496,7 @@ function drawRace(w, h, v, now) {
       const q = at(f.x, -f.y, f.z), k = q[2], fl = raceFloor(f.x, f.z, -f.y + 8), mine = v && fighters[views.indexOf(v)] === f;
       if (fl) { shade(f.x, fl.h, f.z, 27, 0.75 * clamp(1 - (-f.y - fl.h) / 420, 0.3, 1)); if (mine && !f.on) { const o = at(f.x, fl.h + 1, f.z); g.beginPath(); g.ellipse(o[0], o[1], 25 * k, 9 * k, 0, 0, TAU); g.strokeStyle = '#ffffff'; g.lineWidth = 2.4; g.stroke(); } }
       g.save(); g.translate(q[0], q[1]); g.scale(k, k); g.translate(-f.x, -f.y); if (f.singe > 0.5 && f.tumble <= 0 && !calm && Math.sin(now / 40) > 0) g.globalAlpha = 0.6;
-      if (f.jet) stamp(f.x, f.y + 12, 34, 40, '#ff9cc6', 0.7, true);
+      if (f.jet) jetGlow(f, f.x, f.y);
       drawLit(f, now, Math.max(0.5, k * dpr)); g.restore();
       if (k > 0.2) label(mine ? (rules.n > 1 ? 'P' + (f.human + 1) : 'YOU') : f.name, q[0], q[1] - 82 * k, clamp(12 * k, 9, 14), 'center', rules.mode === 'team' ? (f.team ? '#2f6fd0' : '#d92c7a') : mine ? '#d92c7a' : undefined);
     });
@@ -9345,6 +10106,7 @@ function fitStage() {
   dpr = Math.max(Math.min(sharp, 0.7), sharp * QUALITY[quality].px);
   const w = Math.max(1, Math.round(W * dpr)), h = Math.max(1, Math.round(H * dpr));
   if (stage.width !== w || stage.height !== h) { stage.width = w; stage.height = h; }
+  if (main.fresh) { main.fresh(); main.base(dpr); }
   main.setTransform(dpr, 0, 0, dpr, 0, 0); redraw = true;
 }
 function setQuality(n) {
@@ -11050,7 +11812,8 @@ function ageBits(dt) {
   nums = nums.filter((n) => n.t < 0.9);
   shake = Math.max(0, shake - dt * 26);
 }
-function draw(now) {
+function draw(now) { drawAll(now); if (main.done) main.done(); }
+function drawAll(now) {
   g = main; frameNo++;
   if (mode === 'menu') {
     menuPad(now);
