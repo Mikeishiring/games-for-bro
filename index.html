@@ -1021,27 +1021,50 @@ function sample(pts, x) {
   }
   return pts[pts.length - 1][1];
 }
+// The view stands far back, so the open arenas are built this much bigger than they are written down in MAPS: a fighter is small against
+// the land, and there is room to fly. The gingerbread cage and the tunnels are not in the list. They keep their own size, view and pace.
+const ROOMY = { 'Macaron Hills': 1.3, 'Teacup Towers': 1.3, 'Moonbow Valley': 1.3, 'Biscuit Lane': 1.3 };
+// How moving feels. open: long, light arcs and boots that burn long, for the big arenas. tight: heavier and shorter, for the others.
+// pull: gravity. run: running, sliding and dashing speed. jump: how fast a jump starts. leap: jelly pads and stomp jumps. rise, thrust, brake, tank: the
+// boots (fastest climb, push beyond gravity, push out of a fall, seconds in a full tank). steer, turn, push: steering in the air (going on,
+// turning round, what the boots add to both). fall: the fastest fall.
+const FEEL = {
+  tight: { pull: 1150, run: 1, jump: 450, leap: 1, rise: 487.5, thrust: 650, brake: 2600, tank: 1.6, steer: 480, turn: 520, push: 420, fall: 950 },
+  open: { pull: 930, run: 1.25, jump: 475, leap: 1.05, rise: 560, thrust: 540, brake: 2000, tank: 1.85, steer: 420, turn: 430, push: 240, fall: 1050 },
+};
+function grown(o) {
+  if (!ROOMY[o.name]) return o;
+  const W = Math.round(o.W * ROOMY[o.name] / 16) * 16, k = W / o.W, q = (v) => (typeof v === 'number' ? Math.round(v * k) : v), all = (list) => list.map((r) => r.map(q)), m = Object.assign({}, o, { W, H: q(o.H) });
+  for (const key of ['ground', 'blocks', 'walls', 'clouds', 'pools', 'lifts', 'pads', 'turrets', 'poles', 'rings', 'pinatas', 'spots', 'lamps']) if (o[key]) m[key] = all(o[key]);
+  m.isles = o.isles.map((s) => Object.assign({}, s, { t: all(s.t), b: all(s.b) }));
+  return m;
+}
 function makeMap(o) {
+  o = grown(o);
   const W = o.W, turn = (pts) => pts.slice().reverse().map((p) => [W - p[0], p[1]]);
-  // A slide only runs one way, so it is written down in full and never mirrored.
-  const central = (pts) => !!o.slick || pts[pts.length - 1][0] === W / 2, whole = (pts) => (central(pts) && !o.slick ? pts.concat(turn(pts).slice(1)) : pts);
-  const rects = (list) => list.flatMap((r) => (o.slick || Math.abs(2 * r[0] + r[2] - W) < 2 ? [r] : [r, [W - r[0] - r[2], r[1], r[2], r[3]]])).map((r) => ({ x: r[0], y: r[1], w: r[2], h: r[3] || 0 }));
-  const dots = (list) => list.flatMap((p) => (o.slick || p[0] === W / 2 ? [p] : [p, [W - p[0], p[1], p[2]]]));
+  // A slide only runs one way, so it is written down in full and never mirrored. So is an arena whose two halves are different places (whole).
+  const full = !!o.slick || !!o.whole;
+  const central = (pts) => full || pts[pts.length - 1][0] === W / 2, whole = (pts) => (central(pts) && !full ? pts.concat(turn(pts).slice(1)) : pts);
+  const rects = (list) => list.flatMap((r) => (full || Math.abs(2 * r[0] + r[2] - W) < 2 ? [r] : [r, [W - r[0] - r[2], r[1], r[2], r[3]]])).map((r) => ({ x: r[0], y: r[1], w: r[2], h: r[3] || 0 }));
+  const dots = (list) => list.flatMap((p) => (full || p[0] === W / 2 ? [p] : [p, [W - p[0], p[1], p[2]]]));
   const m = { name: o.name, th: o.th, W, H: o.H, G: new Float32Array(W / 8 + 1), isles: [], clouds: rects(o.clouds), walls: rects(o.walls || []),
     pools: [], lifts: [], pads: [], turrets: [], spots: [], poles: [], rings: [], pinatas: [], props: [], fronts: [], nav: null,
     // slick: how fast the syrup carries everybody along. boosts, bumps and warp only exist on a slide, see "The slide".
     // beat: the thing that happens every so often. float: how heavy everybody is. lamps: candles on the wall that light up when somebody comes near.
     race: !!o.race, dig: !!o.dig, beat: o.beat || null, float: o.float || 1, lamps: (o.lamps || []).flatMap((p) => (p[0] === W / 2 ? [p] : [p, [W - p[0], p[1]]])).map((p) => ({ x: p[0], y: p[1], lit: 0 })),
+    // size: how much it was grown. feel: see FEEL. near: seen from close by, and how close (0 for the wide view).
+    size: ROOMY[o.name] || 1, feel: ROOMY[o.name] ? FEEL.open : FEEL.tight, near: o.name === 'Gingerdread Cage' ? 1.1 : o.race || o.dig ? 1 : 0,
     slick: o.slick || 0, tough: o.tough || 1, room: o.room || 'air', boosts: [], bumps: (o.bumps || []).map((b) => ({ x: b[0], y: b[1], r: b[2], at: -1e9 })), warp: o.warp || null };
   const line = whole(o.ground);
   for (let i = 0; i < m.G.length; i++) m.G[i] = sample(line, i * 8);
-  const isle = (t, b, cave, firm) => {
+  // mac: a giant macaron and not a piece of cake, and which colour it is (see macaron).
+  const isle = (t, b, cave, firm, mac) => {
     const x = t[0][0], w = t[t.length - 1][0] - x, n = Math.ceil(w / 8), st = w / n, T = [], B = [];
     for (let i = 0; i <= n; i++) { T.push(sample(t, x + i * st)); B.push(Math.max(T[i] + 2, sample(b, x + i * st))); }
     const y = Math.min(...T);
-    m.isles.push({ x, y, w, h: Math.max(...B) - y, n, st, T, B, cave: !!cave, block: false, firm: !!firm });
+    m.isles.push({ x, y, w, h: Math.max(...B) - y, n, st, T, B, cave: !!cave, block: false, firm: !!firm, mac: mac || 0 });
   };
-  for (const s of o.isles) { isle(whole(s.t), whole(s.b), s.cave, s.firm); if (!central(s.t)) isle(turn(s.t), turn(s.b), s.cave); }
+  for (const s of o.isles) { const hue = [].concat(s.mac || 0); isle(whole(s.t), whole(s.b), s.cave, s.firm, hue[0]); if (!central(s.t)) isle(turn(s.t), turn(s.b), s.cave, false, hue[hue.length - 1]); }
   for (const r of rects(o.blocks || [])) m.isles.push(Object.assign(r, { block: true, cave: false }));
   setMap(m);
   for (const p of rects(o.pools)) {
@@ -1063,14 +1086,18 @@ function makeMap(o) {
   const busy = (x, y, r) => [m.pads, m.turrets, m.spots, m.poles, m.boosts].some((l) => l.some((p) => Math.abs(p.x - x) < r && Math.abs(p.y - y) < 60)) ||
     m.lifts.some((l) => x > l.x - r && x < l.x + l.w + r) || m.pools.some((p) => x > p.x - 30 && x < p.x + p.w + 30);
   const airy = (x, y, h) => !isleAt(x, y - h) && !isleAt(x - 24, y - h * 0.6) && !isleAt(x + 24, y - h * 0.6) && !isleAt(x, y - 30);
+  // hilly: an arena of steep hills. Scenery that stands on a stick grows on its hillsides too, set a little into the slope (dip).
+  const slim = o.hilly ? o.props.filter((k) => k === 'lolly' || k === 'cane') : [];
   const plant = (x, y, tilt, i) => {
-    if (tilt < 20 && !busy(x, y, 52) && airy(x, y, 135)) m.props.push({ x, y, k: o.props[Math.floor(noise1(i * 1.7 + W) * o.props.length)], s: 0.85 + noise1(i + 5) * 0.45, i });
+    const free = !busy(x, y, 52) && airy(x, y, 135), any = (l) => l[Math.floor(noise1(i * 1.7 + W) * l.length)];
+    if (tilt < 20 && free) m.props.push({ x, y, k: any(o.props), s: 0.85 + noise1(i + 5) * 0.45, i });
+    else if (tilt < 48 && free && slim.length) m.props.push({ x, y, k: any(slim), s: 0.85 + noise1(i + 5) * 0.45, i, dip: tilt * 0.3 });
     else if (tilt < 26 && !busy(x, y, 60)) m.fronts.push({ x, y, i });
   };
   for (let i = 0; i * 145 < W - 150; i++) { const x = 60 + i * 145 + noise1(i + 3) * 80; plant(x, groundY(x), Math.abs(groundY(x - 14) - groundY(x + 14)), i); }
   for (let i = 0; i * 310 < W - 150; i++) { const x = 130 + i * 310 + noise1(i + 77) * 120, y = groundY(x); if (!busy(x, y, 60) && !isleAt(x, y - 20)) m.fronts.push({ x, y, i }); }
   m.isles.forEach((p, k) => {
-    if (p.y < 0) return; // a roof: nobody ever sees the top of it
+    if (p.y < 0 || p.mac) return; // a roof: nobody ever sees the top of it. A macaron: smooth, nothing grows on it
     const n = Math.floor(p.w / 190);
     for (let j = 0; j < n; j++) { const x = p.x + (j + 0.25 + noise1(k * 9 + j) * 0.5) * p.w / n; plant(x, topAt(p, x), Math.abs(topAt(p, x - 14) - topAt(p, x + 14)), k * 7 + j + 200); }
   });
@@ -1149,7 +1176,7 @@ function groundY0(x) {
 function slab(run) {
   const b = run[0].b, a = run[0], z = run[run.length - 1];
   if (run.length === b.secs.length) return b;
-  const m = { block: b.block, bit: b.bit, cave: b.cave, seed: b.seed, gy: b.gy, gh: b.gh, secs: run, cutL: a !== b.secs[0], cutR: z !== b.secs[b.secs.length - 1], x: a.x, w: z.x + z.w - a.x };
+  const m = { block: b.block, bit: b.bit, cave: b.cave, mac: b.mac, seed: b.seed, gy: b.gy, gh: b.gh, secs: run, cutL: a !== b.secs[0], cutR: z !== b.secs[b.secs.length - 1], x: a.x, w: z.x + z.w - a.x };
   const T = b.T.slice(a.i, z.j + 1), B = b.B.slice(a.i, z.j + 1), y = Math.min(...T);
   return Object.assign(m, { y, h: Math.max(...B) - y, n: z.j - a.i, st: b.st, T, B });
 }
@@ -1279,7 +1306,7 @@ function shards(s) {
     map.chunks.push({ s, n, k: i, x0: cuts[i], x1: cuts[i + 1], dx: 0, vx: off * rand(30, 110), y: 0, vy: 0, a: 0, spin: off * rand(0.5, 1.6), wait: Math.abs(off) * rand(0.2, 0.6), hit: new Set(), gone: false });
   }
 }
-const crumbColor = (s) => (s.kind === 'cloud' ? '#ffffff' : s.b && s.b.block ? map.th.waffle[0] : pick([map.th.cake[0], map.th.cake[1], map.th.frost]));
+const crumbColor = (s) => (s.kind === 'cloud' ? '#ffffff' : s.b && s.b.mac ? pick([macColor(s.b), '#fff6e6']) : s.b && s.b.block ? map.th.waffle[0] : pick([map.th.cake[0], map.th.cake[1], map.th.frost]));
 function crumb(s, x, y, speed, big) {
   if (bits.length < 340) bits.push({ x, y, vx: rand(-speed, speed), vy: rand(-speed, speed * 0.2), t: 0, life: rand(0.6, 1.1), size: rand(4, 9) * (big || 1), color: crumbColor(s), kind: 'crumb' });
 }
@@ -1417,36 +1444,58 @@ function freshPit(seed) {
   for (const c of [6, 18, 29]) pit.kind[(DROWS - 1) * DCOLS + c] = 5;
 }
 freshPit(1);
+// A giant macaron to stand on: two smooth shells and a band of cream. x, y: its left end and the top of its dome. hue: which colour (1 pink,
+// 2 mint, 3 lilac, 4 lemon), or two of them, one for each half of the arena, so the two sides can be told apart. half: it lies in the
+// middle of the arena, and only its left half is given. The side of a shell is a slope you can run up, except on a very tall one.
+function macaron(x, y, w, h, hue, half) {
+  const n = Math.ceil(w / 8), st = w / n, mid = y + h / 2, rim = clamp(h * 0.07, 11, 22) + 7, s = clamp(w * 0.2, 80, 140), t = [], b = [];
+  for (let i = 0; i <= (half ? n / 2 : n); i++) {
+    const d = Math.min(i, n - i) * st, k = 1 - Math.min(1, d / s), up = rim + (h / 2 - rim - 10) * (1 - k * k) + 10 * Math.sin(Math.PI * d / w);
+    const px = i === n ? x + w : i * 2 === n ? x + w / 2 : x + i * st;
+    t.push([px, mid - up]); b.push([px, mid + up]);
+  }
+  return { t, b, mac: hue };
+}
+// How an arena is laid out is in GAME.md, "How to lay out an arena": no long flat lane, four levels to stand on in every screenful,
+// a second way out of every room, and one big thing in every screenful to tell the place by.
 const MAPS = [
-  // Rolling hills, a tunnel with a cocoa pool under the middle hill, a cannon on top of it.
-  makeMap({ name: 'Macaron Hills', th: TH.hills, beat: { kind: 'wind', first: 14, every: 26, warn: 2, len: 6 }, W: 4000, H: 1700, props: ['lolly', 'stack', 'cane', 'flags', 'lolly', 'cupcake'],
-    ground: [[0, 1180], [260, 1180], [620, 1320], [900, 1360], [1250, 1210], [1500, 1230], [1750, 1480], [1850, 1480], [2000, 1560]],
+  // Not mirrored: five places in a row, each a different height and shape, so anybody can tell where they are.
+  // West wall: a shelf with the bubble lift, and a ramp down into the deepest bowl, under a leaning stack of two big macarons (mint, lemon on top).
+  // West hill: the big cake hill with a candy pole on top. A running jump off it carries through a sky ring on to the middle.
+  // Middle: one enormous pink macaron, the highest ground. The cannon stands on it and the tunnel with the cocoa runs under it.
+  // Cocoa lake: east of the tunnel a rim hides the lake behind it. A lilac macaron floats over the cocoa as the stepping stone, then a cloud, then the bank.
+  // East: a flat-topped mesa with the second pole, lower than the west hill, and behind it a small yard at the wall with a jelly pad under a zigzag
+  // ladder of three little macarons that climbs to the top of the sky. The macaron and the two hills hide each place from the next.
+  makeMap({ name: 'Macaron Hills', th: TH.hills, beat: { kind: 'wind', first: 14, every: 26, warn: 2, len: 6 }, W: 4000, H: 1700, whole: true, hilly: true, props: ['lolly', 'stack', 'cane', 'flags', 'lolly', 'cupcake'],
+    ground: [[0, 1200], [200, 1200], [640, 1480], [740, 1480], [1210, 970], [1280, 970], [1660, 1380], [1790, 1410], [2000, 1560], [2210, 1410], [2340, 1380],
+      [2470, 1220], [2760, 1600], [2980, 1600], [3330, 1100], [3560, 1100], [3760, 1330], [4000, 1330]],
     isles: [
-      { t: [[380, 930], [520, 880], [720, 880], [860, 940]], b: [[380, 955], [500, 1010], [620, 1040], [760, 1010], [860, 960]] },
-      { t: [[1130, 790], [1300, 750], [1480, 800]], b: [[1130, 810], [1300, 850], [1480, 820]] },
-      { t: [[1660, 1245], [1800, 1170], [2000, 1080]], b: [[1660, 1270], [1800, 1300], [2000, 1330]], cave: true },
-      { t: [[1740, 640], [1860, 600], [2000, 640]], b: [[1740, 660], [1880, 720], [2000, 740]] }],
-    blocks: [[0, 960, 300, 44]],
-    clouds: [[1150, 1000, 170], [600, 660, 190], [70, 740, 180], [1190, 520, 180], [1520, 960, 150], [1910, 400, 180], [1940, 1440, 120]],
-    pools: [[1850, 1505, 300]], lifts: [[985, 780, 70]], pads: [[340, 1100]], turrets: [[2000, 1000]],
-    poles: [[905, 800]], rings: [[1000, 540]], pinatas: [[2000, 240]],
-    spots: [[130, 1100, 'cake'], [2000, 560, 'gift'], [1300, 700, 'bombs'], [2000, 1400, 'gift'], [620, 840, 'cake']] }),
-  // Two hollow towers with floors, windows and roof holes, joined by a bridge over a moat.
+      macaron(350, 890, 440, 180, 2), macaron(180, 560, 424, 180, 4),
+      Object.assign(macaron(1640, 920, 720, 350, 1), { cave: true }),
+      macaron(2680, 1290, 300, 110, 3),
+      macaron(3740, 1010, 220, 100, 4), macaron(3500, 790, 220, 100, 3), macaron(3740, 570, 220, 100, 2)],
+    clouds: [[900, 690, 160], [1480, 960, 140], [1640, 560, 150], [1910, 800, 180], [1940, 1440, 120], [2380, 960, 140], [2210, 560, 150],
+      [3010, 1230, 140], [2600, 960, 150], [3040, 860, 160], [3130, 590, 150]],
+    pools: [[1850, 1505, 300], [2600, 1520, 520]], lifts: [[45, 520, 70]], pads: [[830, 1440], [3890, 1290]], turrets: [[2000, 900]],
+    poles: [[1215, 560], [3400, 680]], rings: [[1505, 719], [2760, 1120]], pinatas: [[2000, 560]],
+    spots: [[690, 1440, 'cake'], [480, 860, 'cake'], [1262, 940, 'bombs'], [2000, 780, 'gift'], [2000, 1400, 'gift'], [2830, 1260, 'cake'], [3480, 1070, 'bombs'], [3850, 540, 'cake']] }),
+  // Two hollow towers with floors, windows and roof holes, joined by a bridge over a moat. Each tower stands on a rise: the yard at the
+  // wall and the court towards the moat lie 100 lower, and a dam with a pole on it, 100 higher than the towers stand, holds the cocoa in. So nobody can shoot along the ground from wall to wall.
   makeMap({ name: 'Teacup Towers', th: TH.towers, beat: { kind: 'boil', first: 12, every: 24, warn: 2, len: 6 }, W: 3600, H: 1900, props: ['cup', 'cane', 'cupcake', 'flags', 'cup', 'stack'],
-    ground: [[0, 1640], [620, 1640], [820, 1690], [1150, 1690], [1350, 1640], [1600, 1640], [1700, 1760], [1800, 1790]],
+    ground: [[0, 1740], [310, 1740], [410, 1640], [880, 1640], [980, 1740], [1300, 1740], [1480, 1540], [1520, 1540], [1600, 1640], [1700, 1760], [1800, 1790]],
     isles: [{ t: [[1580, 870], [1690, 850], [1800, 850]], b: [[1580, 895], [1690, 980], [1800, 1010]] }],
     blocks: [[380, 1440, 250, 40], [760, 1440, 120, 40], [380, 1140, 40, 180], [840, 1140, 40, 150], [380, 1100, 130, 40], [630, 1100, 250, 40],
       [470, 770, 320, 44], [1560, 1300, 480, 44], [1120, 1180, 220, 44], [0, 1320, 200, 40], [0, 900, 180, 40]],
     walls: [[400, 1130, 460, 570]],
-    clouds: [[400, 940, 140], [760, 930, 150], [1380, 1470, 130], [215, 1120, 130], [1200, 900, 150], [1330, 640, 170], [520, 520, 200], [1710, 560, 180], [900, 1290, 130]],
-    pools: [[1600, 1692, 400]], lifts: [[255, 820, 70], [1000, 820, 70]], pads: [[1440, 1600]], turrets: [[1800, 1250]],
+    clouds: [[400, 940, 140], [760, 930, 150], [1350, 1430, 130], [215, 1120, 130], [1200, 900, 150], [1330, 640, 170], [520, 520, 200], [1710, 560, 180], [900, 1290, 130]],
+    pools: [[1600, 1692, 400]], lifts: [[240, 820, 70], [1000, 820, 70]], pads: [[1230, 1700]], turrets: [[1800, 1250]],
     poles: [[1525, 1060]], rings: [[1080, 560]], pinatas: [[1800, 330]],
     spots: [[100, 1260, 'gift'], [470, 1400, 'cake'], [720, 1060, 'bombs'], [1800, 800, 'gift']] }),
   // A deep valley: caves under both cliffs with bubble shafts, a great arch across the middle.
   makeMap({ name: 'Moonbow Valley', th: TH.valley, float: 0.8, W: 4400, H: 1920, props: ['shroom', 'crystal', 'lolly', 'crystal', 'shroom', 'cane'],
     ground: [[0, 1480], [500, 1480], [820, 1560], [1200, 1690], [1600, 1640], [1800, 1700], [2000, 1810], [2200, 1810]],
     isles: [
-      { t: [[0, 880], [420, 900]], b: [[0, 1290], [420, 1310]], cave: true },
+      { t: [[96, 880], [420, 900]], b: [[96, 1292], [420, 1310]], cave: true }, // not up against the wall: the gap is a chimney out of the cave
       { t: [[560, 920], [760, 980], [960, 1110], [1080, 1210]], b: [[560, 1310], [800, 1350], [1000, 1300], [1080, 1240]], cave: true },
       { t: [[1240, 1060], [1400, 1020], [1560, 1080]], b: [[1240, 1080], [1400, 1140], [1560, 1100]] },
       { t: [[1700, 1250], [1950, 1100], [2200, 1040]], b: [[1700, 1280], [1950, 1300], [2200, 1230]] },
@@ -1488,19 +1537,22 @@ const MAPS = [
     bumps: [[250, 820, 34], [2120, 800, 30], [3900, 1150, 30], [3620, 1800, 34], [6200, 1800, 34], [6260, 2080, 34]],
     spots: [[1000, 600, 'cake'], [1300, 650, 'gift'], [1500, 1000, 'bombs'], [900, 1300, 'cake'], [2800, 950, 'cake'], [2700, 1700, 'gift'], [4450, 1250, 'gift'], [4700, 1650, 'cake'], [4950, 2100, 'bombs']] }),
   // A street of hollow gingerbread houses round a market square. Every so often the oven under the street is lit, see "What happens in a level".
+  // The street goes down in steps towards the middle: the outer houses on a terrace (1280), the inner ones a storey lower (1420), then the sunken
+  // square (1520) with a mound 200 high in the middle of it. Each step hides whoever stands on the next one, and the mound hides one half of the street
+  // from the other, so there is no shooting along the whole street.
   makeMap({ name: 'Biscuit Lane', th: TH.lane, beat: { kind: 'oven', first: 16, every: 30, warn: 3.5, len: 6 }, W: 3800, H: 1700, props: ['lamp', 'fir', 'ginger', 'lamp', 'fir', 'cane'],
-    ground: [[0, 1380], [520, 1380], [800, 1420], [1240, 1420], [1500, 1380], [1700, 1380], [1900, 1400]],
+    ground: [[0, 1280], [810, 1280], [950, 1420], [1440, 1420], [1540, 1520], [1700, 1520], [1870, 1320], [1900, 1320]],
     isles: [
-      { t: [[200, 770], [450, 610], [700, 770]], b: [[200, 800], [450, 690], [700, 800]] },
+      { t: [[200, 670], [450, 510], [700, 670]], b: [[200, 700], [450, 590], [700, 700]] },
       { t: [[920, 1050], [1160, 900], [1400, 1050]], b: [[920, 1080], [1160, 960], [1400, 1080]] },
       { t: [[1690, 900], [1790, 850], [1900, 830]], b: [[1690, 925], [1790, 980], [1900, 1000]] }],
-    blocks: [[240, 1190, 240, 36], [580, 1190, 80, 36], [240, 940, 36, 150], [624, 940, 36, 150], [240, 904, 150, 36], [500, 904, 160, 36],
-      [960, 1230, 130, 36], [1210, 1230, 150, 36], [960, 1050, 36, 90], [1324, 1050, 36, 90], [1730, 1180, 340, 40]],
-    walls: [[258, 775, 384, 610], [978, 1040, 364, 384]],
-    clouds: [[840, 1180, 90], [720, 560, 180], [1490, 1130, 150], [1470, 740, 180], [1060, 640, 170], [1810, 540, 180], [40, 1090, 160], [30, 700, 150]],
-    pools: [], lifts: [[745, 760, 70]], pads: [[1580, 1300]], turrets: [[1900, 780]],
+    blocks: [[240, 1090, 240, 36], [580, 1090, 80, 36], [240, 840, 36, 150], [624, 840, 36, 150], [240, 804, 150, 36], [500, 804, 160, 36],
+      [960, 1230, 130, 36], [1210, 1230, 150, 36], [960, 1050, 36, 90], [1324, 1050, 36, 90], [1730, 1140, 340, 40]],
+    walls: [[258, 675, 384, 610], [978, 1040, 364, 384]],
+    clouds: [[840, 1180, 90], [720, 460, 180], [1490, 1130, 150], [1470, 740, 180], [1060, 640, 170], [1810, 540, 180], [40, 990, 160], [30, 600, 150]],
+    pools: [], lifts: [[730, 660, 70]], pads: [[1580, 1300]], turrets: [[1900, 780]],
     poles: [[1440, 900]], rings: [[1250, 480]], pinatas: [[1900, 300]],
-    spots: [[330, 1150, 'cake'], [1900, 1130, 'gift'], [1030, 1190, 'gift'], [450, 560, 'bombs'], [1680, 1340, 'cake']] }),
+    spots: [[330, 1050, 'cake'], [1900, 1130, 'gift'], [1030, 1190, 'gift'], [450, 460, 'bombs'], [1680, 1340, 'cake']] }),
   // The race: a run through a candy obstacle course, seen from behind. Its real shape is COURSE; this entry only gives it a name and a sky.
   makeMap({ name: 'Sprinkle Dash', th: TH.dash, race: true, W: 1200, H: 900, props: ['lolly'], ground: [[0, 700], [600, 700]], isles: [], clouds: [], pools: [], lifts: [], pads: [], turrets: [], poles: [], rings: [], pinatas: [], spots: [] }),
   // The dig: a deep pit made of square tiles. They are kept in pit; this entry gives it a name, a sky, a size and some scenery on top.
@@ -2814,7 +2866,7 @@ function roster() {
   return fresh;
 }
 function beginRound() {
-  shots = []; items = []; bits = []; feed = []; nums = []; jellies = [];
+  shots = []; items = []; bits = []; feed = []; nums = []; jellies = []; rags = [];
   if (map.worn) mend();
   for (const l of map.lamps) l.lit = 0;
   hushAll(); newTune(); hushHerald(); beatWas = 0; beatSay = null; thumbs();
@@ -2857,7 +2909,7 @@ function setMode(m) {
   if (m === 'pause' && !net.on) chips($('joinRow'), [[1, '1'], [2, '2'], [3, '3'], [4, '4']], rules.n, setPlayers);
   if (m === 'pause') fillPause();
   if (m === 'menu') markPurse(); else closeSlots();
-  if (m === 'menu') { breakT = 0; hushAll(true); coins = []; fighters = []; shots = []; items = []; bits = []; feed = []; nums = []; jellies = []; raceShots = []; seal = null; freshPit(1); setMap(MAPS[setup.map]); for (const t of map.turrets) t.user = null; freshToys(); hushHerald(); playTheme(); titleAt = 0; }
+  if (m === 'menu') { breakT = 0; hushAll(true); coins = []; fighters = []; shots = []; items = []; bits = []; feed = []; nums = []; jellies = []; rags = []; raceShots = []; seal = null; freshPit(1); setMap(MAPS[setup.map]); for (const t of map.turrets) t.user = null; freshToys(); hushHerald(); playTheme(); titleAt = 0; }
 }
 // The top of the pause card: where you are and how it is going, and every accessory you picked with what it does.
 function fillPause() {
@@ -3009,6 +3061,7 @@ function popFx(f, from, how) {
   const who = (o) => ({ name: o.name, img: o.skin.img, team: o.team, mine: o.human >= 0 });
   feed.unshift({ t: 0, mine: f.human >= 0 || (!!from && from.human >= 0), a: from ? who(from) : null, b: who(f), how });
   feed.length = Math.min(feed.length, 5);
+  goLimp(f, from);
   sfx.pop(f.x, f.y);
   speak(f, 'out', 0.6);
   bits.push({ x: f.x, y: f.y - 28, vx: 0, vy: 0, t: 0, life: 0.3, size: 150, color: '#ffd9ec', kind: 'glow' });
@@ -3033,7 +3086,7 @@ function popFx(f, from, how) {
   sfx.popped(from.multi);
 }
 function boomFx(x, y, rad) {
-  sfx.boom(x, y); shake = Math.max(shake, 10 * near(x, y));
+  sfx.boom(x, y); shake = Math.max(shake, 10 * near(x, y)); blowRags(x, y, rad);
   // White heart, rolling fire, a shock ring, sparks, and smoke that hangs about afterwards
   const add = (o) => bits.push(Object.assign({ x, y, vx: 0, vy: 0, t: 0 }, o));
   add({ life: 0.4, size: rad * 2.4, color: '#ffb35c', kind: 'glow' });
@@ -3046,6 +3099,119 @@ function boomFx(x, y, rad) {
   // The present was wrapped: two ribbons fly off, and a ring of icing sugar settles
   for (let i = 0; i < 4; i++) { const a = -Math.PI / 2 + (i - 1.5) * 0.55, v = rand(260, 400); add({ vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.7, 1.1), size: rand(11, 16), color: pick(['#ff5fa2', '#c9a7ff', '#ffffff']), kind: 'curl' }); }
   for (let i = 0; i < 8; i++) { const a = i * TAU / 8; add({ vx: Math.cos(a) * 210, vy: Math.sin(a) * 90, life: rand(0.4, 0.7), size: rand(8, 14), color: '#fff4fa', kind: 'dust' }); }
+}
+
+// ---------- Ragdolls ----------
+// Whoever is popped goes limp like a plush toy: a small skeleton that keeps the speed they had, takes the push of the last hit, tumbles over
+// the arena as it is at that moment and lies there for a few seconds. Every device works its own out, they change nothing in the game.
+// Points: 0 head, 1 neck, 2 hips, 3 4 near elbow and hand, 5 6 far elbow and hand, 7 8 near knee and foot, 9 10 far knee and foot,
+// 11 12 the two ends of the dropped weapon. RAG_R: how thick each is. BONES: pairs with a fixed length. APART: pairs that never get closer.
+const RAG_R = [15, 5, 7, 3.5, 4.5, 3.5, 4.5, 4, 5, 4, 5, 3, 3], RAG_LIFE = 5, RAG_STEP = 1 / 120;
+const BONES = [[0, 1, 17], [1, 2, 12], [1, 3, 10], [3, 4, 10], [1, 5, 10], [5, 6, 10], [2, 7, 10], [7, 8, 10], [2, 9, 10], [9, 10, 10]], APART = [[0, 2, 24], [0, 4, 16], [0, 6, 16], [8, 1, 15], [10, 1, 15], [8, 10, 6]];
+let rags = [], ragT = 0;
+function goLimp(f, from) {
+  if (map.race || map.dig) return;
+  const a = f.an, fc = Math.cos(f.aim) >= 0 ? 1 : -1, hip = -19 + 8 * f.low, turn = a.turn + a.spin + (a.flip > 0 ? ease(1 - a.flip) * TAU * a.flipDir : 0) + a.lean, c = Math.cos(turn), s = Math.sin(turn), w = unit(f).w;
+  const at = [[0, hip - 28], [0, hip - 12], [0, hip], [fc * 7, hip - 5], [fc * 14, hip - 9], [fc * 4, hip - 4], [fc * 12, hip - 11]];
+  for (const j of [1, 0]) { const [x, y] = footPose(f, a, j, fc), k = joint(0, hip, x, y - 5, 10, fc); at.push([k[0], k[1]], [x, y - 5]); }
+  // Which way the last hit came from. A blast has already thrown them, so it only adds spin.
+  const other = from && from !== f, blast = other && Math.hypot(f.vx, f.vy) > 700, dir = other ? Math.atan2(f.y - from.y, f.x - from.x) : -Math.PI / 2, hit = !other ? 90 : blast ? 70 : clamp(170 + unit(from).w.recoil * 1.1, 170, 430);
+  const r = { f, t: 0, fc, w, len: Math.max(18, gunLength(w)), skin: f.skin, fit: f.fit, color: f.color, p: [], shot: new Set() }, sway = rand(-60, 60);
+  at.forEach(([x, y], i) => {
+    const k = [1.3, 1.1, 0.8, 1, 1.1, 1, 1.1, 0.5, 0.3, 0.5, 0.3][i], X = f.x + x * c - (y + 27) * s, Y = f.y - 27 + x * s + (y + 27) * c;
+    r.p.push(ragPoint(X, Y, f.vx + Math.cos(dir) * hit * k + (i < 7 ? sway : -sway), f.vy + Math.sin(dir) * hit * k * 0.7 - 120 * k));
+  });
+  const x = f.x + Math.cos(f.aim) * 12, y = f.y - 28, spin = rand(-260, 260);
+  r.p.push(ragPoint(x, y, f.vx * 0.8 + rand(-60, 60), f.vy - 200 + spin), ragPoint(x + Math.cos(f.aim) * r.len, y + Math.sin(f.aim) * r.len, f.vx * 0.8, f.vy - 200 - spin));
+  rags = rags.filter((o) => o.f !== f || o.t > 1.5); rags.push(r);
+  while (rags.length > (lite ? 4 : 8)) rags.shift();
+}
+const ragPoint = (x, y, vx, vy) => ({ x, y, px: x - vx * RAG_STEP, py: y - vy * RAG_STEP });
+// Push a point: vx, vy more speed.
+const shove1 = (p, vx, vy) => { p.px -= vx * RAG_STEP; p.py -= vy * RAG_STEP; };
+// Out of whatever it is stuck in, d along the normal nx, ny. A little of the speed into the surface comes back, and it drags along the surface.
+function ragBump(p, nx, ny, d) {
+  const vx = p.x - p.px, vy = p.y - p.py, into = vx * nx + vy * ny, back = into < 0 ? -into * 0.32 : into, grip = map.slick ? 0.995 : 0.94;
+  p.x += nx * d; p.y += ny * d;
+  p.px = p.x - (vx - into * nx) * grip - nx * back; p.py = p.y - (vy - into * ny) * grip - ny * back;
+}
+function ragLand(p, r, oldY) {
+  if (p.x < r) ragBump(p, 1, 0, r - p.x); else if (p.x > WW - r) ragBump(p, -1, 0, p.x - WW + r);
+  const tilt = (fn, x) => (fn(x + 5) - fn(x - 5)) / 10, gy = groundY(p.x);
+  if (p.y > gy - r) { const s = clamp(tilt(groundY, p.x), -2, 2), q = Math.hypot(1, s); ragBump(p, s / q, -1 / q, (p.y - gy + r) / q); }
+  for (const m of islesNear(p.x)) {
+    if (p.x < m.x - r || p.x > m.x + m.w + r) continue;
+    const c = clamp(p.x, m.x, m.x + m.w), t = topAt(m, c), b = botAt(m, c);
+    if (p.y < t - r || p.y > b + r) continue;
+    // Out the shortest way: up, down, or past the end of it
+    const up = p.y - t + r, down = b + r - p.y, left = p.x - m.x + r, right = m.x + m.w + r - p.x, low = Math.min(up, down, left, right);
+    if (low === left) ragBump(p, -1, 0, left);
+    else if (low === right) ragBump(p, 1, 0, right);
+    else {
+      const s = m.block ? 0 : clamp(tilt((x) => (low === up ? topAt : botAt)(m, clamp(x, m.x, m.x + m.w)), c), -2, 2), q = Math.hypot(1, s);
+      if (low === up) ragBump(p, s / q, -1 / q, up / q); else ragBump(p, -s / q, 1 / q, down / q);
+    }
+  }
+  for (const c of map.clouds) if (p.x > c.x && p.x < c.x + c.w && oldY + r <= c.y + 1.5 && p.y + r > c.y) ragBump(p, 0, -1, p.y + r - c.y);
+}
+function ragStep(r) {
+  const h = RAG_STEP, G = map.feel.pull * map.float * h * h, P = r.p;
+  for (const p of P) {
+    let vx = (p.x - p.px) * 0.998, vy = (p.y - p.py) * 0.998;
+    const v = Math.hypot(vx, vy); if (v > 11) { vx *= 11 / v; vy *= 11 / v; } // no faster than a thin floor can stop
+    p.oy = p.y;
+    if (poolAt(p.x, p.y)) { vx *= 0.96; vy = vy * 0.93 - G * 1.35; } // a plush toy floats
+    p.px = p.x; p.py = p.y; p.x += vx; p.y += vy + G;
+  }
+  if (map.slick) for (const p of P) if (floorBelow(p.x, p.y) - p.y < 24) shove1(p, (map.slick * 0.8 - (p.x - p.px) / h) * 0.02, 0); // the syrup takes them along
+  const tie = (a, b, len, least) => { const p = P[a], q = P[b], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 0.01; if (least && d > len) return; const k = (d - len) / d / 2; p.x += dx * k; p.y += dy * k; q.x -= dx * k; q.y -= dy * k; };
+  for (let n = 0; n < 5; n++) { for (const b of BONES) tie(b[0], b[1], b[2], false); for (const b of APART) tie(b[0], b[1], b[2], true); tie(11, 12, r.len, false); }
+  P.forEach((p, i) => ragLand(p, RAG_R[i], p.oy));
+}
+function moveRags(dt) {
+  if (!rags.length) { ragT = 0; return; }
+  for (ragT = Math.min(ragT + dt, 0.05); ragT >= RAG_STEP; ragT -= RAG_STEP) for (const r of rags) ragStep(r);
+  for (const r of rags) {
+    const was = r.t; r.t += dt;
+    const [head, , hips] = r.p;
+    // Shots jolt them, and people running through push them along
+    for (const s of shots) if (!s.gone && !r.shot.has(s) && r.shot.size < 40) for (const i of [0, 1, 2]) {
+      const p = r.p[i]; if (Math.abs(s.x - p.x) > 26 || Math.abs(s.y - p.y) > 20) continue;
+      r.shot.add(s); shove1(p, s.vx * 0.16, s.vy * 0.16 - 60); puff(p.x, p.y, '#ffffff', 120, 7, 'dot'); break;
+    }
+    for (const o of fighters) if (o.dead <= 0 && Math.abs(o.vx) > 150 && Math.abs(o.x - hips.x) < 24 && hips.y > o.y - 46 && hips.y < o.y + 8) for (const p of [hips, head]) shove1(p, (o.vx * 0.7 - (p.x - p.px) / RAG_STEP) * 0.2, -14);
+    if (was < RAG_LIFE - 0.25 && r.t >= RAG_LIFE - 0.25) for (let i = 0; i < 9; i++) puff(hips.x + rand(-14, 14), hips.y - rand(0, 18), pick(['#ff8fc0', '#ffffff', r.color]), 130, 9, i % 2 ? 'heart' : 'dot');
+  }
+  rags = rags.filter((r) => r.t < RAG_LIFE);
+}
+// A blast throws everybody who is lying about, once more and higher.
+function blowRags(x, y, rad) {
+  for (const r of rags) for (const p of r.p) {
+    const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy) || 1, k = 1 - d / (rad * 1.5);
+    if (k > 0) shove1(p, dx / d * 760 * k, dy / d * 620 * k - 330 * k);
+  }
+}
+// The art of a limp fighter: everything is drawn from the points alone, so it can wear any body.
+function drawRag(r) {
+  const P = r.p, fit = r.fit, team = rules.mode === 'team', cloth = team || !fit.c ? r.color : PAINTS[fit.c], O2 = OUTFITS[fit.b], leg = PARTS[fit.a.find((k) => PARTS[k].slot === 'legs')], left = clamp((RAG_LIFE - r.t) / 0.25, 0, 1);
+  const ang = (a, b) => Math.atan2(P[b].y - P[a].y, P[b].x - P[a].x), look = { c: cloth, trim: team ? r.color : HOT, fc: r.fc, a: r.f.an, wide: 14, hem: 6, sw: clamp((P[2].px - P[2].x) * 1.6, -5, 5) };
+  const bone = (a, k, b, w, color) => {
+    for (const [wide, c] of [[1.2, ST.ink], [-2.2, color]]) { g.strokeStyle = c; g.lineWidth = w + wide; g.beginPath(); g.moveTo(P[a].x, P[a].y); g.quadraticCurveTo((P[a].x + P[k].x * 3) / 4, (P[a].y + P[k].y * 3) / 4, P[k].x, P[k].y); g.lineTo(P[b].x, P[b].y); g.stroke(); }
+  };
+  const limbs = (j) => {
+    const k = 7 + j * 2; bone(2, k, k + 1, 7.5, leg ? leg.leg : O2.legs[1 - j] === 'c' ? cloth : O2.legs[1 - j]);
+    g.save(); g.translate(P[k + 1].x, P[k + 1].y); g.rotate(ang(k, k + 1) - Math.PI / 2); g.scale(r.fc, 1); if (leg) cached(leg.id, -15, -13, 36, 26, 4, leg.foot); else boot(); g.restore();
+  };
+  const arm = (j, color) => { bone(1, 3 + j * 2, 4 + j * 2, 7.5, color); dot(P[4 + j * 2].x, P[4 + j * 2].y, 4, '#ffffff'); };
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.globalAlpha = left;
+  g.save(); g.translate(P[11].x, P[11].y); g.rotate(ang(11, 12)); g.scale(1, r.fc); drawGun(r.w); g.restore();
+  arm(1, mix(cloth, INK, 0.18)); limbs(1); limbs(0);
+  g.save(); g.translate(P[2].x, P[2].y); g.rotate(ang(2, 1) + Math.PI / 2);
+  for (const k of fit.a) if (PARTS[k].at === 'back') { g.save(); PARTS[k].draw(look); g.restore(); }
+  g.save(); O2.draw(look); g.restore(); g.restore();
+  arm(0, cloth);
+  g.save(); g.translate(P[0].x, P[0].y); g.rotate(ang(1, 0) + Math.PI / 2); g.scale(HEAD, HEAD); g.drawImage(r.skin.img, -20, -20, 40, 40); HATS[fit.h].draw(look); g.restore();
+  g.restore();
 }
 
 // ---------- Hurting, popping, exploding ----------
@@ -3259,7 +3425,7 @@ function shoot(f, w, more) {
   for (const back of has(f, 'cape') ? [0, Math.PI] : [0]) for (let i = 0; i < w.pellets; i++) {
     const a = f.aim + back + rand(-wide, wide), v = w.speed * (w.pellets > 1 || w.kind === 'flame' ? rand(0.85, 1.1) : 1);
     shots.push({ x: cx + Math.cos(a) * 8, y: cy + Math.sin(a) * 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w, kind: w.kind, from: f, dmg: w.dmg * (back ? 0.6 : 1) * (more || 1),
-      grav: w.grav, boom: w.boom, life: w.life, t: 0, r: SHOT_SIZE[w.kind] || 2, how: w.name, gone: false, a, hit: [], hops: 0, roll: Math.random() * 4 });
+      grav: w.grav, boom: w.boom, life: w.life * (w.pellets > 1 || w.kind === 'flame' ? map.size : 1), t: 0, r: SHOT_SIZE[w.kind] || 2, how: w.name, gone: false, a, hit: [], hops: 0, roll: Math.random() * 4 });
   }
   f.bloom = Math.min(1, f.bloom + w.bloom); f.hotT = 0.2;
   f.kick = Math.min(8, 2 + w.recoil * 0.035); f.flashV = Math.random();
@@ -3386,6 +3552,13 @@ function beatNow() {
 }
 const beatIs = (kind) => !!map.beat && map.beat.kind === kind && beatNow() === 2;
 const windDir = () => (Math.floor((clock - map.beat.first) / map.beat.every) % 2 ? -1 : 1);
+// How hard the breeze blows and which way, for the things that show it: 0 still, up to 1 or -1. It picks up during the warning and dies down after.
+function breezeNow() {
+  const b = map.beat;
+  if (!b || b.kind !== 'wind' || clock < b.first || breakT > 0) return 0;
+  const u = (clock - b.first) % b.every, end = b.warn + b.len;
+  return windDir() * (u < b.warn ? 0.6 * ease(u / b.warn) : u < end ? 1 : Math.max(0, 1 - (u - end) / 1.5));
+}
 function moveLevel(dt) {
   const now = beatNow();
   if (beatSay) { beatSay.t -= dt; if (beatSay.t <= 0) beatSay = null; }
@@ -3393,10 +3566,10 @@ function moveLevel(dt) {
     beatWas = now;
     if (now) { const b = BEATS[map.beat.kind]; beatSay = { text: now === 1 ? b.warn : b.on, hot: now === 2, t: now === 1 ? map.beat.warn : 2.4 }; if (now === 1) sfx[b.sound](); }
   }
-  if (beatIs('wind') && !lite) {
-    // Petals and sugar carried along, only where somebody can see them
-    const d = windDir();
-    for (const v of views) if (v.cam && Math.random() < dt * 34 && bits.length < 300) bits.push({ x: v.cam.x + rand(-200, v.w / v.cam.s + 200), y: v.cam.y + rand(0, v.h / v.cam.s), vx: d * rand(420, 700), vy: rand(-40, 60), t: 0, life: rand(0.8, 1.5), size: rand(5, 9), color: pick(['#ffb3d4', '#ffffff', '#ffd9e8']), kind: 'petal' });
+  if (now && map.beat.kind === 'wind' && !lite) {
+    // Petals and sugar carried along, only where somebody can see them. During the warning a few drift ahead of it, so everybody sees which way it will blow.
+    const d = windDir(), k = now === 2 ? 1 : 0.3, v0 = now === 2 ? 1 : 0.55;
+    for (const v of views) if (v.cam && Math.random() < dt * 34 * k && bits.length < 300) bits.push({ x: v.cam.x + rand(-200, v.w / v.cam.s + 200), y: v.cam.y + rand(0, v.h / v.cam.s), vx: d * rand(420, 700) * v0, vy: rand(-40, 60), t: 0, life: rand(0.8, 1.5), size: rand(5, 9), color: pick(['#ffb3d4', '#ffffff', '#ffd9e8']), kind: 'petal' });
   }
   for (const l of map.lamps) {
     const near2 = fighters.some((f) => f.dead <= 0 && Math.hypot(f.x - l.x, f.y - 30 - l.y) < 125);
@@ -3474,6 +3647,7 @@ function honkFx(f) {
 // the speed until landing, and enough speed sets the fighter alight.
 // Its length (len) is set the moment the hook lands. After that it never gets longer, only shorter, by holding jump. The jet
 // boots stay off for as long as the ribbon is out.
+const hookFar = () => HOOK_RANGE * map.size; // the ribbon reaches further in a bigger arena
 const HOOK_RANGE = 640, HOOK_SPEED = 2600, BLAZE_AT = 620, TOP_SPEED = 1080, SWING_G = 760, SWING_PUSH = 820;
 const ringAt = (x, y) => map.rings.find((r) => Math.hypot(x - r.x, y - r.y) < 27) || null;
 function gripAt(x, y) {
@@ -3484,7 +3658,7 @@ function gripAt(x, y) {
 // Would a hook thrown this way find something to hold?
 function reaches(x, y, a) {
   const c = Math.cos(a) * 14, s = Math.sin(a) * 14;
-  for (let d = 14; d <= HOOK_RANGE; d += 14) {
+  for (let d = 14; d <= hookFar(); d += 14) {
     x += c; y += s;
     if (x < 0 || x > WW) return false;
     const hit = gripAt(x, y);
@@ -3528,7 +3702,7 @@ function moveHook(f, dt) {
       swing(f, h, dt); // tight at once, so the speed they came with cannot stretch it
       return;
     }
-    if (hit || d > HOOK_RANGE + 40 || h.x < 0 || h.x > WW) {
+    if (hit || d > hookFar() + 40 || h.x < 0 || h.x > WW) {
       f.hook = null; chime(f, 'empty');
       if (!f.bot) shout(f, hit ? 'No grip on the ground' : 'Nothing to grab');
       return;
@@ -4609,7 +4783,7 @@ function animate(f, dt) {
     a.wind = Math.min(1, a.wind + dt / WIND_UP);
     a.spin = 2 * TAU * ease(Math.min(1, a.wind / 0.8)) * a.spinDir;
   } else { a.wind = 0; a.spin = turnTo(0, a.spin) * (1 - k(16)); }
-  toward('curl', winding && a.wind < 0.78 ? 1 : 0, 24); toward('rush', f.fizz > 0 ? 1 : 0, 22);
+  toward('curl', winding && a.wind < 0.78 ? 1 : 0, 24); toward('rush', f.fizz > 0 || (f.flat && f.jet) ? 1 : 0, 22);
   toward('glide', !f.on && !f.jet && f.in.up && f.vy > 60 && hasPart(f, 'wings') ? 1 : 0, 10);
   // The head is on a soft spring: it stays behind when the body shoots off and nods after a landing
   { const px = clamp((f.vx - a.vxOld || 0) * -0.012, -4, 4), py = clamp((f.vy - a.vy) * -0.008, -5, 5); a.vxOld = f.vx; a.vy = f.vy;
@@ -4622,7 +4796,7 @@ function animate(f, dt) {
   a.run += ((f.on ? clamp(Math.abs(f.vx) / 200, 0, 1) : 0) - a.run) * k(14);
   a.air += ((f.on ? 0 : 1) - a.air) * k(17);
   a.jet += ((f.jet ? 1 : 0) - a.jet) * k(11);
-  toward('lean', held || f.pole ? 0 : f.fizz > 0 ? clamp(f.vx * 0.0013, -1.2, 1.2) : f.slide ? -Math.sign(f.vx) * 0.62 : a.dive > 0.3 ? clamp(f.vx * 0.0016, -0.75, 0.75) : f.on ? clamp(f.vx * 0.0009, -0.24, 0.24) + Math.sign(f.vx) * (a.sprint * 0.16 - a.skid * 0.42) : clamp(f.vx * (f.jet ? 0.0016 : 0.0009), -0.42, 0.42), 11);
+  toward('lean', held || f.pole ? 0 : f.fizz > 0 || (f.flat && f.jet) ? clamp(f.vx * 0.0016, -1.3, 1.3) : f.slide ? -Math.sign(f.vx) * 0.62 : a.dive > 0.3 ? clamp(f.vx * 0.0016, -0.75, 0.75) : f.on ? clamp(f.vx * 0.0009, -0.24, 0.24) + Math.sign(f.vx) * (a.sprint * 0.16 - a.skid * 0.42) : clamp(f.vx * (f.jet ? 0.0016 : 0.0009), -0.42, 0.42), 11);
   // Squeezed like a spring in a wind-up
   a.sqv += ((winding ? (a.wind < 0.78 ? 70 : -45) * a.wind : 0) - a.sq * 420 - a.sqv * 20) * dt; a.sq = clamp(a.sq + a.sqv * dt, -0.2, 0.26);
   a.skv += ((clamp(-f.vx * 0.02, -6, 6) - a.sk) * 170 - a.skv * 13) * dt; a.sk += a.skv * dt;
@@ -4741,6 +4915,7 @@ function updateFighter(f, dt) {
   const u = unit(f), w = u.w, duck = i.down && f.on && !f.cloud && !f.mount && !i.up;
   f.low += ((duck ? 1 : 0) - f.low) * (1 - Math.exp(-18 * dt));
 
+  const L = map.feel, pullNow = L.pull * map.float;
   const booted = has(f, 'boot'), copter = has(f, 'copter'), tub = has(f, 'tub');
   // Pressing down at speed turns into a slide: hardly any friction, a push at the start, and hills do the rest.
   const slope = f.on ? slopeAt(f) : 0, downhill = slope * Math.sign(f.vx), jetting = f.jet;
@@ -4749,14 +4924,14 @@ function updateFighter(f, dt) {
   if (f.slide) { if (!slippy || Math.abs(f.vx) < 120) f.slide = 0; }
   else if (slippy && Math.abs(f.vx) > 230) {
     f.slide = 1;
-    if (!flow && f.slideT <= 0) { hurry(f, Math.sign(f.vx) * (soles ? 230 : 150), soles ? 720 : 620); f.slideT = 0.9; f.an.sqv += 5; dust(f.x, f.y, 5, 130, 10); chime(f, 'skid'); }
+    if (!flow && f.slideT <= 0) { hurry(f, Math.sign(f.vx) * (soles ? 230 : 150) * L.run, (soles ? 720 : 620) * L.run); f.slideT = 0.9; f.an.sqv += 5; dust(f.x, f.y, 5, 130, 10); chime(f, 'skid'); }
   }
   // Flying on in one direction builds up speed as well, up to a quarter more.
   f.soar = clamp(f.soar + (jetting && Math.abs(i.mx) > 0.5 && i.mx * f.vx > 0 ? dt / 0.8 : f.on ? -dt * 4 : -dt * 0.35), 0, 1);
   if (f.on || f.hook || f.inLift) f.cuts = 0;
   // Running on without shooting builds up to a sprint, a fifth faster.
   f.dash = clamp(f.dash + (f.slide ? 0 : f.on && !duck && !i.fire && !f.mount && Math.abs(i.mx) > 0.85 && i.mx * f.vx > 0 ? dt / (soles ? 0.27 : 0.55) : f.on ? -dt * 3.5 : -dt * 0.4), 0, 1);
-  const speed = 275 * SWIFT * gait * (1 + 0.2 * f.dash) * (f.on ? 1 + clamp(downhill * 0.4, -0.1, 0.3) : 1 + 0.25 * f.soar) * (duck ? (has(f, 'shell') ? 1.5 : 0.45) : 1), want = f.mount ? 0 : clamp(i.mx, -1, 1) * speed;
+  const fast = 880 * L.run, speed = 275 * SWIFT * L.run * gait * (1 + 0.2 * f.dash) * (f.on ? 1 + clamp(downhill * 0.4, -0.1, 0.3) : 1 + 0.25 * f.soar) * (duck ? (has(f, 'shell') ? 1.5 : 0.45) : 1), want = f.mount ? 0 : clamp(i.mx, -1, 1) * speed;
   const hanging = !!f.hook && f.hook.on && !f.on, diving = f.slam > 0;
   if (!hanging && !diving && !f.pole) { // on the ribbon, swing() does the pushing
     if (flow) {
@@ -4769,19 +4944,19 @@ function updateFighter(f, dt) {
     } else if (f.slide) {
       const brake = (i.mx * f.vx < -0.2 ? 1000 : soles ? 150 : 300) * dt;
       f.vx += slope * 1700 * dt; f.vx -= clamp(f.vx, -brake, brake);
-      if (Math.abs(f.vx) > 880) f.vx = Math.sign(f.vx) * Math.max(880, Math.abs(f.vx) - 900 * dt);
+      if (Math.abs(f.vx) > fast) f.vx = Math.sign(f.vx) * Math.max(fast, Math.abs(f.vx) - 900 * dt);
     } else {
       // Speed won from a swing, a slide, a dive or a shot is kept, unless they steer against it. Turning round on the ground bites harder than starting.
       const with2 = want * f.vx > 0 && Math.abs(f.vx) > Math.abs(want), against = want * f.vx < 0;
       const keepUp = (f.fling > 0 || f.zip > 0 || f.trap > 0) && !f.on && (Math.abs(f.vx) > speed || !want) && want * f.vx >= 0;
       // On the ground speed builds up (about 0.3 seconds to a run) and turning round is a short skid. In the air there is little
       // steering, so the jump or flight you chose carries you; the jet boots push sideways and add most of what steering there is.
-      const pull = (f.on ? (f.skate > 0 && !against ? 480 : duck ? 2400 : against ? 1900 : with2 ? 420 : want ? 950 : 1500) : keepUp ? 130 : with2 ? 25 : ((against ? 520 : i.mx ? 480 : 60) + (jetting ? 420 * Math.abs(i.mx) : 0)) * (hasPart(f, 'tail') ? 1.3 : 1)) * SWIFT;
+      const pull = (f.on ? (f.skate > 0 && !against ? 480 : duck ? 2400 : against ? 1900 : with2 ? 420 : want ? 950 : 1500) : keepUp ? 130 : with2 ? 25 : ((against ? L.turn : i.mx ? L.steer : 60) + (jetting ? L.push * Math.abs(i.mx) : 0)) * (hasPart(f, 'tail') ? 1.3 : 1)) * SWIFT;
       f.vx += clamp(want - f.vx, -pull * dt, pull * dt);
     }
   }
   f.jumpT -= dt; f.jet = false;
-  const rise = 390 * SWIFT * (copter ? 0.6 : tub ? 0.75 : 1);
+  const rise = L.rise * (copter ? 0.6 : tub ? 0.75 : 1);
   // tap: jump was pressed just now, not held. The edge of a floor still counts for a tenth of a second (coy).
   const tap = i.up && !f.wasUp;
   f.wasUp = i.up;
@@ -4793,10 +4968,10 @@ function updateFighter(f, dt) {
   else if ((i.up || f.jbuf > 0) && (f.on || (tap && f.coy > 0 && f.vy >= 0 && !hanging && !diving))) {
     // A jump at speed goes higher, and one off the top of a slope higher still. Tapped right after a slam it is a stomp jump, twice as high.
     const stomp = f.stomp > 0 && tap;
-    f.vy = ((booted ? -620 : -450) - clamp((Math.abs(f.vx) - 340) * 0.25, 0, 100)) * (hasPart(f, 'bunny') ? 1.2 : 1) * (owns(f, 'laces') ? 1.1 : 1) + clamp(slope * f.vx * 0.5, -240, 0);
-    if (stomp) { f.vy = -940; f.stomp = 0; f.fuel = 1; a.flip = 1; a.flipDir = Math.sign(f.vx) || f.face; if (!f.bot) shout(f, 'Stomp jump!', 15); toolFx(f, 3, f.x, f.y); tell('d', f.nid, 3, Math.round(f.x), Math.round(f.y)); }
+    f.vy = ((booted ? -620 : -L.jump) - clamp((Math.abs(f.vx) - 340) * 0.25, 0, 100)) * (hasPart(f, 'bunny') ? 1.2 : 1) * (owns(f, 'laces') ? 1.1 : 1) + clamp(slope * f.vx * 0.5, -240, 0);
+    if (stomp) { f.vy = -940 * L.leap; f.stomp = 0; f.fuel = 1; a.flip = 1; a.flipDir = Math.sign(f.vx) || f.face; if (!f.bot) shout(f, 'Stomp jump!', 15); toolFx(f, 3, f.x, f.y); tell('d', f.nid, 3, Math.round(f.x), Math.round(f.y)); }
     f.jbuf = 0; f.hop = !stomp && !f.bot; // hop: letting go early makes it a short one
-    if (f.slide) { if (Math.abs(f.vx) < 880) f.vx = Math.sign(f.vx) * Math.min(880, Math.abs(f.vx) * 1.06); f.zip = Math.max(f.zip, 0.3); } // a hop out of a slide adds a little, so slide hops chain
+    if (f.slide) { if (Math.abs(f.vx) < fast) f.vx = Math.sign(f.vx) * Math.min(fast, Math.abs(f.vx) * 1.06); f.zip = Math.max(f.zip, 0.3); } // a hop out of a slide adds a little, so slide hops chain
     else if (tap && !stomp && !f.free && Math.abs(i.mx) > 0.5 && i.mx * Math.cos(f.aim) < -0.3) {
       // Backflip: jumping away from where you aim is a higher, longer leap
       f.vy *= 1.22; f.vx = Math.sign(i.mx) * Math.max(Math.abs(f.vx), speed * 1.2); f.zip = Math.max(f.zip, 0.45); a.flip = 1; a.flipDir = Math.sign(i.mx);
@@ -4805,7 +4980,7 @@ function updateFighter(f, dt) {
   } else if (tap && !f.on && f.wallT > 0 && !hanging && !diving && !f.mount && f.trap <= 0) {
     // Kicking off a wall
     const n = Math.min(4, f.kicks || 0); f.kicks = n + 1; // every kick in a row is a little faster and higher
-    f.vx = -f.wallD * (500 + 45 * n); f.vy = Math.min(f.vy, -540 - 20 * n); f.hop = false; f.zip = Math.max(f.zip, 0.4); f.wallT = 0; f.jumpT = 0.18; f.fuel = Math.min(1, f.fuel + 0.15); a.sqv -= 6; a.flip = 1; a.flipDir = -f.wallD;
+    f.vx = -f.wallD * (500 + 45 * n) * L.run; f.vy = Math.min(f.vy, -1.2 * L.jump - 20 * n); f.hop = false; f.zip = Math.max(f.zip, 0.4); f.wallT = 0; f.jumpT = 0.18; f.fuel = Math.min(1, f.fuel + 0.15); a.sqv -= 6; a.flip = 1; a.flipDir = -f.wallD;
     for (let n = 0; n < 5; n++) dust(f.x + f.wallD * 12, f.y - rand(4, 40), 1, 90, 10);
     chime(f, 'jump');
   } else if (tap && f.hops > 0 && !hanging && !diving && !f.mount && f.trap <= 0) {
@@ -4818,37 +4993,41 @@ function updateFighter(f, dt) {
   if (!f.on && f.wallT > 0 && !(f.vaultT > 0) && i.mx * f.wallD > 0.3 && !hanging && !diving && !f.pole && !f.mount && f.trap <= 0 && f.vy > -430) {
     const h = f.y - f.wallTop, ax = f.x + f.wallD * (HW + 6);
     if (h > 14 && h <= 66 && !solidAt(ax, f.wallTop - 8) && !solidAt(ax, f.wallTop - FH)) {
-      f.vy = Math.min(f.vy, -Math.sqrt(2 * 1150 * map.float * (h + 16)));
+      f.vy = Math.min(f.vy, -Math.sqrt(2 * pullNow * (h + 16)));
       f.vaultT = 0.45; f.vaultV = f.wallD * Math.max(240, Math.abs(f.wallV || 0) * 0.85); f.wallT = 0; f.hop = false; f.jumpT = Math.max(f.jumpT, 0.12);
       a.sqv -= 4; dust(f.x + f.wallD * 10, f.wallTop, 3, 80, 8); chime(f, 'jump');
     }
   }
   if (f.vaultT > 0) { f.vaultT -= dt; if (f.vx * f.vaultV <= 0 || Math.abs(f.vx) < Math.abs(f.vaultV)) f.vx = f.vaultV; if (f.on) f.vaultT = 0; }
   if (f.dry && (!i.up || f.fuel > 0.35)) f.dry = false;
+  f.flat = i.up && i.down && !f.on && !f.bot && !booted && !copter && !tub && !f.hook && !diving && !f.pole;
   if (i.up && !f.on && !f.hook && !diving && !f.pole && f.jumpT <= 0 && !f.dry && (f.fuel > 0 || f.rush > 0)) {
     f.jet = true;
     if (!jetting && !booted && f.vy > 380 && Math.abs(i.mx) > 0.3) {
       // Pulling out of a dive: the fall turns into speed forwards.
-      hurry(f, Math.sign(i.mx) * Math.min(340, f.vy * 0.42), 800); f.vy *= 0.5; f.zip = Math.max(f.zip, 0.7); f.an.sqv -= 4; chime(f, 'swoop');
+      hurry(f, Math.sign(i.mx) * Math.min(340, f.vy * 0.42) * L.run, 800 * L.run); f.vy *= 0.5; f.zip = Math.max(f.zip, 0.7); f.an.sqv -= 4; chime(f, 'swoop');
     }
     if (booted) {
       // One boot, one direction: very fast, nearly level, and no way up.
       f.zip = 0.4;
       f.vx += clamp(f.wear.dir * 1000 - f.vx, -5200 * dt, 5200 * dt);
-      f.vy += clamp(-70 - f.vy, -4200 * dt, 4200 * dt) - 1150 * dt;
+      f.vy += clamp(-70 - f.vy, -4200 * dt, 4200 * dt) - pullNow * dt;
+    } else if (f.flat) {
+      // Fly and down together: stretched out flat, the boots push forwards and only hold up part of the weight. Falls as it goes, so height turns into distance.
+      hurry(f, (Math.sign(i.mx) || f.face) * 900 * L.run * dt, 760 * L.run); f.vy -= pullNow * (f.vy > 0 ? 0.62 : 0.3) * dt; f.zip = Math.max(f.zip, 0.25);
     } else if (f.vy > -rise * 1.2) {
       // Thrust, not a lift: a push a bit stronger than the fall, so the climb builds up. Out of a fall it brakes harder.
-      f.vy = Math.max(-rise * 1.2, f.vy - (f.vy > 0 ? 2600 : 1150 * map.float + 650) * dt);
+      f.vy = Math.max(-rise * 1.2, f.vy - (f.vy > 0 ? L.brake : pullNow + L.thrust) * dt);
     }
-    if (f.rush <= 0 && !copter) f.fuel = Math.max(0, f.fuel - dt / ((booted ? 2.2 : 1.6) * (knows(f, 'tank') ? 1.35 : 1) * (owns(f, 'scarf') ? 1.18 : 1)));
+    if (f.rush <= 0 && !copter) f.fuel = Math.max(0, f.fuel - dt / ((booted ? 2.2 : L.tank) * (f.flat ? 0.7 : 1) * (knows(f, 'tank') ? 1.35 : 1) * (owns(f, 'scarf') ? 1.18 : 1)));
     if (f.fuel <= 0 && f.rush <= 0) { f.dry = true; chime(f, 'sputter'); }
   } else f.fuel = Math.min(1, f.fuel + dt * (f.on ? 0.9 : 0.28) * (hasPart(f, 'soda') ? 1.35 : 1));
   if (f.trap > 0) { f.vy += (-110 - f.vy) * Math.min(1, 5 * dt); f.vx *= Math.exp(-2.2 * dt); f.on = false; }
   else if (diving) dive(f, dt);
   else if (!f.pole) {
     // Holding down in the air dives: a heavier, faster fall.
-    const plunge = i.down && !f.on && !f.hook;
-    f.vy = Math.min(plunge ? 1200 : hanging || f.fling > 0 ? TOP_SPEED : 950, f.vy + (hanging ? SWING_G : plunge ? 2000 : f.fizz > 0 ? 260 : 1150 * map.float) * dt);
+    const plunge = i.down && !f.on && !f.hook && !(f.flat && f.jet);
+    f.vy = Math.min(plunge ? 1200 : hanging || f.fling > 0 ? TOP_SPEED : L.fall, f.vy + (hanging ? SWING_G : plunge ? 2000 : f.fizz > 0 ? 260 : pullNow) * dt);
     if (i.up && f.dry && !hanging && f.vy > 150 && hasPart(f, 'wings')) f.vy = Math.max(150, f.vy - 3600 * dt); // sugar wings: gliding on an empty tank
     if (f.wallT > 0 && !f.on && !plunge && !hanging && i.mx * f.wallD > 0.3 && f.vy > 150) f.vy = Math.max(150, f.vy - 5200 * dt); // leaning into a wall slides down it slowly
   }
@@ -4891,8 +5070,8 @@ function updateFighter(f, dt) {
   if (f.on && !wasOn && fall > 300 && !f.hook && !f.mount) {
     // Landing on a slope turns the fall into speed down it, and landing with down held slides on.
     const tilt = slopeAt(f);
-    if (Math.abs(tilt) > 0.1) hurry(f, tilt * fall * 0.6, 760);
-    if (i.down && Math.abs(f.vx) > 110) { hurry(f, Math.sign(f.vx) * Math.min(230, fall * 0.26), 760); f.slideT = 0; }
+    if (Math.abs(tilt) > 0.1) hurry(f, tilt * fall * 0.6, 760 * L.run);
+    if (i.down && Math.abs(f.vx) > 110) { hurry(f, Math.sign(f.vx) * Math.min(230, fall * 0.26), 760 * L.run); f.slideT = 0; }
   }
   if (f.on && !wasOn && fall > 240) {
     a.sqv += Math.min(8, fall * 0.012); a.land = Math.max(a.land, clamp(fall / 700, 0, 1)); dust(f.x, f.y, 5, 110, 9);
@@ -4901,7 +5080,7 @@ function updateFighter(f, dt) {
   }
   for (const p of map.pads) {
     if (!f.on || i.down || Math.abs(f.x - p.x) > p.w / 2 + 2 || Math.abs(f.y - p.y) > 16) continue;
-    f.vy = -1000; f.on = false; f.jumpT = 0.3; p.at = performance.now();
+    f.vy = -1000 * L.leap; f.on = false; f.jumpT = 0.3; p.at = performance.now();
     a.sqv -= 6; a.flip = 1; a.flipDir = f.vx < 0 ? -1 : 1;
     sfx.boing(f.x, f.y); dust(f.x, f.y, 5, 100, 8, '#ffd6e8'); tell('j', map.pads.indexOf(p), f.nid);
   }
@@ -5175,7 +5354,7 @@ function think(f, dt) {
     const d = Math.hypot(foe.x - f.x, foe.y - f.y), aim = leadAngle(f, foe, w, SK.lead) + b.err, off = turnTo(f.aim, aim), B = BLADES[f.blade];
     if (f.cut <= 0 && b.react <= 0 && d < B.reach + (B.dash > 700 ? 90 : 6) && Math.abs(off) < 0.6 && Math.random() < dt * (1.6 + rules.skill * 2 + (f.load > 0 ? 3 : 0))) i.melee = true;
     f.aim += clamp(off, -SK.turn * dt, SK.turn * dt);
-    i.fire = b.react <= 0 && Math.abs(off) < 0.22 && d < w.far && (!w.boom || d > w.boom);
+    i.fire = b.react <= 0 && Math.abs(off) < 0.22 && d < w.far * (w.pellets > 1 || w.kind === 'flame' ? map.size : 1) && (!w.boom || d > w.boom);
     if (f.load > 1 && f.cur < 2 && f.guns[1 - f.cur].ammo > 0 && Math.random() < dt * 2.5) i.swap = true;
     if (d > 170 && d < 430 && b.react <= 0 && f.nades > 0 && f.gad === 0 && Math.random() < dt * 0.16) i.nade = true;
     if (f.gad === 3 && f.gadT <= 0 && !f.mount && f.slam <= 0 && d > 130 && d < 420 && b.react <= 0 && Math.abs(off) < 0.3 && Math.random() < dt * 0.5) i.nade = true;
@@ -5257,8 +5436,9 @@ function steer(f, now) {
       if (v) {
         aim = Math.atan2(v.cam.y + (mouse.y - v.y) / v.cam.s - (f.y - shoulder(f)), v.cam.x + (mouse.x - v.x) / v.cam.s - f.x);
         // The view follows the crosshair in a straight line, with no dead middle: at the edge of the screen the fighter is nearly at the other edge.
-        const lean = (q) => clamp(q, -0.5, 0.5) * 0.8;
-        look = { x: lean((mouse.x - v.x) / v.w - 0.5), y: lean((mouse.y - v.y) / v.h - 0.5) };
+        // Sideways a little less: the wide view already shows that way.
+        const lean = (q, k) => clamp(q, -0.5, 0.5) * k;
+        look = { x: lean((mouse.x - v.x) / v.w - 0.5, map.near ? 0.8 : 0.6), y: lean((mouse.y - v.y) / v.h - 0.5, 0.8) };
       }
       if (mouse.fire) i.fire = true;
     }
@@ -7108,7 +7288,7 @@ const shine = (x, y, r, w2) => { g.beginPath(); g.arc(x, y, r, Math.PI * 1.05, M
 function swirl(x, y, r) { g.beginPath(); for (let a = 0; a < 12; a += 0.35) g.lineTo(x + Math.cos(a) * a * r / 13, y + Math.sin(a) * a * r / 13); g.strokeStyle = '#fff'; g.lineWidth = r * 0.15; g.stroke(); }
 function drawProp(p) {
   const C = map.th.chip, c = [C[0], C[2], C[3], C[4]], hue = (k) => c[(p.i + k) % 4];
-  g.save(); g.translate(p.x, p.y); g.scale(p.s, p.s);
+  g.save(); g.translate(p.x, p.y + (p.dip || 0)); g.scale(p.s, p.s);
   if (p.k === 'lolly') {
     g.beginPath(); g.moveTo(0, 8); g.lineTo(0, -78); tube(10, '#ffffff');
     for (const [dx, dy, r, k] of [[-24, -58, 13, 1], [0, -96, 31, 0]]) {
@@ -7313,7 +7493,39 @@ function tunnelWall(x0, x1) {
   for (const k of [0.2, 0.5, 0.8]) { g.beginPath(); for (let x = a; x < b + 30; x += 30) { const q = Math.min(x, b), t = up(q); g.lineTo(q, t + (down(q) - t) * k); } g.strokeStyle = fade(T.glow, 0.13); g.lineWidth = 34; g.stroke(); }
   g.restore();
 }
+// A giant macaron: two smooth shells with their ruffled feet, and a band of cream between them. Solid like any isle, and it cracks
+// and breaks like one, which is why it is painted from the same shape and from where the whole of it was (gy, gh).
+const MAC = ['#ff8fbe', '#8fdcc9', '#c3a0f2', '#ffd774'];
+const macColor = (m) => MAC[(m.mac - 1) % MAC.length];
+function drawMacaron(m, x0, x1) {
+  const c = macColor(m), yAt = (x) => topAt(m, x), mid = m.gy + m.gh / 2, band = clamp(m.gh * 0.07, 11, 22), q = g.createLinearGradient(0, m.gy, 0, m.gy + m.gh);
+  const xa = Math.max(m.x, Math.floor((x0 - 48) / 8) * 8), xb = Math.min(m.x + m.w, x1 + 48);
+  q.addColorStop(0, mix(c, '#ffffff', 0.22)); q.addColorStop(0.3, c); q.addColorStop(0.5, mix(c, '#2c0830', 0.06)); q.addColorStop(1, mix(c, '#2c0830', 0.34));
+  g.save(); shapePath(m, x0, x1); g.fillStyle = q; castShade(true); g.fill(); castShade(false); g.clip();
+  if (xb > xa) {
+    rub('crisp', xa, m.gy, xb, m.gy + m.gh, 0.3);
+    g.fillStyle = '#fff6e6'; g.fillRect(xa - 8, mid - band, xb - xa + 16, band * 2);
+    g.fillStyle = 'rgba(44,8,48,0.16)'; g.fillRect(xa - 8, mid - band, xb - xa + 16, band * 0.6);
+    // The ruffled feet of both shells bite into the cream
+    const r0 = band * 0.42, gap = r0 * 1.7;
+    for (const [dy, tone] of [[-band - r0 * 0.35, mix(c, '#2c0830', 0.07)], [band + r0 * 0.35, mix(c, '#2c0830', 0.24)]]) {
+      g.fillStyle = tone; g.beginPath();
+      for (let i = Math.floor((xa - 20) / gap); i * gap < xb + 20; i++) { const x = i * gap + noise1(i + m.seed * 9) * gap * 0.3, r = r0 * (0.8 + noise1(i * 3 + m.seed) * 0.5); g.moveTo(x + r, mid + dy); g.arc(x, mid + dy, r, 0, TAU); }
+      g.fill(); g.fillRect(xa - 8, mid + dy - (dy < 0 ? r0 * 1.5 : 0), xb - xa + 16, r0 * 1.5);
+    }
+  }
+  // Darker towards every edge, so it reads as one heavy, rounded lump
+  shapePath(m, x0, x1); for (const [w, a] of [[44, 0.07], [24, 0.09], [11, 0.17]]) { g.strokeStyle = 'rgba(44,8,48,' + a + ')'; g.lineWidth = w; g.stroke(); }
+  // The light on the top shell: a broad soft one and a sharp one, which is also what says "stand here"
+  if (xb > xa) for (const [dy, w, a, tone] of [[15, 12, 0.3, mix(c, '#ffffff', 0.7)], [6, 3.2, 0.95, '#ffffff']]) {
+    g.beginPath(); for (let x = xa; ; x += 8) { const u = Math.min(x, xb); g.lineTo(u, yAt(u) + dy); if (u >= xb) break; }
+    g.globalAlpha = a; g.strokeStyle = tone; g.lineWidth = w; g.stroke();
+  }
+  g.globalAlpha = 1; g.restore();
+  shapePath(m, x0, x1); g.strokeStyle = SOLID; g.lineWidth = 4; g.stroke();
+}
 function drawIsle(m, k, x0, x1, y0, y1) {
+  if (m.mac) { drawMacaron(m, x0, x1); return; }
   const T = map.th, yAt = (x) => topAt(m, x), deep = Math.max(m.gh, 60), q = g.createLinearGradient(0, m.gy, 0, m.gy + deep), xa = Math.max(m.x, Math.floor((x0 - 48) / 8) * 8), xb = Math.min(m.x + m.w, x1 + 48);
   const [c1, c2] = m.block ? T.waffle : T.cake;
   q.addColorStop(0, c1); q.addColorStop(0.55, mix(c1, c2, 0.65)); q.addColorStop(1, mix(c2, '#2c0830', 0.25));
@@ -7664,10 +7876,22 @@ function arrows(x, y0, y1, now, color) {
   }
   g.globalAlpha = 1;
 }
+// A ribbon on a candy pole, where a breeze blows: it hangs while the air is still, lifts towards where the breeze is about to blow, and streams in it.
+// lean: how far it has swung out from hanging straight down, to the right or (below 0) to the left. It swings there, it never jumps.
+const flag = { lean: 0.3, at: 0 };
+function pennant(x, y, now) {
+  const w = breezeNow(), k = Math.abs(w), to = k > 0 ? Math.sign(w) * (0.3 + 1.37 * k) : Math.sign(flag.lean) * 0.3;
+  if (now !== flag.at) { flag.lean += (to - flag.lean) * clamp((now - flag.at) / 160, 0, 1); flag.at = now; }
+  const c = Math.sin(flag.lean), s = Math.cos(flag.lean), t = calm ? 0 : now / (260 - 170 * k);
+  g.beginPath(); g.moveTo(x + c * 6, y);
+  for (let i = 1; i <= 10; i++) { const u = i / 10, wave = Math.sin(t - u * 5.2) * u * (3 + 9 * k); g.lineTo(x + c * (6 + u * 78) - s * wave, y + s * u * 78 + c * wave); }
+  tube(11, HOT);
+}
 function drawToys(x0, x1, y0, y1, now) {
   const t = calm ? 0 : now;
   for (const p of map.poles) {
     if (p.x < x0 - 60 || p.x > x1 + 60) continue;
+    if (map.beat && map.beat.kind === 'wind') pennant(p.x, p.top + 26, now);
     useful(p.x, p.top - 4, 48, 48, now); golden(p.x, p.top - 4, 12); disc(p.x - 4, p.top - 9, 2.4, '#ffffff');
     if (!fighters.some((f) => f.pole === p)) { arrows(p.x + 21, p.y - 26, p.top, now, '#ffe27a'); arrows(p.x + 21, (p.y + p.top) / 2, p.top, now + 300, '#ffe27a'); }
   }
@@ -8261,6 +8485,7 @@ function drawScene(w, h, cam, now, v) {
     for (const o of lying) under(o.x, o.y + 12, 20);
     for (const f of inView) under(f.x, f.y, 25);
     drawCoins(x0, x1, y0, y1, now);
+    for (const r of rags) if (r.p[2].x > x0 - 80 && r.p[2].x < x1 + 80 && r.p[2].y > y0 - 80 && r.p[2].y < y1 + 80) drawRag(r);
     for (const o of lying) drawItem(o, now);
     for (const f of fighters) if (f.hook && f.dead <= 0) drawHook(f, now);
     if (seal && seal.x > x0 - 60 && seal.x < x1 + 60) { under(seal.x, seal.y, 30); drawSeal(seal, now); }
@@ -9252,7 +9477,10 @@ function drawDigHud(v, f, now) {
 }
 
 // ---------- Cameras and split screen ----------
-const CAM_SIZES = [1.18, 1, 0.86]; // close, normal, wide: picked on the pause card
+// Close, normal, wide: picked on the pause card. In the open arenas about 12, 15 and 19 fighters fit on top of each other in the picture.
+// On small screens and split views nobody gets smaller than LEAST. NEAR_SIZES are for the levels seen from close by (map.near).
+const CAM_SIZES = [0.86, 0.66, 0.52], LEAST = [0.66, 0.56, 0.46], NEAR_SIZES = [1.18, 1, 0.86];
+const restSize = (v) => Math.max(0.2, map.near ? v.unit * map.near * NEAR_SIZES[setup.cam] : Math.max(LEAST[setup.cam], v.unit * CAM_SIZES[setup.cam]));
 function layout() {
   const n = mode === 'menu' && !fighters.length ? 0 : rules.n, wide = W >= H;
   let cells = [[0, 0, 1, 1]];
@@ -9260,10 +9488,10 @@ function layout() {
   if (n > 2) cells = [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]].slice(0, n);
   const old = views;
   views = cells.map((c, i) => {
-    const w = c[2] * W, h = c[3] * H, s = Math.max(0.2, Math.sqrt(w * h / 780000) * CAM_SIZES[setup.cam]), o = old[i];
-    // cam: b resting scale, z zoom, s both together. f: the followed fighter, l: the lean towards the aim, m: the lead ahead of
+    const w = c[2] * W, h = c[3] * H, unit = Math.sqrt(w * h / 780000), s = restSize({ unit }), o = old[i];
+    // unit: how big this view is. cam: b resting scale, z zoom, s both together. f: the followed fighter, l: the lean towards the aim, m: the lead ahead of
     // the movement, p: shoves from shooting, floor: how low the ground near them goes, bump: the dip of a hard landing.
-    return { x: c[0] * W, y: c[1] * H, w, h, fx: o ? o.fx : 0, fy: o ? o.fy : 0, lx: 0, ly: 0, mx: 0, my: 0, px: 0, py: 0, floor: o ? o.floor : 0, bump: 0, wasOn: true, wasVy: 0, cam: { x: o ? o.cam.x : 0, y: o ? o.cam.y : 0, s, b: s, z: 1 } };
+    return { x: c[0] * W, y: c[1] * H, w, h, unit, fx: o ? o.fx : 0, fy: o ? o.fy : 0, lx: 0, ly: 0, mx: 0, my: 0, px: 0, py: 0, floor: o ? o.floor : 0, bump: 0, wasOn: true, wasVy: 0, cam: { x: o ? o.cam.x : 0, y: o ? o.cam.y : 0, s, b: s, z: 1 } };
   });
 }
 // How many pixels the game is painted with. Huge screens are held to about five million of them (nine with the picture on Best),
@@ -9297,10 +9525,12 @@ const hold = (v, view, size) => (view >= size ? (size - view) / 2 : clamp(v, 0, 
 function aimCamera(v, dt) {
   const f = fighters[views.indexOf(v)], c = v.cam;
   if (!f) return;
+  c.b = restSize(v);
   if (map.race) { aimRace(v, f, dt); return; }
   if (map.dig) { aimDig(v, f, dt); return; }
   const k = (rate) => (dt ? 1 - Math.exp(-rate * dt) : 1), alive = f.dead <= 0;
-  const watch = !alive && f.slayer && f.slayer.dead <= 0 && fighters.includes(f.slayer) ? f.slayer : f;
+  // After a pop the view stays with your own floppy body for a moment, then glides over to whoever did it
+  const body = alive ? null : rags.find((r) => r.f === f && r.t < 1.3), watch = body ? { x: body.p[2].x, y: body.p[2].y + 19 } : !alive && f.slayer && f.slayer.dead <= 0 && fighters.includes(f.slayer) ? f.slayer : f;
   // A rival near the edge of the picture makes it open up a little, but never gives away somebody in the dark
   let crowd = 0;
   if (alive) for (const o of fighters) {
@@ -9311,15 +9541,15 @@ function aimCamera(v, dt) {
   // With a mouse the view is the crosshair's alone: one fixed size, no running ahead, no shove and no dip. So what is under the
   // crosshair stays under it. Thumbs and sticks cannot look ahead by themselves, so for them the view still does it.
   const byMouse = views.indexOf(v) === 0 && mouse.live && !touchMode && !f.free;
-  const zoom = !alive ? 1.04 : byMouse ? 1.1 - (map.slick ? 0.06 : 0) : Math.max(0.86, 1.1 - 0.15 * clamp((Math.hypot(f.vx, f.vy) - 450) / 450, 0, 1) - (unit(f).w.far > 1000 ? 0.08 : 0) - 0.06 * crowd + 0.03 * f.low - (map.slick ? 0.06 : 0));
+  const zoom = !alive || byMouse ? 1 : Math.max(0.82, 1 - 0.1 * clamp((Math.hypot(f.vx, f.vy) - 500) / 500, 0, 1) - (unit(f).w.far > 1000 ? 0.06 : 0) - 0.05 * crowd + 0.02 * f.low);
   v.flash = Math.max(0, (v.flash || 0) - dt);
   c.z += (zoom - c.z) * k(zoom < c.z ? 3 : 1.5); c.s = c.b * c.z; // opens up quickly, comes back in slowly
   const w = v.w / c.s, h = v.h / c.s;
   const lx = alive ? f.look.x * w : 0, ly = alive ? f.look.y * h : 0, mx = alive && !byMouse ? clamp(f.vx * 0.17, -w * 0.15, w * 0.15) : 0, my = alive && !byMouse ? clamp(f.vy * 0.1, -h * 0.12, h * 0.16) : 0;
-  v.lx += (lx - v.lx) * k(byMouse ? 16 : 9); v.ly += (ly - v.ly) * k(byMouse ? 16 : 9);
+  v.lx += (lx - v.lx) * k(byMouse ? 13 : 8); v.ly += (ly - v.ly) * k(byMouse ? 13 : 8);
   v.mx += (mx - v.mx) * k(3.6); v.my += (my - v.my) * k(4.5); // the lead builds up gently, so quick turns do not swing the view about
   const far2 = map.slick && Math.abs(watch.x - v.fx) > 1500; // through the portal: the view jumps along
-  const follow = far2 ? 1 : k(alive ? 18 : 4);
+  const follow = far2 ? 1 : k(alive ? 11 : body ? 8 : 4); // a little behind, so speed can be seen
   v.fx += (watch.x - v.fx) * follow; v.fy += (watch.y - 40 - v.fy) * follow;
   v.px -= v.px * k(13); v.py -= v.py * k(13);
   if (byMouse) v.px = v.py = 0;
@@ -10649,6 +10879,7 @@ function buildHelp() {
     ['Wall kick', 'Fly into a wall and press fly again to kick off it.', () => { g.fillStyle = '#d9925f'; g.fillRect(12, -22, 9, 44); g.strokeStyle = SOLID; g.lineWidth = 3; g.strokeRect(12, -22, 9, 44); g.save(); g.translate(2, 6); g.rotate(-0.9); g.scale(1.2, 1.2); boot(); g.restore(); poly([[-6, -18], [-21, -14], [-10, -4]], '#ffc21f'); }],
     ['Slide', 'Press down while running. Hills make it faster, and a jump out of it keeps the speed.', () => { g.beginPath(); g.moveTo(-22, 4); g.lineTo(22, 20); g.strokeStyle = SOLID; g.lineWidth = 4; g.stroke(); g.save(); g.translate(2, 4); g.rotate(0.35); g.scale(1.4, 1.4); boot(); g.restore(); for (const y of [-12, -5]) { g.beginPath(); g.moveTo(-22, y); g.lineTo(-10, y + 4); tube(4, '#ffffff'); } }],
     ['Dive and swoop', 'Hold down in the air to dive, then fly and steer: the fall turns into speed.', () => { g.beginPath(); g.moveTo(-18, -18); g.quadraticCurveTo(-10, 17, 14, 7); tube(6, '#7fd8ff'); poly([[12, 0], [23, 3], [15, 14]], '#7fd8ff'); }],
+    ['Flat out', 'Hold fly and down together: the boots push you forwards while you sink. It eats fuel.', () => { for (const [x, y] of [[-23, -7], [-25, 2], [-21, 11]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 15, y); tube(4, '#ffffff'); } g.save(); g.rotate(1.45); g.beginPath(); g.moveTo(0, 2); g.lineTo(0, 14); tube(9, '#ff8fc0'); dot(0, -8, 11, '#ffd23f'); g.restore(); }],
     ['Recoil', 'Heavy guns shove you the other way. Shoot the floor to jump, or behind you to speed up.', () => { g.save(); g.rotate(Math.PI / 2); g.scale(0.9, 0.9); g.translate(-10, 6); drawGun(MAINS.find((w) => w.id === 'scoop')); g.restore(); poly([[14, -20], [22, -9], [17, -9], [17, 4], [11, 4], [11, -9], [6, -9]], '#ffc21f'); }],
     ['Stamina', 'The thin curve beside you is how much flying is left. It fills up fastest on the ground.', () => { g.lineCap = 'round'; for (const [a, w, c] of [[1.44, 10, '#4a1a3c'], [1.44, 5, '#e6d2de'], [0.95, 5, '#7fd8ff']]) { g.beginPath(); g.arc(14, 0, 24, Math.PI - 0.72, Math.PI - 0.72 + a); g.strokeStyle = c; g.lineWidth = w; g.stroke(); } }],
     ['Sprint', 'Run on without shooting and you speed up.', () => { for (const [x, y] of [[-20, -9], [-24, 0], [-20, 9]]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 14, y); tube(4, '#ffffff'); } g.save(); g.translate(10, 4); g.scale(1.3, 1.3); boot(); g.restore(); }],
@@ -10700,7 +10931,7 @@ function buildWho() {
 }
 // ----- The Level page. Play and Make a room both start on what is picked here. -----
 // In the order of MAPS
-const ABOUT = ['Wide hills and a tunnel. Ride the sugar breeze', 'Rooms, roofs and a moat. The bubble lifts boil over', 'Caves and a moonlit arch, where everybody jumps higher', 'Tiny, locked and lit by candles. Wake the wall lanterns', 'One long slide through crossing tunnels', 'A gingerbread street that heats up like an oven', 'A 3D race over a candy obstacle course', 'Dig up sweeties, spend them on your spade, dig deeper'];
+const ABOUT = ['Big hills and giant macarons. Ride the sugar breeze', 'Rooms, roofs and a moat. The bubble lifts boil over', 'Caves and a moonlit arch, where everybody jumps higher', 'Tiny, locked and lit by candles. Wake the wall lanterns', 'One long slide through crossing tunnels', 'A gingerbread street that heats up like an oven', 'A 3D race over a candy obstacle course', 'Dig up sweeties, spend them on your spade, dig deeper'];
 function pickLevel(i) { setup.map = i; keep(); if (mode === 'menu') { for (const t of map.turrets) t.user = null; setMap(MAPS[i]); freshToys(); } markArenas(); markMatch(); sayLook(); }
 function buildArenas() {
   for (const i of LADDER) {
@@ -10968,7 +11199,7 @@ function ageBits(dt) {
   bits = bits.filter((b) => b.t < b.life);
   for (const p of map.pinatas) p.sway = Math.max(0, p.sway - dt * 1.6);
   wobbleSeal(dt);
-  if (map.race) { moveRaceShots(dt); raceClock(); } else if (map.dig) digLooks(dt); else { moveTools(dt); moveLevel(dt); }
+  if (map.race) { moveRaceShots(dt); raceClock(); } else if (map.dig) digLooks(dt); else { moveTools(dt); moveLevel(dt); moveRags(dt); }
   moveCoins(dt);
   runHerald(dt);
   for (const f of feed) f.t += dt;
@@ -11247,7 +11478,7 @@ function sendWorld() {
 function packFighter(f) {
   const q = Math.round, h = f.hook;
   return [f.nid, q(f.x), q(f.y), q(f.vx), q(f.vy), q(f.aim * 1000), Math.ceil(f.hp),
-    (f.on ? 1 : 0) + (f.jet ? 2 : 0) + (f.dry ? 4 : 0) + (f.blaze > 0 ? 8 : 0) + (f.cur ? 16 : 0) + (f.gad === 1 ? 32 : 0) + (f.fling > 0 ? 64 : 0) + (f.safe ? 128 : 0) + (f.slide ? 256 : 0),
+    (f.on ? 1 : 0) + (f.jet ? 2 : 0) + (f.dry ? 4 : 0) + (f.blaze > 0 ? 8 : 0) + (f.cur ? 16 : 0) + (f.gad === 1 ? 32 : 0) + (f.fling > 0 ? 64 : 0) + (f.safe ? 128 : 0) + (f.slide ? 256 : 0) + (f.flat ? 512 : 0),
     GUNS.indexOf(f.guns[0].w), GUNS.indexOf(f.guns[1].w), unit(f).ammo, q(f.load * 100), q(f.fuel * 100), f.nades, f.hearts,
     Math.ceil(f.rush * 10), Math.ceil(f.dead * 10), Math.ceil(f.shield * 10), f.score, f.falls, f.crowns,
     f.mount ? map.turrets.indexOf(f.mount) : -1, q(f.low * 10), Math.ceil(f.burn * 10), q(f.spin * 10), h ? (h.on ? 2 : 1) : 0, h ? q(h.x) : 0, h ? q(h.y) : 0,
@@ -11306,7 +11537,7 @@ function enterWorld(d) {
     for (const v of views) v.race = null;
     if (m.dig) freshPit(Number.isInteger(d.sd) ? d.sd : 1);
     thumbs(); clock = 0; loot = 0; freshCoins(); ending = -1; breakT = 0; teamScore = [0, 0];
-    shots = []; items = []; bits = []; nums = []; feed = [];
+    shots = []; items = []; bits = []; nums = []; feed = []; rags = [];
     for (const t of map.turrets) t.user = null;
     freshToys(); seal = null;
     if (Array.isArray(d.c)) for (const p of d.c.slice(0, MOST_PITS)) if (Array.isArray(p) && p.length === 4 && p.every(Number.isFinite)) carve(p[0], p[1], clamp(p[2], 8, 80), clamp(p[3], 0, 100));
@@ -11384,7 +11615,7 @@ function unpackFighter(f, a) {
   if (was && f.dead <= 0) { f.an = newAnim(); f.slayer = null; f.pains = []; f.sting = 0; f.took = []; }
   if (was || Math.hypot(f.tx - f.x, f.ty - f.y) > 240) { f.x = f.tx; f.y = f.ty; }
   if (f.human !== 0) f.aim = a[5] / 1000; // your own aim is already right here
-  f.hp = a[6]; f.on = !!(b & 1); f.jet = !!(b & 2); f.dry = !!(b & 4);
+  f.hp = a[6]; f.on = !!(b & 1); f.jet = !!(b & 2); f.dry = !!(b & 4); f.flat = !!(b & 512);
   if (f.on && air) f.an.sqv += 3;
   if ((b & 8) && f.blaze <= 0) sfx.blaze(f.x, f.y);
   f.blaze = b & 8 ? 0.3 : 0; f.gad = b & 32 ? 1 : 0; f.fling = b & 64 ? 1 : 0;

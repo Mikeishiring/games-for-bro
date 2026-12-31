@@ -40,8 +40,16 @@ Everything is in `index.html`.
   - *Parkour:* a jump pressed just before landing still comes (`jbuf`); letting go early makes a short hop (`hop`, people only); flying or falling against a ledge no higher
     than your head while pushing towards it vaults you up and over with most of your speed (`vaultT`, `wallTop`); leaning into a wall slides down it slowly; wall kicks in a
     row get faster and higher (`kicks`, up to four); a hop out of a slide adds 6% speed, so slide hops chain; jumping away from where you aim is a backflip, higher and longer.
-  - Measured in a hidden browser, not played by people yet: listen for "too floaty" or "too heavy" and tune the numbers in `pull` and the jet thrust.
+  - *Two feels (`FEEL`, `map.feel`):* `open` for the four big arenas: less gravity, a softer longer climb, weaker steering, 25% faster running, so you fly in arcs and have to plan them.
+    `tight` for the cage, the tunnels, the race and the dig: the numbers from before, because those were built around them. Tune the table, not the code.
+    Measured in `open`: run 547, jump 172 high, one tank 1755 high in 3 seconds, turning round in the air 0.68 seconds with the jets and 0.78 without (`tight`: 437, 125, 1330, 0.39, 0.65).
+  - *Flat out (`f.flat`, people only):* fly and down held together in the air. The boots push forwards up to 950 and hold up only part of the weight, for more fuel: height turns into distance.
+  - Measured in a hidden browser, not played by people yet: listen for "too floaty" or "too heavy" and tune `pull` and `thrust` in `FEEL`.
   - Not built: lying down (prone) and a dive roll.
+- **Ragdolls (`goLimp`, `ragStep`, `drawRag`):** whoever is popped goes limp like a plush toy, keeps the speed they had and takes the push of the last hit. Eleven points held together by
+  bones, plus two for the dropped weapon, bump into the arena as it is at that moment, so they roll down hills, float in cocoa, slide on syrup and fall when the floor breaks. Shots jolt them, blasts
+  throw them (`blowRags`), runners push them along. After 5 seconds they puff into hearts. Only for looks: every device works out its own and nothing is sent. At most 8, 4 on slow devices.
+  Not in the race or the dig. No blood, ever. `drawRag` draws from the points alone, so new fighter art only has to replace that one function.
 - **Momentum:** speed won from a slide, dive, swing, slash or shot is kept until you steer against it (`with2`, `keepUp` in `updateFighter`).
   - *Slide:* down while running fast. A push at the start, little friction, downhill speeds up, uphill slows. Jumping out keeps the speed.
   - *Dive and swoop:* holding down in the air falls faster; flying plus a direction out of a fast fall turns it into forward speed.
@@ -252,12 +260,14 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
 - **Help:** the yellow i. Top right in the menu; while playing in the bottom right corner with pause beside it, or next to the scoreboard on touch screens. Rest the
   mouse on it to look, click or H to keep it open. The controls come first, for one way of playing at a time, as little key caps (`BUTTONS`, `keyCaps`); accessories, the arena, tricks, treats, weapons and
   toys are folded away below (`buildHelp`). Offline the game waits while it is open. Keep it up to date with every new thing.
-- **Camera:** hugs the fighter, who stands a little below the middle. The ground is only a strip along the bottom (`strip`: 16% of the height, 25% on touch screens
+- **Camera, how far:** Normal shows about 15 fighters on top of each other in the open arenas and the tunnels, Close 12, Wide 19 (`CAM_SIZES`). It was 9. On small screens and split views nobody gets smaller than
+  `LEAST`. The cage keeps its own close view, and the race and the dig theirs (`map.near`, `NEAR_SIZES`).
+- **Camera:** follows the fighter a little behind, so speed can be seen; they stand a little below the middle. The ground is only a strip along the bottom (`strip`: 16% of the height, 25% on touch screens
   because of the thumbs), never half the screen. **With a mouse the view belongs to the crosshair** (`byMouse`): it follows it in a straight line with no dead middle (crosshair at the edge
   of the screen puts the fighter near the other edge), the size never changes, nothing runs ahead, shoves or dips, and the crosshair can pull the view down past the strip of
   ground. So what is under the crosshair stays under it. Do not add zoom or sway back for mouse players. With thumbs, a stick or automatic aim it still leans towards the stick or the auto-aimed rival, runs gently
-  ahead of movement, dips on hard landings, gets a shove from recoil, and zooms out at speed, with snipers and for a rival just out of view. Shake is a smooth
-  rumble. Close, Normal or Wide and shake on or off are on the pause card. See `aimCamera`.
+  ahead of movement, dips on hard landings, gets a shove from recoil, and zooms out at speed, with snipers and for a rival just out of view. After a pop it stays with your
+  own limp body for 1.3 seconds, then glides to whoever did it. Shake is a smooth rumble. Close, Normal or Wide and shake on or off are on the pause card. See `aimCamera`.
 
 ## Levels (arenas)
 
@@ -265,16 +275,33 @@ Order of play (`LADDER`): 1 Macaron Hills, 2 Teacup Towers, 3 Moonbow Valley, 4 
 A new one goes at the END of `MAPS` (saves and rooms name them by number) and anywhere in `LADDER`. Each level has a look and one thing of its own that it does.
 Three have a "beat" (`beat`, `beatNow`, `moveLevel`): something that happens every so often, with a warning first.
 
-Sized like a classic 2D jetpack shooter: about 3 to 4 screens wide and 2 to 3 tall (4000 x 1700, 3600 x 1900,
-4400 x 1920; only the cage is small and only the tunnels are longer), with the camera pulled back and leaning towards where you aim. All mirrored left to right, except the tunnels.
+Sized like a classic 2D jetpack shooter: about 3 screens wide and 2 to 3 tall, with the camera pulled far back and leaning towards where you aim. All mirrored left to right, except the tunnels and Macaron Hills (`whole` on an arena: written out in full, its two halves are different places).
+The four open arenas are written down small in `MAPS` (4000 x 1700, 3600 x 1900, 4400 x 1920, 3800 x 1700) and built 1.3 times as big (`ROOMY`, `grown` in `makeMap`), so distances between things grew with the view
+while fighters stayed the same. Lay them out in the small numbers: one screen is about 1370 x 770 of them. The hook and pellets reach further there by the same factor (`map.size`).
+The cage and the tunnels are built as written.
 The layouts are our own; do not copy another game's maps.
 
-- **Macaron Hills:** rolling hills, a tunnel under the middle hill, floating hills above. Cannon on the hill. A sugar breeze blows
-  through every 26 seconds and carries everybody who is in the air.
-- **Teacup Towers:** two hollow towers with floors, windows and roof holes, a bridge over a moat. Cannon on it. The bubble lifts boil over
+- **Macaron Hills:** not mirrored. Five places in a row, each a different height and shape:
+  - *West wall:* a shelf with the bubble lift, a ramp down into the deepest bowl with a jelly pad at its far end, and a leaning stack of two big
+    macarons over the ramp (mint, lemon on top). The lift goes up to the top one.
+  - *West hill:* the big cake hill with a candy pole on top. A running jump off it carries through the sky ring on to the middle.
+  - *Middle:* one enormous pink macaron, the highest ground. The cannon stands on it and the tunnel with the cocoa runs under it.
+  - *Cocoa lake:* a sharp rim east of the tunnel hides a wide lake. A lilac macaron floats over the cocoa as the stepping stone, then a cloud,
+    then the bank. The second sky ring hangs over it.
+  - *East:* a flat-topped mesa with the second pole, lower than the west hill, and behind it a small yard at the wall with a jelly pad under a
+    zigzag ladder of three little macarons that climbs to the top of the sky.
+  The macaron, the rim and the two hills hide each place from the next. A sugar breeze blows through every 26 seconds and carries everybody who
+  is in the air; in the two seconds before it the petals already drift the way it will blow and the ribbon on each candy pole lifts that way.
+  Giant macarons are solid isles with a look of their own (`mac` on an isle, built with `macaron()`, drawn by `drawMacaron` from `drawIsle`):
+  thick dark edge, they crack and break like cake, nothing grows on them. Only this arena has them.
+  The hills are steep, so lollipops and candy canes (scenery that stands on a stick) grow on the hillsides too (`hilly` on the arena).
+- **Teacup Towers:** two hollow towers with floors, windows and roof holes, each on a rise of its own with a yard at the wall and a court towards the middle.
+  A dam with a candy pole on it holds the moat in on each side, and a bridge crosses it. Cannon on the bridge. The bubble lifts boil over
   every 24 seconds and shoot people up twice as fast.
-- **Moonbow Valley:** caves under both cliffs with a shaft each, a great arch over a wide pool. Cannon on top. Lighter gravity (`float`), so everybody jumps higher and floats.
-- **Biscuit Lane:** a gingerbread street at dusk, lit by its own windows: iced houses to go into, rooftops, street lamps and icing firs. Every 30 seconds the oven
+- **Moonbow Valley:** caves under both cliffs with a shaft each and a chimney up the wall at the far end, a great arch over a wide pool. Cannon on top.
+  Lighter gravity (`float`), so everybody jumps higher and floats.
+- **Biscuit Lane:** a gingerbread street at dusk, lit by its own windows: iced houses to go into, rooftops, street lamps and icing firs. The street steps down
+  towards the middle: the outer houses on a terrace, the inner ones a storey lower, then a sunken square with a mound in the middle. Every 30 seconds the oven
   under the street heats up (3.5 seconds of warning), and for 6 seconds the street burns whoever stands on it. Get onto a roof.
 - **Gingerdread Cage:** a locked fighting cage in an old gingerbread castle cellar, tiny on purpose (1680 x 980) and dark (`dim` in `TH`). Everybody holds up a candle,
   which gives soft, warm light around them that creeps a little round corners (`CANDLE`), and has a lamp on the gun, which lights a cone where they aim. Wall
@@ -315,6 +342,18 @@ In the code only the left half of an arena is written down in `MAPS`; `makeMap` 
 
 **How to read an arena, never break this:** a thick dark edge means solid. A warm golden glow means it does something (`useful`). Pale and
 misty means scenery only (`mist`), and nothing is ever drawn in front of the fighters except the see-through cocoa.
+
+**How to lay out an arena.** The camera follows one fighter and shows about 1370 x 770 of an open arena as it is written in `MAPS` (1780 x 1000 as built), never the whole of it. The numbers below are in the written size. So think in screens:
+
+- *No long flat lane.* The ground does not run more than about one screen without a step as tall as a fighter (100 or more). Two fighters standing on
+  the ground should not have a clear shot at each other from much more than a screen and a half apart; the ground under a tower or a house, a dam or a
+  mound in the middle are good places for a step. The spot that sees furthest (a crest, a roof, the cannon) is small and open from several sides.
+- *Stack, do not spread.* Every screenful has at least four levels to stand on (ground, floors, isles, clouds), and no ceiling lower than about 140 over a floor.
+- *A second way out.* No roofed room or cave deeper than about 200 with only one opening: a gap at the wall, a hole in the roof or a lift shaft will do.
+  A small overhang with a treat under it is fine.
+- *Something to tell the place by.* In a mirrored arena both halves are the same, so every screenful needs one big thing of its own (a tower, the dam, the arch,
+  the sunken square) to show how far from the middle you are.
+- On purpose not like this: the cage (one room) and the tunnels (a slide).
 
 ## The menu
 
@@ -532,6 +571,11 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
   Later: every pop pays a lasting currency (candy coins) for a slot machine on the main menu.
 - Cool Piss Guy小便: a cartoon sitcom dad emote (built as Sofa Dad).
 - Mike (the host), built by hand: movement and camera closer to the classic 2D jetpack shooter, then improved with modern parkour. See "Momentum first" and "Camera".
+  Later: the camera much further away, like the newest games of that kind, levels to match, more physics in the movement, and ragdolls. The gingerbread cage keeps its own style.
+- Mike (the host), built by hand: rules for how an arena is laid out, for a camera that follows the fighter (see "How to lay out an arena"), and the three
+  arenas that broke them reshaped: Teacup Towers, Biscuit Lane and the cave ends of Moonbow Valley.
+- Mike (the host), built by hand: the first level rebuilt. Macaron Hills now has real macarons to stand on, hills tall enough to be cover, a line to
+  ride from the wall to the cannon, and a breeze you can see coming. Then no longer mirrored: every section is its own place.
 
 ## Ideas for later
 
