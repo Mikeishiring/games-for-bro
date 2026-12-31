@@ -10,7 +10,9 @@
   const TD = root.TD = root.TD || {};
   const M = TD.M, LAYER = TD.LAYER;
   const SHADOW_SIZE = 2048;
-  const MAX_GLOWS = 340, GLOW_SIZE = 16;
+  const MAX_GLOWS = 640, GLOW_SIZE = 16;
+  const UNIT_LAMPS = 8;               // units whose cores light up the ground round them
+  const CHARGE_BITS = 12;             // pieces in the charge ring round a unit
   const DUST = 240, RAIN = 420, SPARKS = 34; // sparks are per gate and per goal
   const UNIT_SIZE = 1.35;            // units are drawn this much bigger than their recipes say
   const CASTS = 80, CAST_SIZE = 12;  // most swapped-in models of one sort, numbers for each
@@ -26,6 +28,11 @@
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const RED = [1, 0.10, 0.06], BLUE = [0.12, 0.5, 1], AMBER = [1, 0.55, 0.2], CYAN = [0.2, 0.75, 0.9];
   const EMBER = [1, 0.34, 0.08], PAPER = [1, 0.74, 0.44], PEAR = [0.85, 0.85, 0.22];
+  const GOLD = [1, 0.62, 0.12], FROST = [0.42, 0.82, 1];
+  const DARK = { layer: LAYER.concrete, tint: TINT.ink, seed: 0.5 }, PALE = { layer: LAYER.concrete, tint: TINT.ivory, seed: 0.2 };
+  const BRASS = { tint: TINT.brass, seed: 0.4 }, COPPER = { tint: TINT.copper, seed: 0.7 };
+  // Which way a unit's shot can be told apart from everything else that happens on its tile.
+  const SHOOTS = new Set(['bolt', 'rail', 'slam', 'lob', 'pulse', 'drive']);
 
   // ---- shapes ------------------------------------------------------------
   // A vertex is: corner direction, bevel direction, normal, and a flag that asks for the
@@ -103,30 +110,114 @@
 
   // ---- built looks -------------------------------------------------------
   // add(shape, place, half size, look) puts a part on the half that aims, foot(...) on the half that
-  // does not. Local x is forwards. The plinth fills the bottom 0.09.
-  TD.assets.define('lookout', 'Lookout', (add, foot, { wind, kick }, colour, time, bob) => {
+  // does not. Local x is forwards. The plinth fills the bottom 0.09. The pose also carries the unit's
+  // level (0 to 3, see units.js) and, for a Lookout, shots so far and shots to a beam.
+  const paint = (look, more) => Object.assign({}, look, more);
+  TD.assets.define('lookout', 'Lookout', (add, foot, { wind, kick, level = 0, shots = 0, every = 5 }, colour, time, bob) => {
     // A rail launcher on a crossed foot. The barrel draws in, then slams back past the body.
-    const back = -0.05 * wind - 0.13 * kick, body = back * 0.35 - 0.03;
+    const back = -0.05 * wind - 0.13 * kick, body = back * 0.35 - 0.03, long = level === 2 ? 0.26 : 0.2;
     for (const t of [-1, 1]) foot('block', 0, 0.115, 0, 0.22, 0.026, 0.05, { bevel: 0.012, seed: 0.5, turn: t * Math.PI / 4 });
-    foot('drum', 0, 0.24, 0, 0.09, 0.13, 0.09, { bevel: 0.015, layer: LAYER.concrete, tint: TINT.ink });
-    add('block', body, 0.46, 0, 0.17, 0.1, 0.135, { bevel: 0.035, layer: LAYER.concrete, seed: 0.2, tint: TINT.ivory });
-    add('block', body - 0.19, 0.45, 0, 0.055, 0.08, 0.105, { bevel: 0.015, layer: LAYER.concrete, tint: TINT.ink });
-    for (const t of [-1, 1]) add('block', 0.3 + back, 0.47, t * 0.07, 0.2, 0.034, 0.026, { bevel: 0.009, layer: LAYER.concrete, seed: 0.6, tint: TINT.ink });
-    add('block', 0.27 + back, 0.47, 0, 0.15, 0.014, 0.026, { glow: colour, power: 2.2 + 2 * wind });
-    add('gem', body, 0.645 + bob + 0.03 * wind, 0, 0.06 + 0.012 * wind, 0.09, 0.06 + 0.012 * wind, { glow: colour, power: 2.6 + 2 * wind, turn: time });
-  });
-  TD.assets.define('bulwark', 'Bulwark', (add, foot, { wind, kick }, colour, time, bob) => {
-    // A stout body behind a folded shield. It leans back and lifts, then drives the shield forwards.
-    const push = 0.14 * kick - 0.08 * wind, up = 0.03 + 0.05 * wind, body = -0.08 + push * 0.4;
-    add('block', body, 0.25 + up * 0.5, 0, 0.13, 0.18, 0.15, { bevel: 0.04, layer: LAYER.concrete, seed: 0.6, tint: TINT.ivory });
-    add('drum', body, 0.46 + up * 0.5, 0, 0.088, 0.036, 0.088, { bevel: 0.014, layer: LAYER.concrete, tint: TINT.ink });
-    add('block', 0.2 + push, 0.31 + up, 0, 0.034, 0.24, 0.17, { bevel: 0.014, layer: LAYER.concrete, seed: 0.8, tint: TINT.ivory });
-    for (const t of [-1, 1]) {
-      add('block', 0.145 + push, 0.29 + up, t * 0.24, 0.028, 0.2, 0.1, { bevel: 0.012, layer: LAYER.concrete, seed: 0.3, turn: t * 0.55, tint: TINT.ink });
+    foot('drum', 0, 0.24, 0, 0.09, 0.13, 0.09, paint(DARK, { bevel: 0.015 }));
+    foot('drum', 0, 0.345, 0, 0.115, 0.012, 0.115, paint(BRASS, { bevel: 0.005 }));
+    add('block', body, 0.46, 0, 0.17, 0.1, 0.135, paint(PALE, { bevel: 0.035 }));
+    add('block', body, 0.44, 0, 0.12, 0.05, 0.146, paint(DARK, { bevel: 0.01 }));
+    add('block', body - 0.19, 0.45, 0, 0.055, 0.08, 0.105, paint(DARK, { bevel: 0.015 }));
+    for (const t of [-1, 0, 1]) add('block', body - 0.26, 0.45, t * 0.06, 0.02, 0.062, 0.011, COPPER); // cooling fins
+    for (const t of [-1, 1]) add('block', 0.1 + long + back, 0.47, t * 0.07, long, 0.034, 0.026, paint(DARK, { bevel: 0.009 }));
+    for (const [at, size] of [[0.17, 0.056], [0.1 + long, 0.05], [0.08 + long * 2, 0.06]]) add('block', at + back, 0.47, 0, 0.013, size, size + 0.05, paint(BRASS, { bevel: 0.005 }));
+    add('block', 0.07 + long + back, 0.47, 0, long - 0.05, 0.014, 0.026, { glow: colour, power: 2.2 + 2 * wind });
+    if (level === 3) {
+      for (const t of [-1, 1]) {
+        add('block', 0.21 + back, 0.45, t * 0.17, 0.16, 0.024, 0.024, paint(DARK, { bevel: 0.007, turn: -t * 0.16 }));
+        add('block', 0.36 + back, 0.45, t * 0.195, 0.014, 0.032, 0.032, paint(BRASS, { bevel: 0.005 }));
+      }
     }
+    // The spyglass, in three steps, and an antenna.
+    add('block', body + 0.01, 0.588, -0.075, 0.08, 0.026, 0.026, paint(DARK, { bevel: 0.008 }));
+    add('block', body + 0.105, 0.588, -0.075, 0.02, 0.034, 0.034, paint(BRASS, { bevel: 0.008 }));
+    add('block', body + 0.129, 0.588, -0.075, 0.005, 0.022, 0.022, { glow: CYAN, power: 1.3 });
+    add('block', body - 0.18, 0.66, 0.085, 0.0055, 0.14, 0.0055, DARK);
+    add('gem', body - 0.18, 0.81, 0.085, 0.017, 0.022, 0.017, { glow: colour, power: 2 });
+    foot('block', -0.1, 0.27, 0.075, 0.011, 0.1, 0.011, paint(COPPER, { turn: 0.4 }));
+    // One pip per shot. When all are lit, the next one is the beam.
+    const lit = shots >= every - 1 ? every : shots;
+    for (let i = 0; i < every; i++) {
+      add('block', body - 0.12 + i * 0.24 / (every - 1), 0.572, 0.07, 0.016, 0.014, 0.026, i < lit ? { glow: lit === every ? GOLD : colour, power: 3 } : DARK);
+    }
+    add('gem', body, 0.7 + bob + 0.03 * wind, 0, 0.055 + 0.012 * wind, 0.085, 0.055 + 0.012 * wind, { glow: colour, power: 2.6 + 2 * wind, turn: time });
+  });
+  TD.assets.define('bulwark', 'Bulwark', (add, foot, { wind, kick, level = 0 }, colour, time, bob) => {
+    // A stout body behind a folded shield. It leans back and lifts, then drives the shield forwards.
+    const push = 0.14 * kick - 0.08 * wind, up = 0.03 + 0.05 * wind, body = -0.08 + push * 0.4, wing = level === 2 ? 0.14 : 0.1;
+    add('block', body, 0.25 + up * 0.5, 0, 0.13, 0.18, 0.15, paint(PALE, { bevel: 0.04, seed: 0.6 }));
+    add('block', body - 0.12, 0.27 + up * 0.5, 0, 0.035, 0.12, 0.1, paint(DARK, { bevel: 0.012 }));
+    for (const t of [-1, 1]) {
+      add('block', body, 0.4 + up * 0.5, t * 0.15, 0.08, 0.035, 0.05, paint(DARK, { bevel: 0.014 })); // shoulders
+      foot('block', -0.05, 0.12, t * 0.11, 0.1, 0.035, 0.045, paint(DARK, { bevel: 0.012 }));
+    }
+    add('drum', body, 0.46 + up * 0.5, 0, 0.088, 0.036, 0.088, paint(DARK, { bevel: 0.014 }));
+    add('drum', body, 0.502 + up * 0.5, 0, 0.06, 0.009, 0.06, paint(BRASS, { bevel: 0.004 }));
+    add('block', 0.2 + push, 0.31 + up, 0, 0.034, 0.24, 0.17, paint(PALE, { bevel: 0.014, seed: 0.8 }));
+    for (const y of [0.13, 0.5]) add('block', 0.215 + push, y + up, 0, 0.034, 0.018, 0.178, paint(BRASS, { bevel: 0.006 })); // ribs
+    for (const y of [0.22, 0.42]) for (const t of [-1, 1]) add('gem', 0.238 + push, y + up, t * 0.13, 0.016, 0.018, 0.018, BRASS);
+    for (const t of [-1, 1]) {
+      add('block', 0.145 + push, 0.29 + up, t * (0.14 + wing), 0.028, 0.2, wing, paint(DARK, { bevel: 0.012, seed: 0.3, turn: t * 0.55 }));
+      add('block', 0.16 + push, 0.29 + up, t * (0.14 + wing), 0.028, 0.016, wing + 0.004, paint(COPPER, { bevel: 0.005, turn: t * 0.55 }));
+    }
+    if (level === 2) for (const t of [-1, 0, 1]) add('block', 0.2 + push, 0.57 + up, t * 0.11, 0.03, 0.035, 0.035, paint(PALE, { bevel: 0.01 })); // battlements
+    if (level === 3) for (const t of [-1, 1]) add('gem', 0.27 + push, 0.2 + up, t * 0.09, 0.11, 0.05, 0.05, BRASS); // ram's horns
     add('block', 0.238 + push, 0.33 + up, 0, 0.007, 0.15, 0.02, { glow: colour, power: 2.2 + 2 * wind });
     add('block', 0.238 + push, 0.39 + up, 0, 0.007, 0.018, 0.1, { glow: colour, power: 2.2 + 2 * wind });
-    add('gem', body, 0.61 + bob + up, 0, 0.06, 0.09, 0.06, { glow: colour, power: 2.6 + 2 * wind, turn: time });
+    add('block', body - 0.13, 0.55 + up, 0.09, 0.0055, 0.13, 0.0055, DARK);
+    add('gem', body, 0.63 + bob + up, 0, 0.06, 0.09, 0.06, { glow: colour, power: 2.6 + 2 * wind, turn: time });
+  });
+  TD.assets.define('mortar', 'Kiln Mortar', (add, foot, { wind, kick, level = 0 }, colour, time, bob) => {
+    // A brick oven with a fat clay barrel leaning out of it. It swells, then sits down hard.
+    const sink = 0.02 * wind - 0.07 * kick, brick = { layer: LAYER.brick, seed: 0.3 };
+    foot('drum', 0, 0.15, 0, 0.21, 0.065, 0.21, paint(brick, { bevel: 0.02 }));
+    foot('drum', 0, 0.215, 0, 0.215, 0.012, 0.215, paint(BRASS, { bevel: 0.005 }));
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; foot('block', Math.cos(a) * 0.2, 0.13, -Math.sin(a) * 0.2, 0.03, 0.055, 0.035, paint(DARK, { bevel: 0.01, turn: a })); }
+    add('block', -0.2, 0.15, 0, 0.02, 0.04, 0.05, { glow: EMBER, power: 1.8 + 1.5 * wind }); // the fire door
+    const rings = level === 3 ? 6 : 5;
+    for (let i = 0; i < rings; i++) {
+      const wide = 0.15 - i * 0.008 + (i === rings - 1 ? 0.022 : 0) + 0.008 * wind;
+      add('drum', -0.04 + i * 0.034, 0.26 + i * 0.062 + sink, 0, wide, 0.038, wide, i === rings - 1 ? paint(BRASS, { bevel: 0.012 }) : i === 2 ? paint(DARK, { bevel: 0.01 }) : paint(PALE, { bevel: 0.012 }));
+    }
+    const top = [-0.04 + (rings - 1) * 0.034, 0.26 + (rings - 1) * 0.062 + sink + 0.036];
+    add('drum', top[0], top[1], 0, 0.095, 0.006, 0.095, { glow: EMBER, power: 2.2 + 2.5 * Math.max(wind, kick) });
+    for (const t of [-1, 1]) add('block', 0.02, 0.33 + sink, t * 0.165, 0.045, 0.1, 0.016, paint(DARK, { bevel: 0.008 })); // the cradle
+    add('block', -0.16, 0.36, 0.09, 0.011, 0.12, 0.011, COPPER);
+    if (level === 2) {
+      for (const t of [-1, 1]) {
+        add('drum', 0.12, 0.28, t * 0.19, 0.05, 0.06, 0.05, paint(PALE, { bevel: 0.012 }));
+        add('drum', 0.12, 0.343, t * 0.19, 0.036, 0.005, 0.036, { glow: EMBER, power: 2 });
+      }
+    }
+    add('gem', -0.17, 0.62 + bob, 0, 0.05, 0.08, 0.05, { glow: colour, power: 2.6 + 2 * wind, turn: time });
+  });
+  TD.assets.define('stargazer', 'Stargazer', (add, foot, { wind, kick, level = 0 }, colour, time, bob) => {
+    // A brass telescope on three thin legs, with a lens of frost glass that turns ahead of it.
+    const lift = 0.02 * wind + 0.03 * kick, long = level === 2 ? 1 : 0;
+    for (let i = 0; i < 3; i++) {
+      const a = i * Math.PI * 2 / 3;
+      foot('block', Math.cos(a) * 0.12, 0.2, -Math.sin(a) * 0.12, 0.014, 0.12, 0.014, paint(COPPER, { turn: a, bevel: 0.004 }));
+      foot('drum', Math.cos(a) * 0.16, 0.098, -Math.sin(a) * 0.16, 0.034, 0.012, 0.034, paint(DARK, { bevel: 0.004 }));
+    }
+    foot('drum', 0, 0.32, 0, 0.13, 0.022, 0.13, { bevel: 0.008, layer: LAYER.chart, seed: 0.3 });
+    foot('drum', 0, 0.35, 0, 0.085, 0.012, 0.085, paint(BRASS, { bevel: 0.004 }));
+    for (let i = 0; i < 4 + long; i++) {
+      const size = 0.05 + i * 0.011;
+      add('block', -0.16 + i * 0.09, 0.4 + i * 0.026 + lift, 0, 0.05, size, size, i % 2 ? paint(BRASS, { bevel: 0.014 }) : { layer: LAYER.concrete, tint: TINT.violet, bevel: 0.014, seed: 0.4 });
+    }
+    const x = 0.2 + long * 0.09, y = 0.49 + long * 0.026 + lift;
+    add('block', x - 0.02, y, 0, 0.012, 0.105, 0.105, paint(DARK, { bevel: 0.02 }));
+    add('gem', x + 0.05, y, 0, 0.035 + 0.02 * kick, 0.1, 0.1, { glow: FROST, power: 1.7 + 2 * Math.max(wind, kick) });
+    if (level === 3) for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + time * 0.8; add('gem', x + 0.05, y + Math.sin(a) * 0.17, Math.cos(a) * 0.17, 0.022, 0.034, 0.022, { layer: LAYER.glaze, tint: TINT.teal }); }
+    add('block', -0.2, 0.46, 0, 0.012, 0.03, 0.03, paint(DARK, { bevel: 0.008 }));
+    add('block', -0.06, 0.62, 0, 0.006, 0.13, 0.006, BRASS);
+    // A small orrery round the core.
+    for (let i = 0; i < 2; i++) { const a = time * (0.9 - i * 1.5) + i * 2; add('gem', -0.06 + Math.cos(a) * 0.12, 0.76 + i * 0.05, Math.sin(a) * 0.12, 0.022, 0.022, 0.022, i ? { layer: LAYER.concrete, tint: TINT.rose } : BRASS); }
+    add('gem', -0.06, 0.78 + bob, 0, 0.055, 0.085, 0.055, { glow: colour, power: 2.6 + 2 * wind, turn: time });
   });
   TD.assets.define('gate', 'Red doors', (scene, tile, x, z) => scene.addGate(tile, x, z));
   for (const [name, label] of [['kiln', 'First Kiln'], ['ear', 'The Ear'], ['tree', 'Glass Pear Tree'], ['clock', 'Sky Clock'], ['lamp', "Lamplighter's Post"], ['boat', 'Salt Boat']]) {
@@ -268,14 +359,14 @@ void main() {
       this.assetsAt = TD.assets.version;
       this.lamps = [];
       this.markers = new Map();
-      this.solid = { block: new Instances(900), drum: new Instances(160), gem: new Instances(260) };
-      this.moving = { block: new Instances(920), drum: new Instances(340), gem: new Instances(140) };
-      this.ghost = { block: new Instances(32), drum: new Instances(12), gem: new Instances(4) };
+      this.solid = { block: new Instances(1000), drum: new Instances(260), gem: new Instances(320) };
+      this.moving = { block: new Instances(3000), drum: new Instances(900), gem: new Instances(560) };
+      this.ghost = { block: new Instances(100), drum: new Instances(50), gem: new Instances(40) };
       this.glows = new Float32Array(MAX_GLOWS * GLOW_SIZE); this.glowCount = 0;
+      this.unitLamps = [];
       this.airGlows = [];
       this.sparkSpots = [];       // where sparks rise from
       this.unitViews = new Map(); // tile -> how its unit is shown right now
-      this.covers = new Map();    // tiles each unit reaches, by tile and facing
       this.since = {};            // when the hologram and the brackets last changed tile
       this.paths = board.paths();
       this.lastTime = 0;
@@ -450,6 +541,14 @@ void main() {
         drum.add(gx, 1.24, z + s * 0.34, 0.045, 0.05, 0.045, { glow: RED, power: 3 });
       }
       block.add(gx, 1.1, z, 0.12, 0.09, 0.478, { bevel: 0.025, layer: LAYER.hazard, seed: 0.1 });
+      // A keystone, bolts, and the cable that nobody remembers plugging in.
+      block.add(gx + 0.02, 1.13, z, 0.13, 0.12, 0.09, { bevel: 0.03, ...DARK });
+      block.add(gx + 0.155, 1.13, z, 0.006, 0.05, 0.04, { glow: RED, power: 3 });
+      for (const s of [-1, 1]) {
+        for (const y of [0.24, 0.9]) block.add(gx + 0.01, y, z + s * 0.4, 0.105, 0.02, 0.085, { bevel: 0.006, tint: TINT.copper });
+        block.add(gx - 0.1, 0.55, z + s * 0.3, 0.012, 0.5, 0.012, { ...DARK });
+        block.add(gx, 1.33, z + s * 0.2, 0.007, 0.14, 0.007, { ...DARK });
+      }
       this.lamps.push({ at: [x + 0.15, 0.5, z], colour: [1.7, 0.15, 0.08] });
       this.airGlows.push([gx, 0.52, z, 3, 0.33, 0.49, 0, ...RED, 0.42]);
       this.airGlows.push([x, 0.5, z, 0, 1.25, 1.25, 0, ...RED, 0.30]);
@@ -489,6 +588,15 @@ void main() {
         drum.add(x, y + 0.29, z, 0.365, 0.014, 0.365, { bevel: 0.005, tint: TINT.copper });
         block.add(x + 0.35 * out, y + 0.13, z + 0.35 * out, 0.03, 0.12, 0.12, { turn: facing, layer: brick, seed: 0.5 });
         block.add(x + 0.365 * out, y + 0.12, z + 0.365 * out, 0.025, 0.08, 0.075, { turn: facing, glow: EMBER, power: 2.8 });
+        // Iron straps down the dome, a grate over the fire, a rake left leaning.
+        for (let i = 0; i < 8; i++) {
+          const a = i * Math.PI / 4 + 0.39;
+          block.add(x + Math.cos(a) * 0.3, y + 0.4, z - Math.sin(a) * 0.3, 0.012, 0.1, 0.02, { turn: a, ...DARK });
+          gem.add(x + Math.cos(a) * 0.367, y + 0.29, z - Math.sin(a) * 0.367, 0.014, 0.018, 0.014, { tint: TINT.brass });
+        }
+        for (const s of [-1, 0, 1]) block.add(x + 0.4 * out + s * 0.03, y + 0.12, z + 0.4 * out - s * 0.03, 0.006, 0.085, 0.006, { turn: facing, ...DARK });
+        for (const h of [0.66, 0.78]) drum.add(x, y + h, z, 0.092, 0.01, 0.092, { bevel: 0.004, tint: TINT.copper });
+        block.add(x - 0.02, y + 0.2, z + 0.4, 0.008, 0.2, 0.008, { tint: TINT.copper });
         this.lamps.push({ at: [x + 0.42, y + 0.2, z + 0.42], colour: [1.5, 0.5, 0.13] });
         this.airGlows.push([x + 0.3, y + 0.14, z + 0.3, 0, 0.5, 0.5, 0, ...EMBER, 0.3]);
         this.sparkSpots.push({ at: [x, y + 0.92, z, 2], colour: [1, 0.42, 0.1] });
@@ -499,6 +607,12 @@ void main() {
         block.add(x - 0.15, y + 1.07, z - 0.24, 0.15, 0.018, 0.024, { bevel: 0.008, tint: TINT.verdigris });
         drum.add(x - 0.03, y + 1.02, z - 0.24, 0.085, 0.022, 0.085, { bevel: 0.01, tint: TINT.brass });
         gem.add(x - 0.03, y + 0.93, z - 0.24, 0.05, 0.085, 0.05, { glow: AMBER, power: 4 });
+        // The lantern's cage, its little roof, and a brace under the arm.
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) block.add(x - 0.03 + sx * 0.052, y + 0.92, z - 0.24 + sz * 0.052, 0.005, 0.09, 0.005, { ...DARK });
+        drum.add(x - 0.03, y + 0.825, z - 0.24, 0.075, 0.01, 0.075, { bevel: 0.004, tint: TINT.brass });
+        gem.add(x - 0.03, y + 1.05, z - 0.24, 0.05, 0.06, 0.05, { tint: TINT.brass });
+        for (const h of [0.3, 0.6, 0.9]) block.add(x - 0.27, y + h, z - 0.24, 0.034, 0.012, 0.034, { bevel: 0.005, tint: TINT.brass });
+        gem.add(x - 0.27, y + 1.14, z - 0.24, 0.028, 0.05, 0.028, { tint: TINT.brass });
         block.add(x + 0.06, y + 0.17, z + 0.06, 0.26, 0.022, 0.12, { turn: Math.PI / 4, layer: LAYER.mosaic, seed: 0.3 });
         for (const s of [-1, 1]) block.add(x + 0.06 + s * 0.13, y + 0.08, z + 0.06 - s * 0.13, 0.024, 0.08, 0.09, { turn: Math.PI / 4, tint: TINT.copper });
         drum.add(x + 0.14, y + 0.215, z - 0.02, 0.055, 0.025, 0.055, { bevel: 0.01, layer: LAYER.concrete, tint: TINT.cream });
@@ -513,6 +627,11 @@ void main() {
           const wide = 0.045 + 0.225 * Math.pow(i / 7, 1.7);
           block.add(x + 0.22 - i * 0.076, y + 0.52, z, 0.04, wide, wide, { bevel: Math.min(0.03, wide * 0.4), tint: i === 7 ? TINT.copper : TINT.brass, seed: i * 0.13 });
         }
+        for (const s of [-1, 1]) {
+          block.add(x + 0.04, y + 0.2, z + s * 0.1, 0.014, 0.17, 0.014, { tint: TINT.copper });
+          gem.add(x + 0.04, y + 0.38, z + s * 0.1, 0.024, 0.024, 0.024, { tint: TINT.brass });
+        }
+        block.add(x + 0.3, y + 0.33, z + 0.12, 0.009, 0.16, 0.009, { ...DARK }); // the listening tube
         drum.add(x + 0.3, y + 0.52, z, 0.045, 0.045, 0.045, { tint: TINT.copper });
         drum.add(x + 0.3, y + 0.1, z + 0.27, 0.085, 0.1, 0.085, { bevel: 0.02, layer: LAYER.concrete, tint: TINT.rose });
       } else if (tile.landmark === 'tree') {
@@ -529,6 +648,10 @@ void main() {
         // Its arms turn in animate(). This one never does: it points at the core.
         drum.add(x, y + 0.05, z, 0.35, 0.05, 0.35, { bevel: 0.015, layer: LAYER.chart, seed: 0.3 });
         drum.add(x, y + 0.12, z, 0.27, 0.025, 0.27, { bevel: 0.01, tint: TINT.brass });
+        for (let i = 0; i < 12; i++) { // the hours
+          const a = i * Math.PI / 6;
+          block.add(x + Math.cos(a) * 0.225, y + 0.15, z - Math.sin(a) * 0.225, i % 3 ? 0.014 : 0.03, 0.008, 0.007, { turn: a, ...DARK });
+        }
         drum.add(x, y + 0.4, z, 0.028, 0.28, 0.028, { bevel: 0.006, tint: TINT.brass });
         gem.add(x, y + 0.75, z, 0.08, 0.1, 0.08, { tint: TINT.brass });
         block.add(x, y + 0.36, z + 0.18, 0.011, 0.009, 0.18, { tint: TINT.copper });
@@ -548,6 +671,10 @@ void main() {
         for (const ly of [0.29, 0.71]) add(block, 0.02, ly, 0.02, 0.185, 0.011, 0.014, { tint: TINT.brass });
         add(block, -0.25, 0.32, 0, 0.008, 0.11, 0.008, { tint: TINT.copper });
         add(gem, -0.25, 0.46, 0, 0.032, 0.048, 0.032, { glow: AMBER, power: 3.4 });
+        for (const s of [-1, 1]) add(block, -0.25, 0.46, s * 0.04, 0.005, 0.055, 0.005, DARK);
+        add(gem, -0.25, 0.53, 0, 0.045, 0.028, 0.045, { tint: TINT.brass });
+        add(block, 0, 0.17, 0.115, 0.2, 0.009, 0.008, { tint: TINT.brass }); // rubbing strake
+        for (const lx of [-0.12, 0.02, 0.16]) add(drum, lx, 0.115, 0.12, 0.022, 0.022, 0.022, { bevel: 0.006, layer: LAYER.concrete, tint: TINT.cream });
         for (const [lx, lz, s] of [[0.26, 0.24, 0.1], [-0.12, 0.33, 0.08], [0.05, -0.3, 0.09]]) {
           add(gem, lx, 0.01, lz, s, s, s, { layer: LAYER.salt, seed: s * 7 });
         }
@@ -605,7 +732,7 @@ void main() {
       const gl = this.gl, S = TD.SHADERS;
       this.prog = {
         shadow: build(gl, ...S.shadow),
-        scene: build(gl, ...S.scene(this.lamps.length)),
+        scene: build(gl, ...S.scene(this.lamps.length + UNIT_LAMPS)),
         back: build(gl, ...S.back),
         glow: build(gl, ...S.glow),
         holo: build(gl, ...S.holo),
@@ -684,7 +811,7 @@ void main() {
         gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
         if (aniso) {
           gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT,
-            Math.min(4, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+            Math.min(16, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
         }
         return texture;
       };
@@ -760,7 +887,7 @@ void main() {
       this.glowCount++;
     }
 
-    // Seconds since `what` ("plan" or "hover") moved to this tile.
+    // Seconds since `what` ("carry" or "hover") moved to this tile.
     ageOf(what, tile, time) {
       const s = this.since[what];
       if (!s || s.tile !== tile) this.since[what] = { tile, at: time };
@@ -769,10 +896,10 @@ void main() {
 
     // One unit. Every unit stands on the same dark plinth with a ring in its owner's colour; what is
     // on top comes from the registry. pose: angle (the way it faces), head (where it aims), wind
-    // (0 to 1, drawing back before a shot) and kick (1 at the shot, dying away).
+    // (0 to 1, drawing back before a shot), kick (1 at the shot, dying away) and level.
     // beam: hologram only, how high it is built.
-    addUnit(tile, x, y, z, pose, colour, time, beam) {
-      const name = tile.kind === 'high' ? 'lookout' : 'bulwark', real = beam === undefined;
+    addUnit(type, seed, x, y, z, pose, colour, time, beam) {
+      const name = TD.UNITS[type].id, real = beam === undefined;
       const lists = real ? this.moving : this.ghost, S = UNIT_SIZE;
       const part = (angle) => {
         const c = Math.cos(angle) * S, s = Math.sin(angle) * S;
@@ -787,29 +914,30 @@ void main() {
       foot('drum', 0, 0.032, 0, 0.3, 0.032, 0.3, { bevel: 0.016, seed: 0.3, ...ink });
       foot('drum', 0, 0.066, 0, 0.268, 0.01, 0.268, { bevel: 0.004, glow: colour, power: 0.8 });
       foot('drum', 0, 0.074, 0, 0.236, 0.014, 0.236, { bevel: 0.008, seed: 0.6, ...ink });
+      // A gold stud on the back of the plinth for every upgrade.
+      for (let i = 0; i < Math.min(2, pose.level || 0); i++) foot('gem', -0.255, 0.082, (i - (pose.level > 1 ? 0.5 : 0)) * 0.09, 0.03, 0.024, 0.03, { glow: GOLD, power: 1.8 });
 
       const asset = TD.assets.get(name);
       if (real && asset.kind !== 'built') {
-        const slide = (name === 'lookout' ? -0.07 * pose.wind - 0.13 * pose.kick : -0.07 * pose.wind + 0.15 * pose.kick) * S;
+        const slide = (name === 'bulwark' ? -0.07 * pose.wind + 0.15 * pose.kick : -0.07 * pose.wind - 0.13 * pose.kick) * S;
         this.addCast(asset, x + Math.cos(pose.head) * slide, y + 0.115, z - Math.sin(pose.head) * slide, pose.head,
           pose.kick > 0.3 ? 2 : pose.wind > 0.35 ? 1 : 0);
         return;
       }
-      TD.assets.built(name)(part(pose.head), foot, pose, colour, time, Math.sin(time * 2 + tile.seed * 9) * 0.02);
+      TD.assets.built(name)(part(pose.head), foot, pose, colour, time, Math.sin(time * 2 + seed * 9) * 0.02);
     }
 
-    // What a unit is aiming at: whoever it covers that is closest to the star.
-    findTarget(tile, dir, sim) {
-      const key = tile.c + ',' + tile.r + ',' + dir;
-      let cover = this.covers.get(key);
-      if (!cover) { cover = new Set(this.board.reach(tile, dir)); this.covers.set(key, cover); }
-      let best = 0, near = Infinity;
-      for (const e of sim.enemies.values()) {
-        if (e.kind === 2 && tile.kind === 'ground') continue; // a Bulwark cannot reach Kites
-        const togo = sim.routeOf(e).length - e.d;
-        if (togo < near && cover.has(this.board.at(Math.floor(e.x), Math.floor(e.z)))) { near = togo; best = e.id; }
+    // The ring round a unit's plinth that its hits fill up. Full, it beats and sends out waves.
+    drawCharge(x, y, z, charge, time, calm) {
+      const lit = Math.floor(charge * CHARGE_BITS + 0.001), full = charge >= 1, beat = full && !calm ? 0.5 + 0.5 * Math.sin(time * 6) : 0.5;
+      for (let i = 0; i < CHARGE_BITS; i++) {
+        const a = i / CHARGE_BITS * Math.PI * 2 + Math.PI / 4;
+        this.moving.block.add(x + Math.cos(a) * 0.445, y + 0.03 + (full ? 0.03 * beat : 0), z - Math.sin(a) * 0.445, 0.013, 0.016, 0.088,
+          i < lit ? { turn: a, kind: KIND.unit, glow: GOLD, power: full ? 2.4 + 1.6 * beat : 1.3 } : { turn: a, kind: KIND.unit, ...DARK });
       }
-      return best;
+      if (!full) return;
+      this.glow(x, y + 0.05, z, 1, 1.15, 1.15, calm ? 0.4 : (time * 0.9) % 1, ...GOLD, 1);
+      this.glow(x, y + 0.02, z, 4, 0.8, 0.8, 0, ...GOLD, 0.4);
     }
 
     // Units that are really there: they drop in, swing round when turned, follow their target,
@@ -817,62 +945,79 @@ void main() {
     drawUnits({ units, time, calm, beat, step, events, sim }, dt) {
       const seen = new Set();
       for (const event of events) {
-        const v = event.tile && this.unitViews.get(event.tile);
+        const v = event.tile && SHOOTS.has(event.type) && this.unitViews.get(event.tile);
         if (!v) continue;
         v.shot = beat; v.wind = 0;
-        v.force = event.type === 'rail' ? 1.6 : 1;
-        if (event.id) v.target = event.id;
+        v.force = event.type === 'drive' ? 2.2 : event.type === 'rail' ? 1.6 : 1;
+        if (event.id && (event.type === 'bolt' || event.type === 'rail')) v.target = event.id;
       }
-      for (const { tile, dir, colour } of units) {
+      this.unitLamps = [];
+      for (const unit of units) {
+        const { tile, dir, type, colour, stats } = unit, still = type === 1; // a Bulwark never looks round
         seen.add(tile);
-        const aim = Math.atan2(-TD.DIRS[dir][1], TD.DIRS[dir][0]), x = tile.c + 0.5, z = tile.r + 0.5, kind = tile.kind;
+        const aim = Math.atan2(-TD.DIRS[dir][1], TD.DIRS[dir][0]), x = tile.c + 0.5, z = tile.r + 0.5;
         let v = this.unitViews.get(tile);
-        if (!v) { v = { angle: aim, head: aim, start: time, shot: -100, force: 1, wind: 0, kick: 0, target: 0, look: 0 }; this.unitViews.set(tile, v); }
+        if (!v || v.type !== type) { v = { type, angle: aim, head: aim, start: time, shot: -100, force: 1, wind: 0, kick: 0, target: 0, look: 0 }; this.unitViews.set(tile, v); }
         v.angle += wrap(aim - v.angle) * (calm ? 1 : 1 - Math.exp(-dt * 14));
+        v.level = unit.level; v.shots = unit.shots; v.every = stats.every;
 
-        if (beat >= v.look) { v.look = beat + 0.1 + tile.seed * 0.04; v.target = sim.phase === 'wave' ? this.findTarget(tile, dir, sim) : 0; }
+        if (beat >= v.look) {
+          const [foe] = sim.phase === 'wave' ? sim.sight(unit, stats, 1) : [];
+          v.look = beat + 0.1 + tile.seed * 0.04;
+          v.target = foe ? foe.id : 0;
+        }
         const foe = v.target ? sim.enemies.get(v.target) : null;
         const idle = calm ? 0 : Math.sin(time * 0.5 + tile.seed * 20) * 0.14; // nothing about: it looks around
-        const want = kind === 'ground' ? v.angle : foe ? Math.atan2(z - foe.z, foe.x - x) : v.angle + idle;
+        const want = still ? v.angle : foe ? Math.atan2(z - foe.z, foe.x - x) : v.angle + idle;
         v.head += wrap(want - v.head) * (foe ? 1 - Math.exp(-step * 15) : 1 - Math.exp(-dt * 5));
-        if (kind === 'ground') v.head = v.angle;
+        if (still) v.head = v.angle;
 
-        const lead = TD.Sim.AIM[kind], soon = foe && beat - v.shot > TD.Sim.WAIT[kind] - lead;
+        const lead = stats.aim, soon = foe && beat - v.shot > stats.wait - lead;
         v.wind = soon ? Math.min(1, v.wind + step / lead) : Math.max(0, v.wind - step * 8);
-        v.kick = Math.exp(-(beat - v.shot) * (kind === 'high' ? 13 : 8)) * v.force * (calm ? 0.35 : 1);
+        v.kick = Math.exp(-(beat - v.shot) * [13, 8, 7, 5][type]) * v.force * (calm ? 0.35 : 1);
 
         const age = time - v.start, t = calm ? 1 : Math.min(1, age / 0.24);
-        this.addUnit(tile, x, tile.height + (1 - t * t) * 0.9, z, v, colour, calm ? 0 : time);
+        this.addUnit(type, tile.seed, x, tile.height + (1 - t * t) * 0.9, z, v, colour, calm ? 0 : time);
+        if (t === 1) this.drawCharge(x, tile.height, z, unit.charge, time, calm);
         if (age > 0.22 && age < 0.9) this.glow(x, tile.height + 0.04, z, 1, 1.1, 1.1, (age - 0.22) / 0.68, ...colour, 0.9);
+        if (this.unitLamps.length < UNIT_LAMPS) this.unitLamps.push({ at: [x, tile.height + 0.95, z], colour: colour.map((c) => c * (0.32 + 0.5 * v.wind + 0.6 * Math.min(1, v.kick))) });
       }
       for (const tile of [...this.unitViews.keys()]) if (!seen.has(tile)) this.unitViews.delete(tile);
     }
 
-    drawGhost(tile, dir, colour, strength, age, calm, time) {
+    drawGhost(type, tile, dir, colour, strength, age, calm, time) {
       const beam = calm ? tile.height + 9 : tile.height + 0.02 + age * 3;
-      this.addUnit(tile, tile.c + 0.5, tile.height + 0.015, tile.r + 0.5, resting(dir), colour.map((v) => v * strength), calm ? 0 : time, beam);
+      this.addUnit(type, tile.seed, tile.c + 0.5, tile.height + 0.015, tile.r + 0.5, resting(dir), colour.map((v) => v * strength), calm ? 0 : time, beam);
     }
 
-    // A unit on its way from the tray: every tile it could stand on lights up, and it hangs under
-    // the pointer until it is over one of them.
-    drawCarry({ kind, tile, dir, spot, ok, colour, tiles }, time, calm) {
+    // A unit on its way from the dock: every tile it could stand on lights up, and it hangs under
+    // the pointer until it is over one of them. Once it is pinned to a tile, four arrows show the
+    // ways it can face.
+    drawCarry({ type, tile, dir, spot, ok, pinned, colour, tiles, stats }, time, calm) {
+      const beat = calm ? 0.6 : 0.6 + 0.18 * Math.sin(time * 4);
       for (const free of tiles) {
-        this.glow(free.c + 0.5, free.height + 0.016, free.r + 0.5, 5, 0.485, 0.485, 15, ...colour, 0.5, [-99, -99, 1, 0], 0);
+        this.glow(free.c + 0.5, free.height + 0.016, free.r + 0.5, 5, 0.485, 0.485, 15, ...colour, pinned ? 0.25 : beat, [-99, -99, 1, 0], 0);
       }
       if (ok) {
-        this.drawRange(tile, dir, colour, 0.9);
-        this.drawGhost(tile, dir, colour, 1.2, this.ageOf('carry', tile, time) + 0.25, calm, time);
+        this.drawRange(tile, dir, colour, 0.9, stats);
+        this.drawGhost(type, tile, dir, colour, 1.2, this.ageOf('carry', tile, time) + 0.25, calm, time);
+        if (pinned) {
+          TD.DIRS.forEach(([dx, dz], i) => {
+            const far = 0.86 + (i === dir && !calm ? 0.06 * Math.sin(time * 9) : 0);
+            this.glow(tile.c + 0.5 + dx * far, tile.height + 0.34, tile.r + 0.5 + dz * far, 6, 0.24, 0.26, 0, ...(i === dir ? GOLD : colour), i === dir ? 1.5 : 0.45, [0, 0, dx, dz]);
+          });
+        }
         return;
       }
       this.since.carry = null;
       if (tile) this.frame(tile, RED, 1.4);
-      if (spot) this.addUnit({ kind, seed: 0 }, spot[0], spot[1], spot[2], resting(0), colour, calm ? 0 : time, spot[1] + 9);
+      if (spot) this.addUnit(type, 0, spot[0], spot[1], spot[2], resting(0), colour, calm ? 0 : time, spot[1] + 9);
     }
 
     // The tiles a unit covers, each lit at its own height, with the cone it faces along.
-    drawRange(tile, dir, colour, strength) {
-      const tiles = this.board.reach(tile, dir), inside = new Set(tiles);
-      const x = tile.c + 0.5, z = tile.r + 0.5, [dx, dz] = TD.DIRS[dir], reach = TD.unitFor(tile).reach;
+    drawRange(tile, dir, colour, strength, stats) {
+      const tiles = this.board.reach(tile, dir, stats), inside = new Set(tiles);
+      const x = tile.c + 0.5, z = tile.r + 0.5, [dx, dz] = TD.DIRS[dir], reach = stats.reach;
       for (const t of tiles) {
         let outer = 0;
         for (const [dc, dr, bit] of [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]) {
@@ -974,12 +1119,8 @@ void main() {
       if (carry) this.drawCarry(carry, time, calm);
       else this.since.carry = null;
 
-      // The chosen tile: a unit's cone, or a hologram of the unit that could stand there.
-      if (plan) {
-        this.drawRange(plan.tile, plan.dir, plan.colour, 0.8);
-        if (!plan.placed) this.drawGhost(plan.tile, plan.dir, plan.colour, 1, this.ageOf('plan', plan.tile, time), calm, time);
-      }
-      if (!plan || plan.placed) this.since.plan = null;
+      // The chosen unit's cone.
+      if (plan) this.drawRange(plan.tile, plan.dir, plan.colour, 0.8, plan.stats);
 
       // The star at the goal. It dims as it is hurt, and loses the three shards circling it.
       if (this.goalSpot) {
@@ -997,11 +1138,10 @@ void main() {
 
       if (hover) {
         const { tile } = hover, age = this.ageOf('hover', tile, time);
-        if (!TD.unitFor(tile)) this.frame(tile, [0.34, 0.5, 0.62], 0.8);
+        if (tile.kind !== 'high' && tile.kind !== 'ground') this.frame(tile, [0.34, 0.5, 0.62], 0.8);
         else {
           this.glow(tile.c + 0.5, tile.height + 0.02, tile.r + 0.5, 7, 0.62, 0.62, calm ? 9 : age, ...hover.colour, 1);
-          if (hover.placed) this.drawRange(tile, hover.dir, hover.colour, 0.4);
-          else this.drawGhost(tile, hover.dir, hover.colour, 0.75, age, calm, time);
+          if (hover.stats) this.drawRange(tile, hover.dir, hover.colour, 0.4, hover.stats);
         }
       } else this.since.hover = null;
       this.drawMarkers(scene);
@@ -1024,15 +1164,15 @@ void main() {
       }
     }
 
-    drawMarkers({ time, players, calm, plan }) {
+    drawMarkers({ time, players, calm }) {
       const seen = new Set(), sharing = new Map();
       for (const player of players) {
         if (!player.tile) continue;
         seen.add(player.id);
         const tile = player.tile;
         let m = this.markers.get(player.id);
-        // Float clear of a unit, or of the hologram of one.
-        const lift = this.unitViews.has(tile) || (plan && plan.tile === tile) ? 1.34 : clearOf(tile);
+        // Float clear of a unit.
+        const lift = this.unitViews.has(tile) ? 1.45 : clearOf(tile);
         if (!m) { m = { tile: null, from: null, start: time, spot: null, lift }; this.markers.set(player.id, m); }
         if (m.tile !== tile) { m.from = m.spot; m.tile = tile; m.start = time; m.lift = lift; }
         m.lift += (lift - m.lift) * 0.16;
@@ -1151,8 +1291,10 @@ void main() {
       gl.uniform1f(at.uFog, look.fog);
       gl.uniform1f(at.uWet, scene.rain);
       gl.uniform1f(at.uTexel, 1 / SHADOW_SIZE);
-      gl.uniform3fv(at.uLampPos, this.lamps.flatMap((lamp) => lamp.at));
-      gl.uniform3fv(at.uLampCol, this.lamps.flatMap((lamp) => lamp.colour));
+      const lamps = [...this.lamps, ...this.unitLamps];
+      while (lamps.length < this.lamps.length + UNIT_LAMPS) lamps.push({ at: [0, -99, 0], colour: [0, 0, 0] }); // out of reach
+      gl.uniform3fv(at.uLampPos, lamps.flatMap((lamp) => lamp.at));
+      gl.uniform3fv(at.uLampCol, lamps.flatMap((lamp) => lamp.colour));
       gl.uniform1f(at.uBusy, this.busy);
       this.drawBatches(false, false, [at.uMute, 1 - look.colour * (1 - 0.6 * this.busy)]);
       this.drawCasts(rig, false, look.exposure);
@@ -1196,7 +1338,7 @@ void main() {
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
 
-      // 5. Contact shading, glow and vignette, onto the screen.
+      // 5. Contact shading, glow, vignette and sharpening, onto the screen.
       if (this.post) this.post.finish(rig, look, this.frugal, scene.slow);
       this.drawCalls = this.tally.calls;
     }

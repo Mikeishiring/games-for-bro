@@ -1,5 +1,5 @@
 // What happens to the picture after the board is drawn: contact shading in the creases,
-// glow around things that shine by their own light, a light film vignette and grain.
+// glow around things that shine by their own light, a light film vignette, and a last sharpening.
 // The board is drawn into `canvas` here; finish() puts the result on the screen.
 (function (root) {
   const TD = root.TD = root.TD || {};
@@ -122,8 +122,23 @@ void main() {
   colour += bloom * (1.0 - 0.6 * clamp(colour, 0.0, 1.0)) * (1.0 - 0.65 * min(seen.a * 4.0, 1.0));
   colour = mix(colour, dot(colour, vec3(0.30, 0.59, 0.11)) * vec3(0.92, 0.97, 1.10), 0.45 * uSlow);
   colour *= 1.0 - (0.24 + 0.36 * uSlow) * smoothstep(0.30 - 0.10 * uSlow, 0.78, length(c));
-  float grit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  outColour = vec4(colour + grit * 0.012, 1.0);
+  outColour = vec4(colour, 1.0);
+}`;
+
+  // Sharpens last of all, and adapts: strong where the picture is soft, gentle where neighbours
+  // already differ a lot, so edges get crisp without a bright line along them.
+  const SHARP = HEAD + `
+uniform sampler2D uImage;
+uniform float uSharp;
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy), top = textureSize(uImage, 0) - 1;
+  vec3 e = texelFetch(uImage, at, 0).rgb;
+  vec3 n = texelFetch(uImage, min(at + ivec2(0, 1), top), 0).rgb, s = texelFetch(uImage, max(at - ivec2(0, 1), ivec2(0)), 0).rgb;
+  vec3 r = texelFetch(uImage, min(at + ivec2(1, 0), top), 0).rgb, l = texelFetch(uImage, max(at - ivec2(1, 0), ivec2(0)), 0).rgb;
+  vec3 low = min(e, min(min(n, s), min(r, l))), high = max(e, max(max(n, s), max(r, l)));
+  vec3 room = sqrt(clamp(min(low, 1.0 - high) / max(high, vec3(0.004)), 0.0, 1.0));
+  vec3 w = -room / mix(8.0, 5.0, uSharp);
+  outColour = vec4(clamp(((n + s + r + l) * w + e) / (1.0 + 4.0 * w), 0.0, 1.0), 1.0);
 }`;
 
   class Post {
@@ -133,7 +148,7 @@ void main() {
       this.smooth = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
       const vertex = TD.SHADERS.back[0];
       this.prog = {};
-      for (const [name, source] of Object.entries({ ao: AO, blur: AO_BLUR, pick: PICK, shrink: SHRINK, grow: GROW, mix: MIX })) {
+      for (const [name, source] of Object.entries({ ao: AO, blur: AO_BLUR, pick: PICK, shrink: SHRINK, grow: GROW, mix: MIX, sharp: SHARP })) {
         this.prog[name] = build(gl, vertex, source);
       }
       this.samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
@@ -201,6 +216,7 @@ void main() {
       this.flat = this.frame([[gl.COLOR_ATTACHMENT0, this.image], [gl.DEPTH_ATTACHMENT, this.depth]]);
       this.check();
 
+      this.mixed = this.sheet(w, h, false);
       const half = [Math.max(1, w >> 1), Math.max(1, h >> 1)];
       this.shade = [this.sheet(...half, false), this.sheet(...half, false)];
       this.glow = Array.from({ length: LEVELS }, (_, i) =>
@@ -255,8 +271,9 @@ void main() {
       for (let i = LEVELS - 1; i > 0; i--) this.pass('grow', glow[i - 1], { uImage: glow[i].texture }, { uStep: stepOf(glow[i]), uGain: SPREAD });
       gl.disable(gl.BLEND);
 
-      this.pass('mix', null, { uImage: this.image, uBloom: glow[0].texture, uShade: this.shade[1].texture },
+      this.pass('mix', this.mixed, { uImage: this.image, uBloom: glow[0].texture, uShade: this.shade[1].texture },
         { uStrength: look.strength, uShading: plain ? 0 : 1, uSlow: slow });
+      this.pass('sharp', null, { uImage: this.mixed.texture }, { uSharp: 0.55 });
       gl.bindVertexArray(null);
     }
   }

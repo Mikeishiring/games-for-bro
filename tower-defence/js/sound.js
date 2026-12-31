@@ -69,6 +69,28 @@
       tone(2600, 900, 0.12, 'sine', 0.16);
     },
     slam() { if (often('slam', 110)) tone(140, 44, 0.17, 'triangle', 0.6); },
+    lob() { if (often('lob', 120)) tone(180, 420, 0.14, 'sine', 0.34); },
+    blast() { if (often('blast', 90)) { tone(230, 42, 0.24, 'triangle', 0.6); tone(900, 180, 0.09, 'sawtooth', 0.1); } },
+    pulse() { if (often('pulse', 200)) tone(1480, 1180, 0.22, 'sine', 0.12); },
+    // A bolt off a Doorman's door.
+    clink() { if (often('clink', 90)) tone(2300, 1900, 0.06, 'square', 0.05); },
+    slip() { if (often('slip', 260)) tone(420, 880, 0.12, 'triangle', 0.3); },
+    // A charge ring fills up; then it is let go.
+    full() { if (often('full', 200)) { tone(660, 664, 0.12, 'triangle', 0.3); tone(990, 996, 0.2, 'triangle', 0.3, 0.08); } },
+    drive() {
+      if (!often('drive', 120)) return;
+      tone(90, 620, 0.12, 'sawtooth', 0.25);
+      tone(760, 52, 0.55, 'sawtooth', 0.3, 0.1);
+      tone(1980, 500, 0.3, 'sine', 0.3, 0.1);
+    },
+    upgrade() { if (ready()) [494, 659, 988].forEach((note, i) => tone(note, note * 1.004, 0.2, 'triangle', 0.4, i * 0.06)); },
+    no() { if (often('no', 150)) tone(210, 160, 0.12, 'square', 0.1); },
+    // The Sky Clock stops: two ticks, then a long bell.
+    clock() {
+      if (!ready()) return;
+      tone(1700, 1500, 0.03, 'square', 0.2); tone(1300, 1200, 0.03, 'square', 0.2, 0.12);
+      tone(392, 390, 1.6, 'sine', 0.6, 0.24); tone(1176, 1170, 1.1, 'sine', 0.2, 0.24);
+    },
     leak() { if (often('leak', 140)) { tone(330, 150, 0.32, 'square', 0.14); tone(196, 90, 0.4, 'triangle', 0.6); } },
     // The doors breathe in.
     breath() {

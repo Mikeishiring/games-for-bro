@@ -161,6 +161,8 @@
   TD.CREATURES = {
     models: MODELS,
     bolt: make((m) => m.gem([0, 0, 0], [0.14, 0.036, 0.036], BOLT)),
+    // A Kiln Mortar's shell: a sealed clay pot with the fire showing round its middle.
+    shell: make((m) => m.gem([0, 0, 0], [0.13, 0.13, 0.13], INK).tube([0, -0.025, 0], 0.1, [0, 0.025, 0], 0.1, 8, BOLT)),
     // Linear light, by layers left.
     tiers: [[1, 1, 1], [1, 0.035, 0.27], [0.27, 1, 0.03], [1, 0.31, 0.008], [0.32, 0.06, 1]],
   };

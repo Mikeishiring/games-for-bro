@@ -16,10 +16,10 @@ float backRadius() {
   return length(c);
 }
 vec3 backdrop() {
-  // Plum dusk, with the last of the sunset along the top.
-  vec3 dusk = mix(vec3(0.046, 0.036, 0.068), vec3(0.005, 0.005, 0.013), smoothstep(0.05, 0.9, backRadius()));
-  float up = smoothstep(0.5, 1.05, gl_FragCoord.y / uRes.y);
-  return dusk + vec3(0.150, 0.042, 0.034) * up * up;
+  // A charcoal-plum void, with the very last of the sunset along the top.
+  vec3 dusk = mix(vec3(0.022, 0.017, 0.032), vec3(0.003, 0.003, 0.007), smoothstep(0.05, 0.85, backRadius()));
+  float up = smoothstep(0.6, 1.05, gl_FragCoord.y / uRes.y);
+  return dusk + vec3(0.060, 0.016, 0.018) * up * up;
 }
 // How a light source itself is painted: never so bright that its colour burns out to white.
 // Its full strength goes into the alpha instead, and comes back as coloured glow round it.
@@ -190,15 +190,10 @@ vec3 lit(vec3 L, vec3 N, vec3 V, vec3 diffuse, vec3 f0, float rough) {
 void main() {
   float layer = vMat.x, kind = vMat.y, seed = vMat.z, edges = vMat.w;
   if (kind > 6.5) {
-    // The desk: nothing but dusk, so the slab floats. A dark pool under it, and a few faint
-    // tide lines close to its edge, where the sea used to be.
+    // Under the slab: nothing but the void, darkest right against its edge, so the slab floats.
     float d = length(max(abs(vWorld.xz - vec2(6.0, 4.0)) - vec2(6.25, 4.25), 0.0));
-    vec3 dusk = backdrop();
-    vec3 c = mix(dusk, vec3(0.034, 0.024, 0.052), exp(-d * 0.5));
-    c *= (1.0 - 0.7 * exp(-d * 2.4)) * mix(0.7, 1.0, keyShadow());
-    float ring = abs(fract(d * 1.55) - 0.5) / 1.55;
-    c += vec3(0.060, 0.034, 0.056) * (1.0 - smoothstep(0.008, 0.026 + fwidth(d), ring)) * exp(-d * 1.05);
-    outColour = vec4(finish(mix(c, dusk, smoothstep(1.5, 7.0, d))), 0.0);
+    vec3 c = backdrop() * (1.0 - 0.82 * exp(-d * 1.1)) * mix(0.75, 1.0, keyShadow());
+    outColour = vec4(finish(c), 0.0);
     return;
   }
   bool isTile = kind > 0.5 && kind < 5.5;
@@ -345,9 +340,9 @@ void main() {
   // Floors units stand on keep their pattern but say it quietly. Walls and bevels stay loud.
   bool deploy = top && kind < 2.5;
   if (deploy) {
-    colour.rgb = mix(textureLod(uColour, vec3(uvA, layer), 6.0).rgb, colour.rgb, 0.62);
+    colour.rgb = mix(textureLod(uColour, vec3(uvA, layer), 6.0).rgb, colour.rgb, 0.74);
     colour.a *= 0.4;
-    slope *= 0.6;
+    slope *= 0.75;
     selfLit *= 0.7;
   }
   if (lane) {
@@ -377,8 +372,10 @@ void main() {
   base *= 1.0 - 0.8 * groove;
   cavity *= 1.0 - 0.6 * groove;
 
-  if (isTile && vFace.y > 0.5 && !onTop) { base *= 1.4; rough *= 0.85; } // worn, bright bevels
+  if (isTile && vFace.y > 0.5 && !onTop) { base *= 1.6; rough *= 0.85; } // worn, bright bevels
 
+  // Brick, cinders, concrete and packed earth are dead matt, so that what is wet stands out.
+  float matte = kind < 5.5 && (layer < 0.5 || (layer > 4.5 && layer < 6.5)) && paint == 0 ? 1.0 - inlay : 0.0;
   if (isTile && vFace.y < 0.1) {
     // Cut-away slab edge: packed core showing under the finished surface.
     float core = 1.0 - smoothstep(-0.37, -0.35, vWorld.y);
@@ -386,7 +383,7 @@ void main() {
     base = mix(base, mix(EARTH_A[zone], EARTH_B[zone], strata) * (0.6 + detail.g), core);
     metal *= 1.0 - core;
     selfLit *= 1.0 - core;
-    rough = mix(rough, 0.88, core);
+    matte = max(matte, core);
     float seam = stroke(vWorld.y, -0.36, 0.011, aa);
     base *= 1.0 - 0.75 * seam;
   }
@@ -413,37 +410,57 @@ void main() {
 
   vec3 N = normalize(N0 - turn(T * slope.x + B * slope.y) * 1.5 + turn(vec3(tilt.x, 0.0, tilt.y)));
   rough *= 1.0 - 0.3 * uWet * smoothstep(0.5, 0.9, N0.y); // rain slicks the tops
-  rough = clamp(rough, deploy ? 0.55 : lane ? 0.6 : 0.1, 1.0); // no mirrors behind the fighting
+  rough = clamp(rough, deploy ? 0.55 : lane ? 0.6 : 0.1, 1.0); // the dry floor never shines
+  rough = mix(rough, 1.0, matte);
+
+  // Puddles lie on the lanes and the low ground, wherever the slate's own hollows say. They are
+  // the only mirrors on the board. Rain spreads them and sets them trembling.
+  float hollow = texture(uDetail, vec3(vWorld.xz * 0.27 + 0.13, 1.0)).r, puddle = 0.0;
+  if (lane || (top && kind < 1.5)) {
+    puddle = (1.0 - smoothstep(0.18 + 0.10 * uWet, 0.26 + 0.14 * uWet, hollow)) * (1.0 - max(mark, 0.9 * inlay)) * smoothstep(0.0, 0.04, edge);
+    base *= 1.0 - 0.6 * puddle;
+    metal *= 1.0 - puddle;
+    matte *= 1.0 - puddle;
+    rough = mix(rough, 0.08, puddle);
+    vec3 shiver = vec3(sin(vWorld.x * 41.0 + uTime * 3.1), 0.0, sin(vWorld.z * 37.0 + uTime * 2.6)) * 0.02 * uWet;
+    N = normalize(mix(N, N0 + shiver, puddle));
+  }
   float ao = cavity * contact(vWorld, N0);
 
   vec3 diffuse = base * (1.0 - metal);
-  vec3 f0 = mix(vec3(0.04), base, metal);
+  vec3 f0 = mix(vec3(0.04), base, metal) * (1.0 - 0.9 * matte);
 
   // Warm key, cool fill on the shaded side, amber glancing in from behind.
   // On drained ground both lose most of their warmth, or the slate would turn brown.
   vec3 sun = mix(vec3(1.0, 0.79, 0.58), vec3(0.78, 0.84, 0.92), mute * 0.8);
   vec3 glance = mix(vec3(1.0, 0.52, 0.22), vec3(0.50, 0.55, 0.64), mute * 0.7);
-  vec3 light = lit(uKey, N, V, diffuse, f0, rough) * sun * 3.4 * keyShadow();
-  float open = mix(0.35, 1.0, ao);
-  light += lit(vec3(0.905, 0.302, -0.302), N, V, diffuse, f0, rough) * vec3(0.16, 0.44, 0.58) * 1.05 * open;
-  light += lit(vec3(-0.690, 0.483, -0.539), N, V, diffuse, f0, rough) * glance * 0.55 * open;
-  light += diffuse * mix(vec3(0.062, 0.050, 0.075), vec3(0.27, 0.29, 0.46), N.y * 0.5 + 0.5) * ao;
+  vec3 light = lit(uKey, N, V, diffuse, f0, rough) * sun * 3.6 * keyShadow();
+  float open = mix(0.3, 1.0, ao);
+  light += lit(vec3(0.905, 0.302, -0.302), N, V, diffuse, f0, rough) * vec3(0.16, 0.44, 0.58) * 0.8 * open;
+  light += lit(vec3(-0.690, 0.483, -0.539), N, V, diffuse, f0, rough) * glance * 0.45 * open;
+  light += diffuse * mix(vec3(0.030, 0.022, 0.042), vec3(0.135, 0.140, 0.250), N.y * 0.5 + 0.5) * ao;
 
+  // Lanterns, fires, doors and unit cores: small warm pools with an end to them, and their
+  // glints in the wet.
+  vec3 mirror = reflect(-V, N);
   for (int i = 0; i < LAMPS; i++) {
     vec3 to = uLampPos[i] - vWorld;
-    float d2 = dot(to, to);
-    float reach = clamp(1.0 - d2 * d2 / 60.0, 0.0, 1.0);
-    light += lit(to / sqrt(d2 + 0.0001), N, V, diffuse, f0, rough) * uLampCol[i] * reach * reach / (d2 + 0.16) * open;
+    float d2 = dot(to, to), reach = clamp(1.0 - d2 * d2 / 24.0, 0.0, 1.0);
+    if (reach <= 0.0) continue;
+    vec3 L = to / sqrt(d2 + 0.0001);
+    float fall = reach * reach / (d2 + 0.14);
+    light += lit(L, N, V, diffuse, f0, rough) * uLampCol[i] * 2.0 * fall * open;
+    light += uLampCol[i] * puddle * pow(max(dot(mirror, L), 0.0), 90.0) * fall * 1.5;
   }
 
   float nv = max(dot(N, V), 0.02);
   vec4 r4 = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
   float a4 = min(r4.x * r4.x, exp2(-9.28 * nv)) * r4.x + r4.y;
   vec2 ab = vec2(-1.04, 1.04) * a4 + r4.zw;
-  light += surroundings(reflect(-V, N), rough) * (f0 * ab.x + ab.y) * ao * 1.5;
+  light += surroundings(mirror, rough) * (f0 * ab.x + ab.y) * ao * (1.0 - 0.9 * matte) * 1.4;
   light += glowing(emit, 0.75) * form;
   // A pale edge cuts units out from whatever they stand in front of.
-  if (kind > 5.5) light += vec3(0.62, 0.72, 0.90) * pow(1.0 - max(dot(N0, V), 0.0), 3.0) * 0.55;
+  if (kind > 5.5) light += vec3(0.62, 0.72, 0.90) * pow(1.0 - max(dot(N0, V), 0.0), 3.5) * 0.8;
 
   // Exponential fog: thickens with depth, and in the mist under the board.
   float deep = max(dot(vWorld - uEye, uForward) - (uFocus - 3.0), 0.0) * 0.042;

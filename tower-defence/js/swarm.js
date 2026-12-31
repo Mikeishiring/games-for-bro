@@ -7,7 +7,8 @@
 (function (root) {
   const TD = root.TD = root.TD || {};
   const { HEAD, FINISH } = TD.GLSL;
-  const BOLTS = 160, BEAMS = 64, RINGS = 260, SHARDS = 3200, TRAIL = 7;
+  const BOLTS = 200, BEAMS = 64, RINGS = 300, SHARDS = 3200, TRAIL = 7;
+  const SHELLS = 64, POOLS = 32, CHILLED = 200; // shells in the air, burning coals, cold rings under enemies
   const TRAIL_GAP = 0.02, BEAM_LIFE = 0.24, SHARD_LIFE = 0.85;
   const FLASH = 0.06; // seconds a popped enemy is white
   const CHUNK = 96, SHEET = 1024, CROWD = 6400; // corners in a chunk, texture width, most chunks at once
@@ -23,7 +24,8 @@
   const SHADE = [0.25, 0.4, 0.3, 0.56];   // blob shadow size
   const BITS = [8, 14, 9, 26];            // shards per layer
   const KITE = 2, KITE_HEIGHT = 1.12;
-  const BLUE = [0.12, 0.5, 1], RED = [1, 0.10, 0.06];
+  const BLUE = [0.12, 0.5, 1], RED = [1, 0.10, 0.06], EMBER = [1, 0.36, 0.06], FROST = [0.35, 0.75, 1], WARM = [1, 0.8, 0.5], GOLD = [1, 0.62, 0.12];
+  const FAST = 1, COLD = 2, ICE = 4, HELD = 8; // an enemy's flags, as in sim.js
 
   // ---- programs ------------------------------------------------------------
   // iChunk: which chunk of the models to draw, and 1 if its limbs are wings.
@@ -252,13 +254,13 @@ void main() {
   // The sheet of letters: white with a dark rim. where: letter -> its cut-out, its half width
   // and how far to step on to the next one, in letter heights.
   function letterSheet() {
-    const canvas = document.createElement('canvas'), wide = 1024, tall = 256, line = 128;
+    const canvas = document.createElement('canvas'), wide = 1024, tall = 512, line = 128;
     canvas.width = wide; canvas.height = tall;
     const g = canvas.getContext('2d'), where = {};
     g.font = '800 92px Bahnschrift, "DIN Alternate", "Avenir Next", "Roboto Condensed", system-ui, sans-serif';
     g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 18; g.strokeStyle = '#0b0814'; g.fillStyle = '#fff';
     let x = 0, y = 0;
-    for (const text of ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '+', 'BREAK!']) {
+    for (const text of ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '+', 'BREAK!', 'CLINK', 'SLIPPED!', 'OVERDRIVE']) {
       const run = g.measureText(text).width, box = Math.ceil(run) + 24;
       if (x + box > wide) { x = 0; y += line; }
       g.strokeText(text, x + 12, y + line / 2 + 4);
@@ -270,7 +272,7 @@ void main() {
   }
   // The layer colours as they look on the letters: already screen colours, and a little paler.
   const onLetters = (light) => light.map((v) => 0.22 + 0.78 * Math.pow(v, 1 / 2.2));
-  const CHIP = [1, 0.96, 0.88], LOSS = [1, 0.36, 0.30], GAIN = [0.55, 0.85, 1];
+  const CHIP = [1, 0.96, 0.88], LOSS = [1, 0.36, 0.30], GAIN = [0.55, 0.85, 1], SHOUT = [1, 0.86, 0.4];
 
   class Swarm {
     constructor(gl, build, board) {
@@ -288,15 +290,17 @@ void main() {
       this.tints = TD.CREATURES.tiers.map(onLetters);
       this.heads = new Map(); // tile -> how its unit is shown; the renderer hands this over
       this.blobs = this.list([4, 1], most);
-      this.strips = this.list([4, 4, 4, 2], BOLTS * TRAIL + BEAMS * 2);
-      this.ringList = this.list([4, 4, 2], RINGS);
+      this.strips = this.list([4, 4, 4, 2], BOLTS * TRAIL + BEAMS * 2 + SHELLS * TRAIL);
+      this.ringList = this.list([4, 4, 2], RINGS + CHILLED + POOLS * 2);
       this.shards = this.list([4, 4, 4], SHARDS);
       for (let i = 0; i < SHARDS; i++) this.shards.data[i * 12 + 3] = -100;
       this.send(this.shards, 0, SHARDS);
 
       const pool = (size, blank) => Object.assign(Array.from({ length: size }, blank), { cursor: 0 });
       this.bolts = pool(BOLTS, () => ({ at: -100, life: 1, id: 0, a: [0, 0, 0], b: [0, 0, 0], colour: BLUE, hit: true }));
-      this.beams = pool(BEAMS, () => ({ at: -100, a: [0, 0, 0], b: [0, 0, 0], colour: BLUE }));
+      this.beams = pool(BEAMS, () => ({ at: -100, life: BEAM_LIFE, wide: 1, a: [0, 0, 0], b: [0, 0, 0], colour: BLUE }));
+      this.shells = pool(SHELLS, () => ({ at: -100, a: [0, 0, 0], b: [0, 0, 0] }));
+      this.pools = pool(POOLS, () => ({ at: -100, x: 0, z: 0, size: 1 }));
       this.rings = pool(RINGS, () => ({ at: -100, life: 0.1, x: 0, y: 0, z: 0, size: 1, colour: BLUE, style: 0, power: 1 }));
       this.numbers = pool(NUMBERS, () => ({ at: -100, x: 0, y: 0, z: 0, value: 0, sign: '', word: '', size: 1, colour: CHIP }));
       this.shardAt = 0; this.shardLo = SHARDS; this.shardHi = 0; this.lastShard = -100;
@@ -323,6 +327,7 @@ void main() {
       };
       this.models = TD.CREATURES.models.map((layers, kind) => layers.map((data) => pack(data, kind === KITE ? 1 : 0)));
       this.boltModel = pack(TD.CREATURES.bolt, 0);
+      this.shellModel = pack(TD.CREATURES.shell, 0);
       const rows = Math.ceil(from * CHUNK * 2 / SHEET), all = new Float32Array(SHEET * rows * 4);
       for (const [first, data] of parts) all.set(data, first * CHUNK * 8);
       this.modelSheet = gl.createTexture();
@@ -443,9 +448,54 @@ void main() {
       return out;
     }
 
+    // How high the floor is at a spot.
+    floorAt(x, z) { const tile = this.board.at(Math.floor(x), Math.floor(z)); return tile ? tile.height : 0; }
+
+    // A unit lets its charge go: each kind in its own way, all of them loudly.
+    burstOut(unit) {
+      const { tile, type, colour } = unit, [dx, dz] = TD.DIRS[unit.dir], x = tile.c + 0.5, z = tile.r + 0.5, y = tile.height;
+      this.number(x, y + 1.45, z, 0, SHOUT, 0.42, '', 'OVERDRIVE');
+      this.ring(x, y + 0.05, z, 1.5, 0.5, GOLD, 0, 1.6);
+      this.ring(x, y + 0.8, z, 0.9, 0.22, colour, 2, 1.8);
+      this.shatter(x, y + 0.6, z, y, 16, 1.3, GOLD);
+      if (type === 0) {
+        const b = this.take(this.beams);
+        this.muzzle(tile, unit.dir, b.a);
+        b.b[0] = x + dx * TD.Sim.DRIVE_REACH; b.b[1] = 0.45; b.b[2] = z + dz * TD.Sim.DRIVE_REACH;
+        b.at = this.now; b.colour = colour; b.wide = 4.2; b.life = 0.6;
+        for (let i = 1; i < 7; i++) this.ring(x + dx * i, 0.3, z + dz * i, 0.8, 0.35, i % 2 ? colour : GOLD, 1, 1.2, i * 0.025);
+      } else if (type === 1) {
+        for (let i = 1; i < 4; i++) {
+          this.ring(x + dx * i, 0.22, z + dz * i, 1.5 + i * 0.25, 0.5, i % 2 ? colour : WARM, 0, 1.9, (i - 1) * 0.09);
+          this.shatter(x + dx * i, 0.15, z + dz * i, 0, 14, 1.4, i % 2 ? colour : WARM);
+        }
+      } else if (type === 2) this.ring(x, y + 0.9, z, 0.7, 0.4, EMBER, 2, 2);
+      else {
+        for (let i = 1; i <= unit.stats.deep + 1; i++) this.ring(x + dx * i, 0.24, z + dz * i, 1.7, 0.7, FROST, 0, 1.7, i * 0.06);
+        this.shatter(x + dx * 1.5, 0.6, z + dz * 1.5, 0, 26, 1.8, [0.6, 0.9, 1]);
+      }
+    }
+
     happen(event) {
       const v = this.views.get(event.id), now = this.now;
-      if (event.type === 'pop') {
+      if (event.type === 'blast') {
+        const { x, z, size } = event, y = this.floorAt(x, z);
+        this.ring(x, y + 0.06, z, size * 1.15, 0.4, EMBER, 0, 1.7);
+        this.ring(x, y + 0.25, z, size * 0.9, 0.18, WARM, 2, 1.5);
+        this.shatter(x, y + 0.12, z, y, size > 0.65 ? 14 : 6, 1.5, EMBER);
+      } else if (event.type === 'ember') {
+        Object.assign(this.take(this.pools), { at: now, x: event.x, z: event.z, size: event.size });
+      } else if (event.type === 'clock') {
+        for (let i = 0; i < 4; i++) this.ring(this.board.cols / 2, 0.5, this.board.rows / 2, 5 + i * 1.6, 1.3, i % 2 ? GOLD : FROST, 0, 1.3, i * 0.12);
+      } else if (event.type === 'clink' || event.type === 'slip') {
+        if (!v) return;
+        const slip = event.type === 'slip';
+        if (now - (v.saidAt || -9) > 0.7) {
+          v.saidAt = now;
+          this.number(v.x, v.mid + 0.55, v.z, 0, slip ? LOSS : CHIP, slip ? 0.3 : 0.24, '', slip ? 'SLIPPED!' : 'CLINK');
+        }
+        this.ring(v.x, v.mid + 0.1, v.z, 0.26, 0.14, slip ? RED : WARM, slip ? 1 : 2, 1.2);
+      } else if (event.type === 'pop') {
         if (!v) return;
         const colour = TD.CREATURES.tiers[event.tier], kind = event.kind, big = kind === 3;
         this.shatter(v.x, v.mid, v.z, v.ground, BITS[kind], big ? 1.7 : 1, colour);
@@ -469,13 +519,29 @@ void main() {
         if (!v || now - v.flashAt < 0.14) return;
         v.flashAt = now; v.flash = 0.55;
         if (now - v.hitAt > 0.2) v.hitAt = now - 0.08;
-      } else if (event.type === 'bolt' || event.type === 'rail' || event.type === 'slam') {
+      } else if (['bolt', 'rail', 'slam', 'pulse', 'lob', 'drive'].includes(event.type)) {
         const unit = this.units.find((u) => u.tile === event.tile);
         if (!unit) return;
         const [dx, dz] = TD.DIRS[unit.dir], tile = event.tile;
+        if (event.type === 'drive') { this.burstOut(unit); return; }
+        if (event.type === 'lob') {
+          const s = this.take(this.shells);
+          s.at = now;
+          s.a[0] = tile.c + 0.5 + dx * 0.15; s.a[1] = tile.height + 0.85; s.a[2] = tile.r + 0.5 + dz * 0.15;
+          s.b[0] = event.x; s.b[1] = this.floorAt(event.x, event.z) + 0.08; s.b[2] = event.z;
+          this.ring(s.a[0], s.a[1], s.a[2], 0.4, 0.16, EMBER, 2, 1.6);
+          this.ring(event.x, s.b[1], event.z, unit.stats.blast || 0.7, TD.Sim.FLIGHT, EMBER, 1, 0.12); // where it will land
+          return;
+        }
+        if (event.type === 'pulse') {
+          for (let i = 1; i <= unit.stats.deep; i++) this.ring(tile.c + 0.5 + dx * i, 0.24, tile.r + 0.5 + dz * i, 1.15, 0.6, FROST, 0, 0.55, (i - 1) * 0.1);
+          this.ring(tile.c + 0.5 + dx * 0.35, tile.height + 0.68, tile.r + 0.5 + dz * 0.35, 0.4, 0.2, FROST, 2, 1.3);
+          return;
+        }
         if (event.type === 'slam') {
           const x = tile.c + 0.5 + dx, z = tile.r + 0.5 + dz;
           this.ring(x, 0.235, z, 1.6, 0.42, unit.colour, 0, 1.5);
+          if (unit.stats.deep > 1) this.ring(x + dx, 0.235, z + dz, 1.6, 0.42, unit.colour, 0, 1.3, 0.08);
           this.ring(x, 0.24, z, 1.25, 0.4, [1, 0.95, 0.85], 0, 0.5, 0.07);
           this.ring(tile.c + 0.5 + dx * 0.35, tile.height + 0.3, tile.r + 0.5 + dz * 0.35, 0.45, 0.14, unit.colour, 2, 1.2);
           return;
@@ -490,9 +556,10 @@ void main() {
           this.ring(b.a[0], b.a[1], b.a[2], 0.2, 0.09, unit.colour, 2, 1);
         } else {
           const b = this.take(this.beams), x = v.x - tile.c - 0.5, z = v.z - tile.r - 0.5, l = Math.hypot(x, z) || 1;
+          const far = unit.stats.beamReach || 3.6;
           this.muzzle(tile, unit.dir, b.a);
-          b.b[0] = tile.c + 0.5 + x / l * TD.Sim.RAIL_REACH; b.b[1] = v.mid; b.b[2] = tile.r + 0.5 + z / l * TD.Sim.RAIL_REACH;
-          b.at = now; b.colour = unit.colour;
+          b.b[0] = tile.c + 0.5 + x / l * far; b.b[1] = v.mid; b.b[2] = tile.r + 0.5 + z / l * far;
+          b.at = now; b.colour = unit.colour; b.life = BEAM_LIFE; b.wide = unit.level === 2 ? 1.6 : 1;
           this.ring(b.a[0], b.a[1], b.a[2], 0.42, 0.16, unit.colour, 2, 1.6);
           this.ring(v.x, v.mid, v.z, 0.5, 0.24, unit.colour, 1, 1.2);
         }
@@ -530,7 +597,7 @@ void main() {
           v = { id: e.id, kind: e.kind, route: sim.routeOf(e), off: sim.offsetOf(e), d: goal, bank: 0, hitAt: -100, flashAt: -100, flash: 0, gone: -1, x: 0, z: 0, mid: 0, ground: 0 };
           this.views.set(e.id, v);
         }
-        v.tier = e.tier; v.turn = this.turn; v.gone = -1;
+        v.tier = e.tier; v.flags = e.flags; v.turn = this.turn; v.gone = -1;
         v.d += Math.abs(goal - v.d) > 1.2 ? goal - v.d : (goal - v.d) * chase;
         this.pose(v, dt, 1);
       }
@@ -544,18 +611,32 @@ void main() {
       this.shoot();
 
       for (const r of this.rings) {
-        const t = (now - r.at) / r.life, list = this.ringList;
+        const t = (now - r.at) / r.life;
+        if (t >= 0 && t < 1) this.lay(r.x, r.y, r.z, r.size, r.colour, t, r.style, r.power);
+      }
+      // Coals left by an Ember Pool.
+      for (const p of this.pools) {
+        const t = (now - p.at) / 3;
         if (t < 0 || t >= 1) continue;
-        const d = list.data, i = list.count++ * 10;
-        d[i] = r.x; d[i + 1] = r.y; d[i + 2] = r.z; d[i + 3] = r.size;
-        d[i + 4] = r.colour[0]; d[i + 5] = r.colour[1]; d[i + 6] = r.colour[2]; d[i + 7] = t;
-        d[i + 8] = r.style; d[i + 9] = r.power;
+        const y = this.floorAt(p.x, p.z) + 0.05, beat = this.calm ? 0.2 : 0.2 + 0.05 * Math.sin(now * 9 + p.x * 7), power = Math.min(1, (1 - t) * 4);
+        this.lay(p.x, y, p.z, p.size * 1.15, EMBER, beat, 0, 1.2 * power);
+        this.lay(p.x, y + 0.1, p.z, p.size * 0.8, EMBER, 0.3, 2, 0.6 * power);
       }
 
       this.spell();
       for (const list of [this.crowd, this.blobs, this.strips, this.ringList, this.letters]) this.send(list, 0, list.count);
       this.send(this.shards, this.shardLo, this.shardHi);
       this.shardLo = SHARDS; this.shardHi = 0;
+    }
+
+    // One ring in this picture. t: how far it has spread, 0 to 1.
+    lay(x, y, z, size, colour, t, style, power) {
+      const list = this.ringList;
+      if (list.count >= list.capacity) return;
+      const d = list.data, i = list.count++ * 10;
+      d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = size;
+      d[i + 4] = colour[0]; d[i + 5] = colour[1]; d[i + 6] = colour[2]; d[i + 7] = t;
+      d[i + 8] = style; d[i + 9] = power;
     }
 
     // Puts the floating numbers into letters: they jump up, hang, and fade.
@@ -585,7 +666,8 @@ void main() {
       const jelly = this.calm ? 0 : Math.exp(-age * 9) * SOFT[kind];
       route.at(v.d - 0.2 * jelly, s); // knocked back a little
       v.x = s.x - s.dz * v.off; v.z = s.z + s.dx * v.off;
-      const size = SIZE[kind] * Math.min(1, 0.2 + v.d * 1.8) * left;
+      const flags = v.flags || 0, held = flags & HELD, ice = flags & ICE;
+      const size = SIZE[kind] * Math.min(1, 0.2 + v.d * 1.8) * left * (flags & FAST ? 0.88 : 1);
       const stretch = 1 - 0.45 * jelly * Math.cos(age * 30);
       v.bank += (Math.max(-0.7, Math.min(0.7, s.bend * LEAN[kind])) - v.bank) * (1 - Math.exp(-dt * 9));
       let y = 0, step = v.d * STRIDE[kind] + v.id, bank = v.bank;
@@ -600,8 +682,11 @@ void main() {
         if (kind === 0) y = Math.abs(Math.sin(step * 0.5)) * 0.07;
         else bank += Math.sin(step) * (kind === 1 ? 0.07 : 0.045); // the big ones waddle
       }
+      // Held by a Bulwark: it runs on the spot and shoves. Frozen: pale, with a cold ring underneath.
+      if (held && !ice && !this.calm) { step += now * 14; bank += Math.sin(now * 22 + v.id) * 0.06; }
       v.mid = y + MIDDLE[kind];
-      const flash = now - v.flashAt < FLASH ? v.flash * (this.calm ? 0.5 : 1) : 0;
+      if ((flags & COLD || ice) && this.ringList.count < CHILLED) this.lay(v.x, v.ground + 0.04, v.z, SHADE[kind] * (ice ? 1.7 : 1.35), FROST, ice ? 0.1 : 0.22, 0, ice ? 1 : 0.5);
+      const flash = Math.max(now - v.flashAt < FLASH ? v.flash * (this.calm ? 0.5 : 1) : 0, ice ? 0.3 : 0);
       this.creature(this.models[kind][v.tier - 1], v.x, y, v.z, Math.atan2(-s.dz, s.dx), size, stretch, bank, flash, TD.CREATURES.tiers[v.tier], step % 6283.18);
 
       const b = this.blobs, i = b.count * 5;
@@ -641,11 +726,28 @@ void main() {
         }
       }
       for (const b of this.beams) {
-        const t = (now - b.at) / BEAM_LIFE;
+        const t = (now - b.at) / b.life;
         if (t < 0 || t >= 1) continue;
-        const thin = (1 - t) * (1 - t);
+        const thin = (1 - t) * (1 - t) * b.wide;
         this.strip(b.a, b.b, 0.09 * thin, 0.07 * thin, b.colour, 1.6, 1.2, 1);
         this.strip(b.a, b.b, 0.3 * thin, 0.24 * thin, b.colour, 0.7, 0.3, 0);
+      }
+      // Shells go up and over, trailing sparks.
+      const arc = (s, t, out) => {
+        for (let k = 0; k < 3; k++) out[k] = s.a[k] + (s.b[k] - s.a[k]) * t;
+        out[1] += 4 * t * (1 - t) * 1.5;
+        return out;
+      };
+      for (const s of this.shells) {
+        const age = now - s.at, life = TD.Sim.FLIGHT;
+        if (age < 0 || age >= life) continue;
+        arc(s, age / life, p);
+        this.creature(this.shellModel, p[0], p[1], p[2], age * 9, 1, 1, age * 7, 0, EMBER, 0);
+        for (let n = 0; n < TRAIL; n++) {
+          const from = Math.max(0, age - n * 0.03) / life, to = Math.max(0, age - (n + 1) * 0.03) / life, a = 1 - n / TRAIL;
+          if (from <= to) break;
+          this.strip(arc(s, from, p), arc(s, to, q), 0.07 * a, 0.06 * a, EMBER, a * 0.9, a * 0.7, 0);
+        }
       }
     }
 

@@ -11,21 +11,25 @@
     high: 'Bricks from the first year. They are still warm.',
     ground: 'Mind the coals. The potters never put them out.',
     lane: 'Soot has settled in the old tram plates.',
+    perk: 'Shells thrown from here burst 15% wider.',
   }, {
     name: 'The Glass Orchard', css: '#5fd3ae',
     high: 'Every roof here was glazed to match the trees.',
     ground: 'The moss flowers all year. It has no idea what month it is.',
     lane: 'Moss is winning against the steel.',
+    perk: 'Units on high ground here reach 1 tile further.',
   }, {
     name: 'The Salt Market', css: '#f29aa6',
     high: 'Each stall painted its own floor, and they all copied each other.',
     ground: 'This was the harbour. Someone still rakes it into waves.',
     lane: 'The last tide left its salt on the plates.',
+    perk: 'Brine on the lanes slows freshly split enemies by 20%.',
   }, {
     name: "Stargazers' Row", css: '#a99bff',
     high: 'The moons in the floor are how people here remember nights.',
     ground: 'The paving is chips of glass that came down with the star.',
     lane: 'Star glass keeps turning up between the plates.',
+    perk: 'Units here charge their Overdrive 25% faster.',
   }];
 
   // In reading order. at: column and row of the tile it floats over.
@@ -90,13 +94,13 @@
         const li = document.createElement('li'), name = document.createElement('h3'), text = document.createElement('p');
         li.style.setProperty('--place', place.css);
         name.textContent = place.name;
-        text.textContent = [place.high, place.ground, place.lane].join(' ');
+        text.textContent = [place.high, place.ground, place.lane, place.perk].join(' ');
         li.append(name, text);
         return li;
       }));
       note.textContent = found.size === PAGES.length
-        ? "That is all nine. Look at the sky clock again: the empty arm isn't empty any more."
-        : found.size + ' of ' + PAGES.length + ' pages found. The rest float over the board, glowing. Choose one to read it.';
+        ? "That is all nine. The sky clock's empty arm isn't empty any more, and once a run you can ask it to stop everyone for 2 seconds."
+        : found.size + ' of ' + PAGES.length + ' pages found. The rest float over the board, glowing. Choose one to read it. All nine wake the sky clock.';
       list.replaceChildren(...PAGES.map((page, i) => {
         const li = document.createElement('li'), title = document.createElement('h3'), text = document.createElement('p');
         const place = DISTRICTS[board.at(page.at[0], page.at[1]).zone], got = found.has(page.id);

@@ -35,13 +35,6 @@
 
   // The four ways a unit can face, as [columns, rows]. Turning steps through them clockwise.
   const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-  // Which unit fits which tile. deep and wide: tiles covered ahead and to each side.
-  // climb: highest tile it can reach. reach and slope: the cone drawn on the ground.
-  const UNITS = {
-    high: { name: 'Lookout', deep: 3, wide: 1, climb: 9, reach: 3.45 },
-    ground: { name: 'Bulwark', deep: 1, wide: 1, climb: 0.3, reach: 1.45 },
-  };
-  const unitFor = (tile) => (tile && UNITS[tile.kind]) || null;
 
   // How far above a tile things must float to clear what stands on it.
   const LIFT = { goal: 1.2, gate: 1.45, kiln: 1.2, lamp: 1.3, ear: 1.05, tree: 1.35, clock: 1.0, boat: 1.05 };
@@ -102,24 +95,28 @@
     }
 
     // Tiles covered by a unit standing on `tile` and facing DIRS[dir], its own tile first.
-    reach(tile, dir) {
-      const unit = unitFor(tile);
-      if (!unit) return [];
+    // stats: its numbers, from units.js.
+    reach(tile, dir, stats) {
       const [dx, dz] = DIRS[dir], out = [tile];
-      for (let f = 1; f <= unit.deep; f++) {
-        for (let s = -unit.wide; s <= unit.wide; s++) {
+      for (let f = stats.near; f <= stats.deep; f++) {
+        for (let s = -stats.wide; s <= stats.wide; s++) {
           const next = this.at(tile.c + dx * f - dz * s, tile.r + dz * f + dx * s);
-          if (next && next.kind !== 'blocked' && next.height <= unit.climb) out.push(next);
+          if (next && next.kind !== 'blocked' && next.height <= stats.climb) out.push(next);
         }
       }
       return out;
     }
 
-    // The way to face that covers the most lane.
-    bestFacing(tile) {
+    // The tile right in front.
+    ahead(tile, dir) { return this.at(tile.c + DIRS[dir][0], tile.r + DIRS[dir][1]); }
+
+    // The way to face that covers the most lane. A unit that blocks wants the lane right in front of it.
+    bestFacing(tile, stats) {
       let best = 0, most = -1;
       for (let dir = 0; dir < 4; dir++) {
-        const lanes = this.reach(tile, dir).filter((t) => t.kind === 'lane').length;
+        let lanes = this.reach(tile, dir, stats).filter((t) => t.kind === 'lane').length;
+        const front = this.ahead(tile, dir);
+        if (stats.block && front && front.kind === 'lane') lanes += 10;
         if (lanes > most) { most = lanes; best = dir; }
       }
       return best;
@@ -173,7 +170,6 @@
   }
 
   TD.DIRS = DIRS;
-  TD.unitFor = unitFor;
   TD.clearOf = clearOf;
   TD.createBoard = () => new Board(MAP);
 })(window);
