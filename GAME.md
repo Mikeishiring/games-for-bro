@@ -266,15 +266,30 @@ A new one goes at the END of `MAPS` (saves and rooms name them by number) and an
 Three have a "beat" (`beat`, `beatNow`, `moveLevel`): something that happens every so often, with a warning first.
 
 Sized like a classic 2D jetpack shooter: about 3 to 4 screens wide and 2 to 3 tall (4000 x 1700, 3600 x 1900,
-4400 x 1920; only the cage is small and only the tunnels are longer), with the camera pulled back and leaning towards where you aim. All mirrored left to right, except the tunnels.
+4400 x 1920; only the cage is small and only the tunnels are longer), with the camera pulled back and leaning towards where you aim. All mirrored left to right, except the tunnels and Macaron Hills (`whole` on an arena: written out in full, its two halves are different places).
 The layouts are our own; do not copy another game's maps.
 
-- **Macaron Hills:** rolling hills, a tunnel under the middle hill, floating hills above. Cannon on the hill. A sugar breeze blows
-  through every 26 seconds and carries everybody who is in the air.
-- **Teacup Towers:** two hollow towers with floors, windows and roof holes, a bridge over a moat. Cannon on it. The bubble lifts boil over
+- **Macaron Hills:** not mirrored. Five places in a row, each a different height and shape:
+  - *West wall:* a shelf with the bubble lift, a ramp down into the deepest bowl with a jelly pad at its far end, and a leaning stack of two big
+    macarons over the ramp (mint, lemon on top). The lift goes up to the top one.
+  - *West hill:* the big cake hill with a candy pole on top. A running jump off it carries through the sky ring on to the middle.
+  - *Middle:* one enormous pink macaron, the highest ground. The cannon stands on it and the tunnel with the cocoa runs under it.
+  - *Cocoa lake:* a sharp rim east of the tunnel hides a wide lake. A lilac macaron floats over the cocoa as the stepping stone, then a cloud,
+    then the bank. The second sky ring hangs over it.
+  - *East:* a flat-topped mesa with the second pole, lower than the west hill, and behind it a small yard at the wall with a jelly pad under a
+    zigzag ladder of three little macarons that climbs to the top of the sky.
+  The macaron, the rim and the two hills hide each place from the next. A sugar breeze blows through every 26 seconds and carries everybody who
+  is in the air; in the two seconds before it the petals already drift the way it will blow and the ribbon on each candy pole lifts that way.
+  Giant macarons are solid isles with a look of their own (`mac` on an isle, built with `macaron()`, drawn by `drawMacaron` from `drawIsle`):
+  thick dark edge, they crack and break like cake, nothing grows on them. Only this arena has them.
+  The hills are steep, so lollipops and candy canes (scenery that stands on a stick) grow on the hillsides too (`hilly` on the arena).
+- **Teacup Towers:** two hollow towers with floors, windows and roof holes, each on a rise of its own with a yard at the wall and a court towards the middle.
+  A dam with a candy pole on it holds the moat in on each side, and a bridge crosses it. Cannon on the bridge. The bubble lifts boil over
   every 24 seconds and shoot people up twice as fast.
-- **Moonbow Valley:** caves under both cliffs with a shaft each, a great arch over a wide pool. Cannon on top. Lighter gravity (`float`), so everybody jumps higher and floats.
-- **Biscuit Lane:** a gingerbread street at dusk, lit by its own windows: iced houses to go into, rooftops, street lamps and icing firs. Every 30 seconds the oven
+- **Moonbow Valley:** caves under both cliffs with a shaft each and a chimney up the wall at the far end, a great arch over a wide pool. Cannon on top.
+  Lighter gravity (`float`), so everybody jumps higher and floats.
+- **Biscuit Lane:** a gingerbread street at dusk, lit by its own windows: iced houses to go into, rooftops, street lamps and icing firs. The street steps down
+  towards the middle: the outer houses on a terrace, the inner ones a storey lower, then a sunken square with a mound in the middle. Every 30 seconds the oven
   under the street heats up (3.5 seconds of warning), and for 6 seconds the street burns whoever stands on it. Get onto a roof.
 - **Gingerdread Cage:** a locked fighting cage in an old gingerbread castle cellar, tiny on purpose (1680 x 980) and dark (`dim` in `TH`). Everybody holds up a candle,
   which gives soft, warm light around them that creeps a little round corners (`CANDLE`), and has a lamp on the gun, which lights a cone where they aim. Wall
@@ -315,6 +330,18 @@ In the code only the left half of an arena is written down in `MAPS`; `makeMap` 
 
 **How to read an arena, never break this:** a thick dark edge means solid. A warm golden glow means it does something (`useful`). Pale and
 misty means scenery only (`mist`), and nothing is ever drawn in front of the fighters except the see-through cocoa.
+
+**How to lay out an arena.** The camera follows one fighter and shows about 1070 x 600 of the arena, never the whole of it. So think in screens:
+
+- *No long flat lane.* The ground does not run more than about one screen without a step as tall as a fighter (100 or more). Two fighters standing on
+  the ground should not have a clear shot at each other from much more than a screen and a half apart; the ground under a tower or a house, a dam or a
+  mound in the middle are good places for a step. The spot that sees furthest (a crest, a roof, the cannon) is small and open from several sides.
+- *Stack, do not spread.* Every screenful has at least four levels to stand on (ground, floors, isles, clouds), and no ceiling lower than about 140 over a floor.
+- *A second way out.* No roofed room or cave deeper than about 200 with only one opening: a gap at the wall, a hole in the roof or a lift shaft will do.
+  A small overhang with a treat under it is fine.
+- *Something to tell the place by.* In a mirrored arena both halves are the same, so every screenful needs one big thing of its own (a tower, the dam, the arch,
+  the sunken square) to show how far from the middle you are.
+- On purpose not like this: the cage (one room) and the tunnels (a slide).
 
 ## The menu
 
@@ -520,6 +547,10 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
   Later: every pop pays a lasting currency (candy coins) for a slot machine on the main menu.
 - Cool Piss Guy小便: a cartoon sitcom dad emote (built as Sofa Dad).
 - Mike (the host), built by hand: movement and camera closer to the classic 2D jetpack shooter, then improved with modern parkour. See "Momentum first" and "Camera".
+- Mike (the host), built by hand: rules for how an arena is laid out, for a camera that follows the fighter (see "How to lay out an arena"), and the three
+  arenas that broke them reshaped: Teacup Towers, Biscuit Lane and the cave ends of Moonbow Valley.
+- Mike (the host), built by hand: the first level rebuilt. Macaron Hills now has real macarons to stand on, hills tall enough to be cover, a line to
+  ride from the wall to the cannon, and a breeze you can see coming. Then no longer mirrored: every section is its own place.
 
 ## Ideas for later
 

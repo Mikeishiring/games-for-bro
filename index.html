@@ -884,10 +884,11 @@ function sample(pts, x) {
 }
 function makeMap(o) {
   const W = o.W, turn = (pts) => pts.slice().reverse().map((p) => [W - p[0], p[1]]);
-  // A slide only runs one way, so it is written down in full and never mirrored.
-  const central = (pts) => !!o.slick || pts[pts.length - 1][0] === W / 2, whole = (pts) => (central(pts) && !o.slick ? pts.concat(turn(pts).slice(1)) : pts);
-  const rects = (list) => list.flatMap((r) => (o.slick || Math.abs(2 * r[0] + r[2] - W) < 2 ? [r] : [r, [W - r[0] - r[2], r[1], r[2], r[3]]])).map((r) => ({ x: r[0], y: r[1], w: r[2], h: r[3] || 0 }));
-  const dots = (list) => list.flatMap((p) => (o.slick || p[0] === W / 2 ? [p] : [p, [W - p[0], p[1], p[2]]]));
+  // A slide only runs one way, so it is written down in full and never mirrored. So is an arena whose two halves are different places (whole).
+  const full = !!o.slick || !!o.whole;
+  const central = (pts) => full || pts[pts.length - 1][0] === W / 2, whole = (pts) => (central(pts) && !full ? pts.concat(turn(pts).slice(1)) : pts);
+  const rects = (list) => list.flatMap((r) => (full || Math.abs(2 * r[0] + r[2] - W) < 2 ? [r] : [r, [W - r[0] - r[2], r[1], r[2], r[3]]])).map((r) => ({ x: r[0], y: r[1], w: r[2], h: r[3] || 0 }));
+  const dots = (list) => list.flatMap((p) => (full || p[0] === W / 2 ? [p] : [p, [W - p[0], p[1], p[2]]]));
   const m = { name: o.name, th: o.th, W, H: o.H, G: new Float32Array(W / 8 + 1), isles: [], clouds: rects(o.clouds), walls: rects(o.walls || []),
     pools: [], lifts: [], pads: [], turrets: [], spots: [], poles: [], rings: [], pinatas: [], props: [], fronts: [], nav: null,
     // slick: how fast the syrup carries everybody along. boosts, bumps and warp only exist on a slide, see "The slide".
@@ -896,13 +897,14 @@ function makeMap(o) {
     slick: o.slick || 0, tough: o.tough || 1, room: o.room || 'air', boosts: [], bumps: (o.bumps || []).map((b) => ({ x: b[0], y: b[1], r: b[2], at: -1e9 })), warp: o.warp || null };
   const line = whole(o.ground);
   for (let i = 0; i < m.G.length; i++) m.G[i] = sample(line, i * 8);
-  const isle = (t, b, cave, firm) => {
+  // mac: a giant macaron and not a piece of cake, and which colour it is (see macaron).
+  const isle = (t, b, cave, firm, mac) => {
     const x = t[0][0], w = t[t.length - 1][0] - x, n = Math.ceil(w / 8), st = w / n, T = [], B = [];
     for (let i = 0; i <= n; i++) { T.push(sample(t, x + i * st)); B.push(Math.max(T[i] + 2, sample(b, x + i * st))); }
     const y = Math.min(...T);
-    m.isles.push({ x, y, w, h: Math.max(...B) - y, n, st, T, B, cave: !!cave, block: false, firm: !!firm });
+    m.isles.push({ x, y, w, h: Math.max(...B) - y, n, st, T, B, cave: !!cave, block: false, firm: !!firm, mac: mac || 0 });
   };
-  for (const s of o.isles) { isle(whole(s.t), whole(s.b), s.cave, s.firm); if (!central(s.t)) isle(turn(s.t), turn(s.b), s.cave); }
+  for (const s of o.isles) { const hue = [].concat(s.mac || 0); isle(whole(s.t), whole(s.b), s.cave, s.firm, hue[0]); if (!central(s.t)) isle(turn(s.t), turn(s.b), s.cave, false, hue[hue.length - 1]); }
   for (const r of rects(o.blocks || [])) m.isles.push(Object.assign(r, { block: true, cave: false }));
   setMap(m);
   for (const p of rects(o.pools)) {
@@ -924,14 +926,18 @@ function makeMap(o) {
   const busy = (x, y, r) => [m.pads, m.turrets, m.spots, m.poles, m.boosts].some((l) => l.some((p) => Math.abs(p.x - x) < r && Math.abs(p.y - y) < 60)) ||
     m.lifts.some((l) => x > l.x - r && x < l.x + l.w + r) || m.pools.some((p) => x > p.x - 30 && x < p.x + p.w + 30);
   const airy = (x, y, h) => !isleAt(x, y - h) && !isleAt(x - 24, y - h * 0.6) && !isleAt(x + 24, y - h * 0.6) && !isleAt(x, y - 30);
+  // hilly: an arena of steep hills. Scenery that stands on a stick grows on its hillsides too, set a little into the slope (dip).
+  const slim = o.hilly ? o.props.filter((k) => k === 'lolly' || k === 'cane') : [];
   const plant = (x, y, tilt, i) => {
-    if (tilt < 20 && !busy(x, y, 52) && airy(x, y, 135)) m.props.push({ x, y, k: o.props[Math.floor(noise1(i * 1.7 + W) * o.props.length)], s: 0.85 + noise1(i + 5) * 0.45, i });
+    const free = !busy(x, y, 52) && airy(x, y, 135), any = (l) => l[Math.floor(noise1(i * 1.7 + W) * l.length)];
+    if (tilt < 20 && free) m.props.push({ x, y, k: any(o.props), s: 0.85 + noise1(i + 5) * 0.45, i });
+    else if (tilt < 48 && free && slim.length) m.props.push({ x, y, k: any(slim), s: 0.85 + noise1(i + 5) * 0.45, i, dip: tilt * 0.3 });
     else if (tilt < 26 && !busy(x, y, 60)) m.fronts.push({ x, y, i });
   };
   for (let i = 0; i * 145 < W - 150; i++) { const x = 60 + i * 145 + noise1(i + 3) * 80; plant(x, groundY(x), Math.abs(groundY(x - 14) - groundY(x + 14)), i); }
   for (let i = 0; i * 310 < W - 150; i++) { const x = 130 + i * 310 + noise1(i + 77) * 120, y = groundY(x); if (!busy(x, y, 60) && !isleAt(x, y - 20)) m.fronts.push({ x, y, i }); }
   m.isles.forEach((p, k) => {
-    if (p.y < 0) return; // a roof: nobody ever sees the top of it
+    if (p.y < 0 || p.mac) return; // a roof: nobody ever sees the top of it. A macaron: smooth, nothing grows on it
     const n = Math.floor(p.w / 190);
     for (let j = 0; j < n; j++) { const x = p.x + (j + 0.25 + noise1(k * 9 + j) * 0.5) * p.w / n; plant(x, topAt(p, x), Math.abs(topAt(p, x - 14) - topAt(p, x + 14)), k * 7 + j + 200); }
   });
@@ -1010,7 +1016,7 @@ function groundY0(x) {
 function slab(run) {
   const b = run[0].b, a = run[0], z = run[run.length - 1];
   if (run.length === b.secs.length) return b;
-  const m = { block: b.block, bit: b.bit, cave: b.cave, seed: b.seed, gy: b.gy, gh: b.gh, secs: run, cutL: a !== b.secs[0], cutR: z !== b.secs[b.secs.length - 1], x: a.x, w: z.x + z.w - a.x };
+  const m = { block: b.block, bit: b.bit, cave: b.cave, mac: b.mac, seed: b.seed, gy: b.gy, gh: b.gh, secs: run, cutL: a !== b.secs[0], cutR: z !== b.secs[b.secs.length - 1], x: a.x, w: z.x + z.w - a.x };
   const T = b.T.slice(a.i, z.j + 1), B = b.B.slice(a.i, z.j + 1), y = Math.min(...T);
   return Object.assign(m, { y, h: Math.max(...B) - y, n: z.j - a.i, st: b.st, T, B });
 }
@@ -1140,7 +1146,7 @@ function shards(s) {
     map.chunks.push({ s, n, k: i, x0: cuts[i], x1: cuts[i + 1], dx: 0, vx: off * rand(30, 110), y: 0, vy: 0, a: 0, spin: off * rand(0.5, 1.6), wait: Math.abs(off) * rand(0.2, 0.6), hit: new Set(), gone: false });
   }
 }
-const crumbColor = (s) => (s.kind === 'cloud' ? '#ffffff' : s.b && s.b.block ? map.th.waffle[0] : pick([map.th.cake[0], map.th.cake[1], map.th.frost]));
+const crumbColor = (s) => (s.kind === 'cloud' ? '#ffffff' : s.b && s.b.mac ? pick([macColor(s.b), '#fff6e6']) : s.b && s.b.block ? map.th.waffle[0] : pick([map.th.cake[0], map.th.cake[1], map.th.frost]));
 function crumb(s, x, y, speed, big) {
   if (bits.length < 340) bits.push({ x, y, vx: rand(-speed, speed), vy: rand(-speed, speed * 0.2), t: 0, life: rand(0.6, 1.1), size: rand(4, 9) * (big || 1), color: crumbColor(s), kind: 'crumb' });
 }
@@ -1278,36 +1284,58 @@ function freshPit(seed) {
   for (const c of [6, 18, 29]) pit.kind[(DROWS - 1) * DCOLS + c] = 5;
 }
 freshPit(1);
+// A giant macaron to stand on: two smooth shells and a band of cream. x, y: its left end and the top of its dome. hue: which colour (1 pink,
+// 2 mint, 3 lilac, 4 lemon), or two of them, one for each half of the arena, so the two sides can be told apart. half: it lies in the
+// middle of the arena, and only its left half is given. The side of a shell is a slope you can run up, except on a very tall one.
+function macaron(x, y, w, h, hue, half) {
+  const n = Math.ceil(w / 8), st = w / n, mid = y + h / 2, rim = clamp(h * 0.07, 11, 22) + 7, s = clamp(w * 0.2, 80, 140), t = [], b = [];
+  for (let i = 0; i <= (half ? n / 2 : n); i++) {
+    const d = Math.min(i, n - i) * st, k = 1 - Math.min(1, d / s), up = rim + (h / 2 - rim - 10) * (1 - k * k) + 10 * Math.sin(Math.PI * d / w);
+    const px = i === n ? x + w : i * 2 === n ? x + w / 2 : x + i * st;
+    t.push([px, mid - up]); b.push([px, mid + up]);
+  }
+  return { t, b, mac: hue };
+}
+// How an arena is laid out is in GAME.md, "How to lay out an arena": no long flat lane, four levels to stand on in every screenful,
+// a second way out of every room, and one big thing in every screenful to tell the place by.
 const MAPS = [
-  // Rolling hills, a tunnel with a cocoa pool under the middle hill, a cannon on top of it.
-  makeMap({ name: 'Macaron Hills', th: TH.hills, beat: { kind: 'wind', first: 14, every: 26, warn: 2, len: 6 }, W: 4000, H: 1700, props: ['lolly', 'stack', 'cane', 'flags', 'lolly', 'cupcake'],
-    ground: [[0, 1180], [260, 1180], [620, 1320], [900, 1360], [1250, 1210], [1500, 1230], [1750, 1480], [1850, 1480], [2000, 1560]],
+  // Not mirrored: five places in a row, each a different height and shape, so anybody can tell where they are.
+  // West wall: a shelf with the bubble lift, and a ramp down into the deepest bowl, under a leaning stack of two big macarons (mint, lemon on top).
+  // West hill: the big cake hill with a candy pole on top. A running jump off it carries through a sky ring on to the middle.
+  // Middle: one enormous pink macaron, the highest ground. The cannon stands on it and the tunnel with the cocoa runs under it.
+  // Cocoa lake: east of the tunnel a rim hides the lake behind it. A lilac macaron floats over the cocoa as the stepping stone, then a cloud, then the bank.
+  // East: a flat-topped mesa with the second pole, lower than the west hill, and behind it a small yard at the wall with a jelly pad under a zigzag
+  // ladder of three little macarons that climbs to the top of the sky. The macaron and the two hills hide each place from the next.
+  makeMap({ name: 'Macaron Hills', th: TH.hills, beat: { kind: 'wind', first: 14, every: 26, warn: 2, len: 6 }, W: 4000, H: 1700, whole: true, hilly: true, props: ['lolly', 'stack', 'cane', 'flags', 'lolly', 'cupcake'],
+    ground: [[0, 1200], [200, 1200], [640, 1480], [740, 1480], [1210, 970], [1280, 970], [1660, 1380], [1790, 1410], [2000, 1560], [2210, 1410], [2340, 1380],
+      [2470, 1220], [2760, 1600], [2980, 1600], [3330, 1100], [3560, 1100], [3760, 1330], [4000, 1330]],
     isles: [
-      { t: [[380, 930], [520, 880], [720, 880], [860, 940]], b: [[380, 955], [500, 1010], [620, 1040], [760, 1010], [860, 960]] },
-      { t: [[1130, 790], [1300, 750], [1480, 800]], b: [[1130, 810], [1300, 850], [1480, 820]] },
-      { t: [[1660, 1245], [1800, 1170], [2000, 1080]], b: [[1660, 1270], [1800, 1300], [2000, 1330]], cave: true },
-      { t: [[1740, 640], [1860, 600], [2000, 640]], b: [[1740, 660], [1880, 720], [2000, 740]] }],
-    blocks: [[0, 960, 300, 44]],
-    clouds: [[1150, 1000, 170], [600, 660, 190], [70, 740, 180], [1190, 520, 180], [1520, 960, 150], [1910, 400, 180], [1940, 1440, 120]],
-    pools: [[1850, 1505, 300]], lifts: [[985, 780, 70]], pads: [[340, 1100]], turrets: [[2000, 1000]],
-    poles: [[905, 800]], rings: [[1000, 540]], pinatas: [[2000, 240]],
-    spots: [[130, 1100, 'cake'], [2000, 560, 'gift'], [1300, 700, 'bombs'], [2000, 1400, 'gift'], [620, 840, 'cake']] }),
-  // Two hollow towers with floors, windows and roof holes, joined by a bridge over a moat.
+      macaron(350, 890, 440, 180, 2), macaron(180, 560, 424, 180, 4),
+      Object.assign(macaron(1640, 920, 720, 350, 1), { cave: true }),
+      macaron(2680, 1290, 300, 110, 3),
+      macaron(3740, 1010, 220, 100, 4), macaron(3500, 790, 220, 100, 3), macaron(3740, 570, 220, 100, 2)],
+    clouds: [[900, 690, 160], [1480, 960, 140], [1640, 560, 150], [1910, 800, 180], [1940, 1440, 120], [2380, 960, 140], [2210, 560, 150],
+      [3010, 1230, 140], [2600, 960, 150], [3040, 860, 160], [3130, 590, 150]],
+    pools: [[1850, 1505, 300], [2600, 1520, 520]], lifts: [[45, 520, 70]], pads: [[830, 1440], [3890, 1290]], turrets: [[2000, 900]],
+    poles: [[1215, 560], [3400, 680]], rings: [[1505, 719], [2760, 1120]], pinatas: [[2000, 560]],
+    spots: [[690, 1440, 'cake'], [480, 860, 'cake'], [1262, 940, 'bombs'], [2000, 780, 'gift'], [2000, 1400, 'gift'], [2830, 1260, 'cake'], [3480, 1070, 'bombs'], [3850, 540, 'cake']] }),
+  // Two hollow towers with floors, windows and roof holes, joined by a bridge over a moat. Each tower stands on a rise: the yard at the
+  // wall and the court towards the moat lie 100 lower, and a dam with a pole on it, 100 higher than the towers stand, holds the cocoa in. So nobody can shoot along the ground from wall to wall.
   makeMap({ name: 'Teacup Towers', th: TH.towers, beat: { kind: 'boil', first: 12, every: 24, warn: 2, len: 6 }, W: 3600, H: 1900, props: ['cup', 'cane', 'cupcake', 'flags', 'cup', 'stack'],
-    ground: [[0, 1640], [620, 1640], [820, 1690], [1150, 1690], [1350, 1640], [1600, 1640], [1700, 1760], [1800, 1790]],
+    ground: [[0, 1740], [310, 1740], [410, 1640], [880, 1640], [980, 1740], [1300, 1740], [1480, 1540], [1520, 1540], [1600, 1640], [1700, 1760], [1800, 1790]],
     isles: [{ t: [[1580, 870], [1690, 850], [1800, 850]], b: [[1580, 895], [1690, 980], [1800, 1010]] }],
     blocks: [[380, 1440, 250, 40], [760, 1440, 120, 40], [380, 1140, 40, 180], [840, 1140, 40, 150], [380, 1100, 130, 40], [630, 1100, 250, 40],
       [470, 770, 320, 44], [1560, 1300, 480, 44], [1120, 1180, 220, 44], [0, 1320, 200, 40], [0, 900, 180, 40]],
     walls: [[400, 1130, 460, 570]],
-    clouds: [[400, 940, 140], [760, 930, 150], [1380, 1470, 130], [215, 1120, 130], [1200, 900, 150], [1330, 640, 170], [520, 520, 200], [1710, 560, 180], [900, 1290, 130]],
-    pools: [[1600, 1692, 400]], lifts: [[255, 820, 70], [1000, 820, 70]], pads: [[1440, 1600]], turrets: [[1800, 1250]],
+    clouds: [[400, 940, 140], [760, 930, 150], [1350, 1430, 130], [215, 1120, 130], [1200, 900, 150], [1330, 640, 170], [520, 520, 200], [1710, 560, 180], [900, 1290, 130]],
+    pools: [[1600, 1692, 400]], lifts: [[240, 820, 70], [1000, 820, 70]], pads: [[1230, 1700]], turrets: [[1800, 1250]],
     poles: [[1525, 1060]], rings: [[1080, 560]], pinatas: [[1800, 330]],
     spots: [[100, 1260, 'gift'], [470, 1400, 'cake'], [720, 1060, 'bombs'], [1800, 800, 'gift']] }),
   // A deep valley: caves under both cliffs with bubble shafts, a great arch across the middle.
   makeMap({ name: 'Moonbow Valley', th: TH.valley, float: 0.8, W: 4400, H: 1920, props: ['shroom', 'crystal', 'lolly', 'crystal', 'shroom', 'cane'],
     ground: [[0, 1480], [500, 1480], [820, 1560], [1200, 1690], [1600, 1640], [1800, 1700], [2000, 1810], [2200, 1810]],
     isles: [
-      { t: [[0, 880], [420, 900]], b: [[0, 1290], [420, 1310]], cave: true },
+      { t: [[96, 880], [420, 900]], b: [[96, 1292], [420, 1310]], cave: true }, // not up against the wall: the gap is a chimney out of the cave
       { t: [[560, 920], [760, 980], [960, 1110], [1080, 1210]], b: [[560, 1310], [800, 1350], [1000, 1300], [1080, 1240]], cave: true },
       { t: [[1240, 1060], [1400, 1020], [1560, 1080]], b: [[1240, 1080], [1400, 1140], [1560, 1100]] },
       { t: [[1700, 1250], [1950, 1100], [2200, 1040]], b: [[1700, 1280], [1950, 1300], [2200, 1230]] },
@@ -1349,19 +1377,22 @@ const MAPS = [
     bumps: [[250, 820, 34], [2120, 800, 30], [3900, 1150, 30], [3620, 1800, 34], [6200, 1800, 34], [6260, 2080, 34]],
     spots: [[1000, 600, 'cake'], [1300, 650, 'gift'], [1500, 1000, 'bombs'], [900, 1300, 'cake'], [2800, 950, 'cake'], [2700, 1700, 'gift'], [4450, 1250, 'gift'], [4700, 1650, 'cake'], [4950, 2100, 'bombs']] }),
   // A street of hollow gingerbread houses round a market square. Every so often the oven under the street is lit, see "What happens in a level".
+  // The street goes down in steps towards the middle: the outer houses on a terrace (1280), the inner ones a storey lower (1420), then the sunken
+  // square (1520) with a mound 200 high in the middle of it. Each step hides whoever stands on the next one, and the mound hides one half of the street
+  // from the other, so there is no shooting along the whole street.
   makeMap({ name: 'Biscuit Lane', th: TH.lane, beat: { kind: 'oven', first: 16, every: 30, warn: 3.5, len: 6 }, W: 3800, H: 1700, props: ['lamp', 'fir', 'ginger', 'lamp', 'fir', 'cane'],
-    ground: [[0, 1380], [520, 1380], [800, 1420], [1240, 1420], [1500, 1380], [1700, 1380], [1900, 1400]],
+    ground: [[0, 1280], [810, 1280], [950, 1420], [1440, 1420], [1540, 1520], [1700, 1520], [1870, 1320], [1900, 1320]],
     isles: [
-      { t: [[200, 770], [450, 610], [700, 770]], b: [[200, 800], [450, 690], [700, 800]] },
+      { t: [[200, 670], [450, 510], [700, 670]], b: [[200, 700], [450, 590], [700, 700]] },
       { t: [[920, 1050], [1160, 900], [1400, 1050]], b: [[920, 1080], [1160, 960], [1400, 1080]] },
       { t: [[1690, 900], [1790, 850], [1900, 830]], b: [[1690, 925], [1790, 980], [1900, 1000]] }],
-    blocks: [[240, 1190, 240, 36], [580, 1190, 80, 36], [240, 940, 36, 150], [624, 940, 36, 150], [240, 904, 150, 36], [500, 904, 160, 36],
-      [960, 1230, 130, 36], [1210, 1230, 150, 36], [960, 1050, 36, 90], [1324, 1050, 36, 90], [1730, 1180, 340, 40]],
-    walls: [[258, 775, 384, 610], [978, 1040, 364, 384]],
-    clouds: [[840, 1180, 90], [720, 560, 180], [1490, 1130, 150], [1470, 740, 180], [1060, 640, 170], [1810, 540, 180], [40, 1090, 160], [30, 700, 150]],
-    pools: [], lifts: [[745, 760, 70]], pads: [[1580, 1300]], turrets: [[1900, 780]],
+    blocks: [[240, 1090, 240, 36], [580, 1090, 80, 36], [240, 840, 36, 150], [624, 840, 36, 150], [240, 804, 150, 36], [500, 804, 160, 36],
+      [960, 1230, 130, 36], [1210, 1230, 150, 36], [960, 1050, 36, 90], [1324, 1050, 36, 90], [1730, 1140, 340, 40]],
+    walls: [[258, 675, 384, 610], [978, 1040, 364, 384]],
+    clouds: [[840, 1180, 90], [720, 460, 180], [1490, 1130, 150], [1470, 740, 180], [1060, 640, 170], [1810, 540, 180], [40, 990, 160], [30, 600, 150]],
+    pools: [], lifts: [[730, 660, 70]], pads: [[1580, 1300]], turrets: [[1900, 780]],
     poles: [[1440, 900]], rings: [[1250, 480]], pinatas: [[1900, 300]],
-    spots: [[330, 1150, 'cake'], [1900, 1130, 'gift'], [1030, 1190, 'gift'], [450, 560, 'bombs'], [1680, 1340, 'cake']] }),
+    spots: [[330, 1050, 'cake'], [1900, 1130, 'gift'], [1030, 1190, 'gift'], [450, 460, 'bombs'], [1680, 1340, 'cake']] }),
   // The race: a run through a candy obstacle course, seen from behind. Its real shape is COURSE; this entry only gives it a name and a sky.
   makeMap({ name: 'Sprinkle Dash', th: TH.dash, race: true, W: 1200, H: 900, props: ['lolly'], ground: [[0, 700], [600, 700]], isles: [], clouds: [], pools: [], lifts: [], pads: [], turrets: [], poles: [], rings: [], pinatas: [], spots: [] }),
   // The dig: a deep pit made of square tiles. They are kept in pit; this entry gives it a name, a sky, a size and some scenery on top.
@@ -3247,6 +3278,13 @@ function beatNow() {
 }
 const beatIs = (kind) => !!map.beat && map.beat.kind === kind && beatNow() === 2;
 const windDir = () => (Math.floor((clock - map.beat.first) / map.beat.every) % 2 ? -1 : 1);
+// How hard the breeze blows and which way, for the things that show it: 0 still, up to 1 or -1. It picks up during the warning and dies down after.
+function breezeNow() {
+  const b = map.beat;
+  if (!b || b.kind !== 'wind' || clock < b.first || breakT > 0) return 0;
+  const u = (clock - b.first) % b.every, end = b.warn + b.len;
+  return windDir() * (u < b.warn ? 0.6 * ease(u / b.warn) : u < end ? 1 : Math.max(0, 1 - (u - end) / 1.5));
+}
 function moveLevel(dt) {
   const now = beatNow();
   if (beatSay) { beatSay.t -= dt; if (beatSay.t <= 0) beatSay = null; }
@@ -3254,10 +3292,10 @@ function moveLevel(dt) {
     beatWas = now;
     if (now) { const b = BEATS[map.beat.kind]; beatSay = { text: now === 1 ? b.warn : b.on, hot: now === 2, t: now === 1 ? map.beat.warn : 2.4 }; if (now === 1) sfx[b.sound](); }
   }
-  if (beatIs('wind') && !lite) {
-    // Petals and sugar carried along, only where somebody can see them
-    const d = windDir();
-    for (const v of views) if (v.cam && Math.random() < dt * 34 && bits.length < 300) bits.push({ x: v.cam.x + rand(-200, v.w / v.cam.s + 200), y: v.cam.y + rand(0, v.h / v.cam.s), vx: d * rand(420, 700), vy: rand(-40, 60), t: 0, life: rand(0.8, 1.5), size: rand(5, 9), color: pick(['#ffb3d4', '#ffffff', '#ffd9e8']), kind: 'petal' });
+  if (now && map.beat.kind === 'wind' && !lite) {
+    // Petals and sugar carried along, only where somebody can see them. During the warning a few drift ahead of it, so everybody sees which way it will blow.
+    const d = windDir(), k = now === 2 ? 1 : 0.3, v0 = now === 2 ? 1 : 0.55;
+    for (const v of views) if (v.cam && Math.random() < dt * 34 * k && bits.length < 300) bits.push({ x: v.cam.x + rand(-200, v.w / v.cam.s + 200), y: v.cam.y + rand(0, v.h / v.cam.s), vx: d * rand(420, 700) * v0, vy: rand(-40, 60), t: 0, life: rand(0.8, 1.5), size: rand(5, 9), color: pick(['#ffb3d4', '#ffffff', '#ffd9e8']), kind: 'petal' });
   }
   for (const l of map.lamps) {
     const near2 = fighters.some((f) => f.dead <= 0 && Math.hypot(f.x - l.x, f.y - 30 - l.y) < 125);
@@ -6270,7 +6308,7 @@ const shine = (x, y, r, w2) => { g.beginPath(); g.arc(x, y, r, Math.PI * 1.05, M
 function swirl(x, y, r) { g.beginPath(); for (let a = 0; a < 12; a += 0.35) g.lineTo(x + Math.cos(a) * a * r / 13, y + Math.sin(a) * a * r / 13); g.strokeStyle = '#fff'; g.lineWidth = r * 0.15; g.stroke(); }
 function drawProp(p) {
   const C = map.th.chip, c = [C[0], C[2], C[3], C[4]], hue = (k) => c[(p.i + k) % 4];
-  g.save(); g.translate(p.x, p.y); g.scale(p.s, p.s);
+  g.save(); g.translate(p.x, p.y + (p.dip || 0)); g.scale(p.s, p.s);
   if (p.k === 'lolly') {
     g.beginPath(); g.moveTo(0, 8); g.lineTo(0, -78); tube(10, '#ffffff');
     for (const [dx, dy, r, k] of [[-24, -58, 13, 1], [0, -96, 31, 0]]) {
@@ -6475,7 +6513,39 @@ function tunnelWall(x0, x1) {
   for (const k of [0.2, 0.5, 0.8]) { g.beginPath(); for (let x = a; x < b + 30; x += 30) { const q = Math.min(x, b), t = up(q); g.lineTo(q, t + (down(q) - t) * k); } g.strokeStyle = fade(T.glow, 0.13); g.lineWidth = 34; g.stroke(); }
   g.restore();
 }
+// A giant macaron: two smooth shells with their ruffled feet, and a band of cream between them. Solid like any isle, and it cracks
+// and breaks like one, which is why it is painted from the same shape and from where the whole of it was (gy, gh).
+const MAC = ['#ff8fbe', '#8fdcc9', '#c3a0f2', '#ffd774'];
+const macColor = (m) => MAC[(m.mac - 1) % MAC.length];
+function drawMacaron(m, x0, x1) {
+  const c = macColor(m), yAt = (x) => topAt(m, x), mid = m.gy + m.gh / 2, band = clamp(m.gh * 0.07, 11, 22), q = g.createLinearGradient(0, m.gy, 0, m.gy + m.gh);
+  const xa = Math.max(m.x, Math.floor((x0 - 48) / 8) * 8), xb = Math.min(m.x + m.w, x1 + 48);
+  q.addColorStop(0, mix(c, '#ffffff', 0.22)); q.addColorStop(0.3, c); q.addColorStop(0.5, mix(c, '#2c0830', 0.06)); q.addColorStop(1, mix(c, '#2c0830', 0.34));
+  g.save(); shapePath(m, x0, x1); g.fillStyle = q; castShade(true); g.fill(); castShade(false); g.clip();
+  if (xb > xa) {
+    rub('crisp', xa, m.gy, xb, m.gy + m.gh, 0.3);
+    g.fillStyle = '#fff6e6'; g.fillRect(xa - 8, mid - band, xb - xa + 16, band * 2);
+    g.fillStyle = 'rgba(44,8,48,0.16)'; g.fillRect(xa - 8, mid - band, xb - xa + 16, band * 0.6);
+    // The ruffled feet of both shells bite into the cream
+    const r0 = band * 0.42, gap = r0 * 1.7;
+    for (const [dy, tone] of [[-band - r0 * 0.35, mix(c, '#2c0830', 0.07)], [band + r0 * 0.35, mix(c, '#2c0830', 0.24)]]) {
+      g.fillStyle = tone; g.beginPath();
+      for (let i = Math.floor((xa - 20) / gap); i * gap < xb + 20; i++) { const x = i * gap + noise1(i + m.seed * 9) * gap * 0.3, r = r0 * (0.8 + noise1(i * 3 + m.seed) * 0.5); g.moveTo(x + r, mid + dy); g.arc(x, mid + dy, r, 0, TAU); }
+      g.fill(); g.fillRect(xa - 8, mid + dy - (dy < 0 ? r0 * 1.5 : 0), xb - xa + 16, r0 * 1.5);
+    }
+  }
+  // Darker towards every edge, so it reads as one heavy, rounded lump
+  shapePath(m, x0, x1); for (const [w, a] of [[44, 0.07], [24, 0.09], [11, 0.17]]) { g.strokeStyle = 'rgba(44,8,48,' + a + ')'; g.lineWidth = w; g.stroke(); }
+  // The light on the top shell: a broad soft one and a sharp one, which is also what says "stand here"
+  if (xb > xa) for (const [dy, w, a, tone] of [[15, 12, 0.3, mix(c, '#ffffff', 0.7)], [6, 3.2, 0.95, '#ffffff']]) {
+    g.beginPath(); for (let x = xa; ; x += 8) { const u = Math.min(x, xb); g.lineTo(u, yAt(u) + dy); if (u >= xb) break; }
+    g.globalAlpha = a; g.strokeStyle = tone; g.lineWidth = w; g.stroke();
+  }
+  g.globalAlpha = 1; g.restore();
+  shapePath(m, x0, x1); g.strokeStyle = SOLID; g.lineWidth = 4; g.stroke();
+}
 function drawIsle(m, k, x0, x1, y0, y1) {
+  if (m.mac) { drawMacaron(m, x0, x1); return; }
   const T = map.th, yAt = (x) => topAt(m, x), deep = Math.max(m.gh, 60), q = g.createLinearGradient(0, m.gy, 0, m.gy + deep), xa = Math.max(m.x, Math.floor((x0 - 48) / 8) * 8), xb = Math.min(m.x + m.w, x1 + 48);
   const [c1, c2] = m.block ? T.waffle : T.cake;
   q.addColorStop(0, c1); q.addColorStop(0.55, mix(c1, c2, 0.65)); q.addColorStop(1, mix(c2, '#2c0830', 0.25));
@@ -6826,10 +6896,22 @@ function arrows(x, y0, y1, now, color) {
   }
   g.globalAlpha = 1;
 }
+// A ribbon on a candy pole, where a breeze blows: it hangs while the air is still, lifts towards where the breeze is about to blow, and streams in it.
+// lean: how far it has swung out from hanging straight down, to the right or (below 0) to the left. It swings there, it never jumps.
+const flag = { lean: 0.3, at: 0 };
+function pennant(x, y, now) {
+  const w = breezeNow(), k = Math.abs(w), to = k > 0 ? Math.sign(w) * (0.3 + 1.37 * k) : Math.sign(flag.lean) * 0.3;
+  if (now !== flag.at) { flag.lean += (to - flag.lean) * clamp((now - flag.at) / 160, 0, 1); flag.at = now; }
+  const c = Math.sin(flag.lean), s = Math.cos(flag.lean), t = calm ? 0 : now / (260 - 170 * k);
+  g.beginPath(); g.moveTo(x + c * 6, y);
+  for (let i = 1; i <= 10; i++) { const u = i / 10, wave = Math.sin(t - u * 5.2) * u * (3 + 9 * k); g.lineTo(x + c * (6 + u * 78) - s * wave, y + s * u * 78 + c * wave); }
+  tube(11, HOT);
+}
 function drawToys(x0, x1, y0, y1, now) {
   const t = calm ? 0 : now;
   for (const p of map.poles) {
     if (p.x < x0 - 60 || p.x > x1 + 60) continue;
+    if (map.beat && map.beat.kind === 'wind') pennant(p.x, p.top + 26, now);
     useful(p.x, p.top - 4, 48, 48, now); golden(p.x, p.top - 4, 12); disc(p.x - 4, p.top - 9, 2.4, '#ffffff');
     if (!fighters.some((f) => f.pole === p)) { arrows(p.x + 21, p.y - 26, p.top, now, '#ffe27a'); arrows(p.x + 21, (p.y + p.top) / 2, p.top, now + 300, '#ffe27a'); }
   }
@@ -9825,7 +9907,7 @@ function buildWho() {
 }
 // ----- The Level page. Play and Make a room both start on what is picked here. -----
 // In the order of MAPS
-const ABOUT = ['Wide hills and a tunnel. Ride the sugar breeze', 'Rooms, roofs and a moat. The bubble lifts boil over', 'Caves and a moonlit arch, where everybody jumps higher', 'Tiny, locked and lit by candles. Wake the wall lanterns', 'One long slide through crossing tunnels', 'A gingerbread street that heats up like an oven', 'A 3D race over a candy obstacle course', 'Dig up sweeties, spend them on your spade, dig deeper'];
+const ABOUT = ['Big hills and giant macarons. Ride the sugar breeze', 'Rooms, roofs and a moat. The bubble lifts boil over', 'Caves and a moonlit arch, where everybody jumps higher', 'Tiny, locked and lit by candles. Wake the wall lanterns', 'One long slide through crossing tunnels', 'A gingerbread street that heats up like an oven', 'A 3D race over a candy obstacle course', 'Dig up sweeties, spend them on your spade, dig deeper'];
 function pickLevel(i) { setup.map = i; keep(); if (mode === 'menu') { for (const t of map.turrets) t.user = null; setMap(MAPS[i]); freshToys(); } markArenas(); markMatch(); sayLook(); }
 function buildArenas() {
   for (const i of LADDER) {
