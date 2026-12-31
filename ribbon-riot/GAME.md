@@ -486,6 +486,10 @@ short text (`fitText`, `readFit`), and friends in a room see it. New things go a
 **Same screen:** up to 4 people, split into a view each. Players 1 and 2 can share a keyboard; 3 and 4
 need controllers. Needs no connection.
 
+**One of several games on the same site:** the round button with the arrow, top left of the first screen (`gamesLink`),
+goes back to the page where people pick a game ("../"). That page's Host button opens this game with `?host=1`,
+which makes a room straight away (`openLink`); keep both working.
+
 **Online:** the Online button on the first screen. Up to 16 people, one per device. Make a room (random 5-character
 code) or join by code or by a link ending in `?room=<code>`; the pause card shows the link. Nothing connects before
 someone chooses to play online or opens such a link.
