@@ -5,8 +5,11 @@
 
   // Shared by everything drawn to the screen: the slate backdrop the fog blends into,
   // and the film-style tone curve (ACES) with vignette and sRGB output.
+  // Everywhere, the alpha written is not see-through-ness: it is how strongly that spot
+  // shines by its own light, divided by 4. Bloom (post.js) reads it, so only lights glow.
   const FINISH = `
 uniform vec2 uRes;
+uniform float uExposure;
 float backRadius() {
   vec2 c = gl_FragCoord.xy / uRes - vec2(0.5, 0.54);
   c.x *= clamp(uRes.x / uRes.y, 0.7, 1.6);
@@ -17,7 +20,7 @@ vec3 backdrop() {
 }
 vec3 finish(vec3 c) {
   c *= mix(1.0, 0.6, smoothstep(0.45, 1.05, backRadius()));
-  c *= 1.12 / 0.6;
+  c *= uExposure / 0.6;
   c = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * c;
   c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
   c = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * c;
@@ -101,6 +104,8 @@ uniform vec3 uKey;
 uniform vec3 uLampPos[LAMPS];
 uniform vec3 uLampCol[LAMPS];
 uniform float uTexel;
+uniform float uFog;
+uniform float uWet;
 out vec4 outColour;
 ` + FINISH + `
 vec3 turn(vec3 v) { return vec3(vTurn.x * v.x + vTurn.y * v.z, v.y, -vTurn.y * v.x + vTurn.x * v.z); }
@@ -285,6 +290,7 @@ void main() {
   }
 
   vec3 N = normalize(N0 - turn(T * slope.x + B * slope.y) * 1.5 + turn(vec3(tilt.x, 0.0, tilt.y)));
+  rough *= 1.0 - 0.3 * uWet * smoothstep(0.5, 0.9, N0.y); // rain slicks the tops
   rough = clamp(rough, 0.1, 1.0);
   float ao = cavity;
   if (kind > 6.5) {
@@ -322,9 +328,31 @@ void main() {
   // Exponential fog: thickens with depth, and in the mist under the board.
   float deep = max(dot(vWorld - uEye, uForward) - (uFocus - 3.0), 0.0) * 0.042;
   float low = max(-0.55 - vWorld.y, 0.0) * 0.55;
-  float fog = 1.0 - exp(-deep * deep - low);
+  float fog = 1.0 - exp(-(deep * deep + low) * uFog);
   if (kind > 6.5) fog = max(fog, smoothstep(7.5, 16.0, length(vWorld.xz - vec2(6.0, 4.0))));
-  outColour = vec4(finish(mix(light, backdrop(), fog)), 1.0);
+  float shine = max(emit.r, max(emit.g, emit.b)) * (1.0 - fog) * uExposure / 1.12;
+  outColour = vec4(finish(mix(light, backdrop(), fog)), clamp(shine * 0.25, 0.0, 1.0));
+}`;
+
+  // A unit that is not there yet: see-through, lit at its edges, built from the ground up.
+  // vMat.y is the height the building beam has reached.
+  const HOLO_FS = HEAD + `
+in vec3 vWorld;
+in vec3 vNormal;
+flat in vec4 vMat;
+flat in vec4 vGlow;
+uniform vec3 uEye;
+uniform float uTime;
+out vec4 outColour;
+void main() {
+  float left = vMat.y - vWorld.y;
+  if (left < 0.0) discard;
+  float facing = abs(dot(normalize(vNormal), normalize(uEye - vWorld)));
+  float rim = (1.0 - facing) * (1.0 - facing);
+  float scan = smoothstep(0.35, 0.65, fract(vWorld.y * 22.0 - uTime * 1.2));
+  float beam = exp(-left * 22.0);
+  float a = (0.10 + 0.5 * rim + 0.12 * scan + 1.1 * beam) * (0.92 + 0.08 * sin(uTime * 23.0));
+  outColour = vec4(vGlow.rgb * a, 0.02 + 0.25 * beam + 0.08 * rim);
 }`;
 
   const BACK_VS = HEAD + `
@@ -332,47 +360,64 @@ void main() {
   vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
-  const BACK_FS = HEAD + 'out vec4 outColour;\n' + FINISH + 'void main() { outColour = vec4(finish(backdrop()), 1.0); }';
+  const BACK_FS = HEAD + 'out vec4 outColour;\n' + FINISH + 'void main() { outColour = vec4(finish(backdrop()), 0.0); }';
 
-  // Light in the air. Shapes: 0 soft dot, 1 spreading ring on the ground, 2 beam,
-  // 3 gate field, 4 pool of light on the ground.
+  // Light in the air and light thrown on the ground. Shapes: 0 soft dot, 1 spreading ring,
+  // 2 beam, 3 gate field, 4 pool of light, 5 one tile of a unit's range, 6 chevron,
+  // 7 corner brackets. For 5: gSize.z marks the outer sides (same bits as board edges),
+  // gSize.w is the reach, gMore is the unit's spot and facing. For 6 gMore.zw is the heading.
   const GLOW_VS = HEAD + `
 layout(location = 0) in vec2 aQuad;
 layout(location = 1) in vec4 gPos;
 layout(location = 2) in vec4 gSize;
 layout(location = 3) in vec4 gCol;
+layout(location = 4) in vec4 gMore;
 uniform mat4 uViewProj;
 uniform vec3 uRight;
 uniform vec3 uUp;
 out vec2 vQ;
-flat out vec2 vType;
+out vec2 vRel;
+flat out vec4 vType;
 flat out vec3 vCol;
+flat out vec2 vDir;
 void main() {
   vec2 s = aQuad * gSize.xy;
   vec3 o;
   if (gPos.w < 0.5) o = uRight * s.x + uUp * s.y;
+  else if (gPos.w > 5.5 && gPos.w < 6.5) o = vec3(s.x * gMore.z - s.y * gMore.w, 0.0, s.x * gMore.w + s.y * gMore.z);
   else if (gPos.w < 1.5 || gPos.w > 3.5) o = vec3(s.x, 0.0, s.y);
   else if (gPos.w < 2.5) o = uRight * s.x + vec3(0.0, s.y + gSize.y, 0.0);
   else o = vec3(0.0, s.y, s.x);
   vQ = aQuad;
-  vType = vec2(gPos.w, gSize.z);
+  vRel = gPos.xz + o.xz - gMore.xy;
+  vDir = gMore.zw;
+  vType = vec4(gPos.w, gSize.z, gSize.w, gSize.x);
   vCol = gCol.rgb * gCol.a;
   gl_Position = uViewProj * vec4(gPos.xyz + o, 1.0);
 }`;
   const GLOW_FS = HEAD + `
 in vec2 vQ;
-flat in vec2 vType;
+in vec2 vRel;
+flat in vec4 vType;
 flat in vec3 vCol;
+flat in vec2 vDir;
 uniform float uTime;
 out vec4 outColour;
+float line(float d, float w, float aa) { return 1.0 - smoothstep(w, w + aa, abs(d)); }
+float outer(float bit, float d) { return mix(9.0, d, step(0.5, fract(floor(vType.y / bit) * 0.5))); }
 void main() {
-  float r = length(vQ), a;
+  float r = length(vQ), a, shine = 0.0;
   float soft = max(1.0 - r, 0.0);
+  vec2 px = fwidth(vQ);
+  float aa = max(px.x, px.y) * vType.w * 1.2 + 0.001;
+  float vee = vQ.x + abs(vQ.y) * 0.8;
+  float veeAa = fwidth(vee) + 0.001;
   if (vType.x < 0.5) a = soft * soft * soft;
   else if (vType.x < 1.5) {
     float t = clamp(vType.y, 0.0, 1.0);
     float at = mix(0.12, 0.9, 1.0 - (1.0 - t) * (1.0 - t));
     a = (1.0 - smoothstep(0.0, 0.10, abs(r - at))) * (1.0 - t) * step(0.0, vType.y);
+    shine = a * 0.35;
   } else if (vType.x < 2.5) {
     float side = 1.0 - abs(vQ.x), rise = 0.5 - 0.5 * vQ.y;
     a = side * side * rise * rise * (0.85 + 0.15 * sin(uTime * 2.0 - vQ.y * 6.0));
@@ -381,11 +426,126 @@ void main() {
     float rim = exp(-min(e.x, e.y) * 7.0);
     float scan = 0.5 + 0.5 * sin(vQ.y * 34.0 + uTime * 5.0);
     a = rim * 0.9 + 0.16 + 0.12 * scan;
-  } else a = soft * soft;
-  outColour = vec4(vCol * a, 0.0);
+    shine = rim * 0.3;
+  } else if (vType.x < 4.5) a = soft * soft;
+  else if (vType.x < 5.5) {
+    // One tile of a range. Every tile draws its own slice of the cone at its own height.
+    vec2 q = vQ * 0.485, aq = abs(q);
+    float e = min(min(outer(1.0, q.y + 0.485), outer(2.0, 0.485 - q.x)), min(outer(4.0, 0.485 - q.y), outer(8.0, q.x + 0.485)));
+    float rim = 1.0 - smoothstep(0.018, 0.018 + aa, e);
+    float tick = line(0.485 - max(aq.x, aq.y) - 0.06, 0.006, aa) * step(0.3, min(aq.x, aq.y));
+    float hatch = smoothstep(0.70, 0.78, fract((vRel.x + vRel.y) * 3.0));
+    float ahead = dot(vRel, vDir), across = abs(dot(vRel, vec2(-vDir.y, vDir.x))), far = length(vRel);
+    float slope = vType.z > 2.0 ? 0.42 : 0.9;
+    float off = (across - ahead * slope) / sqrt(1.0 + slope * slope);
+    float front = step(0.0, ahead);
+    float inside = front * (1.0 - smoothstep(0.0, aa, off)) * (1.0 - smoothstep(0.0, aa, far - vType.z));
+    float edge = front * max(line(off, 0.012, aa) * step(far, vType.z), line(far - vType.z, 0.014, aa) * step(off, 0.0));
+    float wave = pow(fract(far * 0.7 - uTime * 0.55), 7.0);
+    a = 0.07 + 0.05 * hatch + 0.75 * rim + 0.35 * tick + 0.8 * edge + inside * (0.10 + 0.32 * wave);
+    shine = 0.22 * rim + 0.28 * edge;
+  } else if (vType.x < 6.5) {
+    float cut = 1.0 - smoothstep(0.76, 0.84, abs(vQ.y));
+    float tail = (1.0 - smoothstep(0.05, 0.12, abs(vQ.y))) * step(vQ.x, 0.2) * (1.0 + vQ.x);
+    a = cut * (line(vee - 0.45, 0.13, veeAa) + 0.45 * line(vee + 0.05, 0.07, veeAa)) + 0.5 * max(tail, 0.0);
+    shine = a * 0.4;
+  } else {
+    // Corner brackets that snap in, then breathe. vType.y is their age.
+    vec2 p = abs(vQ) * vType.w;
+    float k = 0.455 + 0.11 * exp(-vType.y * 9.0) + 0.012 * sin(uTime * 4.0);
+    float d = max(p.x, p.y) - k, arm = smoothstep(k - 0.17 - aa, k - 0.17, min(p.x, p.y)) * step(max(p.x, p.y), k + 0.05);
+    a = arm * (line(d, 0.015, aa) + 0.28 * exp(-abs(d) * 34.0)) + 0.05 * step(d, 0.0);
+    shine = arm * line(d, 0.015, aa) * 0.4;
+  }
+  outColour = vec4(vCol * a, shine * min(max(vCol.r, max(vCol.g, vCol.b)), 1.0));
+}`;
+
+  // Dust, rain and sparks. Nothing is stored: each speck works out where it is from its
+  // number and the time. uMode: 0 dust, 1 rain, 2 sparks.
+  const SPECK_VS = HEAD + `
+precision highp sampler2D;
+uniform mat4 uViewProj;
+uniform vec3 uRight;
+uniform vec3 uUp;
+uniform float uTime;
+uniform float uPixel;
+uniform float uAmount;
+uniform int uMode;
+uniform sampler2D uHeights;
+uniform vec4 uSpots[SPOTS];
+uniform vec3 uTints[SPOTS];
+out vec2 vQ;
+flat out vec4 vCol;
+flat out float vShape;
+float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+void main() {
+  vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+  float id = float(gl_InstanceID) + 1.0;
+  float h1 = hash(id * 1.13), h2 = hash(id * 1.71 + 3.1), h3 = hash(id * 2.37 + 7.7), h4 = hash(id * 0.83 + 11.9);
+  vec3 p, o;
+  vQ = c;
+  vShape = 0.0;
+  if (uMode == 0) {
+    vec3 box = vec3(15.0, 3.2, 11.0);
+    vec3 at = mod(vec3(h1, h2, h3) * box + uTime * vec3(0.10, 0.03, 0.05) * (0.4 + h4), box);
+    vec3 n = at / box;
+    p = at - vec3(1.5, 0.0, 1.5) + 0.22 * vec3(sin(uTime * 0.31 + h4 * 40.0), 0.0, cos(uTime * 0.27 + h1 * 40.0));
+    float fade = sin(n.x * 3.1416) * sin(n.y * 3.1416) * sin(n.z * 3.1416);
+    float size = max(0.013 + 0.022 * h4, uPixel * 1.2);
+    o = (uRight * c.x + uUp * c.y) * size;
+    vCol = vec4(vec3(1.0, 0.78, 0.50) * 0.55 * fade * (0.6 + 0.4 * sin(uTime * 0.9 + h2 * 50.0)) * (1.0 - 0.7 * uAmount), 0.0);
+  } else if (uMode == 1) {
+    float ph = uTime / (0.75 + 0.35 * h1) + h2, turn = mod(floor(ph), 512.0), k = fract(ph);
+    vec2 xz = vec2(hash(id * 3.1 + turn * 1.7), hash(id * 1.9 + turn * 2.3 + 5.0)) * vec2(15.0, 11.0) - 1.5;
+    ivec2 cell = clamp(ivec2(floor(xz)) + 1, ivec2(0), ivec2(13, 9));
+    float ground = max(texelFetch(uHeights, cell, 0).r, -1.28);
+    if (k < 0.7) {
+      float y = mix(5.2, ground, k / 0.7);
+      vec3 lean = vec3(0.10, 1.0, -0.06);
+      float wide = max(0.007, uPixel * 0.8);
+      p = vec3(xz.x, ground, xz.y) + lean * (y - ground);
+      o = uRight * c.x * wide + lean * (c.y + 1.0) * 0.17;
+      vShape = 1.0;
+      vCol = vec4(vec3(0.55, 0.72, 0.90) * 0.30 * uAmount * smoothstep(0.0, 0.2, k), 0.0);
+    } else {
+      float e = (k - 0.7) / 0.3, size = max(0.02 + 0.10 * e, uPixel * 2.0);
+      p = vec3(xz.x, ground + 0.02, xz.y);
+      o = vec3(c.x, 0.0, c.y) * size;
+      vShape = 2.0;
+      vCol = vec4(vec3(0.55, 0.72, 0.90) * 0.40 * uAmount * (1.0 - e), 0.0);
+    }
+  } else {
+    int s = gl_InstanceID % SPOTS;
+    vec4 spot = uSpots[s];
+    float k = fract(uTime / (1.3 + 1.5 * h1) + h2);
+    vec3 off = vec3((h1 - 0.5) * 0.16, h4 * 0.6, (h3 - 0.5) * 0.7);
+    if (spot.w > 0.5) off = vec3(cos(h3 * 6.283), 0.0, sin(h3 * 6.283)) * (0.22 + 0.16 * h4);
+    p = spot.xyz + off;
+    p.y += k * (0.6 + 0.9 * h2);
+    p.x += sin(uTime * 2.1 + h4 * 30.0) * 0.07 * k + (spot.w > 0.5 ? 0.0 : 0.4 * h3 * k);
+    p.z += cos(uTime * 1.8 + h1 * 30.0) * 0.07 * k;
+    float size = max((0.014 + 0.014 * h4) * (1.0 - 0.5 * k), uPixel);
+    o = uRight * c.x * size + uUp * c.y * size * 2.2;
+    float life = (1.0 - k) * smoothstep(0.0, 0.1, k) * (0.8 + 0.2 * sin(uTime * 17.0 + h2 * 60.0));
+    vCol = vec4(uTints[s] * 1.5 * life, 0.7 * life);
+  }
+  gl_Position = uViewProj * vec4(p + o, 1.0);
+}`;
+  const SPECK_FS = HEAD + `
+in vec2 vQ;
+flat in vec4 vCol;
+flat in float vShape;
+out vec4 outColour;
+void main() {
+  float r = length(vQ), soft = max(1.0 - r, 0.0), a = min(soft * 1.8, 1.0);
+  if (vShape > 1.5) a = max(1.0 - abs(r - 0.72) / 0.24, 0.0);
+  else if (vShape > 0.5) a = (1.0 - abs(vQ.x)) * (0.5 - 0.5 * vQ.y);
+  outColour = vCol * a;
 }`;
 
   TD.SHADERS = {
+    holo: [SCENE_VS, HOLO_FS],
+    speck: (spots) => [SPECK_VS.split('SPOTS').join(String(spots)), SPECK_FS],
     shadow: [SHADOW_VS, SHADOW_FS],
     scene: (lamps) => [SCENE_VS, SCENE_FS.split('LAMPS').join(String(lamps))],
     back: [BACK_VS, BACK_FS],

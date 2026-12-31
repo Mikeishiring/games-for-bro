@@ -1,14 +1,18 @@
 // Draws a board. Reads board state, never changes it.
 // Every solid thing is an instance of one of three shapes (block, drum, gem), so the whole
 // board is one draw call per shape, twice: once for the shadow map, once for the picture.
+// Units that are only planned go in a third set of lists, `ghost`, drawn as holograms.
+// post.js then adds contact shading and glow. Only things with glow power above the glow
+// threshold (TD.look) bloom: give projectiles and tower cores a power of 2 or more.
 (function (root) {
   const TD = root.TD = root.TD || {};
   const M = TD.M, LAYER = TD.LAYER;
   const SHADOW_SIZE = 2048;
+  const MAX_GLOWS = 340, GLOW_SIZE = 16;
+  const DUST = 240, RAIN = 420, SPARKS = 34; // sparks are per gate and per goal
   const KIND = { prop: 0, ground: 1, high: 2, lane: 3, gate: 4, goal: 5, table: 7 };
   const TILE_LAYER = { ground: LAYER.slate, high: LAYER.concrete, blocked: LAYER.concrete, lane: LAYER.plate, gate: LAYER.plate, goal: LAYER.metal };
   const LIFT = { goal: 1.2, gate: 1.45, blocked: 1.0 };
-  const KEY = M.norm([-0.5, 0.78, 0.62]);
   const RED = [1, 0.10, 0.06], BLUE = [0.12, 0.5, 1], AMBER = [1, 0.55, 0.2], CYAN = [0.2, 0.75, 0.9];
 
   // ---- shapes ------------------------------------------------------------
@@ -120,18 +124,23 @@
 
   class SceneRenderer {
     constructor(canvas, board) {
-      const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
+      // Edges are smoothed off screen, in post.js.
+      const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
       if (!gl) throw new Error('WebGL 2 is not available');
       this.canvas = canvas; this.gl = gl; this.board = board;
       this.lamps = [];
       this.markers = new Map();
       this.solid = { block: new Instances(720), drum: new Instances(96), gem: new Instances(8) };
-      this.moving = { block: new Instances(220), drum: new Instances(8), gem: new Instances(40) };
-      this.glows = new Float32Array(180 * 12); this.glowCount = 0;
+      this.moving = { block: new Instances(900), drum: new Instances(180), gem: new Instances(110) };
+      this.ghost = { block: new Instances(32), drum: new Instances(8), gem: new Instances(4) };
+      this.glows = new Float32Array(MAX_GLOWS * GLOW_SIZE); this.glowCount = 0;
       this.airGlows = [];
-      this.motes = Array.from({ length: 44 }, (_, i) => ({
-        x: (i * 0.618034 % 1) * 13 - 0.5, z: (i * 0.754878 % 1) * 9 - 0.5, y: (i * 0.569840 % 1), s: 0.5 + (i * 0.38 % 1),
-      }));
+      this.sparkSpots = [];       // where sparks rise from
+      this.unitViews = new Map(); // tile -> how its unit is shown right now
+      this.since = {};            // when the hologram and the brackets last changed tile
+      this.paths = board.paths();
+      this.lastTime = 0;
+      this.frugal = false;        // set on slow devices: skips contact shading
       this.layOut();
       this.setUp();
     }
@@ -183,6 +192,7 @@
       this.lamps.push({ at: [x + 0.15, 0.5, z], colour: [1.7, 0.15, 0.08] });
       this.airGlows.push([gx, 0.52, z, 3, 0.33, 0.49, 0, ...RED, 0.42]);
       this.airGlows.push([x, 0.5, z, 0, 1.25, 1.25, 0, ...RED, 0.30]);
+      this.sparkSpots.push({ at: [gx + 0.05, 0.05, z, 0], colour: [1, 0.24, 0.08] });
     }
 
     addGoal(x, z) {
@@ -199,6 +209,7 @@
       this.airGlows.push([x, 0.1, z, 2, 0.36, 1.3, 0, ...BLUE, 0.75]);
       this.airGlows.push([x, 0.6, z, 0, 1.35, 1.35, 0, ...BLUE, 0.42]);
       this.airGlows.push([x, 0.03, z, 4, 1.5, 1.5, 0, ...BLUE, 0.25]);
+      this.sparkSpots.push({ at: [x, 0.12, z, 1], colour: [0.25, 0.65, 1] });
     }
 
     addMachinery(tile, x, z) {
@@ -240,6 +251,8 @@
         scene: build(gl, ...S.scene(this.lamps.length)),
         back: build(gl, ...S.back),
         glow: build(gl, ...S.glow),
+        holo: build(gl, ...S.holo),
+        speck: build(gl, ...S.speck(this.sparkSpots.length)),
       };
 
       const shapes = { block: blockShape(), drum: drumShape(24), gem: gemShape() };
@@ -249,7 +262,7 @@
         gl.bindVertexArray(null);
         gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(s.data), gl.STATIC_DRAW);
-        for (const list of [this.solid[name], this.moving[name]]) {
+        for (const list of [this.solid[name], this.moving[name], this.ghost[name]]) {
           const still = list === this.solid[name];
           const vao = gl.createVertexArray(), buffer = gl.createBuffer();
           gl.bindVertexArray(vao);
@@ -268,7 +281,7 @@
             gl.vertexAttribDivisor(3 + k, 1);
           }
           gl.bindVertexArray(null);
-          this.batches.push({ vao, buffer, list, still, indexCount: s.index.length, desk: still && name === 'block' });
+          this.batches.push({ vao, buffer, list, still, indexCount: s.index.length, desk: still && name === 'block', ghost: list === this.ghost[name] });
         }
       }
 
@@ -282,15 +295,17 @@
       this.glowBuffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, this.glows, gl.DYNAMIC_DRAW);
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < 4; k++) {
         gl.enableVertexAttribArray(1 + k);
-        gl.vertexAttribPointer(1 + k, 4, gl.FLOAT, false, 48, k * 16);
+        gl.vertexAttribPointer(1 + k, 4, gl.FLOAT, false, GLOW_SIZE * 4, k * 16);
         gl.vertexAttribDivisor(1 + k, 1);
       }
       gl.bindVertexArray(null);
 
       this.setUpTextures();
       this.setUpShadow();
+      try { this.post = new TD.Post(gl, build, this.emptyVao); }
+      catch (error) { this.post = null; console.warn('Glow is off on this device.', error); }
     }
 
     setUpTextures() {
@@ -347,9 +362,15 @@
       gl.drawBuffers([gl.NONE]);
       gl.readBuffer(gl.NONE);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
 
-      // Fit the light's view tightly round the board.
-      const b = M.basis([-KEY[0], -KEY[1], -KEY[2]]);
+    // Points the key light, then fits its view tightly round the board.
+    aimSun(direction, height) {
+      if (this.sunAt === direction + ',' + height) return;
+      this.sunAt = direction + ',' + height;
+      const a = direction * Math.PI / 180, e = height * Math.PI / 180;
+      this.key = [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)];
+      const b = M.basis(this.key.map((v) => -v));
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
       for (const x of [-0.4, this.board.cols + 0.4]) for (const y of [-1.35, 2.1]) for (const z of [-0.4, this.board.rows + 0.4]) {
         [b.right, b.up, b.fwd].forEach((axis, i) => {
@@ -369,21 +390,143 @@
     }
 
     // ---- per frame --------------------------------------------------------
-    glow(x, y, z, type, w, h, phase, r, g, b, strength) {
-      if (this.glowCount >= 180) return;
-      this.glows.set([x, y, z, type, w, h, phase, 0, r, g, b, strength], this.glowCount * 12);
+    // more and reach are only for range tiles and chevrons; see the glow shader.
+    glow(x, y, z, type, w, h, phase, r, g, b, strength, more, reach) {
+      if (this.glowCount >= MAX_GLOWS) return;
+      const at = this.glowCount * GLOW_SIZE;
+      this.glows.set([x, y, z, type, w, h, phase, reach || 0, r, g, b, strength], at);
+      this.glows.set(more || [0, 0, 1, 0], at + 12);
       this.glowCount++;
+    }
+
+    // Seconds since `what` ("plan" or "hover") moved to this tile.
+    ageOf(what, tile, time) {
+      const s = this.since[what];
+      if (!s || s.tile !== tile) this.since[what] = { tile, at: time };
+      return time - this.since[what].at;
+    }
+
+    // One unit from its parts. Local x is forwards. beam: hologram only, how high it is built.
+    addUnit(tile, x, y, z, angle, colour, time, beam) {
+      const lists = beam === undefined ? this.moving : this.ghost;
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const add = (shape, lx, ly, lz, hx, hy, hz, look) => {
+        const turn = angle + (look.turn || 0);
+        lists[shape].add(x + c * lx + s * lz, y + ly, z - s * lx + c * lz, hx, hy, hz, beam === undefined
+          ? Object.assign({}, look, { turn })
+          : { bevel: look.bevel, turn, kind: beam, glow: colour, power: look.glow ? 1.8 : 1 });
+      };
+      const bob = Math.sin(time * 2 + tile.seed * 9) * 0.02;
+      const core = { glow: colour, power: 3 };
+      add('drum', 0, 0.035, 0, 0.3, 0.035, 0.3, { bevel: 0.014, layer: LAYER.metal, seed: 0.3 });
+      if (tile.kind === 'high') {
+        // Lookout: a rail launcher on a crossed foot.
+        for (const t of [-1, 1]) add('block', 0, 0.09, 0, 0.31, 0.024, 0.05, { bevel: 0.012, seed: 0.5, turn: t * Math.PI / 4 });
+        add('drum', 0, 0.22, 0, 0.09, 0.13, 0.09, { bevel: 0.015, layer: LAYER.plate, seed: 0.7 });
+        add('block', -0.03, 0.43, 0, 0.17, 0.095, 0.13, { bevel: 0.035, layer: LAYER.concrete, seed: 0.2 });
+        add('block', -0.22, 0.42, 0, 0.055, 0.075, 0.1, { bevel: 0.015, layer: LAYER.hazard, seed: 0.4 });
+        for (const t of [-1, 1]) add('block', 0.3, 0.44, t * 0.066, 0.2, 0.03, 0.022, { bevel: 0.009, seed: 0.6 });
+        add('block', 0.27, 0.44, 0, 0.15, 0.012, 0.02, { glow: colour, power: 2.4 });
+        add('gem', -0.03, 0.63 + bob, 0, 0.055, 0.085, 0.055, { ...core, turn: time });
+      } else {
+        // Bulwark: a stout body behind a folded shield.
+        add('block', -0.08, 0.25, 0, 0.13, 0.18, 0.15, { bevel: 0.04, layer: LAYER.concrete, seed: 0.6 });
+        add('drum', -0.08, 0.46, 0, 0.085, 0.035, 0.085, { bevel: 0.014, seed: 0.1 });
+        add('block', 0.2, 0.3, 0, 0.032, 0.24, 0.17, { bevel: 0.014, layer: LAYER.metal, seed: 0.8 });
+        for (const t of [-1, 1]) {
+          add('block', 0.145, 0.28, t * 0.24, 0.028, 0.2, 0.1, { bevel: 0.012, layer: LAYER.hazard, seed: 0.3, turn: t * 0.55 });
+        }
+        add('block', 0.236, 0.32, 0, 0.007, 0.15, 0.018, { glow: colour, power: 2.4 });
+        add('block', 0.236, 0.38, 0, 0.007, 0.016, 0.1, { glow: colour, power: 2.4 });
+        add('gem', -0.08, 0.6 + bob, 0, 0.055, 0.085, 0.055, { ...core, turn: time });
+      }
+    }
+
+    // Units that are really there: they drop in, and swing round when turned.
+    drawUnits({ units, time, calm }, dt) {
+      const seen = new Set();
+      for (const { tile, dir, colour } of units) {
+        seen.add(tile);
+        const aim = Math.atan2(-TD.DIRS[dir][1], TD.DIRS[dir][0]);
+        let v = this.unitViews.get(tile);
+        if (!v) { v = { angle: aim, start: time }; this.unitViews.set(tile, v); }
+        const off = Math.atan2(Math.sin(aim - v.angle), Math.cos(aim - v.angle));
+        v.angle += off * (calm ? 1 : 1 - Math.exp(-dt * 14));
+        const age = time - v.start, t = calm ? 1 : Math.min(1, age / 0.24);
+        const x = tile.c + 0.5, z = tile.r + 0.5;
+        this.addUnit(tile, x, tile.height + (1 - t * t) * 0.9, z, v.angle, colour, calm ? 0 : time);
+        if (age > 0.22 && age < 0.9) this.glow(x, tile.height + 0.04, z, 1, 0.9, 0.9, (age - 0.22) / 0.68, ...colour, 0.9);
+      }
+      for (const tile of [...this.unitViews.keys()]) if (!seen.has(tile)) this.unitViews.delete(tile);
+    }
+
+    drawGhost(tile, dir, colour, strength, age, calm, time) {
+      const angle = Math.atan2(-TD.DIRS[dir][1], TD.DIRS[dir][0]);
+      const beam = calm ? tile.height + 9 : tile.height + 0.02 + age * 2.4;
+      this.addUnit(tile, tile.c + 0.5, tile.height + 0.015, tile.r + 0.5, angle, colour.map((v) => v * strength), calm ? 0 : time, beam);
+    }
+
+    // The tiles a unit covers, each lit at its own height, with the cone it faces along.
+    drawRange(tile, dir, colour, strength) {
+      const tiles = this.board.reach(tile, dir), inside = new Set(tiles);
+      const x = tile.c + 0.5, z = tile.r + 0.5, [dx, dz] = TD.DIRS[dir], reach = TD.unitFor(tile).reach;
+      for (const t of tiles) {
+        let outer = 0;
+        for (const [dc, dr, bit] of [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]) {
+          if (!inside.has(this.board.at(t.c + dc, t.r + dr))) outer |= bit;
+        }
+        this.glow(t.c + 0.5, t.height + 0.016, t.r + 0.5, 5, 0.485, 0.485, outer, ...colour,
+          strength * (t.kind === 'lane' ? 1.2 : 0.8), [x, z, dx, dz], reach);
+      }
+      this.glow(x + dx * 0.39, tile.height + 0.03, z + dz * 0.39, 6, 0.1, 0.13, 0, ...colour, strength, [0, 0, dx, dz]);
+    }
+
+    // Chevrons of light that run from each gate to the goal while nothing is attacking.
+    drawFlow(time, calm) {
+      const gap = 0.8, shift = calm ? 0 : (time * 0.9) % gap;
+      for (const { tiles, far, near } of this.paths) {
+        for (let k = Math.ceil((near + 0.45 + shift) / gap); k * gap - shift < far - 0.1; k++) {
+          const d = k * gap - shift, along = far - d;
+          const i = Math.min(tiles.length - 2, Math.floor(along)), t = along - i;
+          const a = tiles[i], b = tiles[i + 1], h = [b.c - a.c, b.r - a.r];
+          // Lean into corners instead of snapping round them.
+          const next = t > 0.7 ? tiles[i + 2] : null, prev = t < 0.3 ? tiles[i - 1] : null;
+          if (next) { const m = (t - 0.7) / 0.6; h[0] += (next.c - b.c - h[0]) * m; h[1] += (next.r - b.r - h[1]) * m; }
+          if (prev) { const m = (0.3 - t) / 0.6; h[0] += (a.c - prev.c - h[0]) * m; h[1] += (a.r - prev.r - h[1]) * m; }
+          const l = Math.hypot(h[0], h[1]) || 1;
+          const beat = 0.5 + 0.5 * Math.sin(d * 1.05 + (calm ? 0 : time * 2.4));
+          const fade = Math.min(1, (d - near - 0.35) * 2, (far - d) * 2);
+          this.glow(a.c + 0.5 + (b.c - a.c) * t, 0.05, a.r + 0.5 + (b.r - a.r) * t, 6, 0.2, 0.17, 0,
+            1, 0.26, 0.10, Math.max(0, fade) * (0.4 + 0.8 * beat * beat * beat), [0, 0, h[0] / l, h[1] / l]);
+        }
+      }
     }
 
     // Where a player's marker floats right now (used for name tags).
     markerSpot(id) { const m = this.markers.get(id); return m ? m.spot : null; }
 
     animate(scene) {
-      const { time, calm } = scene;
-      const blocks = this.moving.block, gems = this.moving.gem;
-      blocks.count = 0; gems.count = 0; this.moving.drum.count = 0; this.glowCount = 0;
+      const { time, calm, hover, plan } = scene;
+      const dt = Math.max(0, Math.min(0.1, time - this.lastTime));
+      this.lastTime = time;
+      const gems = this.moving.gem;
+      for (const batch of this.batches) if (!batch.still) batch.list.count = 0;
+      this.glowCount = 0;
 
-      for (const g of this.airGlows) this.glow(...g);
+      // Real bloom does part of the work of the painted-on halos.
+      for (const g of this.airGlows) {
+        this.glow(...g);
+        if (this.post && (g[3] === 0 || g[3] === 4)) this.glows[(this.glowCount - 1) * GLOW_SIZE + 11] *= 0.65;
+      }
+      if (scene.flow) this.drawFlow(time, calm);
+      this.drawUnits(scene, dt);
+
+      // The chosen tile: a unit's cone, or a hologram of the unit that could stand there.
+      if (plan) {
+        this.drawRange(plan.tile, plan.dir, plan.colour, 0.8);
+        if (!plan.placed) this.drawGhost(plan.tile, plan.dir, plan.colour, 1, this.ageOf('plan', plan.tile, time), calm, time);
+      }
+      if (!plan || plan.placed) this.since.plan = null;
 
       // The core at the goal, with three shards circling it.
       if (this.goalSpot) {
@@ -396,14 +539,15 @@
         }
       }
 
-      for (const m of this.motes) {
-        const t = calm ? 0 : time;
-        const y = (m.y + t * 0.014 * m.s) % 1;
-        this.glow(m.x + Math.sin(t * 0.21 * m.s + m.y * 40) * 0.4, y * 2.6, m.z + Math.cos(t * 0.17 * m.s + m.y * 31) * 0.4,
-          0, 0.03 + m.s * 0.018, 0.03 + m.s * 0.018, 0, 1, 0.76, 0.48, 0.5 * Math.sin(y * Math.PI));
-      }
-
-      if (scene.hover) this.frame(scene.hover, [0.34, 0.5, 0.62], 0.9);
+      if (hover) {
+        const { tile } = hover, age = this.ageOf('hover', tile, time);
+        if (!TD.unitFor(tile)) this.frame(tile, [0.34, 0.5, 0.62], 0.8);
+        else {
+          this.glow(tile.c + 0.5, tile.height + 0.02, tile.r + 0.5, 7, 0.62, 0.62, calm ? 9 : age, ...hover.colour, 1);
+          if (hover.placed) this.drawRange(tile, hover.dir, hover.colour, 0.4);
+          else this.drawGhost(tile, hover.dir, hover.colour, 0.75, age, calm, time);
+        }
+      } else this.since.hover = null;
       this.drawMarkers(scene);
 
       for (const ping of scene.pings) {
@@ -424,21 +568,24 @@
       }
     }
 
-    drawMarkers({ time, players, calm }) {
+    drawMarkers({ time, players, calm, plan }) {
       const seen = new Set(), sharing = new Map();
       for (const player of players) {
         if (!player.tile) continue;
         seen.add(player.id);
         const tile = player.tile;
         let m = this.markers.get(player.id);
-        if (!m) { m = { tile: null, from: null, start: time, spot: null }; this.markers.set(player.id, m); }
-        if (m.tile !== tile) { m.from = m.spot; m.tile = tile; m.start = time; }
+        // Float clear of a unit, or of the hologram of one.
+        const lift = this.unitViews.has(tile) || (plan && plan.tile === tile) ? 1.02 : LIFT[tile.kind] || 0.55;
+        if (!m) { m = { tile: null, from: null, start: time, spot: null, lift }; this.markers.set(player.id, m); }
+        if (m.tile !== tile) { m.from = m.spot; m.tile = tile; m.start = time; m.lift = lift; }
+        m.lift += (lift - m.lift) * 0.16;
 
         // Several people on one tile spread out in a small ring.
         const place = sharing.get(tile) || 0;
         sharing.set(tile, place + 1);
         const spread = place ? 0.3 : 0, angle = place * 2.4;
-        const end = [tile.c + 0.5 + Math.cos(angle) * spread, tile.height + (LIFT[tile.kind] || 0.55), tile.r + 0.5 + Math.sin(angle) * spread];
+        const end = [tile.c + 0.5 + Math.cos(angle) * spread, tile.height + m.lift, tile.r + 0.5 + Math.sin(angle) * spread];
         const from = m.from || [end[0], end[1] + 0.8, end[2]];
         const age = time - m.start;
         const t = calm ? 1 : Math.max(0, Math.min(1, age / 0.32)), ease = t * t * (3 - 2 * t);
@@ -461,9 +608,10 @@
       for (const id of [...this.markers.keys()]) if (!seen.has(id)) this.markers.delete(id);
     }
 
-    drawBatches(shadows) {
+    drawBatches(shadows, ghosts) {
       const gl = this.gl;
       for (const batch of this.batches) {
+        if (batch.ghost !== !!ghosts) continue;
         const count = batch.list.count - (shadows && batch.desk ? 1 : 0);
         if (count <= 0) continue;
         gl.bindVertexArray(batch.vao);
@@ -474,6 +622,11 @@
     render(rig, scene) {
       const gl = this.gl;
       if (gl.isContextLost()) return;
+      const look = scene.look, w = this.canvas.width, h = this.canvas.height;
+      if (this.post) {
+        try { this.post.fit(w, h); } catch (error) { this.post = null; console.warn('Glow is off on this device.', error); }
+      }
+      this.aimSun(look.sun, look.height);
       this.animate(scene);
 
       for (const batch of this.batches) {
@@ -482,7 +635,7 @@
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.list.data, 0, batch.list.count * 16);
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuffer);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glows, 0, this.glowCount * 12);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glows, 0, this.glowCount * GLOW_SIZE);
 
       // 1. Shadow map from the key light.
       gl.activeTexture(gl.TEXTURE2);
@@ -499,13 +652,13 @@
       gl.disable(gl.POLYGON_OFFSET_FILL);
 
       // 2. Backdrop.
-      const w = this.canvas.width, h = this.canvas.height;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.post ? this.post.canvas : null);
       gl.viewport(0, 0, w, h);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.disable(gl.DEPTH_TEST);
       gl.useProgram(this.prog.back.program);
       gl.uniform2f(this.prog.back.at.uRes, w, h);
+      gl.uniform1f(this.prog.back.at.uExposure, look.exposure);
       gl.bindVertexArray(this.emptyVao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.DEPTH_TEST);
@@ -526,27 +679,56 @@
       gl.uniform3fv(at.uForward, rig.fwd);
       gl.uniform1f(at.uFocus, rig.dist);
       gl.uniform1f(at.uTime, scene.calm ? 0 : scene.time);
-      gl.uniform3fv(at.uKey, KEY);
+      gl.uniform3fv(at.uKey, this.key);
+      gl.uniform1f(at.uExposure, look.exposure);
+      gl.uniform1f(at.uFog, look.fog);
+      gl.uniform1f(at.uWet, scene.rain);
       gl.uniform1f(at.uTexel, 1 / SHADOW_SIZE);
       gl.uniform3fv(at.uLampPos, this.lamps.flatMap((lamp) => lamp.at));
       gl.uniform3fv(at.uLampCol, this.lamps.flatMap((lamp) => lamp.colour));
       this.drawBatches(false);
 
-      // 4. Light in the air.
-      const air = this.prog.glow;
-      gl.useProgram(air.program);
-      gl.uniformMatrix4fv(air.at.uViewProj, false, rig.viewProj);
-      gl.uniform3fv(air.at.uRight, rig.right);
-      gl.uniform3fv(air.at.uUp, rig.up);
-      gl.uniform1f(air.at.uTime, scene.calm ? 0 : scene.time);
-      gl.disable(gl.CULL_FACE);
+      // 4. Holograms, then light in the air and on the ground, then dust, rain and sparks.
+      const time = scene.calm ? 0 : scene.time;
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
       gl.depthMask(false);
-      gl.bindVertexArray(this.glowVao);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.glowCount);
+      const holo = this.prog.holo;
+      gl.useProgram(holo.program);
+      gl.uniformMatrix4fv(holo.at.uViewProj, false, rig.viewProj);
+      gl.uniform3fv(holo.at.uEye, rig.eye);
+      gl.uniform1f(holo.at.uTime, time);
+      this.drawBatches(false, true);
+
+      gl.disable(gl.CULL_FACE);
+      const air = this.prog.glow, speck = this.prog.speck;
+      for (const { program: light, at: spot } of [air, speck]) {
+        gl.useProgram(light);
+        gl.uniformMatrix4fv(spot.uViewProj, false, rig.viewProj);
+        gl.uniform3fv(spot.uRight, rig.right);
+        gl.uniform3fv(spot.uUp, rig.up);
+        gl.uniform1f(spot.uTime, time);
+        if (light === air.program) {
+          gl.bindVertexArray(this.glowVao);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.glowCount);
+        }
+      }
+      gl.bindVertexArray(this.emptyVao);
+      gl.uniform1i(speck.at.uHeights, 3);
+      gl.uniform1f(speck.at.uPixel, 2 * rig.dist * rig.lens / h);
+      gl.uniform1f(speck.at.uAmount, scene.rain);
+      gl.uniform4fv(speck.at.uSpots, this.sparkSpots.flatMap((spot) => spot.at));
+      gl.uniform3fv(speck.at.uTints, this.sparkSpots.flatMap((spot) => spot.colour));
+      [DUST, scene.rain > 0.01 ? RAIN : 0, SPARKS * this.sparkSpots.length].forEach((count, mode) => {
+        if (!count) return;
+        gl.uniform1i(speck.at.uMode, mode);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+      });
       gl.depthMask(true);
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
+
+      // 5. Contact shading, glow and vignette, onto the screen.
+      if (this.post) this.post.finish(rig, look, this.frugal);
     }
   }
 

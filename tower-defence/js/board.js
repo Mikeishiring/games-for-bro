@@ -19,6 +19,16 @@
   const SIDES = [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]; // dc, dr, bit
   const FLOOR = -1;
 
+  // The four ways a unit can face, as [columns, rows]. Turning steps through them clockwise.
+  const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  // Which unit fits which tile. deep and wide: tiles covered ahead and to each side.
+  // climb: highest tile it can reach. reach and slope: the cone drawn on the ground.
+  const UNITS = {
+    high: { name: 'Lookout', deep: 3, wide: 1, climb: 9, reach: 3.45 },
+    ground: { name: 'Bulwark', deep: 1, wide: 1, climb: 0.3, reach: 1.45 },
+  };
+  const unitFor = (tile) => (tile && UNITS[tile.kind]) || null;
+
   const walkable = (tile) => !!tile && (tile.kind === 'lane' || tile.kind === 'gate' || tile.kind === 'goal');
   const hash = (c, r) => {
     const v = Math.sin(c * 12.9898 + r * 78.233 + 4.1) * 43758.5453;
@@ -72,6 +82,46 @@
       }
     }
 
+    // Tiles covered by a unit standing on `tile` and facing DIRS[dir], its own tile first.
+    reach(tile, dir) {
+      const unit = unitFor(tile);
+      if (!unit) return [];
+      const [dx, dz] = DIRS[dir], out = [tile];
+      for (let f = 1; f <= unit.deep; f++) {
+        for (let s = -unit.wide; s <= unit.wide; s++) {
+          const next = this.at(tile.c + dx * f - dz * s, tile.r + dz * f + dx * s);
+          if (next && next.kind !== 'blocked' && next.height <= unit.climb) out.push(next);
+        }
+      }
+      return out;
+    }
+
+    // The way to face that covers the most lane.
+    bestFacing(tile) {
+      let best = 0, most = -1;
+      for (let dir = 0; dir < 4; dir++) {
+        const lanes = this.reach(tile, dir).filter((t) => t.kind === 'lane').length;
+        if (lanes > most) { most = lanes; best = dir; }
+      }
+      return best;
+    }
+
+    // One route per gate, gate first. A later route stops where it joins an earlier one.
+    // far and near are the distances to the goal at its two ends.
+    paths() {
+      const used = new Set();
+      return this.ofKind('gate').filter((gate) => gate.toGoal > 0).map((gate) => {
+        const tiles = [gate];
+        let tile = gate;
+        while (tile.toGoal > 0 && !used.has(tile)) {
+          used.add(tile);
+          tile = this.at(tile.c + tile.dirX, tile.r + tile.dirZ);
+          tiles.push(tile);
+        }
+        return { tiles, far: gate.toGoal, near: tile.toGoal };
+      });
+    }
+
     // First tile block hit by a ray, or null. Tile (c, r) fills x c..c+1, z r..r+1.
     raycast(o, d) {
       let best = null, bestT = Infinity;
@@ -94,5 +144,7 @@
     }
   }
 
+  TD.DIRS = DIRS;
+  TD.unitFor = unitFor;
   TD.createBoard = () => new Board(MAP);
 })(window);

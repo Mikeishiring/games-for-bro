@@ -8,8 +8,8 @@
   const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
 
   const TILE_TEXT = {
-    high: ['High ground', 'Raised concrete. Ranged towers will stand up here.'],
-    ground: ['Low ground', 'Wet slate next to the lane. Close-up towers will stand here.'],
+    high: ['High ground', 'A Lookout fits here. It covers three tiles ahead.'],
+    ground: ['Low ground', "A Bulwark fits here. It covers the row in front, but can't reach high ground."],
     lane: ['Lane', 'Enemies will follow the lit arrows along here.'],
     gate: ['Enemy gate', 'Enemies will come out of here.'],
     goal: ['The core', 'This is what you will be defending.'],
@@ -29,6 +29,8 @@
   let atHome = true, hover = null;
   let dirty = false, lastSent = 0, lastChoice = -10, lastPing = -10;
   let waitingPings = [];
+  let waitingOrders = [], lastOrder = -10; // units placed, turned or taken, on their way to the host
+  let aim = { tile: null, dir: 0 };        // which way the hologram on the chosen tile faces
   let wantsLink = false; // show the share sheet once the room opens
 
   let myName = 'Player';
@@ -44,7 +46,9 @@
       session.add(room.me, myName);
       if (room.hosting) for (const peer of peers) session.add(peer.id, peer.name);
       session.look(room.me, tile && [tile.c, tile.r]);
-      waitingPings = []; dirty = true; lastChoice = clock();
+      // A host brings their units along; a guest gets the room's.
+      if (!room.hosting) session.units.clear();
+      waitingPings = []; waitingOrders = []; lastOrder = -10; dirty = true; lastChoice = clock();
       startPlaying();
       TD.sound.hello();
       if (wantsLink) { if (!dialog.open) dialog.showModal(); }
@@ -78,10 +82,14 @@
         let heard = false;
         if (Array.isArray(data.pings)) for (const spot of data.pings.slice(0, 4)) heard = session.ping(from, spot, now) || heard;
         if (heard) TD.sound.ping();
+        let moved = false;
+        if (Array.isArray(data.orders)) for (const row of data.orders.slice(0, 8)) moved = session.order(from, row) || moved;
+        if (moved) TD.sound.turn();
         dirty = true;
       } else if (from === room.host && data.k === 'state') {
         const mine = session.players.get(room.me);
-        const fresh = session.restore(data, now, now - lastChoice < 0.9 ? room.me : null);
+        const fresh = session.restore(data, now, now - lastChoice < 0.9 ? room.me : null,
+          waitingOrders.length > 0 || now - lastOrder < 0.9);
         if (mine && !session.players.has(room.me)) session.players.set(room.me, mine);
         if (fresh) TD.sound.ping();
       } else return;
@@ -109,6 +117,7 @@
     session.add(0, myName);
     session.look(0, tile && [tile.c, tile.r]);
     waitingPings = [];
+    waitingOrders = [];
   }
 
   function connect(code, makeLink) {
@@ -128,9 +137,12 @@
       if (!dirty && now - lastSent < 0.5) return;
       room.send(session.snapshot());
     } else {
-      if (!dirty && !waitingPings.length && now - lastSent < 2) return;
+      if (!dirty && !waitingPings.length && !waitingOrders.length && now - lastSent < 2) return;
       const tile = myTile();
-      room.send({ k: 'input', name: myName, tile: tile ? [tile.c, tile.r] : null, pings: waitingPings.splice(0, 4) });
+      room.send({
+        k: 'input', name: myName, tile: tile ? [tile.c, tile.r] : null,
+        pings: waitingPings.splice(0, 4), orders: waitingOrders.splice(0, 8),
+      });
     }
     dirty = false;
     lastSent = now;
@@ -155,13 +167,56 @@
     } else waitingPings.push([tile.c, tile.r]);
   }
 
+  // ---- units ---------------------------------------------------------------
+  // Which way the unit on a tile faces, or would face if it were placed.
+  function facing(tile) {
+    const unit = session.unitAt(tile);
+    if (unit) return unit.dir;
+    return aim.tile === tile ? aim.dir : board.bestFacing(tile);
+  }
+
+  function order(what, tile, dir) {
+    const row = [what, tile.c, tile.r, dir];
+    if (!session.order(myId(), row)) return false;
+    if (!hasSay()) { waitingOrders.push(row); lastOrder = clock(); }
+    dirty = true;
+    showCard();
+    return true;
+  }
+
+  function place() {
+    const tile = myTile();
+    if (TD.unitFor(tile) && order('place', tile, facing(tile))) TD.sound.place();
+  }
+
+  function turn() {
+    const tile = myTile();
+    if (!TD.unitFor(tile)) return;
+    const dir = (facing(tile) + 1) % 4;
+    if (session.unitAt(tile)) order('turn', tile, dir);
+    else aim = { tile, dir };
+    TD.sound.turn();
+  }
+
+  function takeBack() {
+    const tile = myTile(), dir = tile ? facing(tile) : 0;
+    if (!tile || !order('take', tile, dir)) return;
+    aim = { tile, dir }; // keep facing the same way if it goes straight back down
+    TD.sound.take();
+  }
+
   const cardShown = { tile: undefined };
   function showCard() {
-    const tile = myTile();
-    if (cardShown.tile === tile) return;
-    cardShown.tile = tile;
+    const tile = myTile(), plan = TD.unitFor(tile), unit = session.unitAt(tile);
+    const key = tile ? tile.c + ',' + tile.r + (unit ? ' unit' : '') : 'none';
+    if (cardShown.tile === key) return;
+    cardShown.tile = key;
     rig.inspect(atHome ? null : tile);
     $('ping').hidden = !tile;
+    $('turn').hidden = !plan;
+    $('take').hidden = !unit;
+    $('place').hidden = !plan || !!unit;
+    if (plan) $('place').textContent = 'Place ' + plan.name;
     if (!tile) {
       $('tileName').textContent = 'Pick a tile';
       $('tileText').textContent = matchMedia('(pointer: coarse)').matches
@@ -170,8 +225,9 @@
       return;
     }
     const [name, text] = TILE_TEXT[tile.kind];
-    $('tileName').textContent = name + ' ' + String.fromCharCode(65 + tile.c) + (tile.r + 1);
-    $('tileText').textContent = text;
+    const keys = !plan || matchMedia('(pointer: coarse)').matches ? '' : unit ? ' R turns it, X takes it back.' : ' R turns it, F places it.';
+    $('tileName').textContent = (unit ? plan.name : name) + ' ' + String.fromCharCode(65 + tile.c) + (tile.r + 1);
+    $('tileText').textContent = (unit ? 'On watch. The lit tiles are the ones it covers.' : text) + keys;
   }
 
   // ---- screens -------------------------------------------------------------
@@ -263,7 +319,16 @@
   $('homeOnline').addEventListener('click', openRooms);
   $('online').addEventListener('click', openRooms);
   $('menu').addEventListener('click', goHome);
-  $('ping').addEventListener('click', () => { ping(); canvas.focus({ preventScroll: true }); });
+  for (const [id, act] of [['ping', ping], ['place', place], ['turn', turn], ['take', takeBack]]) {
+    $(id).addEventListener('click', () => { act(); canvas.focus({ preventScroll: true }); });
+  }
+  function showLook(open) {
+    $('look').hidden = !open;
+    $('lookToggle').setAttribute('aria-expanded', String(open));
+    if (!open) canvas.focus({ preventScroll: true });
+  }
+  $('lookToggle').addEventListener('click', () => showLook($('look').hidden));
+  TD.lookPanel(toast);
   $('center').addEventListener('click', () => {
     choose(null);
     rig.recenter();
@@ -388,6 +453,11 @@
   const ARROWS = { ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0] };
   addEventListener('keydown', (event) => {
     if (atHome || dialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
+    // In the Look panel the keys belong to its sliders.
+    if (event.target instanceof Element && event.target.closest('#look')) {
+      if (event.code === 'Escape') showLook(false);
+      return;
+    }
     const onButton = event.target instanceof Element && event.target.closest('button, a');
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)) held.add(event.code);
     else if (ARROWS[event.code]) {
@@ -397,7 +467,11 @@
     } else if (event.code === 'Space' || event.code === 'Enter') {
       if (onButton) return;
       if (!event.repeat) ping();
-    } else if (event.code === 'Escape') choose(null);
+    } else if (event.code === 'KeyF') { if (!event.repeat) place(); }
+    else if (event.code === 'KeyR') { if (!event.repeat) turn(); }
+    else if (event.code === 'KeyX' || event.code === 'Delete') { if (!event.repeat) takeBack(); }
+    else if (event.code === 'KeyL') { if (!event.repeat) showLook($('look').hidden); }
+    else if (event.code === 'Escape') choose(null);
     else if (event.key === '+' || event.key === '=') rig.zoomBy(0.85);
     else if (event.key === '-' || event.key === '_') rig.zoomBy(1 / 0.85);
     else if (event.code === 'KeyC') rig.recenter();
@@ -440,7 +514,10 @@
   function resize() {
     const scale = Math.min(window.devicePixelRatio || 1, 2) * quality;
     rig.resize(innerWidth, innerHeight);
-    if (renderer) renderer.resize(innerWidth * scale, innerHeight * scale);
+    if (renderer) {
+      renderer.resize(innerWidth * scale, innerHeight * scale);
+      renderer.frugal = quality < 0.7;
+    }
     frameView();
   }
   function watchSpeed(ms) {
@@ -473,11 +550,22 @@
     panWithKeys(dt);
     rig.update(dt, now);
     session.expire(now);
+    const mine = session.players.get(myId()), myLight = COLOURS[mine ? mine.slot : 0].light;
+    // What the renderer needs to know about a tile someone points at or has chosen.
+    const outline = (tile) => {
+      const unit = session.unitAt(tile);
+      return { tile, dir: facing(tile), placed: !!unit, colour: unit ? COLOURS[unit.slot].light : myLight };
+    };
     try {
       renderer.render(rig, {
         time: now,
         calm: calmQuery.matches,
-        hover: atHome || hover === myTile() ? null : hover,
+        look: TD.look,
+        rain: calmQuery.matches ? 0 : TD.rainAt(now),
+        flow: true, // the running chevrons: switch off while a wave is on
+        units: [...session.units.values()].map((u) => ({ tile: u.tile, dir: u.dir, colour: COLOURS[u.slot].light })),
+        plan: !atHome && TD.unitFor(myTile()) ? outline(myTile()) : null,
+        hover: atHome || !hover || hover === myTile() ? null : outline(hover),
         players: atHome ? [] : [...session.players.values()].map((p) => ({ id: p.id, tile: p.tile, colour: COLOURS[p.slot].light })),
         pings: atHome ? [] : session.pings.map((g) => {
           const owner = session.players.get(g.id);

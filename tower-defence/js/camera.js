@@ -128,6 +128,8 @@
 
       const proj = M.perspective(this.fov, this.aspect, Math.max(0.5, this.dist - 20), this.dist + 50);
       proj[8] = -now.sx; proj[9] = -now.sy; // lens shift: slides the picture without turning the camera
+      this.proj = proj;
+      this.near = Math.max(0.5, this.dist - 20); this.far = this.dist + 50;
       this.viewProj = M.mul(proj, M.view(this.eye, this.right, this.up, this.fwd));
     }
 

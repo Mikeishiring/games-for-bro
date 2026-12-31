@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1016">
 <title>Tower Defence</title>
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body class="at-home">
-<canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, plus and minus zoom, Space pings."></canvas>
+<canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, plus and minus zoom, F places a unit, R turns it, X takes it back, Space pings, L opens the look panel."></canvas>
 <div id="tags" aria-hidden="true"></div>
 
 <main id="home">
   <h1>Tower Defence</h1>
-  <p id="pitch">The battlefield is built. Walk your marker around it, alone or with friends. Towers and enemies come next.</p>
+  <p id="pitch">Place your units, turn them to face the lanes and plan the defence, alone or with friends. Enemies come next.</p>
   <div class="row">
     <button id="play" class="cut main" type="button">Explore the board</button>
     <button id="homeOnline" class="cut" type="button">Online</button>
@@ -24,6 +24,7 @@
 <div id="hud" hidden>
   <div class="bar left">
     <button id="menu" class="cut small" type="button">Menu</button>
+    <button id="lookToggle" class="cut small" type="button" aria-expanded="false" aria-controls="look">Look</button>
   </div>
   <div class="bar right">
     <button id="center" class="cut small" type="button">Whole board</button>
@@ -35,7 +36,22 @@
       <h2 id="tileName"></h2>
       <p id="tileText"></p>
     </div>
-    <button id="ping" class="cut small main" type="button" hidden>Ping</button>
+    <div class="row tight">
+      <button id="place" class="cut small main" type="button" hidden>Place</button>
+      <button id="turn" class="cut small" type="button" hidden>Turn</button>
+      <button id="take" class="cut small" type="button" hidden>Take back</button>
+      <button id="ping" class="cut small" type="button" hidden>Ping</button>
+    </div>
+  </section>
+  <section id="look" class="cut" aria-labelledby="lookTitle" hidden>
+    <h2 id="lookTitle">Look</h2>
+    <div id="knobs"></div>
+    <label for="weather">Weather</label>
+    <select id="weather"></select>
+    <div class="row tight">
+      <button id="lookCopy" class="cut small main" type="button">Copy numbers</button>
+      <button id="lookReset" class="cut small" type="button">Reset</button>
+    </div>
   </section>
 </div>
 
@@ -51,7 +67,7 @@
     <form id="joinForm">
       <label for="code">Or type a friend's room code</label>
       <div class="row tight">
-        <input id="code" type="text"autocomplete="off" autocapitalize="none" spellcheck="false">
+        <input id="code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false">
         <button id="join" class="cut" type="submit">Join</button>
       </div>
     </form>
@@ -75,14 +91,16 @@
 
 <noscript><p>This game needs JavaScript turned on.</p></noscript>
 
-<script src="js/board.js?v=1"></script>
-<script src="js/session.js?v=1"></script>
-<script src="js/camera.js?v=1"></script>
+<script src="js/board.js?v=2"></script>
+<script src="js/session.js?v=2"></script>
+<script src="js/camera.js?v=2"></script>
 <script src="js/textures.js?v=1"></script>
-<script src="js/shaders.js?v=1"></script>
-<script src="js/renderer.js?v=1"></script>
-<script src="js/sound.js?v=1"></script>
+<script src="js/shaders.js?v=2"></script>
+<script src="js/post.js?v=1"></script>
+<script src="js/look.js?v=1"></script>
+<script src="js/renderer.js?v=2"></script>
+<script src="js/sound.js?v=2"></script>
 <script src="js/net.js?v=1"></script>
-<script src="js/main.js?v=1"></script>
+<script src="js/main.js?v=2"></script>
 </body>
 </html>

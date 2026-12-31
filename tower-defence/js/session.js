@@ -15,9 +15,29 @@
       this.players = new Map();
       this.pings = [];
       this.pingSeq = 0;
+      this.units = new Map(); // tile -> { tile, dir, slot }; slot is the placer's colour
     }
 
+    // Forgets the people, not the units: those stay on the board between rooms.
     clear() { this.players.clear(); this.pings = []; this.pingSeq = 0; }
+
+    unitAt(tile) { return (tile && this.units.get(tile)) || null; }
+
+    // row is [what, column, row, facing], what being place, turn or take.
+    // Returns true when it changed something.
+    order(id, row) {
+      const player = this.players.get(id);
+      if (!player || !Array.isArray(row)) return false;
+      const [what, c, r, dir] = row;
+      const tile = this.validTile([c, r]);
+      if (!TD.unitFor(tile)) return false;
+      const unit = this.units.get(tile), facing = Number.isInteger(dir) && dir >= 0 && dir < 4;
+      if (what === 'take' && unit) this.units.delete(tile);
+      else if (what === 'turn' && unit && facing) unit.dir = dir;
+      else if (what === 'place' && !unit && facing) this.units.set(tile, { tile, dir, slot: player.slot });
+      else return false;
+      return true;
+    }
 
     add(id, name) {
       const old = this.players.get(id);
@@ -62,12 +82,14 @@
         s: this.pingSeq, // so a later host keeps counting from here
         p: [...this.players.values()].map((p) => [p.id, p.name, p.slot, p.tile ? p.tile.c : -1, p.tile ? p.tile.r : -1]),
         g: this.pings.map((g) => [g.seq, g.id, g.tile.c, g.tile.r]),
+        u: [...this.units.values()].map((u) => [u.tile.c, u.tile.r, u.dir, u.slot]),
       };
     }
 
     // keepId: a player whose newest choice has not reached the host yet.
+    // keepUnits: the same for units this player has just changed.
     // Returns how many pings were new.
-    restore(snap, now, keepId) {
+    restore(snap, now, keepId, keepUnits) {
       if (!snap || !Array.isArray(snap.p) || !Array.isArray(snap.g)) return 0;
       const players = new Map();
       for (const row of snap.p.slice(0, MAX_PLAYERS)) {
@@ -82,6 +104,16 @@
         });
       }
       this.players = players;
+      if (Array.isArray(snap.u) && !keepUnits) {
+        const units = new Map();
+        for (const row of snap.u.slice(0, this.board.tiles.length)) {
+          if (!Array.isArray(row)) continue;
+          const [c, r, dir, slot] = row, tile = this.validTile([c, r]);
+          if (!TD.unitFor(tile) || !Number.isInteger(dir) || dir < 0 || dir > 3) continue;
+          units.set(tile, { tile, dir, slot: Number.isInteger(slot) ? Math.max(0, Math.min(MAX_PLAYERS - 1, slot)) : 0 });
+        }
+        this.units = units;
+      }
       let fresh = 0;
       for (const row of snap.g.slice(0, 24)) {
         if (!Array.isArray(row) || !Number.isInteger(row[0]) || row[0] <= this.pingSeq) continue;

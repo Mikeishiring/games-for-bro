@@ -50,6 +50,22 @@
       tone(base, base * 1.7, 0.11, 'triangle', 0.55);
       tone(base * 2.6, base * 2.2, 0.06, 'sine', 0.28, 0.1);
     },
+    // A unit lands (thunk, then its core lights up), turns, or is taken back.
+    place() {
+      if (!ready()) return;
+      tone(170, 62, 0.16, 'triangle', 0.9);
+      tone(420, 840, 0.2, 'sine', 0.35, 0.09);
+      tone(1260, 1280, 0.24, 'sine', 0.16, 0.2);
+    },
+    turn() {
+      if (!ready()) return;
+      tone(620, 480, 0.05, 'square', 0.12);
+      tone(740, 700, 0.06, 'triangle', 0.35, 0.05);
+    },
+    take() {
+      if (!ready()) return;
+      tone(760, 240, 0.2, 'triangle', 0.45);
+    },
     ping() {
       if (!ready()) return;
       tone(880, 872, 0.5, 'sine', 0.5);

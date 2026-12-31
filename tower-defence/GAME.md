@@ -1,19 +1,24 @@
 # The game: Tower Defence
 
-An isometric tactical tower defence on a moody miniature diorama. The board, lighting, camera and online rooms exist. Towers, enemies, waves and money do not exist yet.
+An isometric tactical tower defence on a moody miniature diorama. The board, lighting, camera, online rooms and placeable units exist. Enemies, waves, money and shooting do not exist yet.
 
 ## What it is
 
 - One 12 x 8 board seen corner-on, like a model on a dark desk at twilight. Original look: raised concrete high ground, wet slate low ground, recessed steel lanes with hazard stripes, two red enemy gates on the left, one blue core (the goal) on the right.
-- Two lanes, one from each gate, meet just before the core. Lit chevrons run along them towards the core.
+- Two lanes, one from each gate, meet just before the core. Painted chevrons are lit along them, and red-orange hologram chevrons run above them towards the core. The running ones are for the calm before a wave: switch `flow` off in main.js while a wave is on.
 - Players choose a tile to inspect it. Their marker (a glowing gem and brackets) hops there, the camera leans in, and a card says what the tile is for. Tapping the chosen tile again, or Ping, sends a ring and a beam.
-- Planned roles: ranged towers on high ground, close-up towers on low ground, enemies on lanes, nothing on machinery.
+- Units (planning only, they do not fight yet). The tile decides the unit:
+  - **Lookout** on high ground: a rail launcher. Covers 3 wide x 3 deep ahead, any height.
+  - **Bulwark** on low ground: a shield wall. Covers the 3 tiles in front, but not high ground.
+- An empty high or low tile that is chosen shows a hologram of its unit, its facing cone and the tiles it would cover, each lit at its own height. It starts out facing the most lane. Units are free and anyone in the room can turn or take back any unit. A unit wears its placer's colour.
+- Pointing the mouse at a tile that fits a unit shows corner brackets and a hologram that builds itself up. Pointing at a placed unit shows its cone faintly.
+- Air: drifting dust that slowly gives way to drizzle and back, sparks rising from the gates and core.
 
 ## Controls
 
 - Mouse: click a tile, right-drag (or left-drag) moves, wheel zooms.
-- Touch: tap a tile, drag moves, pinch zooms.
-- Keyboard: WASD moves, arrows choose a tile, Space/Enter pings, + and - zoom, C centres, Esc clears.
+- Touch: tap a tile, drag moves, pinch zooms. Place, Turn, Take back and Ping are buttons on the card.
+- Keyboard: WASD moves, arrows choose a tile, F places, R turns, X takes back, Space/Enter pings, + and - zoom, C centres, L opens Look, Esc clears.
 
 ## Decisions so far
 
@@ -22,26 +27,33 @@ An isometric tactical tower defence on a moody miniature diorama. The board, lig
 - Preg-B: film-style tones, 2048 soft shadows fitted to the board, sharpness capped at 2x, cool sky + warm key + cyan/amber rims, fog into a dark slate vignette.
 - Preg-B: every tile is a bevelled 3D block with thick cut-away edges; surfaces are painted by code (colour, roughness, bump). No flat plastic look.
 - Preg-B: board state stays separate from drawing; repeated shapes are drawn together.
+- Preg-B: only things that shine by their own light may glow (gates, core, unit cores, projectiles, lane pulses). Glow threshold 0.85, strength 0.35. The terrain must never wash out.
+- Preg-B: subtle contact shading under tiles and units, light film vignette.
+- Preg-B: board feedback lives in the 3D world, not in 2D popups.
+- Preg-B: a small Look panel tunes glow threshold and strength, sun direction and height, fog, exposure and weather live. It only changes that player's own screen. "Copy numbers" gives text to paste in the channel; if someone sends numbers to keep, make them the normal values in `js/look.js`.
 - Preg-B asked for Vite, TypeScript and Three.js. The game must run by opening index.html with no build and no downloads, so the engine is hand-written WebGL 2 in plain JavaScript that does the same job.
 
 ## How it is built
 
 Plain scripts sharing `window.TD`, loaded in order by index.html. When a file changes, raise its `?v=` number in index.html.
 
-- `js/board.js`: pure board state. The map is text at the top; it also works out lane directions, distance to goal and ray picking. No drawing.
-- `js/session.js`: pure shared state (players, chosen tiles, pings), snapshots and restore. Future game rules belong beside this, run by the host.
+- `js/board.js`: pure board state. The map is text at the top; it also works out lane directions, distance to goal, gate-to-goal routes, unit ranges (`UNITS`, `reach`) and ray picking. No drawing.
+- `js/session.js`: pure shared state (players, chosen tiles, pings, units), snapshots and restore. Every unit change goes through `order()`. Future game rules belong beside this, run by the host.
 - `js/camera.js`: matrix helpers and `CameraRig`.
 - `js/textures.js`: paints five surfaces (concrete, slate, plate, hazard, metal).
-- `js/shaders.js`: shadow, scene, backdrop and glow programs.
-- `js/renderer.js`: `SceneRenderer`. Reads the board and draws it. Three instanced shapes (block, drum, gem); `solid` lists never change, `moving` lists are refilled every frame. Shader heights texture and desk position assume a 12 x 8 board.
+- `js/shaders.js`: shadow, scene, hologram, backdrop, glow (rings, beams, range tiles, chevrons, brackets) and speck (dust, rain, sparks) programs. The alpha they write is self-lit strength / 4, which is what bloom reads.
+- `js/post.js`: `Post`. Smooths edges, then contact shading, bloom, vignette and grain. If a device cannot do it, the board is drawn straight to the screen. Slow devices skip contact shading.
+- `js/look.js`: the art-direction numbers and their panel.
+- `js/renderer.js`: `SceneRenderer`. Reads the board and draws it. Three instanced shapes (block, drum, gem); `solid` lists never change, `moving` and `ghost` (hologram) lists are refilled every frame. Unit models are in `addUnit`. Shader heights texture and desk position assume a 12 x 8 board.
 - `js/sound.js`, `js/net.js` (relay connection), `js/main.js` (input, screens, rooms, frame loop).
 
 ## Online
 
 - Online button on the first screen and in play. Rooms of up to 16 with a short code and a `?room=CODE` link; `?host=1` hosts straight away. The relay sees codes with `towe-` in front.
-- The host decides who is where and which pings happen, and sends snapshots up to 15 times a second (twice a second when nothing changes). Others send only their choice, name and pings. If the host leaves, the next host carries on.
+- The host decides who is where, which pings happen and which units stand on the board, and sends snapshots up to 15 times a second (twice a second when nothing changes). Others send only their choice, name, pings and unit orders. If the host leaves, the next host carries on.
+- The host brings their units into the room; people joining get the room's units. Leaving or dropping keeps the units on your own board.
 - Playing alone never connects. A dropped connection shows a message and drops to solo.
-- Saved keys: `tower-defence.name`, `tower-defence.sound`.
+- Saved keys: `tower-defence.name`, `tower-defence.sound`, `tower-defence.look`.
 
 ## Still wanted
 
