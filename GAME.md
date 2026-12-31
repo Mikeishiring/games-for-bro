@@ -456,6 +456,14 @@ them. Below it the fighter shows off on a little stage. Over the top on purpose.
 The goal is a steady 60 frames a second with the look kept as it is. The rule for anything new: whatever looks the same every time is painted once and copied
 after that. No gradient, shadow or edged text on every frame if a picture can do it.
 
+- **The pen** (`makePen`): the screen is painted by the graphics card through WebGL. `g` still takes the calls of a normal canvas, so drawing code is written as always.
+  It collects them as triangles and hands those over in about a hundred lumps a frame. What to know when adding something:
+  - Shadows, `overlay`, filters and reading pixels back do not work on the screen. They belong in a picture painted once on a canvas from `blank()`.
+  - Call `getContext` again before painting on such a canvas a second time. That is how the pen notices that it changed.
+  - A picture that is painted anew all the time (a fighter, the dark, the sky light) comes from `redrawn(w, h)`, not `blank()`: sending a canvas to the graphics card every frame is dear.
+  - A path that is kept is a `Trail`, not a `Path2D`.
+  - Every different text, size and colour becomes a small picture. A text that grows smoothly makes many of them, so scale it with `g.scale`.
+  - `?gl=0` behind the address shows the game without it. Devices without WebGL get the normal canvas by themselves, so both have to look right.
 - **Paint once:** `cached` (small things by name), `label` (texts that keep coming back), `sheen` (gradients), `drape` (soft colour over a whole view), `streakPic`, `headPic`.
   A sprite is kept by its key, so everything that changes how it looks has to be in the key.
 - **Sky:** the light is a half-size picture painted again about 7 times a second, the scenery three long strips that only slide by (`skyLight`, `skyStrip`).
@@ -466,8 +474,9 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
 - **Rules:** "is this solid?" looks only at the isles in that column (`islesNear`). Rivals think once a frame and look for a way at different moments.
 - **Keeping up** (`keepPace`, `QUALITY`): while playing, too slow twice in a row goes one of five steps down (sharpness first, then light), a good while without trouble
   tries one step up. The step is remembered on the device. A screen that shows fewer than 60 by itself (a power saver) keeps the best picture. Never fewer than 0.7 pixels for each step of the screen, so names stay readable.
-- **Measured** (v24, a laptop with Intel graphics, 1920 by 1080, five rivals): the rules and rivals take 0.3 ms of a frame and all of the game's own code about 2 ms. Nearly all the
-  rest is painting, 6 to 20 ms. What one thing costs there: a round-ended line stroked 15 to 30 microseconds, a bow or a swirl 50 to 70, a filled disc or a copied picture about 3.
+- **Measured** (v24, a laptop with Intel graphics, 1920 by 1080, five rivals): the rules and rivals take 0.3 ms of a frame and the game's own code about 2 ms. The rest is painting.
+  A whole frame took 7 to 15 ms on a normal canvas and takes 3.5 to 6 ms with the pen, 2.1 to 3.5 times as fast depending on the arena.
+  Without the pen a round-ended line stroked costs 15 to 30 microseconds, a bow or a swirl 50 to 70, a filled disc or a copied picture about 3.
   So straight lines with round ends go through `rod` (filled, not stroked), bows are pictures (`bow`), and swirls that come nearer all the time use `swirlAt`.
 - **Still slow somewhere?** Ask for the device and the arena; the frame counter on the pause card gives the number.
 
