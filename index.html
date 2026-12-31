@@ -9157,8 +9157,8 @@ function chips(box2, list, value, onPick) {
     box2.appendChild(b);
   }
 }
-// Two pages. The first makes a whole fighter: a tile for every slot, always in sight, and one tray (#tray) that opens under the row of
-// the tile you tap. The fighter beside it always shows what you have now.
+// Two pages. The first makes a whole fighter: a tile for every slot, always in sight, in the rail (#rail), and one picker (#tray) that
+// shows the choices of the tile you tap and stays where it is. The fighter beside it always shows what you have now.
 const PAGES = [['you', 'Fighter'], ['match', 'Level']];
 // Every slot: its name in the code (sub), the word on the tile, the row it is in, and the panel in the tray. New ones go at the END, setup.lock counts them.
 const TILES = [['emote', 'Emote', 'look', 'emote'], ['head', 'Hat', 'look', 'head'], ['body', 'Outfit', 'look', 'body'], ['color', 'Colour', 'look', 'color'],
