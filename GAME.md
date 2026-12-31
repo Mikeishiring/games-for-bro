@@ -322,8 +322,9 @@ One screen, few steps. Your fighter stands on the left (on top on a phone), alwa
 tapped. Two tabs beside it, Fighter and Level (`PAGES`, `showPage`), then Play, Online and Slots (with your coins on it; it opens the coin card with slots, shop and goals), which are always there. Sound is in the top left corner.
 
 - **Fighter, everything on one page** (Preg-B: the best of how roguelites and dungeon crawlers do it, in our own way). Twelve tiles in three rows show what you have now (`TILES`):
-  Look (emote, hat, outfit, colour), Body parts (legs, back, arm, belly) and Loadout (weapon, sidearm, gadget, talents). Tapping a tile opens one tray with its choices right
-  under that row (`openTile`, `#tray`). Tapping a part of the fighter itself opens the tile for it.
+  Look (emote, hat, outfit, colour), Body parts (legs, back, arm, belly) and Loadout (weapon, sidearm, gadget, talents). The tiles are a rail of pictures only, with the fighter (`#rail`: beside it on wide screens, two rows
+  under it on a phone); a golden dot marks one kept in Surprise me. Tapping a tile puts its choices in the one picker (`openTile`, `#tray`), which never moves: on wide screens nothing
+  but the picker scrolls, on a phone only the page does. Cards in the picker show a picture and a name; what a choice is and does is said once, under the fighter (`sayLook`). Tapping a part of the fighter itself opens the tile for it.
 - **Heroes** (`HEROES`): six ready-made fighters to start from; they leave the emote alone. Beside them Surprise me, which skips every tile marked "Keep in Surprise me" (`lock`).
 - **Bars** under the fighter (`powers`): speed, flying, firepower, toughness. Green or amber for a moment when a choice makes them better or worse. A rough picture, not exact.
 - A third body part takes the place of the oldest, and the page says so.
