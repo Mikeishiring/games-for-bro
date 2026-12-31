@@ -275,7 +275,17 @@
   .tile:active { transform: scale(0.94); }
   .tile[aria-expanded="true"] { background: #ffe6f1; color: inherit; box-shadow: inset 0 0 0 3px #d92c7a; }
   .tile.kept::after { content: ""; top: 3px; right: 3px; width: 9px; height: 9px; padding: 0; border-radius: 50%; background: #ffc21f; box-shadow: 0 0 0 2px #fff; }
-  #heroes { margin-top: 2px; }
+  #heroes { margin: 0 0 6px; animation: pickin 0.16s ease-out; }
+  #heroes[hidden], #hint:empty { display: none; }
+  .quick { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .trayhead .quick .chip { margin-left: 0; display: flex; align-items: center; gap: 5px; }
+  #mixBtn canvas { width: 24px; height: 20px; margin: -3px 0 -3px -4px; pointer-events: none; }
+  #heroBtn::after { content: ""; width: 6px; height: 6px; margin: 0 1px 3px 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 0.15s; }
+  #heroBtn[aria-expanded="true"] { background: #f0e4ff; box-shadow: inset 0 0 0 1.5px #b993e6; }
+  #heroBtn[aria-expanded="true"]::after { transform: rotate(-135deg); margin-bottom: -3px; }
+  @media (max-width: 479px) { #mixBtn span { display: none; } #mixBtn canvas { margin: -3px -3px; } }
+  /* Where every slot has its word under it, the heading would say it twice */
+  @media (min-width: 720px) and (min-height: 700px) { #trayName { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .trayhead { min-height: 27px; } }
   .hero { background: #fff; box-shadow: inset 0 0 0 1.5px #e9dcf7; font-size: 12px; }
   #tray { margin-top: 6px; padding: 0; border: 0; border-radius: 0; background: none; }
   .trayhead { justify-content: flex-start; gap: 8px; margin: 0 2px 6px; font-size: 17px; }
@@ -442,9 +452,9 @@
       <div id="who" class="row" role="group" aria-label="Which player to dress up" hidden></div>
 
       <div id="p-you">
-      <div id="heroes" role="group" aria-label="Ready-made heroes"><button id="mixBtn" class="hero" type="button"><canvas width="150" height="126"></canvas>Surprise me</button></div>
       <div id="tray">
-      <div class="trayhead"><b id="trayName"></b><small id="partSay" aria-live="polite" hidden></small><button id="lockBtn" class="chip" type="button" aria-pressed="false">Keep in Surprise me</button></div>
+      <div class="trayhead"><b id="trayName"></b><small id="partSay" aria-live="polite" hidden></small><span class="quick"><button id="lockBtn" class="chip" type="button" aria-pressed="false" hidden>Keep</button><button id="mixBtn" class="chip" type="button" aria-label="Surprise me"><canvas width="150" height="126"></canvas><span>Surprise me</span></button><button id="heroBtn" class="chip" type="button" aria-expanded="false" aria-controls="heroes">Heroes</button></span></div>
+      <div id="heroes" role="group" aria-label="Ready-made heroes" hidden></div>
       <div id="trayBody">
       <div id="p-emote" class="panel">
         <div id="grid" role="group" aria-label="Choose your emote"></div>
@@ -467,7 +477,7 @@
         <div id="d-tool" class="guns parts"></div>
       </div>
       <div id="p-tal" class="panel" hidden>
-        <h3>Quick pick</h3><div id="talQuick" class="row"></div>
+        <div id="talQuick" class="row" role="group" aria-label="Quick pick"></div>
         <div class="taltop"><canvas id="talPips" width="300" height="60" aria-hidden="true"></canvas><p id="talSay" aria-live="polite"></p></div>
         <div id="tree" class="tree"></div>
       </div>
@@ -1873,7 +1883,7 @@ function storeCustoms() { return save('emotes', customs.map((s) => ({ id: s.id, 
 function makeCustom(id, name, img, data, n) {
   return { id, name, img, data, custom: true, color: CUSTOM_COLORS[n % CUSTOM_COLORS.length] };
 }
-const HINT = 'Tap + to add your own pictures. They stay on this device.';
+const HINT = '';
 function say(text) { $('hint').textContent = text; }
 
 async function addPictures(files) {
@@ -9362,7 +9372,7 @@ function buildHeroes() {
       Object.assign(setup.players[editing], { main: o.main, side: o.side, tool: o.tool, tal: readTal(o.tal), fit: heroFit(o) });
       keep(); partNews = ''; markDress(); markGuns(); markTool(); sayLook(); hopLook(true); audio(); sfx.special();
     });
-    $('heroes').insertBefore(b, $('mixBtn')); heroTiles.push({ b, c, o });
+    $('heroes').appendChild(b); heroTiles.push({ b, c, o });
   }
   // The dice
   paint($('mixBtn').firstElementChild.getContext('2d'), 0, 0, 150, 126, () => {
@@ -9386,8 +9396,13 @@ function shuffleLook() {
     t.a = twoParts(t.a.filter((k) => !at(k)).concat(r.a.filter(at)));
   });
   mark(skinOf(editing)); markGuns(); markTool(); hopLook(true); audio(); sfx.special();
+  if (!mixed) { mixed = true; save('mixed', true); } stale = true;
 }
 $('mixBtn').addEventListener('click', shuffleLook);
+// Keep only means something once Surprise me has been pressed, so it stays away until then. The ready-made heroes fold away.
+let mixed = load('mixed', false);
+function showHeroes(open) { $('heroes').hidden = !open; $('heroBtn').setAttribute('aria-expanded', String(open)); save('heroes', open); stale = true; }
+$('heroBtn').addEventListener('click', () => { audio(); sfx.click(); showHeroes($('heroes').hidden); });
 $('lockBtn').addEventListener('click', () => { setup.players[editing].lock ^= 1 << TILES.findIndex((t) => t[0] === tileWas); keep(); stale = true; audio(); sfx.click(); });
 // Put a body part in a slot, or n -1 for nothing. Two at most: a third takes the place of the oldest.
 function setPart(slot, n) {
@@ -9451,7 +9466,7 @@ function markTiles() {
   tile('tool', TOOLS[p.tool].name, () => { g.translate(75, 56); g.scale(3, 3); toolPic(p.tool); });
   tile('tal', spent(p.tal) + ' of ' + POINTS + ' points', () => BRANCHES.forEach((B, b) => { for (const [k, x, y] of [[0, 0, 0], [1, -11, 26], [2, 11, 26], [3, 0, 52]]) { const on = p.tal >> b * 4 + k & 1; disc(35 + b * 40 + x, 28 + y, on ? 10 : 7, on ? B.color : '#dcb9cb'); if (on) disc(32 + b * 40 + x, 25 + y, 3, '#ffffff'); } const left = POINTS - spent(p.tal); if (left > 0) { disc(131, 19, 15, '#ffffff'); disc(131, 19, 13, '#ffc21f'); plain('+' + left, 131, 20, 15, 'center'); } }));
   $('partSay').textContent = partNews || t.a.length + ' of 2 parts';
-  { const kept = !!(p.lock >> TILES.findIndex((q) => q[0] === tileWas) & 1); $('lockBtn').setAttribute('aria-pressed', String(kept)); $('lockBtn').textContent = kept ? 'Kept in Surprise me' : 'Keep in Surprise me'; }
+  { const kept = !!(p.lock >> TILES.findIndex((q) => q[0] === tileWas) & 1); $('lockBtn').setAttribute('aria-pressed', String(kept)); $('lockBtn').textContent = kept ? 'Kept' : 'Keep'; $('lockBtn').hidden = !mixed && !p.lock; $('lockBtn').title = kept ? 'Surprise me leaves this alone' : 'Surprise me will leave this alone'; $('lockBtn').setAttribute('aria-label', kept ? 'Kept in Surprise me' : 'Keep in Surprise me'); }
   for (const { b, c, o } of heroTiles) {
     const x = c.getContext('2d');
     b.setAttribute('aria-pressed', String(p.fit === heroFit(o) && p.main === o.main && p.side === o.side && p.tool === o.tool && p.tal === o.tal));
@@ -9462,10 +9477,10 @@ function markTiles() {
 // The words beside the fighter: what the thing you are looking at is and does.
 function sayLook() {
   const p = setup.players[editing], t = readFit(p.fit), gun = (id, list) => { const w = gunById(id, list); return [w.name, w.role]; }, here = t.a.find((k) => PARTS[k].slot === slotNow());
-  const [head, text] = sub === 'head' ? [HATS[t.h].name, 'Hats are only for looks.'] : sub === 'body' ? [OUTFITS[t.b].name, 'Outfits are only for looks.'] : sub === 'color' ? [PAINT_NAMES[t.c], 'For your outfit.']
+  const [head, text] = sub === 'head' ? [HATS[t.h].name, ''] : sub === 'body' ? [OUTFITS[t.b].name, ''] : sub === 'color' ? [PAINT_NAMES[t.c], '']
     : slotNow() ? (here === undefined ? ['Nothing extra', 'Pick a part for this place. Two in all.'] : [PARTS[here].name, PARTS[here].tip])
     : sub === 'mains' ? gun(p.main, MAINS) : sub === 'sides' ? gun(p.side, SIDES) : sub === 'tool' ? [TOOLS[p.tool].name, TOOLS[p.tool].tip]
-    : sub === 'tal' ? [spent(p.tal) + ' of ' + POINTS + ' points used', 'They count in every level.'] : sub === 'match' ? [levelName(setup.map), ABOUT[setup.map]] : [skinOf(editing).name, 'Tap any part of yourself to change it.'];
+    : sub === 'tal' ? [spent(p.tal) + ' of ' + POINTS + ' points used', ''] : sub === 'match' ? [levelName(setup.map), ABOUT[setup.map]] : [skinOf(editing).name, ''];
   $('pvSay').children[0].textContent = head; $('pvSay').children[1].textContent = text || '';
   $('playSay').textContent = $('roomSay').textContent = levelName(setup.map);
   // The picture on the match button, painted once for each level
@@ -10804,7 +10819,7 @@ function openLink() {
 
 say(HINT);
 $('matchBtn').addEventListener('click', () => { audio(); sfx.click(); showPage(page === 'match' ? 'you' : 'match'); });
-buildWho(); buildMatch(); buildCam(); buildMix(); buildTal(); buildGuns(); buildGrid(); buildDress(); buildTiles(); buildHeroes(); buildHelp(); showPage('you');
+buildWho(); buildMatch(); buildCam(); buildMix(); buildTal(); buildGuns(); buildGrid(); buildDress(); buildTiles(); buildHeroes(); if (load('heroes', false)) showHeroes(true); buildHelp(); showPage('you');
 playTheme(); soundLabel(); thumbs(); markPurse();
 firstQuality(); resize();
 requestAnimationFrame(frame);
