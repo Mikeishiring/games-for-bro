@@ -231,7 +231,10 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
 - **Scoreboard:** top right corner, above the score feed. A bar on top with time left, round and pops to win, in teams a pink and blue bar below it, then the
   top 5 (3 on low screens), always including you, with crowns and a soft bar for how far everybody is. Your own row
   is a solid hot pink bar with white letters and a YOU tag (P1 to P4 on a shared screen).
-- **After a pop:** who did it, with what, and a ring that closes until you are back.
+- **After a pop:** who did it, with what, and a ring that closes until you are back. Below it up to three emotes with a number: who hurt you most in that life (`f.took` in `hitFx`, `f.recap` in `popFx`; a heart stands for the arena or yourself).
+- **Indicators borrowed as ideas from big arena games (Mike), drawn our own way:** a notch for every 25 on health bars; the gadget on your card waits under a shade that sweeps away, with the seconds, and
+  gets a golden ring when it works again; on the scoreboard a popped fighter's emote fades under the seconds until they are back, a golden heart marks a Sugar Rush, and a dial beside the clock
+  fills until the level's beat comes round; a bar under you runs out while you are zapped or in a bubble (`f.heldTop`); the Talents tile shows a golden +N while points are unspent.
 - **Your name:** always in your top left corner with your emote, and above your fighter. Typed under Emote on the Fighter page or in the
   Online card (the same name); when empty it is the name of your emote.
 - **Help:** the yellow i. Top right in the menu; while playing in the bottom right corner with pause beside it, or next to the scoreboard on touch screens. Rest the

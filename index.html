@@ -2577,6 +2577,7 @@ function makeFighter(skin, human, team, main, side) {
 // The weapons and gadget a person picked, here or on their own device.
 const kit = (f) => (f.human >= 0 ? setup.players[f.human] : (net.peers.get(f.peer) || {}).hi || setup.players[0]);
 function spawn(f) {
+  f.took = [];
   let bestSpot = null, bestD = -1;
   for (let i = 0; i < 9; i++) {
     const s = goodSpot();
@@ -2845,6 +2846,7 @@ function hitFx(from, f, dmg, blocked) {
   const other = from && from !== f, mine = other && from.human >= 0;
   if (blocked) { if (mine) { from.mark = 0.22; from.markKind = 'blocked'; from.markOn = f; if (addNum(from, f, 0, 'Blocked')) sfx.clink(); } return; }
   f.ouch = 0.14; f.an.sqv += Math.min(4, dmg * 0.1);
+  if (dmg > 0) { const who = other ? from : null, e = (f.took || (f.took = [])).find((o) => o.from === who); if (e) e.v += dmg; else f.took.push({ from: who, v: dmg }); } // for the recap after a pop
   if (other && dmg > 3) { f.an.flin = Math.min(1, f.an.flin + 0.35 + dmg / 60); f.an.flinDir = f.x < from.x ? -1 : 1; }
   if (mine || f.human >= 0) thrill = Math.min(1, thrill + 0.1);
   if (other && dmg > 0) speak(f, 'ow', 0.22);
@@ -2877,6 +2879,7 @@ function popFx(f, from, how) {
   // Rivals scatter loose coins, more of them after a good run
   if (f.human < 0) for (let i = 0; i < Math.min(12, 3 + (run > 2 ? run : 0)); i++) looseCoin(f.x, f.y - 30, rand(-170, 170), rand(-360, -180));
   f.streak = 0; f.slayer = from; f.slainBy = how;
+  f.recap = (f.took || []).sort((a, b) => b.v - a.v).slice(0, 3); f.took = []; // who hurt them most in this life
   if (!from) return;
   from.streak++; from.multi = from.multiT > 0 ? from.multi + 1 : 1; from.multiT = 3.5;
   from.an.cheer = 0.9;
@@ -8478,6 +8481,8 @@ function drawFight(v, f, sx, sy, now) {
   if (ball && ball.x < f.x + 40 && f.x - ball.x < 950 && Math.abs(ball.y + 40 - f.y) < 190) pill('Jawbreaker behind you! Fly up!', x, y - 118, calm ? 16 : 16 + 1.5 * Math.sin(now / 70), '#ffffff', '#d6213c');
   else if (ball && ball.t < 2.2) pill('Jawbreaker on the loose!', v.x + v.w / 2, v.y + v.h * 0.22, clamp(v.w / 28, 13, 18), '#ffffff', '#7a3fd0');
   if (looseAbove(f)) pill('Look out above!', x, y - 100, calm ? 16 : 16 + 1.5 * Math.sin(now / 70), '#ffffff', '#d6213c');
+  // Zapped or in a bubble: a bar under you runs out until you can move again
+  { const held = Math.max(f.stun, f.trap); f.heldTop = held > 0 ? Math.max(f.heldTop || 0, held) : 0; if (held > 0) meter(x - 24, sy(f.y) + 9, 48, 4, held / f.heldTop, f.trap > 0 ? '#7fb8ff' : '#ffe27a'); }
   // Swing speed: fill this bar to catch fire
   if (f.gad === 1 && ((f.hook && f.hook.on) || f.fling > 0)) {
     meter(x - 28, sy(f.y) + 18, 56, 5, Math.hypot(f.vx, f.vy) / BLAZE_AT, f.blaze > 0 ? '#ff6a2a' : '#ffc93d');
@@ -8565,7 +8570,16 @@ function drawBoard() {
   panel(x, y, bw, h, 12);
   g.save(); roundBox(x, y, bw, h, 12); g.clip(); g.fillStyle = late && !calm && left % 2 ? '#e0243f' : '#8f2560'; g.fillRect(x, y, bw, bar2); g.restore();
   const by = y + bar2 / 2 + 0.5, fine = slim ? 10 : 11;
-  plain(time, x + 10, by, slim ? 11 : 13, 'left', '#ffffff'); plain(map.race ? (slim ? 'race' : 'To the finish') : map.dig ? (slim ? 'dig' : 'Dig!') : (slim ? 'to ' : 'First to ') + goal(), x + bw - 10, by, fine, 'right', '#ffd9ea');
+  const tw = plain(time, x + 10, by, slim ? 11 : 13, 'left', '#ffffff'), b = map.beat;
+  // A little dial beside the clock fills up until the level does its thing again, blinks during the warning and drains while it lasts
+  if (b && breakT <= 0 && ending < 0 && !(slim && rules.party)) {
+    const u = clock < b.first ? -1 : (clock - b.first) % b.every, st = u < 0 ? 0 : u < b.warn ? 1 : u < b.warn + b.len ? 2 : 0;
+    const k = u < 0 ? clock / b.first : st === 1 ? 1 : st === 2 ? 1 - (u - b.warn) / b.len : (u - b.warn - b.len) / (b.every - b.warn - b.len), dx = x + 21 + tw, r = slim ? 4.5 : 5.5, a0 = -Math.PI / 2;
+    g.lineCap = 'butt'; g.lineWidth = 2.4; g.beginPath(); g.arc(dx, by, r, 0, TAU); g.strokeStyle = 'rgba(255,255,255,0.28)'; g.stroke();
+    if (st === 2) { g.beginPath(); g.moveTo(dx, by); g.arc(dx, by, r + 1.2, a0, a0 + TAU * clamp(k, 0, 1)); g.closePath(); g.fillStyle = '#ffc93d'; g.fill(); }
+    else { g.beginPath(); g.arc(dx, by, r, a0, a0 + TAU * clamp(k, 0.001, 1)); g.strokeStyle = st === 1 ? (calm || Math.floor(clock * 4) % 2 ? '#ffc93d' : '#ffffff') : '#ffd9ea'; g.stroke(); }
+  }
+  plain(map.race ? (slim ? 'race' : 'To the finish') : map.dig ? (slim ? 'dig' : 'Dig!') : (slim ? 'to ' : 'First to ') + goal(), x + bw - 10, by, fine, 'right', '#ffd9ea');
   if (rules.party) plain('Level ' + levelNo(MAPS.indexOf(map)), x + bw / 2 - (slim ? 0 : 6), by, fine, 'center', '#ffd9ea');
   if (team) {
     // Both teams as one bar that is pushed to and fro
@@ -8579,7 +8593,11 @@ function drawBoard() {
     if (mine) { roundBox(x + 4, cy - rh / 2 + 1, bw - 8, rh - 2, 7); g.fillStyle = '#d92c7a'; g.fill(); }
     else if (!team && (map.race || f.score > 0)) { roundBox(x + 4, cy - rh / 2 + 1, Math.max(16, (bw - 8) * (map.race ? wayOf(f) : map.dig ? f.score / Math.max(1, list[0].score) : Math.min(1, f.score / goal()))), rh - 2, 7); g.fillStyle = 'rgba(255,143,192,0.26)'; g.fill(); }
     plain(String(place), x + 14, cy, fine, 'center', mine ? '#ffd9ea' : '#a0708f');
-    g.drawImage(f.skin.img, x + 23, cy - 9, 18, 18);
+    // Popped: the emote fades and the seconds until they are back stand on it. In a Sugar Rush: a golden heart.
+    const out = f.dead > 0 && f.dead < 50 && breakT <= 0 && ending < 0 && !map.race && !map.dig;
+    g.globalAlpha = out ? 0.28 : 1; g.drawImage(f.skin.img, x + 23, cy - 9, 18, 18); g.globalAlpha = 1;
+    if (out) plain(String(Math.ceil(f.dead)), x + 32, cy + 0.5, fine + 2, 'center', mine ? '#ffffff' : '#d6213c');
+    else if (f.rush > 0) { heartPath(x + 39, cy + 5, 4.4); g.strokeStyle = mine ? '#d92c7a' : '#ffffff'; g.lineWidth = 2.4; g.stroke(); g.fillStyle = '#ffc21f'; g.fill(); }
     if (place === 1 && f.score > 0) bow(x + 32, cy - 9, 4.5, HOT);
     plain(map.race ? (f.place ? '✓' : Math.floor(wayOf(f) * 100) + '%') : tally(f.score), x + bw - (map.race ? 8 : 12), cy, map.race ? 11 : map.dig ? 12 : slim ? 13 : 15, 'right', mine ? '#ffffff' : '#d92c7a');
     let edge2 = x + bw - (map.dig ? 55 : 34);
@@ -8609,7 +8627,7 @@ function drawHud(v, f, now) {
       if (!spotted(f, o)) continue;
       if (o === lead && o.score > 0) { g.save(); g.lineJoin = 'round'; g.translate(x, y - (o.hp < 100 ? 22 : 16)); cached('leader', -14, -12, 28, 26, 3, () => bow(0, 0, 7.5, '#ffc93d')); g.restore(); }
       // Names are small, and their health only shows once it is worth knowing
-      label(o.name, x, y - (o.hp < 100 ? 8 : 2), 11, 'center', rules.mode === 'team' ? (o.team ? '#2f6fd0' : '#d92c7a') : undefined); if (o.hp < 100) meter(x - 15, y + 1, 30, 3.4, o.hp / 100, '#ff5fa2');
+      label(o.name, x, y - (o.hp < 100 ? 8 : 2), 11, 'center', rules.mode === 'team' ? (o.team ? '#2f6fd0' : '#d92c7a') : undefined); if (o.hp < 100) { meter(x - 15, y + 1, 30, 3.4, o.hp / 100, '#ff5fa2'); g.fillStyle = 'rgba(74,26,60,0.45)'; g.fillRect(x - 0.5, y + 1, 1, 3.4); }
       // A little badge shows what they are wearing
       if (o.wear) { const G = GEAR[o.wear.g]; disc(x + 30, y + 2, 10, INK); disc(x + 30, y + 2, 8.6, mix(G.color, '#ffffff', 0.6)); g.save(); g.translate(x + 30, y + 3); g.scale(0.4, 0.4); drawGear(o.wear.g, 1, { t: 0, on: false }); g.restore(); }
     } else {
@@ -8680,6 +8698,7 @@ function drawHud(v, f, now) {
     meter(px, y + 23, hw, hh, f.hpLag / 100, '#ffc46b');
     if (f.hp > 0.5) { roundBox(px, y + 23, Math.max(hh, hw * clamp(f.hp / 100, 0, 1)), hh, hh / 2); g.fillStyle = weak ? '#ff3d5e' : '#ff5fa2'; g.fill(); }
     if (f.hp > 100) { const gold = hw * Math.min(1, (f.hp - 100) / 50); roundBox(px + hw - gold, y + 23, gold, hh, hh / 2); g.fillStyle = '#ffd23f'; g.fill(); }
+    g.fillStyle = 'rgba(74,26,60,0.42)'; for (const k of [0.25, 0.5, 0.75]) g.fillRect(px + hw * k - 0.7, y + 23, 1.4, hh); // a notch for every 25, so the bar reads without the number
     plain(String(Math.max(0, Math.ceil(f.hp))), x + bw - 9, y + 23 + hh / 2 + 0.5, slim ? 11 : 13, 'right', weak ? '#d6213c' : INK); }
   for (let i = 0; i < RUSH_HEARTS; i++) {
     heartPath(px + 4 + i * (slim ? 12 : 15), y + (slim ? 39 : 42), slim ? 3.8 : 4.8);
@@ -8696,7 +8715,11 @@ function drawHud(v, f, now) {
   // The gadget: bombs with how many, the others with a pie that closes until they work again
   { const rest = (TOOLS[f.gad] || TOOLS[0]).rest || 0, wait = rest ? clamp(f.gadT / rest, 0, 1) : 0, cx = x + bw - (f.gad > 0 ? 20 : 32);
     g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.translate(cx, gy2); if (wait > 0 || (f.gad === 0 && !f.nades)) g.globalAlpha = 0.4; g.scale(0.9, 0.9); toolPic(f.gad); g.restore();
-    if (wait > 0) { g.beginPath(); g.arc(cx, gy2, 12, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - wait)); g.strokeStyle = '#1f8a63'; g.lineWidth = 3; g.lineCap = 'round'; g.stroke(); } }
+    // Waiting: a shade that sweeps away clockwise, with the seconds on it. Ready again: a golden ring for a moment.
+    if (wait > 0) { g.beginPath(); g.moveTo(cx, gy2); g.arc(cx, gy2, 13, -Math.PI / 2 + TAU * (1 - wait), Math.PI * 1.5); g.closePath(); g.fillStyle = 'rgba(74,26,60,0.3)'; g.fill(); label(f.gadT < 3 ? f.gadT.toFixed(1) : String(Math.ceil(f.gadT)), cx, gy2 + 0.5, 12, 'center'); }
+    if (f.hudWait > 0 && wait <= 0 && f.dead <= 0) f.readyAt = now; f.hudWait = wait;
+    const fresh = (now - (f.readyAt || -1e9)) / 420;
+    if (fresh < 1 && wait <= 0) { g.beginPath(); g.arc(cx, gy2, calm ? 14 : 12 + fresh * 9, 0, TAU); g.globalAlpha = 1 - fresh; g.strokeStyle = '#ffc21f'; g.lineWidth = 3; g.stroke(); g.globalAlpha = 1; } }
   if (f.gad <= 0) plain(String(f.nades), x + bw - 20, gy2, slim ? 13 : 15, 'left', f.nades ? INK : '#d6213c');
   // Below the card, only while it matters: what you wear in a ring that runs out, and the name of a weapon you just took out
   let below = y + bh + 6;
@@ -8729,6 +8752,17 @@ function drawHud(v, f, now) {
     disc(mx, by, r + 4, 'rgba(255,245,250,0.92)'); g.beginPath(); g.arc(mx, by, r, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(1 - f.dead / 2.6, 0, 1)); g.lineCap = 'round'; g.strokeStyle = '#d92c7a'; g.lineWidth = 4; g.stroke();
     plain(String(Math.ceil(f.dead)), mx, by + 1, 16, 'center', '#d92c7a');
     pill(text, mx, by + 40, size);
+    // Below it, who hurt you most in this life and how much: up to three emotes with a number
+    const rec = f.recap || [];
+    if (rec.length) {
+      const cw = 52, ry = by + 58 + size * 1.1, x0 = mx - rec.length * cw / 2;
+      roundBox(x0 - 3, ry - 13, rec.length * cw + 6, 26, 13); g.fillStyle = 'rgba(255,245,250,0.92)'; g.fill();
+      rec.forEach((e, i) => {
+        const cx = x0 + i * cw + 5;
+        if (e.from) g.drawImage(e.from.skin.img, cx, ry - 9, 18, 18); else { heartPath(cx + 9, ry, 6); g.fillStyle = '#c98aa9'; g.fill(); }
+        plain(String(Math.max(1, Math.round(e.v))), cx + 22, ry + 0.5, 12.5, 'left', e.from && e.from === f.slayer ? '#d92c7a' : INK);
+      });
+    }
   }
   else if (rules.party && clock < 2.4) {
     g.globalAlpha = clamp((2.4 - clock) * 3, 0, 1);
@@ -9222,7 +9256,7 @@ function markTiles() {
   tile('mains', gunById(p.main, MAINS).name, () => gunPic(gunById(p.main, MAINS)));
   tile('sides', gunById(p.side, SIDES).name, () => gunPic(gunById(p.side, SIDES)));
   tile('tool', TOOLS[p.tool].name, () => { g.translate(75, 56); g.scale(3, 3); toolPic(p.tool); });
-  tile('tal', spent(p.tal) + ' of ' + POINTS + ' points', () => BRANCHES.forEach((B, b) => { for (const [k, x, y] of [[0, 0, 0], [1, -11, 26], [2, 11, 26], [3, 0, 52]]) { const on = p.tal >> b * 4 + k & 1; disc(35 + b * 40 + x, 28 + y, on ? 10 : 7, on ? B.color : '#dcb9cb'); if (on) disc(32 + b * 40 + x, 25 + y, 3, '#ffffff'); } }));
+  tile('tal', spent(p.tal) + ' of ' + POINTS + ' points', () => BRANCHES.forEach((B, b) => { for (const [k, x, y] of [[0, 0, 0], [1, -11, 26], [2, 11, 26], [3, 0, 52]]) { const on = p.tal >> b * 4 + k & 1; disc(35 + b * 40 + x, 28 + y, on ? 10 : 7, on ? B.color : '#dcb9cb'); if (on) disc(32 + b * 40 + x, 25 + y, 3, '#ffffff'); } const left = POINTS - spent(p.tal); if (left > 0) { disc(131, 19, 15, '#ffffff'); disc(131, 19, 13, '#ffc21f'); plain('+' + left, 131, 20, 15, 'center'); } }));
   $('partSay').textContent = partNews || t.a.length + ' of 2';
   { const kept = !!(p.lock >> TILES.findIndex((q) => q[0] === tileWas) & 1); $('lockBtn').setAttribute('aria-pressed', String(kept)); $('lockBtn').textContent = kept ? 'Kept in Surprise me' : 'Keep in Surprise me'; }
   for (const { b, c, o } of heroTiles) {
@@ -9629,6 +9663,7 @@ function buildHelp() {
   rows('Accessories, one after every level', EXTRAS.map((e) => [e.name, RARE[e.rare].name + '. ' + e.tip + '.', small(1.2, () => extraPic(e))]));
   rows('Body parts', PARTS.map((p) => [p.name, WHERE[p.slot] + '. ' + p.tip + '.', () => { if (p.foot) { g.translate(-3, 0); g.scale(1.7, 1.7); p.foot(); } else if (p.hand) { g.scale(1.6, 1.6); p.hand(1); } else { g.translate(p.id === 'wings' ? 2 : p.id === 'mallow' ? -2 : 14, p.id === 'wings' ? 8 : 6); p.draw({ fc: 1, sw: 0, wide: 14, hem: 6, c: '#ff5fa2', trim: HOT, a: { t: 0, air: 0, sq: 0, fl: 0 } }); } }]));
   rows('Did I hit?', [['Four thin ticks', 'A hit.', marker('light')], ['Four thick wedges', 'A heavy hit.', marker('heavy')], ['Blue shield', 'Blocked. They are safe or have a shield.', marker('blocked')], ['Red with a heart', 'Popped!', marker('pop')]]);
+  rows('The scoreboard', [['Dial by the clock', 'Fills up until the level does its thing again, and blinks just before.', () => { g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 14, 0, TAU); g.strokeStyle = '#f3c9de'; g.stroke(); g.beginPath(); g.arc(0, 0, 14, -Math.PI / 2, 2.6); g.strokeStyle = '#8f2560'; g.stroke(); }], ['A number on a face', 'Popped. Back in that many seconds.', () => { dot(0, 0, 16, '#f3c9de'); label('2', 0, 1, 22, 'center', '#d6213c', '#fff'); }], ['Golden heart', 'In a Sugar Rush: faster and hits harder.', () => { heartPath(0, 1, 13); g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#ffc21f'; g.fill(); }]]);
   rows('Levels', LADDER.map((i) => [levelName(i), ABOUT[i] + '.', () => { dot(0, 0, 19, ['#ff8fc0', '#b98cff', '#7f6fe0', '#ffb35c', '#4fc9c0', '#e0954f', '#5fb4f5', '#d59a5e'][i]); label(String(levelNo(i)), 0, 1, 20, 'center', '#d92c7a', '#fff'); }]));
   rows('Reading a level', [
     ['Dark edge', 'Solid. Stand on it or hide behind it.', lump],
@@ -10380,7 +10415,7 @@ function hearState(d) {
 function unpackFighter(f, a) {
   const was = f.dead > 0, air = !f.on, b = a[7];
   f.tx = a[1]; f.ty = a[2]; f.vx = a[3]; f.vy = a[4]; f.dead = a[16] / 10;
-  if (was && f.dead <= 0) { f.an = newAnim(); f.slayer = null; f.pains = []; f.sting = 0; }
+  if (was && f.dead <= 0) { f.an = newAnim(); f.slayer = null; f.pains = []; f.sting = 0; f.took = []; }
   if (was || Math.hypot(f.tx - f.x, f.ty - f.y) > 240) { f.x = f.tx; f.y = f.ty; }
   if (f.human !== 0) f.aim = a[5] / 1000; // your own aim is already right here
   f.hp = a[6]; f.on = !!(b & 1); f.jet = !!(b & 2); f.dry = !!(b & 4);
