@@ -4755,7 +4755,10 @@ function newAnim() {
     // face: turns from -1 to 1 instead of jumping. curl: rolled up before a slam. rush: stretched out on a fizzy bottle. hx, hy: the head
     // lags a little behind the body. hand, off, pose: when the free hand gets something else to do it glides there, see drawFighter.
     face: 1, curl: 0, rush: 0, glide: 0, hx: 0, hy: 0, hvx: 0, hvy: 0, vy: 0, hand: [0, 0], off: [0, 0], pose: '', handAt: 0,
-    sprint: 0, skid: 0, acc: 0, vx: 0, hang: 0, climb: 0, clph: 0, slam: 0, land: 0, flin: 0, flinDir: 1, cheer: 0, turn: 0, idle: 0 };
+    sprint: 0, skid: 0, acc: 0, vx: 0, hang: 0, climb: 0, clph: 0, slam: 0, land: 0, flin: 0, flinDir: 1, cheer: 0, turn: 0, idle: 0,
+    // Flying on the boots. jway: how far the exhaust is swung off straight down, towards where they came from. lead: which leg is
+    // pushing, 0 the far one, 1 the near one, and it glides from one to the other. leadT: seconds until they swap. jside: the side last pushed to.
+    jway: 0, lead: 1, leadTo: 1, leadT: 0, jside: 0 };
 }
 function trail(list, n, x, y, len, dt, wind, t, floor, back) {
   if (list.length !== n || Math.hypot(list[0].x - x, list[0].y - y) > 120) {
@@ -4806,6 +4809,18 @@ function animate(f, dt) {
   a.run += ((f.on ? clamp(Math.abs(f.vx) / 200, 0, 1) : 0) - a.run) * k(14);
   a.air += ((f.on ? 0 : 1) - a.air) * k(17);
   a.jet += ((f.jet ? 1 : 0) - a.jet) * k(11);
+  // One boot pushes at a time. The legs swing against the push, so they trail behind in fast flight, and the pushing leg changes
+  // every half second, or at once when the push changes sides. Stretched out flat, the exhaust points nearly straight back.
+  const push = f.flat && f.jet ? (Math.sign(f.vx) || f.face) * 1.2 : clamp(f.vx / 520, -1, 1) * 0.62 + clamp(a.acc / 4200, -0.26, 0.26);
+  a.jway += ((f.jet ? push : 0) - a.jway) * k(f.jet ? 9 : 5);
+  if (f.jet) {
+    const to = Math.abs(push) > 0.22 ? Math.sign(push) : a.jside;
+    a.leadT -= dt;
+    if (f.wear && GEAR[f.wear.g].id === 'boot') a.leadTo = 1; // the lonely boot is on the near leg
+    else if ((to !== a.jside && a.jside) || (a.leadT <= 0 && !calm)) { a.leadTo = 1 - a.leadTo; a.leadT = f.flat ? 0.62 : 0.46; }
+    a.jside = to;
+  }
+  a.lead += (a.leadTo - a.lead) * k(15);
   toward('lean', held || f.pole ? 0 : f.fizz > 0 || (f.flat && f.jet) ? clamp(f.vx * 0.0016, -1.3, 1.3) : f.slide ? -Math.sign(f.vx) * 0.62 : a.dive > 0.3 ? clamp(f.vx * 0.0016, -0.75, 0.75) : f.on ? clamp(f.vx * 0.0009, -0.24, 0.24) + Math.sign(f.vx) * (a.sprint * 0.16 - a.skid * 0.42) : clamp(f.vx * (f.jet ? 0.0016 : 0.0009), -0.42, 0.42), 11);
   // Squeezed like a spring in a wind-up
   a.sqv += ((winding ? (a.wind < 0.78 ? 70 : -45) * a.wind : 0) - a.sq * 420 - a.sqv * 20) * dt; a.sq = clamp(a.sq + a.sqv * dt, -0.2, 0.26);
@@ -4843,7 +4858,12 @@ function glitter(f, dt) {
   // Sliding throws up icing sugar, and real speed leaves streaks in the air
   if (f.slide && often(map.slick ? 16 : 55)) { dust(f.x + Math.sign(f.vx) * 8, f.y, 1, 70, 12, '#ffe3ef'); if (Math.random() < 0.5) puff(f.x, f.y - 3, map.th.tuft, 150, 5); }
   if (f.slam <= 0 && bits.length < 300 && Math.hypot(f.vx, f.vy) > 640 && often(36)) bits.push({ x: f.x + rand(-14, 14), y: f.y - rand(4, 52), vx: f.vx * 0.85, vy: f.vy * 0.85, t: 0, life: 0.2, size: 2, color: '#ffffff', kind: 'spark' });
-  if (f.jet && often(40) && bits.length < 380) bits.push(trailBit(flairOf(f, 'tr'), f));
+  if (f.jet && often(40) && bits.length < 380) {
+    // The trail comes out of the boot that is pushing and flies off the way its flame points
+    const a = f.an, b = trailBit(flairOf(f, 'tr'), f), p = footPose(f, a, a.lead > 0.5 ? 1 : 0, a.face < 0 ? -1 : 1), go = rand(80, 170);
+    b.x = f.x + p[0] + rand(-3, 3); b.y = f.y + p[1] + 2; b.vx = -Math.sin(a.jway) * go + rand(-25, 25) - f.vx * 0.1; b.vy = Math.cos(a.jway) * go;
+    bits.push(b);
+  }
 }
 // One footstep: a puff of dust and a sound that depends on the floor.
 function footfall(f) {
@@ -6058,8 +6078,11 @@ function footPose(f, a, j, fc) {
   // In the air: tuck when rising, dangle when falling, trail behind when flying.
   const up = clamp(0.5 - f.vy / 500, 0, 1), sway = Math.sin(a.t * 13 + j * Math.PI) * 1.5, mixTo = (u, v, k) => u + (v - u) * k;
   let ax = j ? mixTo(6, 8, up) : mixTo(-9, -6, up), ay = (j ? mixTo(-2, -10, up) : mixTo(-6, -2, up)) + sway, ar = j ? mixTo(-0.25, 0.1, up) : mixTo(0.8, 0.6, up);
-  ax = mixTo(ax, clamp(-f.vx * fc * 0.035, -10, 10) + side * 3.5, a.jet); ay = mixTo(ay, (j ? -3 : 0) + sway * 0.6, a.jet);
-  ar = mixTo(ar, clamp(f.vx * fc * 0.0018, -0.55, 0.55) + 0.2, a.jet);
+  // Flying on the boots: the leg that is pushing is stretched out along the exhaust, the other one is tucked up in front of it.
+  // The boot turns with the leg, so each flame points the way its sole does.
+  const hipH = (RIG ? BUILDS[RIG].hip : 19) - 2.2, th = a.jway * fc, ld = ease(j ? a.lead : 1 - a.lead), ang = th + 0.16 * ld - 0.78 * (1 - ld), far = mixTo(12.6, 17.9, ld) * hipH / 22.3;
+  ax = mixTo(ax, -Math.sin(ang) * far + side * 1.2, a.jet); ay = mixTo(ay, Math.cos(ang) * far - hipH + 5.4 + sway * 0.4 * (1 - ld), a.jet);
+  ar = mixTo(ar, th + 0.16 * ld + 0.1 * (1 - ld), a.jet);
   let v = [mixTo(x, ax, a.air), mixTo(y, ay, a.air), mixTo(r, ar, a.air)];
   // Special poses are blended on top: braking, hanging from the ribbon, climbing, slamming down, floating in a bubble.
   const pose = (k, px, py, pr) => { if (k > 0.02) v = [mixTo(v[0], px, k), mixTo(v[1], py, k), mixTo(v[2], pr, k)]; };
@@ -6070,7 +6093,7 @@ function footPose(f, a, j, fc) {
   pose(a.climb, j ? 4 : -3, -6 + Math.sin(a.clph + j * Math.PI) * 6, 0.3);
   pose(a.slam, j ? 3 : -7, j ? 1 : -11, j ? 1 : 0.6);
   pose(a.curl, j ? 7 : 1, j ? -15 : -13, 0.5);
-  pose(a.rush, j ? -10 : -15, j ? -7 : -12, 1.2);
+  pose(a.rush * (f.fizz > 0 ? 1 : 1 - a.jet), j ? -10 : -15, j ? -7 : -12, 1.2); // flat out on the boots the legs keep their flying pose
   pose(a.glide, side * 6 - 3, -3 + Math.sin(a.t * 6 + j * 2) * 3, 0.5);
   if (f.trap > 0) pose(1, side * 7, -7 + Math.sin(a.t * 6 + j * 2.4) * 4, 0.5);
   else if (f.stun > 0) pose(1, side * 8, 0, 0);
@@ -6078,6 +6101,14 @@ function footPose(f, a, j, fc) {
   if (j && a.idle > 2.5 && a.idle % 6 < 2) v = [v[0] + 1.5, v[1], -0.3 * Math.max(0, Math.sin(a.t * 13))];
   return [v[0] * fc, v[1], v[2]];
 }
+// The glow of the boot that is pushing, a little way down its flame. x, y: where the fighter stands.
+function jetGlow(f, x, y) {
+  if (f.wear && GEAR[f.wear.g].id === 'boot') { stamp(x, y + 12, 34, 40, '#ff9cc6', 0.7, true); return; } // the lonely boot has its own flame
+  const a = f.an, p = footPose(f, a, a.lead > 0.5 ? 1 : 0, a.face < 0 ? -1 : 1);
+  stamp(x + p[0] - Math.sin(a.jway) * 8, y + p[1] + Math.cos(a.jway) * 8, 24, 27, '#ff9cc6', 0.6, true);
+}
+// A jet flame, from the glow round it to the hot middle: how wide, what colour, how see-through
+const FLAME = [[1.4, '#ff8fc0', 0.42], [1, '#ff4f9a', 1], [0.62, '#ffd23f', 1], [0.3, '#fffdf0', 1]];
 function boot() { cached('boot', -17, -10, 32, 20, 4, paintBoot); }
 function paintBoot() {
   g.beginPath(); g.moveTo(-4, 0); g.quadraticCurveTo(-11, -8, -14, -3); g.quadraticCurveTo(-12, 2, -4, 3); g.closePath(); ink('#fff');
@@ -6124,7 +6155,7 @@ function drawAura(f, now, front) {
       g.strokeStyle = '#ffffff'; g.lineWidth = 3;
       for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(0, -28, r, t + k * TAU / 3, t + k * TAU / 3 + 0.4 + 0.7 * u); g.stroke(); }
     }
-    if (f.jet) stamp(0, 12, 34, 40, '#ff9cc6', 0.7, true);
+    if (f.jet) jetGlow(f, 0, 0);
     if (f.burn > 0) stamp(0, -26, 50, 54, '#ff8a3d', 0.55, true);
   } else {
     if (f.shield > 0) {
@@ -6600,8 +6631,9 @@ function drawBody(f, now, limp) {
     const L = legs[j];
     g.save(); g.translate(L.wx, L.fy - 6 * B.boot); g.scale(fs * B.boot, B.boot); g.rotate(L.fr);
     if (f.jet && wid !== 'boot') {
-      const len = 13 + (calm ? 4 : Math.random() * 9);
-      for (const [k, col, al] of [[1.35, '#ffb3d4', 0.45], [1, '#ff8fc0', 1], [0.55, '#fff6c9', 1]]) { g.globalAlpha = al; g.fillStyle = col; g.beginPath(); g.moveTo(2 - 6 * k, 5); g.quadraticCurveTo(2, 5 + len * 1.9 * k, 2 + 6 * k, 5); g.fill(); }
+      // The boot that is pushing burns long, the tucked one only ticks over. Longer still when braking a fall or flat out.
+      const pw = ease(j ? a.lead : 1 - a.lead), len = (15 + (calm ? 3 : Math.random() * 6)) * (0.3 + 0.7 * pw) * (f.flat ? 1.35 : f.vy > 60 ? 1.1 : 1); // straight down it has to stay inside the picture of the fighter (BOX)
+      for (let i = pw > 0.6 ? 0 : 1; i < (pw > 0.6 ? 4 : 3); i++) { const [k, col, al] = FLAME[i], wd = 6 * k * (0.62 + 0.38 * pw); g.globalAlpha = al; g.fillStyle = col; g.beginPath(); g.moveTo(2 - wd, 5); g.quadraticCurveTo(2, 5 + len * 1.9 * k, 2 + wd, 5); g.fill(); }
       g.globalAlpha = 1;
     }
     if (wid === 'boot' && j) { g.scale(fs * f.wear.dir * 0.95, 0.95); g.translate(1, -7); drawGear(wn, worn, wo); } else if (leg) cached(leg.id, -15, -13, 36, 26, 4, leg.foot); else boot();
@@ -8692,7 +8724,7 @@ function drawRace(w, h, v, now) {
       const q = at(f.x, -f.y, f.z), k = q[2], fl = raceFloor(f.x, f.z, -f.y + 8), mine = v && fighters[views.indexOf(v)] === f;
       if (fl) { shade(f.x, fl.h, f.z, 27, 0.75 * clamp(1 - (-f.y - fl.h) / 420, 0.3, 1)); if (mine && !f.on) { const o = at(f.x, fl.h + 1, f.z); g.beginPath(); g.ellipse(o[0], o[1], 25 * k, 9 * k, 0, 0, TAU); g.strokeStyle = '#ffffff'; g.lineWidth = 2.4; g.stroke(); } }
       g.save(); g.translate(q[0], q[1]); g.scale(k, k); g.translate(-f.x, -f.y); if (f.singe > 0.5 && f.tumble <= 0 && !calm && Math.sin(now / 40) > 0) g.globalAlpha = 0.6;
-      if (f.jet) stamp(f.x, f.y + 12, 34, 40, '#ff9cc6', 0.7, true);
+      if (f.jet) jetGlow(f, f.x, f.y);
       drawLit(f, now, Math.max(0.5, k * dpr)); g.restore();
       if (k > 0.2) label(mine ? (rules.n > 1 ? 'P' + (f.human + 1) : 'YOU') : f.name, q[0], q[1] - 82 * k, clamp(12 * k, 9, 14), 'center', rules.mode === 'team' ? (f.team ? '#2f6fd0' : '#d92c7a') : mine ? '#d92c7a' : undefined);
     });

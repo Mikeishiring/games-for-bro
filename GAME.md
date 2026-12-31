@@ -504,6 +504,12 @@ nods with the recoil and is never mirrored. The body leans into the aim and the 
   therefore that shape again, a little fatter, painted first (`inkHose`), never a stroke, and a suit cuts to the trunk at most once (its
   `on`). With six fighters in view a frame takes about half a millisecond longer than with the old fighter; the first version of this
   body took 5 ms longer. New things on a fighter: lines, circles and cached pictures.
+- Flying on the jet boots (`footPose`, `animate`): one boot pushes at a time. The leg that pushes is stretched out along the exhaust with a
+  long flame, the other is tucked up in front with its boot only ticking over, and they change places every half second (`a.lead`), or at
+  once when the push changes sides. Both legs swing against the push (`a.jway`): straight down in a hover, trailing behind in fast flight,
+  out in front when flying backwards, nearly level when flat out. Each boot turns with its leg, so a flame always points the way its sole
+  does, and the trail and the glow (`jetGlow`) come from the boot that is pushing. The flame has a yellow middle so it shows against a
+  pink sky. Straight down it must stay inside the picture of the fighter (`BOX` ends 28 below the feet). Looks only: nothing here changes how the boots fly.
 
 Keep all of this when changing how fighters are drawn.
 
@@ -582,6 +588,7 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
   Later: the camera much further away, like the newest games of that kind, levels to match, more physics in the movement, and ragdolls. The gingerbread cage keeps its own style.
 - Mike (the host), built by hand: fighters have to feel like one single body, not floating pieces, and be animated in every move. Redrawn as one body
   with one outline (`drawBody`, an athletic build). See "Art style".
+- Mike (the host), built by hand: the jet boots have to show which leg is pushing, with the legs moving to match, clear at game size. See "Art style".
 - Mike (the host), built by hand: rules for how an arena is laid out, for a camera that follows the fighter (see "How to lay out an arena"), and the three
   arenas that broke them reshaped: Teacup Towers, Biscuit Lane and the cave ends of Moonbow Valley.
 - Mike (the host), built by hand: the first level rebuilt. Macaron Hills now has real macarons to stand on, hills tall enough to be cover, a line to
