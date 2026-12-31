@@ -3,7 +3,8 @@
   const TD = window.TD;
   const $ = (id) => document.getElementById(id);
   const NAME_KEY = 'tower-defence.name';
-  const canvas = $('stage'), dialog = $('rooms');
+  const canvas = $('stage'), dialog = $('rooms'), book = $('storyBook');
+  const story = TD.story;
   const clock = () => performance.now() / 1000;
   const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -13,7 +14,7 @@
     lane: ['Lane', 'Enemies will follow the lit arrows along here.'],
     gate: ['Enemy gate', 'Enemies will come out of here.'],
     goal: ['The core', 'This is what you will be defending.'],
-    blocked: ['Machinery', 'This tile is taken. Nothing can be built here.'],
+    blocked: ['Landmark', 'Nothing can be built here.'],
   };
 
   // One colour per player slot: css for the page, linear light for the board.
@@ -155,6 +156,21 @@
     lastChoice = clock(); dirty = true;
     if (tile) TD.sound.hop(tile.height);
     showCard();
+    if (story.find(tile, clock())) {
+      TD.sound.page(story.done);
+      showStoryCount();
+      toast(story.done ? 'That was the last page. The sky clock has something new on its empty arm.'
+        : 'You found a page. ' + (story.total - story.count) + ' to go.');
+    }
+  }
+
+  // ---- the story -----------------------------------------------------------
+  function showStoryCount() { $('storyOpen').textContent = 'Story ' + story.count + '/' + story.total; }
+  function openStory() {
+    held.clear();
+    story.fill($('pages'), $('storyNote'), board);
+    if (!book.open) book.showModal();
+    book.scrollTop = 0;
   }
 
   function ping() {
@@ -217,6 +233,13 @@
     $('take').hidden = !unit;
     $('place').hidden = !plan || !!unit;
     if (plan) $('place').textContent = 'Place ' + plan.name;
+    // Messages sit just above the card on phones, however tall it is.
+    requestAnimationFrame(() => document.body.style.setProperty('--card', ($('card').offsetHeight || 172) + 'px'));
+    const page = story.pageAt(tile), district = tile ? story.district(tile) : null;
+    $('tilePlace').textContent = district ? district.name : '';
+    $('tilePlace').style.color = district ? district.css : '';
+    $('tileStory').textContent = page ? page.text : (district && !unit && district[tile.kind]) || '';
+    $('tileStory').classList.toggle('page', !!page);
     if (!tile) {
       $('tileName').textContent = 'Pick a tile';
       $('tileText').textContent = matchMedia('(pointer: coarse)').matches
@@ -226,7 +249,7 @@
     }
     const [name, text] = TILE_TEXT[tile.kind];
     const keys = !plan || matchMedia('(pointer: coarse)').matches ? '' : unit ? ' R turns it, X takes it back.' : ' R turns it, F places it.';
-    $('tileName').textContent = (unit ? plan.name : name) + ' ' + String.fromCharCode(65 + tile.c) + (tile.r + 1);
+    $('tileName').textContent = (unit ? plan.name : page ? page.title : name) + ' ' + String.fromCharCode(65 + tile.c) + (tile.r + 1);
     $('tileText').textContent = (unit ? 'On watch. The lit tiles are the ones it covers.' : text) + keys;
   }
 
@@ -327,6 +350,10 @@
     $('lookToggle').setAttribute('aria-expanded', String(open));
     if (!open) canvas.focus({ preventScroll: true });
   }
+  $('storyOpen').addEventListener('click', openStory);
+  $('closeStory').addEventListener('click', () => book.close());
+  book.addEventListener('close', () => { if (!atHome) canvas.focus({ preventScroll: true }); });
+  showStoryCount();
   $('lookToggle').addEventListener('click', () => showLook($('look').hidden));
   TD.lookPanel(toast);
   $('center').addEventListener('click', () => {
@@ -387,6 +414,14 @@
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, gap: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)) };
   }
   const tileUnder = (event) => {
+    // A loose page floats well above its tile, so it can be tapped itself.
+    let best = null, near = 20;
+    for (const { tile, age } of renderer ? story.loose(board, clock()) : []) {
+      const spot = age < 0 && rig.project(renderer.pageSpot(tile));
+      const gap = spot ? Math.hypot(spot[0] - event.clientX, spot[1] - event.clientY) : Infinity;
+      if (gap < near) { near = gap; best = tile; }
+    }
+    if (best) return best;
     const { origin, dir } = rig.ray(event.clientX, event.clientY);
     return board.raycast(origin, dir);
   };
@@ -452,7 +487,7 @@
   // The board sits corner-on, so each arrow follows a board edge.
   const ARROWS = { ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0] };
   addEventListener('keydown', (event) => {
-    if (atHome || dialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (atHome || dialog.open || book.open || event.ctrlKey || event.metaKey || event.altKey) return;
     // In the Look panel the keys belong to its sliders.
     if (event.target instanceof Element && event.target.closest('#look')) {
       if (event.code === 'Escape') showLook(false);
@@ -471,6 +506,7 @@
     else if (event.code === 'KeyR') { if (!event.repeat) turn(); }
     else if (event.code === 'KeyX' || event.code === 'Delete') { if (!event.repeat) takeBack(); }
     else if (event.code === 'KeyL') { if (!event.repeat) showLook($('look').hidden); }
+    else if (event.code === 'KeyT') { if (!event.repeat) openStory(); }
     else if (event.code === 'Escape') choose(null);
     else if (event.key === '+' || event.key === '=') rig.zoomBy(0.85);
     else if (event.key === '-' || event.key === '_') rig.zoomBy(1 / 0.85);
@@ -533,6 +569,7 @@
     renderer = null;
     if (!atHome) goHome();
     if (dialog.open) dialog.close();
+    if (book.open) book.close();
     room.leave();
     $('pitch').textContent = "This browser can't draw the 3D board. Try the newest Chrome, Edge, Firefox or Safari.";
     $('play').disabled = true;
@@ -562,6 +599,8 @@
         calm: calmQuery.matches,
         look: TD.look,
         rain: calmQuery.matches ? 0 : TD.rainAt(now),
+        pages: story.loose(board, now),
+        complete: story.done,
         flow: true, // the running chevrons: switch off while a wave is on
         units: [...session.units.values()].map((u) => ({ tile: u.tile, dir: u.dir, colour: COLOURS[u.slot].light })),
         plan: !atHome && TD.unitFor(myTile()) ? outline(myTile()) : null,

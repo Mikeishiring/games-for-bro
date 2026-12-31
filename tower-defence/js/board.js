@@ -14,6 +14,20 @@
     'XHGH......GX',
     'HHHGGGGGGHHH',
   ];
+  // Which district each tile belongs to: K kilns, O orchard, M market, S stargazers.
+  const DISTRICTS = [
+    'KKKOOOOOSSSS',
+    'KKKOOOOOSSSS',
+    'KKKOOOOOSSSS',
+    'KKKOOOOOSSSS',
+    'KKKMMMMSSSSS',
+    'KKKMMMMMSSSS',
+    'KKKMMMMMMMMM',
+    'KKKMMMMMMMMM',
+  ];
+  const ZONE = { K: 1, O: 2, M: 3, S: 4 };
+  // What stands on each blocked tile, by column and row.
+  const LANDMARKS = { '0,0': 'kiln', '2,3': 'ear', '5,2': 'tree', '11,0': 'clock', '0,6': 'lamp', '11,6': 'boat' };
   const KIND = { H: 'high', G: 'ground', '.': 'lane', S: 'gate', B: 'goal', X: 'blocked' };
   const HEIGHT = { high: 0.46, blocked: 0.46, ground: 0.2, lane: 0, gate: 0, goal: 0 };
   const SIDES = [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]; // dc, dr, bit
@@ -46,6 +60,7 @@
           const kind = KIND[map[r][c]];
           this.tiles.push({
             c, r, kind, height: HEIGHT[kind], seed: hash(c, r),
+            zone: ZONE[DISTRICTS[r][c]], landmark: LANDMARKS[c + ',' + r] || null,
             edges: 0, toGoal: -1, dirX: 1, dirZ: 0,
           });
         }
@@ -127,7 +142,7 @@
       let best = null, bestT = Infinity;
       for (const tile of this.tiles) {
         const lo = [tile.c, this.floor, tile.r];
-        const hi = [tile.c + 1, tile.height, tile.r + 1];
+        const hi = [tile.c + 1, tile.height + (tile.landmark ? 0.5 : 0), tile.r + 1]; // a landmark can be hit too
         let near = 0, far = Infinity;
         for (let a = 0; a < 3; a++) {
           if (Math.abs(d[a]) < 1e-7) {

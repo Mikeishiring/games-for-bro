@@ -66,6 +66,13 @@
       if (!ready()) return;
       tone(760, 240, 0.2, 'triangle', 0.45);
     },
+    // A page of the story: paper flicked, then three glass notes. The last page gets two more.
+    page(last) {
+      if (!ready()) return;
+      tone(1900, 700, 0.05, 'square', 0.05);
+      const notes = last ? [523, 659, 784, 988, 1319] : [587, 740, 1109];
+      notes.forEach((note, i) => tone(note, note * 1.003, 0.6, 'sine', 0.34, 0.05 + i * 0.11));
+    },
     ping() {
       if (!ready()) return;
       tone(880, 872, 0.5, 'sine', 0.5);

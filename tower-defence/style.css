@@ -69,6 +69,18 @@ button.main:focus-visible { box-shadow: inset 0 0 0 3px #10304a; }
   padding: 14px 16px; background: var(--panel); display: grid; gap: 12px;
 }
 #card p { color: var(--quiet); font-size: 15px; }
+.heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+#tilePlace { font-size: 15px; font-weight: 600; }
+#card #tileStory { color: var(--ink); margin: 6px 0; text-wrap: pretty; }
+#card #tileStory.page { font-size: 16px; }
+#tileStory:empty { display: none; }
+
+#storyBook[open] { display: grid; gap: 14px; width: min(520px, calc(100vw - 24px)); }
+#storyBook h2 { margin: 0; }
+#storyNote { color: var(--quiet); }
+#pages { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+#pages h3 { color: var(--place); }
+#pages .missing h3, #pages .missing p { color: var(--quiet); font-weight: 400; }
 #card .row:not(:has(button:not([hidden]))) { display: none; }
 
 #look {
@@ -130,10 +142,15 @@ input:focus-visible { outline: none; border-color: #7fd4ff; }
   #home { bottom: 16px; gap: 10px; max-width: 320px; }
   #home h1 { font-size: 40px; }
   #pitch { font-size: 15px; }
+  #card { padding: 10px 14px; gap: 8px; }
+  #card #tileStory:not(.page) { display: none; }
 }
 .at-home #stage { cursor: default; }
-@media (max-width: 520px) {
+@media (max-width: 640px) {
   .bar.right { flex-direction: column; align-items: flex-end; }
-  #toast { top: auto; bottom: calc(196px + var(--safe-b)); width: max-content; }
+  /* Room for the column of buttons on the right. */
+  .bar.left { flex-wrap: wrap; max-width: calc(100vw - 160px); }
+  #look { top: calc(118px + var(--safe-t)); max-height: calc(100dvh - 130px - var(--safe-t) - var(--safe-b)); }
+  #toast { top: auto; bottom: calc(var(--card, 172px) + 24px + var(--safe-b)); width: max-content; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

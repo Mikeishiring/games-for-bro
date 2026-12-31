@@ -11,9 +11,17 @@
   const MAX_GLOWS = 340, GLOW_SIZE = 16;
   const DUST = 240, RAIN = 420, SPARKS = 34; // sparks are per gate and per goal
   const KIND = { prop: 0, ground: 1, high: 2, lane: 3, gate: 4, goal: 5, table: 7 };
-  const TILE_LAYER = { ground: LAYER.slate, high: LAYER.concrete, blocked: LAYER.concrete, lane: LAYER.plate, gate: LAYER.plate, goal: LAYER.metal };
-  const LIFT = { goal: 1.2, gate: 1.45, blocked: 1.0 };
+  const TILE_LAYER = { lane: LAYER.plate, gate: LAYER.plate, goal: LAYER.metal };
+  // By district: the high and low floors, and the colour of the small lights in the walls.
+  const FLOORS = [null, [LAYER.brick, LAYER.ash], [LAYER.glaze, LAYER.moss], [LAYER.mosaic, LAYER.salt], [LAYER.chart, LAYER.starglass]];
+  const WALL_LIGHT = [null, [1, 0.42, 0.14], [0.22, 0.9, 0.58], [1, 0.72, 0.32], [0.52, 0.42, 1]];
+  // How far above a tile things must float to clear what stands on it.
+  const LIFT = { goal: 1.2, gate: 1.45, kiln: 1.2, lamp: 1.3, ear: 1.05, tree: 1.35, clock: 1.0, boat: 1.05 };
+  const clearOf = (tile) => LIFT[tile.landmark || tile.kind] || 0.55;
+  // Paint for props, as numbered in the scene shader.
+  const TINT = { brass: 1, verdigris: 2, rose: 3, cream: 4, teal: 5, violet: 6, copper: 7 };
   const RED = [1, 0.10, 0.06], BLUE = [0.12, 0.5, 1], AMBER = [1, 0.55, 0.2], CYAN = [0.2, 0.75, 0.9];
+  const EMBER = [1, 0.34, 0.08], PAPER = [1, 0.74, 0.44], PEAR = [0.85, 0.85, 0.22];
 
   // ---- shapes ------------------------------------------------------------
   // A vertex is: corner direction, bevel direction, normal, and a flag that asks for the
@@ -93,7 +101,7 @@
         x, y, z, o.turn || 0,
         hx, hy, hz, o.bevel === undefined ? Math.min(0.015, hx * 0.4, hy * 0.4, hz * 0.4) : o.bevel,
         o.layer === undefined ? LAYER.metal : o.layer, o.kind || 0, o.seed || 0, o.edges || 0,
-        glow[0] * power, glow[1] * power, glow[2] * power, 0,
+        glow[0] * power, glow[1] * power, glow[2] * power, o.tint || 0, // tint: a TINT on props, the district on tiles
       ], this.count * 16);
       this.count++;
     }
@@ -130,8 +138,8 @@
       this.canvas = canvas; this.gl = gl; this.board = board;
       this.lamps = [];
       this.markers = new Map();
-      this.solid = { block: new Instances(720), drum: new Instances(96), gem: new Instances(8) };
-      this.moving = { block: new Instances(900), drum: new Instances(180), gem: new Instances(110) };
+      this.solid = { block: new Instances(900), drum: new Instances(160), gem: new Instances(260) };
+      this.moving = { block: new Instances(920), drum: new Instances(180), gem: new Instances(120) };
       this.ghost = { block: new Instances(32), drum: new Instances(8), gem: new Instances(4) };
       this.glows = new Float32Array(MAX_GLOWS * GLOW_SIZE); this.glowCount = 0;
       this.airGlows = [];
@@ -155,15 +163,16 @@
         const middle = (tile.height + board.floor) / 2, half = (tile.height - board.floor) / 2;
         block.add(x, middle, z, 0.485, half, 0.485, {
           bevel: tile.kind === 'lane' ? 0.028 : 0.045,
-          layer: TILE_LAYER[tile.kind],
+          layer: TILE_LAYER[tile.kind] || FLOORS[tile.zone][tile.kind === 'ground' ? 1 : 0],
           kind: KIND[tile.kind === 'blocked' ? 'high' : tile.kind],
-          seed: tile.seed, edges: tile.edges,
+          seed: tile.seed, edges: tile.edges, tint: tile.zone,
           glow: [tile.dirX, tile.dirZ, tile.toGoal],
         });
         if (tile.kind === 'gate') this.addGate(tile, x, z);
         if (tile.kind === 'goal') this.addGoal(x, z);
-        if (tile.kind === 'blocked') this.addMachinery(tile, x, z);
+        if (tile.landmark) this.addLandmark(tile, x, z);
         if (tile.kind === 'high') this.addSlits(tile, x, z);
+        if (tile.kind === 'high' || tile.kind === 'ground') this.addTrinkets(tile, x, z);
       }
 
       // The tray that holds the slab, with bumpers and an underlight.
@@ -212,34 +221,130 @@
       this.sparkSpots.push({ at: [x, 0.12, z, 1], colour: [0.25, 0.65, 1] });
     }
 
-    addMachinery(tile, x, z) {
-      const block = this.solid.block, drum = this.solid.drum, y = tile.height;
-      const mast = (tile.c === 0 && tile.r > 0) || (tile.c === this.board.cols - 1 && tile.r === 0);
-      if (mast) {
-        block.add(x + 0.1, y + 0.1, z + 0.08, 0.24, 0.11, 0.2, { bevel: 0.03, layer: LAYER.plate, seed: tile.seed });
-        block.add(x - 0.27, y + 0.5, z - 0.24, 0.028, 0.51, 0.028, { bevel: 0.008 });
-        block.add(x - 0.16, y + 0.98, z - 0.24, 0.13, 0.025, 0.04, { bevel: 0.01 });
-        block.add(x - 0.11, y + 0.945, z - 0.24, 0.07, 0.014, 0.028, { glow: AMBER, power: 5 });
-        this.lamps.push({ at: [x - 0.1, y + 0.75, z - 0.2], colour: [1.15, 0.6, 0.2] });
-        this.airGlows.push([x - 0.11, y + 0.92, z - 0.24, 0, 0.5, 0.5, 0, ...AMBER, 0.6]);
-        return;
+    // The six places the story happens in. Each fills one blocked tile.
+    addLandmark(tile, x, z) {
+      const { block, drum, gem } = this.solid, y = tile.height, out = Math.SQRT1_2; // out: towards the viewer
+      const facing = -Math.PI / 4; // turns a shape's own x towards the viewer
+
+      if (tile.landmark === 'kiln') {
+        // A beehive of brick, never allowed to go cold.
+        const brick = LAYER.brick;
+        drum.add(x, y + 0.15, z, 0.36, 0.16, 0.36, { bevel: 0.03, layer: brick, seed: 0.2 });
+        drum.add(x, y + 0.38, z, 0.3, 0.1, 0.3, { bevel: 0.05, layer: brick, seed: 0.7 });
+        drum.add(x, y + 0.53, z, 0.21, 0.07, 0.21, { bevel: 0.04, layer: brick, seed: 0.4 });
+        drum.add(x, y + 0.73, z, 0.085, 0.16, 0.085, { bevel: 0.012, layer: brick, seed: 0.9 });
+        drum.add(x, y + 0.89, z, 0.105, 0.02, 0.105, { bevel: 0.008, tint: TINT.copper });
+        drum.add(x, y + 0.29, z, 0.365, 0.014, 0.365, { bevel: 0.005, tint: TINT.copper });
+        block.add(x + 0.35 * out, y + 0.13, z + 0.35 * out, 0.03, 0.12, 0.12, { turn: facing, layer: brick, seed: 0.5 });
+        block.add(x + 0.365 * out, y + 0.12, z + 0.365 * out, 0.025, 0.08, 0.075, { turn: facing, glow: EMBER, power: 2.8 });
+        this.lamps.push({ at: [x + 0.42, y + 0.2, z + 0.42], colour: [1.5, 0.5, 0.13] });
+        this.airGlows.push([x + 0.3, y + 0.14, z + 0.3, 0, 0.5, 0.5, 0, ...EMBER, 0.5]);
+        this.sparkSpots.push({ at: [x, y + 0.92, z, 2], colour: [1, 0.42, 0.1] });
+      } else if (tile.landmark === 'lamp') {
+        // The lamplighter's post, with somewhere to sit and a bowl of soup.
+        block.add(x - 0.27, y + 0.55, z - 0.24, 0.024, 0.55, 0.024, { bevel: 0.008, tint: TINT.verdigris });
+        drum.add(x - 0.27, y + 0.05, z - 0.24, 0.085, 0.05, 0.085, { tint: TINT.verdigris });
+        block.add(x - 0.15, y + 1.07, z - 0.24, 0.15, 0.018, 0.024, { bevel: 0.008, tint: TINT.verdigris });
+        drum.add(x - 0.03, y + 1.02, z - 0.24, 0.085, 0.022, 0.085, { bevel: 0.01, tint: TINT.brass });
+        gem.add(x - 0.03, y + 0.93, z - 0.24, 0.05, 0.085, 0.05, { glow: AMBER, power: 4 });
+        block.add(x + 0.06, y + 0.17, z + 0.06, 0.26, 0.022, 0.12, { turn: Math.PI / 4, layer: LAYER.mosaic, seed: 0.3 });
+        for (const s of [-1, 1]) block.add(x + 0.06 + s * 0.13, y + 0.08, z + 0.06 - s * 0.13, 0.024, 0.08, 0.09, { turn: Math.PI / 4, tint: TINT.copper });
+        drum.add(x + 0.14, y + 0.215, z - 0.02, 0.055, 0.025, 0.055, { bevel: 0.01, layer: LAYER.concrete, tint: TINT.cream });
+        drum.add(x + 0.14, y + 0.238, z - 0.02, 0.042, 0.004, 0.042, { layer: LAYER.concrete, tint: TINT.rose });
+        this.lamps.push({ at: [x - 0.03, y + 0.75, z - 0.2], colour: [1.25, 0.65, 0.22] });
+        this.airGlows.push([x - 0.03, y + 0.92, z - 0.24, 0, 0.5, 0.5, 0, ...AMBER, 0.6]);
+      } else if (tile.landmark === 'ear') {
+        // A brass horn, wide end towards the doors.
+        drum.add(x, y + 0.035, z, 0.24, 0.035, 0.24, { tint: TINT.verdigris });
+        block.add(x + 0.04, y + 0.27, z, 0.035, 0.24, 0.035, { tint: TINT.verdigris });
+        for (let i = 0; i < 8; i++) {
+          const wide = 0.045 + 0.225 * Math.pow(i / 7, 1.7);
+          block.add(x + 0.22 - i * 0.076, y + 0.52, z, 0.04, wide, wide, { bevel: Math.min(0.03, wide * 0.4), tint: i === 7 ? TINT.copper : TINT.brass, seed: i * 0.13 });
+        }
+        drum.add(x + 0.3, y + 0.52, z, 0.045, 0.045, 0.045, { tint: TINT.copper });
+        drum.add(x + 0.3, y + 0.1, z + 0.27, 0.085, 0.1, 0.085, { bevel: 0.02, layer: LAYER.concrete, tint: TINT.rose });
+      } else if (tile.landmark === 'tree') {
+        // Everything on it is glass, and the pears are lit.
+        block.add(x, y + 0.26, z, 0.045, 0.27, 0.045, { turn: 0.5, layer: LAYER.glaze, tint: TINT.copper });
+        block.add(x + 0.09, y + 0.4, z + 0.05, 0.1, 0.02, 0.02, { turn: -0.5, layer: LAYER.glaze, tint: TINT.copper });
+        const crown = [[0, 0.78, 0, 0.3, 0.24], [0.2, 0.62, 0.14, 0.2, 0.17], [-0.19, 0.64, 0.16, 0.2, 0.18], [0.1, 0.6, -0.21, 0.2, 0.17], [-0.17, 0.62, -0.17, 0.18, 0.16], [0.02, 1.0, 0.01, 0.17, 0.19]];
+        crown.forEach(([lx, ly, lz, w, h], i) => gem.add(x + lx, y + ly, z + lz, w, h, w, { turn: i * 0.7, layer: LAYER.glaze, seed: i * 0.17, tint: i % 3 === 2 ? TINT.rose : i % 3 ? TINT.teal : TINT.verdigris }));
+        for (const [lx, ly, lz] of [[0.3, 0.47, 0.1], [0.08, 0.46, 0.3], [-0.2, 0.45, 0.3], [0.28, 0.45, -0.16], [0.19, 0.7, 0.27]]) {
+          gem.add(x + lx, y + ly, z + lz, 0.036, 0.058, 0.036, { glow: PEAR, power: 1.8 });
+        }
+        this.airGlows.push([x + 0.1, y + 0.55, z + 0.1, 0, 0.6, 0.6, 0, ...PEAR, 0.16]);
+      } else if (tile.landmark === 'clock') {
+        // Its arms turn in animate(). This one never does: it points at the core.
+        drum.add(x, y + 0.05, z, 0.35, 0.05, 0.35, { bevel: 0.015, layer: LAYER.chart, seed: 0.3 });
+        drum.add(x, y + 0.12, z, 0.27, 0.025, 0.27, { bevel: 0.01, tint: TINT.brass });
+        drum.add(x, y + 0.4, z, 0.028, 0.28, 0.028, { bevel: 0.006, tint: TINT.brass });
+        gem.add(x, y + 0.75, z, 0.08, 0.1, 0.08, { tint: TINT.brass });
+        block.add(x, y + 0.36, z + 0.18, 0.011, 0.009, 0.18, { tint: TINT.copper });
+        drum.add(x, y + 0.375, z + 0.36, 0.04, 0.012, 0.04, { tint: TINT.copper });
+        this.clockSpot = [x, y, z];
+      } else if (tile.landmark === 'boat') {
+        // Moored on dry salt, broadside to the viewer.
+        const a = Math.PI / 4, add = (list, lx, ly, lz, hx, hy, hz, look) =>
+          list.add(x + out * (lx + lz), y + ly, z + out * (lz - lx), hx, hy, hz, Object.assign({ turn: a }, look));
+        const hull = { layer: LAYER.concrete, tint: TINT.teal };
+        add(block, 0, 0.12, 0, 0.21, 0.08, 0.11, { bevel: 0.03, ...hull });
+        add(gem, 0.2, 0.14, 0, 0.19, 0.11, 0.11, hull);
+        add(gem, -0.2, 0.14, 0, 0.17, 0.1, 0.11, hull);
+        add(block, 0, 0.205, 0, 0.22, 0.013, 0.12, { layer: LAYER.concrete, tint: TINT.cream });
+        add(block, 0.02, 0.5, 0, 0.012, 0.3, 0.012, { tint: TINT.copper });
+        add(block, 0.02, 0.5, 0.02, 0.17, 0.2, 0.008, { layer: LAYER.mosaic, seed: 0.62 });
+        for (const ly of [0.29, 0.71]) add(block, 0.02, ly, 0.02, 0.185, 0.011, 0.014, { tint: TINT.brass });
+        add(block, -0.25, 0.32, 0, 0.008, 0.11, 0.008, { tint: TINT.copper });
+        add(gem, -0.25, 0.46, 0, 0.032, 0.048, 0.032, { glow: AMBER, power: 3.4 });
+        for (const [lx, lz, s] of [[0.26, 0.24, 0.1], [-0.12, 0.33, 0.08], [0.05, -0.3, 0.09]]) {
+          add(gem, lx, 0.01, lz, s, s, s, { layer: LAYER.salt, seed: s * 7 });
+        }
+        this.lamps.push({ at: [x - 0.1, y + 0.5, z + 0.32], colour: [0.85, 0.42, 0.14] });
+        this.airGlows.push([x - 0.177, y + 0.46, z + 0.177, 0, 0.36, 0.36, 0, ...AMBER, 0.5]);
       }
-      block.add(x - 0.12, y + 0.17, z - 0.12, 0.2, 0.18, 0.2, { bevel: 0.028, layer: LAYER.plate, seed: tile.seed, turn: 0.12 });
-      block.add(x - 0.12, y + 0.36, z - 0.12, 0.13, 0.02, 0.13, { bevel: 0.008, layer: LAYER.metal, seed: 0.8, turn: 0.12 });
-      block.add(x + 0.24, y + 0.085, z - 0.2, 0.1, 0.095, 0.1, { bevel: 0.02, layer: LAYER.hazard, seed: 0.33, turn: -0.3 });
-      drum.add(x + 0.2, y + 0.13, z + 0.19, 0.1, 0.14, 0.1, { bevel: 0.018, layer: LAYER.metal, seed: tile.seed });
-      drum.add(x + 0.2, y + 0.2, z + 0.19, 0.104, 0.014, 0.104, { glow: AMBER, power: 0.8 });
     }
 
     // Small lights set into walls that face the viewer over lower tiles.
     addSlits(tile, x, z) {
       const lower = (c, r) => { const t = this.board.at(c, r); return !t || t.height < tile.height - 0.1; };
-      const y = tile.height - 0.2;
-      if (tile.seed > 0.5 && lower(tile.c, tile.r + 1)) {
-        this.solid.block.add(x, y, z + 0.486, 0.11, 0.013, 0.008, { glow: AMBER, power: 1.7 });
-      }
-      if (tile.seed < 0.55 && lower(tile.c + 1, tile.r)) {
-        this.solid.block.add(x + 0.486, y, z, 0.008, 0.013, 0.11, { glow: CYAN, power: 1.5 });
+      const y = tile.height - 0.2, look = { glow: WALL_LIGHT[tile.zone], power: 1.6 };
+      if (tile.seed > 0.5 && lower(tile.c, tile.r + 1)) this.solid.block.add(x, y, z + 0.486, 0.11, 0.013, 0.008, look);
+      if (tile.seed < 0.55 && lower(tile.c + 1, tile.r)) this.solid.block.add(x + 0.486, y, z, 0.008, 0.013, 0.11, look);
+    }
+
+    // Little things left in a corner, clear of where a unit stands.
+    addTrinkets(tile, x, z) {
+      const { block, drum, gem } = this.solid, y = tile.height, high = tile.kind === 'high';
+      const dice = (n) => { const v = tile.seed * n; return v - Math.floor(v); };
+      if (dice(41.3) > 0.62) return;
+      const side = dice(23.9) > 0.5 ? 1 : -1, cx = x + side * 0.4, cz = z - side * 0.4; // left or right corner as seen
+      if (tile.zone === 1) {
+        if (!high) { // cinders swept into a heap
+          gem.add(cx, y, cz, 0.08, 0.07, 0.08, { turn: 0.4, layer: LAYER.ash, seed: 0.3 });
+          return;
+        }
+        drum.add(cx, y + 0.055, cz, 0.05, 0.055, 0.05, { bevel: 0.02, layer: LAYER.concrete, tint: dice(9.1) > 0.5 ? TINT.copper : TINT.teal });
+        drum.add(cx, y + 0.12, cz, 0.03, 0.02, 0.03, { bevel: 0.008, layer: LAYER.concrete, tint: TINT.cream });
+      } else if (tile.zone === 2) {
+        for (let i = 0; i < 3; i++) {
+          const lx = cx + (i - 1) * 0.045, lz = cz + (i % 2) * 0.05, tall = 0.06 + dice(13.1 + i * 7) * 0.05;
+          block.add(lx, y + tall, lz, 0.006, tall, 0.006, { layer: LAYER.moss, seed: i * 0.3 });
+          gem.add(lx, y + tall * 2, lz, 0.026, 0.036, 0.026, { turn: i, layer: LAYER.glaze, tint: high ? TINT.teal : TINT.rose });
+        }
+      } else if (tile.zone === 3) {
+        if (high) {
+          block.add(cx, y + 0.045, cz, 0.055, 0.045, 0.055, { turn: 0.35, layer: LAYER.mosaic, seed: dice(5.7) });
+          gem.add(cx, y + 0.1, cz, 0.04, 0.035, 0.04, { layer: LAYER.concrete, tint: TINT.brass });
+        } else {
+          gem.add(cx, y, cz, 0.085, 0.13, 0.085, { turn: 0.3, layer: LAYER.salt, seed: 0.2 });
+          gem.add(cx - side * 0.1, y, cz + 0.02, 0.05, 0.075, 0.05, { turn: 0.9, layer: LAYER.salt, seed: 0.6 });
+        }
+      } else if (high) { // a brass planet on a pin
+        block.add(cx, y + 0.09, cz, 0.006, 0.09, 0.006, { tint: TINT.brass });
+        gem.add(cx, y + 0.2, cz, 0.036, 0.036, 0.036, { tint: dice(5.7) > 0.5 ? TINT.brass : TINT.violet });
+      } else {
+        gem.add(cx, y + 0.02, cz, 0.04, 0.14, 0.04, { turn: 0.5, layer: LAYER.starglass, tint: TINT.violet });
+        gem.add(cx - side * 0.06, y + 0.01, cz + side * 0.02, 0.028, 0.08, 0.028, { turn: 1.2, layer: LAYER.starglass, tint: TINT.teal });
       }
     }
 
@@ -310,7 +415,7 @@
 
     setUpTextures() {
       const gl = this.gl;
-      const art = this.art || (this.art = TD.paintTextures(512));
+      const art = TD.paintTextures(512);
       const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
       const stack = (format, data) => {
         const texture = gl.createTexture();
@@ -502,6 +607,36 @@
       }
     }
 
+    // The sky clock's turning arms. Its still arm holds a small star once every page is found.
+    drawClock(time, complete) {
+      if (!this.clockSpot) return;
+      const [x, y, z] = this.clockSpot;
+      [[0.3, 0.46, 0.35, TINT.rose], [0.25, 0.54, -0.55, TINT.teal], [0.19, 0.62, 0.9, TINT.violet]].forEach(([long, up, speed, tint], i) => {
+        const a = time * speed + i * 2.1, c = Math.cos(a), s = Math.sin(a);
+        this.moving.block.add(x + c * long / 2, y + up, z - s * long / 2, long / 2, 0.008, 0.01, { turn: a, tint: TINT.brass });
+        this.moving.gem.add(x + c * long, y + up + 0.03, z - s * long, 0.05, 0.05, 0.05, { turn: a, layer: LAYER.glaze, tint });
+      });
+      if (complete) {
+        this.moving.gem.add(x, y + 0.48 + Math.sin(time * 1.8) * 0.015, z + 0.36, 0.045, 0.075, 0.045, { glow: BLUE, power: 2.6, turn: time });
+        this.glow(x, y + 0.48, z + 0.36, 0, 0.4, 0.4, 0, ...BLUE, 0.5);
+      }
+    }
+
+    // Where the loose page over this tile hangs.
+    pageSpot(tile) { return [tile.c + 0.5, tile.height + clearOf(tile) + 0.12, tile.r + 0.5]; }
+
+    // Loose pages of the story, lit like paper lanterns. A page that was just found flies off.
+    drawPages(pages, time, calm) {
+      for (const { tile, age } of pages) {
+        const [x, up, z] = this.pageSpot(tile), gone = Math.max(0, age), size = 1 - gone;
+        const sway = calm ? 0 : time + tile.seed * 20;
+        const y = up + Math.sin(sway * 1.4) * 0.03 + gone * gone * 1.1;
+        this.moving.block.add(x, y, z, 0.075 * size, 0.1 * size, 0.005, { bevel: 0.002, glow: PAPER, power: 1.5, turn: Math.PI / 4 + Math.sin(sway * 0.8) * 0.6 + gone * 7 });
+        this.glow(x, y, z, 0, 0.38, 0.38, 0, ...PAPER, 0.42 * size);
+        if (gone) this.glow(x, tile.height + 0.05, z, 1, 1.3, 1.3, gone, ...PAPER, 1.1);
+      }
+    }
+
     // Where a player's marker floats right now (used for name tags).
     markerSpot(id) { const m = this.markers.get(id); return m ? m.spot : null; }
 
@@ -538,6 +673,9 @@
             0.04, 0.075, 0.04, { glow: BLUE, power: 3, turn: a });
         }
       }
+
+      this.drawClock(calm ? 0 : time, scene.complete);
+      this.drawPages(scene.pages, time, calm);
 
       if (hover) {
         const { tile } = hover, age = this.ageOf('hover', tile, time);
@@ -576,7 +714,7 @@
         const tile = player.tile;
         let m = this.markers.get(player.id);
         // Float clear of a unit, or of the hologram of one.
-        const lift = this.unitViews.has(tile) || (plan && plan.tile === tile) ? 1.02 : LIFT[tile.kind] || 0.55;
+        const lift = this.unitViews.has(tile) || (plan && plan.tile === tile) ? 1.02 : clearOf(tile);
         if (!m) { m = { tile: null, from: null, start: time, spot: null, lift }; this.markers.set(player.id, m); }
         if (m.tile !== tile) { m.from = m.spot; m.tile = tile; m.start = time; m.lift = lift; }
         m.lift += (lift - m.lift) * 0.16;

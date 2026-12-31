@@ -16,7 +16,10 @@ float backRadius() {
   return length(c);
 }
 vec3 backdrop() {
-  return mix(vec3(0.030, 0.044, 0.064), vec3(0.004, 0.006, 0.011), smoothstep(0.05, 0.9, backRadius()));
+  // Plum dusk, with the last of the sunset along the top.
+  vec3 dusk = mix(vec3(0.046, 0.036, 0.068), vec3(0.005, 0.005, 0.013), smoothstep(0.05, 0.9, backRadius()));
+  float up = smoothstep(0.5, 1.05, gl_FragCoord.y / uRes.y);
+  return dusk + vec3(0.150, 0.042, 0.034) * up * up;
 }
 vec3 finish(vec3 c) {
   c *= mix(1.0, 0.6, smoothstep(0.45, 1.05, backRadius()));
@@ -107,6 +110,14 @@ uniform float uTexel;
 uniform float uFog;
 uniform float uWet;
 out vec4 outColour;
+// Colours by district: 0 none, 1 kilns, 2 orchard, 3 market, 4 stargazers.
+const vec3 TRIM[5] = vec3[5](vec3(1.0), vec3(1.65, 0.78, 0.46), vec3(0.62, 1.30, 1.02), vec3(1.65, 1.18, 1.08), vec3(1.85, 1.22, 0.48));
+const vec3 ROAD[5] = vec3[5](vec3(1.0), vec3(1.45, 0.95, 0.80), vec3(0.75, 1.22, 1.08), vec3(1.40, 1.05, 1.20), vec3(0.95, 0.98, 1.65));
+const vec3 EARTH_A[5] = vec3[5](vec3(0.10), vec3(0.170, 0.055, 0.030), vec3(0.040, 0.105, 0.085), vec3(0.240, 0.125, 0.125), vec3(0.050, 0.055, 0.160));
+const vec3 EARTH_B[5] = vec3[5](vec3(0.05), vec3(0.050, 0.028, 0.034), vec3(0.135, 0.110, 0.055), vec3(0.095, 0.058, 0.105), vec3(0.150, 0.105, 0.210));
+// Paint for props: 1 brass, 2 verdigris, 3 rose, 4 cream, 5 teal, 6 violet, 7 copper.
+const vec3 PAINT[8] = vec3[8](vec3(1.0), vec3(0.58, 0.35, 0.10), vec3(0.12, 0.34, 0.27), vec3(0.55, 0.14, 0.20),
+  vec3(0.50, 0.40, 0.30), vec3(0.05, 0.26, 0.28), vec3(0.24, 0.13, 0.44), vec3(0.50, 0.20, 0.10));
 ` + FINISH + `
 vec3 turn(vec3 v) { return vec3(vTurn.x * v.x + vTurn.y * v.z, v.y, -vTurn.y * v.x + vTurn.x * v.z); }
 float stroke(float x, float c, float w, float aa) { return 1.0 - smoothstep(w, w + aa, abs(x - c)); }
@@ -148,7 +159,7 @@ float keyShadow() {
 // What a shiny surface sees: twilight sky, a low sunset behind the board, a broad cool light.
 vec3 surroundings(vec3 d, float rough) {
   vec3 c = mix(vec3(0.085, 0.13, 0.19), vec3(0.025, 0.042, 0.085), smoothstep(0.0, 0.9, d.y));
-  c += vec3(0.62, 0.32, 0.12) * pow(max(dot(d, vec3(-0.80, 0.26, -0.54)), 0.0), mix(22.0, 3.0, rough)) * mix(1.0, 0.3, rough);
+  c += vec3(0.68, 0.29, 0.18) * pow(max(dot(d, vec3(-0.80, 0.26, -0.54)), 0.0), mix(22.0, 3.0, rough)) * mix(1.0, 0.3, rough);
   c += vec3(0.22, 0.46, 0.62) * pow(max(dot(d, vec3(-0.47, 0.67, -0.575)), 0.0), mix(34.0, 3.0, rough)) * mix(1.3, 0.3, rough);
   return mix(vec3(0.016, 0.018, 0.026), c, smoothstep(-0.25, 0.1, d.y));
 }
@@ -171,6 +182,10 @@ void main() {
   float layer = vMat.x, kind = vMat.y, seed = vMat.z, edges = vMat.w;
   bool isTile = kind > 0.5 && kind < 5.5;
   bool onTop = vFace.y > 0.9;
+  // The spare glow number is the district on a tile and the paint on a prop.
+  int zone = isTile ? int(vGlow.w + 0.5) : 0;
+  int paint = kind < 0.5 ? int(vGlow.w + 0.5) : 0;
+  float pick = fract(seed * 7.9);
   vec3 V = normalize(uEye - vWorld);
   vec3 N0 = normalize(vNormal);
   vec3 af = abs(vFace);
@@ -196,18 +211,53 @@ void main() {
 
   if (isTile && onTop) {
     if (kind < 1.5) {
-      // Low ground: slate slabs with a joint through them.
-      float cut = (fract(seed * 13.7) - 0.5) * 0.36;
-      vec2 r = seed > 0.5 ? q : q.yx;
-      groove = stroke(r.x, cut, 0.006, aa);
-      if (fract(seed * 7.9) > 0.45) groove = max(groove, stroke(r.y, -cut, 0.006, aa) * step(cut, r.x));
+      // Low ground. Each district leaves its own things lying in it.
+      if (zone == 1 && pick > 0.5) {
+        // An iron grate over the coals.
+        float d = length(q);
+        inlay = 1.0 - smoothstep(0.21, 0.21 + aa, d);
+        groove = stroke(d, 0.222, 0.008, aa);
+        float bar = abs(fract(q.x / 0.07) - 0.5) * 0.07;
+        mark = (1.0 - smoothstep(0.013, 0.013 + aa, bar)) * (1.0 - smoothstep(0.155, 0.155 + aa, d));
+        markTone = vec3(0.05, 0.010, 0.004);
+        emit = vec3(1.0, 0.30, 0.06) * mark * (0.46 + 0.12 * sin(uTime * 1.3 + seed * 20.0));
+      } else if (zone == 2 && pick < 0.75) {
+        // Glazed stepping stones through the moss.
+        vec2 s = seed > 0.5 ? q : vec2(q.y, -q.x);
+        float d = min(min(length(s - vec2(0.21, -0.23)) - 0.105, length(s - vec2(-0.01, 0.01)) - 0.13), length(s - vec2(-0.25, 0.22)) - 0.095);
+        inlay = 1.0 - smoothstep(0.0, aa, d);
+        layerB = 7.0;
+        groove = stroke(d, 0.012, 0.008, aa);
+      } else if (zone == 3) {
+        // Salt raked into ripples.
+        vec2 off = q - (vec2(pick, fract(seed * 13.7)) - 0.5) * 0.5;
+        float d = length(off);
+        tilt = off / max(d, 0.02) * cos(d * 70.0) * 0.26 * (1.0 - smoothstep(0.012, 0.04, aa));
+      } else if (zone == 4) {
+        // Brass strips between pours of star glass.
+        float l = pick > 0.5 ? q.x + q.y : q.x - q.y;
+        inlay = max(stroke(l, 0.0, 0.010, aa), stroke(length(q), 0.27, 0.010, aa));
+      }
     } else if (kind < 2.5) {
-      // High ground: metal frame let into the concrete, bolted at the corners.
+      // High ground, everywhere: a metal frame let into the floor, bolted at the corners.
       inlay = 1.0 - smoothstep(0.092, 0.092 + aa, edge);
       inlay = max(inlay, 1.0 - smoothstep(0.022, 0.022 + aa, length(aq - 0.325)));
       groove = max(stroke(edge, 0.1, 0.006, aa), stroke(length(aq - 0.325), 0.03, 0.004, aa) * 0.8);
       float s = (edge - 0.1) / 0.016;
       tilt = outward * s * exp(-s * s) * 0.7;
+      if (zone == 2 && pick > 0.5) {
+        // A bronze leaf pressed into the scales.
+        float t = seed * 40.0;
+        vec2 w = vec2(cos(t) * q.x - sin(t) * q.y, sin(t) * q.x + cos(t) * q.y);
+        float leaf = max(length(w - vec2(0.0, 0.16)), length(w + vec2(0.0, 0.16)));
+        inlay = max(inlay, 1.0 - smoothstep(0.27, 0.27 + aa, leaf));
+        groove = max(groove, max(stroke(leaf, 0.277, 0.006, aa), stroke(w.y, 0.0, 0.005, aa) * (1.0 - smoothstep(0.26, 0.27, leaf))));
+      } else if (zone == 4) {
+        // The moon, at a different phase on every roof.
+        float d = length(q), off = (0.05 + 0.27 * pick) * (seed > 0.5 ? 1.0 : -1.0);
+        float moon = (1.0 - smoothstep(0.17, 0.17 + aa, d)) * smoothstep(0.17, 0.17 + aa, length(q - vec2(off, 0.0)));
+        inlay = max(inlay, max(moon, stroke(d, 0.205, 0.008, aa)));
+      }
     } else if (kind < 3.5) {
       // Lane: hazard stripes along every edge the enemies cannot cross.
       float e = 9.0;
@@ -252,6 +302,12 @@ void main() {
   }
 
   vec2 uvA = uv * 0.5;
+  bool top = isTile && onTop, lane = top && kind > 2.5 && kind < 3.5;
+  bool pattern = top && layer > 8.5 && layer < 9.5;
+  bool swapped = top && !pattern && fract(seed * 17.3) > 0.5; // turn some tiles, so no two match
+  if (swapped) uvA = uvA.yx;
+  // Painted floor tiles line up with the frame: four across.
+  if (pattern) uvA = q / 1.54 + floor(vec2(seed, fract(seed * 31.0)) * 8.0) / 8.0;
   const float E = 1.5 / 512.0;
   vec4 colour = texture(uColour, vec3(uvA, layer));
   vec4 detail = texture(uDetail, vec3(uvA, layer));
@@ -259,9 +315,24 @@ void main() {
   vec4 colourB = texture(uColour, vec3(uvB, layerB));
   vec4 detailB = texture(uDetail, vec3(uvB, layerB));
   vec2 slopeB = vec2(texture(uDetail, vec3(uvB + vec2(E, 0.0), layerB)).g, texture(uDetail, vec3(uvB + vec2(0.0, E), layerB)).g) - detailB.g;
+  if (swapped) slope = slope.yx;
+  // What the district has scattered over the lanes: soot, moss, salt or star glass.
+  vec3 uvC = lane ? vec3(vWorld.xz * 0.5, float(4 + 2 * zone)) : vec3(uvA, layer);
+  vec4 colourC = texture(uColour, uvC), detailC = texture(uDetail, uvC);
+  vec3 selfLit = colour.rgb * (layer > 4.5 ? detail.a : 0.0);
+  if (lane) {
+    float grown = smoothstep(0.35, 0.65, detail.a) * 0.85;
+    colour.rgb *= ROAD[zone];
+    colour = mix(colour, vec4(colourC.rgb * 0.75, colourC.a), grown);
+    detail = mix(detail, detailC, grown);
+    slope *= 1.0 - grown * 0.7;
+    selfLit = colourC.rgb * detailC.a * grown;
+  }
+  if (isTile && kind < 2.5 && layerB < 4.5) colourB.rgb *= TRIM[zone];
   colour = mix(colour, colourB, inlay);
   detail = mix(detail, detailB, inlay);
   slope = mix(slope, slopeB, inlay);
+  selfLit *= 1.0 - inlay;
 
   vec3 base = colour.rgb * (0.86 + 0.28 * fract(seed * 5.3));
   float metal = colour.a;
@@ -278,7 +349,9 @@ void main() {
     // Cut-away slab edge: packed core showing under the finished surface.
     float core = 1.0 - smoothstep(-0.37, -0.35, vWorld.y);
     float strata = 0.5 + 0.5 * sin(vWorld.y * 44.0 + detail.g * 8.0 + seed * 9.0);
-    base = mix(base, base * mix(vec3(0.62, 0.48, 0.38), vec3(1.05, 0.92, 0.80), strata), core);
+    base = mix(base, mix(EARTH_A[zone], EARTH_B[zone], strata) * (0.6 + detail.g), core);
+    metal *= 1.0 - core;
+    selfLit *= 1.0 - core;
     rough = mix(rough, 0.88, core);
     float seam = stroke(vWorld.y, -0.36, 0.011, aa);
     base *= 1.0 - 0.75 * seam;
@@ -286,8 +359,11 @@ void main() {
   if (kind < 0.5) {
     float power = max(vGlow.r, max(vGlow.g, vGlow.b));
     emit = vGlow.rgb * (0.75 + 0.35 * max(dot(N0, V), 0.0));
+    if (paint > 0) base = PAINT[paint] * (0.4 + 2.1 * dot(colour.rgb, vec3(0.333)));
     base *= 1.0 - 0.85 * min(power, 1.0);
   }
+  // Coals and star glass: lit from inside, but too faint to bloom.
+  emit += selfLit * 0.55 * (0.8 + 0.2 * sin(uTime * 1.1 + vWorld.x * 3.0 + vWorld.z * 2.0));
 
   vec3 N = normalize(N0 - turn(T * slope.x + B * slope.y) * 1.5 + turn(vec3(tilt.x, 0.0, tilt.y)));
   rough *= 1.0 - 0.3 * uWet * smoothstep(0.5, 0.9, N0.y); // rain slicks the tops
@@ -296,7 +372,9 @@ void main() {
   if (kind > 6.5) {
     float d = length(max(abs(vWorld.xz - vec2(6.0, 4.0)) - vec2(6.25, 4.25), 0.0));
     ao *= 1.0 - 0.75 * exp(-d * 1.7);
-    base *= 0.55;
+    // The sea has gone from round the town. It left its tide lines on the desk.
+    float ring = abs(fract(d * 1.1 + detail.g * 0.5) - 0.5) / 1.1;
+    base = mix(base * 0.5, vec3(0.17, 0.10, 0.13), (1.0 - smoothstep(0.01, 0.09, ring)) * 0.45 * exp(-d * 0.35));
   } else {
     ao *= contact(vWorld, N0);
   }
@@ -305,11 +383,11 @@ void main() {
   vec3 f0 = mix(vec3(0.04), base, metal);
 
   // Warm key, cool fill on the shaded side, amber glancing in from behind.
-  vec3 light = lit(uKey, N, V, diffuse, f0, rough) * vec3(1.0, 0.77, 0.50) * 3.5 * keyShadow();
+  vec3 light = lit(uKey, N, V, diffuse, f0, rough) * vec3(1.0, 0.79, 0.58) * 3.4 * keyShadow();
   float open = mix(0.35, 1.0, ao);
   light += lit(vec3(0.905, 0.302, -0.302), N, V, diffuse, f0, rough) * vec3(0.16, 0.44, 0.58) * 1.05 * open;
   light += lit(vec3(-0.690, 0.483, -0.539), N, V, diffuse, f0, rough) * vec3(1.0, 0.52, 0.22) * 0.55 * open;
-  light += diffuse * mix(vec3(0.050, 0.050, 0.075), vec3(0.20, 0.29, 0.46), N.y * 0.5 + 0.5) * ao;
+  light += diffuse * mix(vec3(0.062, 0.050, 0.075), vec3(0.27, 0.29, 0.46), N.y * 0.5 + 0.5) * ao;
 
   for (int i = 0; i < LAMPS; i++) {
     vec3 to = uLampPos[i] - vWorld;
@@ -519,7 +597,8 @@ void main() {
     vec4 spot = uSpots[s];
     float k = fract(uTime / (1.3 + 1.5 * h1) + h2);
     vec3 off = vec3((h1 - 0.5) * 0.16, h4 * 0.6, (h3 - 0.5) * 0.7);
-    if (spot.w > 0.5) off = vec3(cos(h3 * 6.283), 0.0, sin(h3 * 6.283)) * (0.22 + 0.16 * h4);
+    // spot.w: 0 a gate, 1 the ring round the core, 2 a chimney.
+    if (spot.w > 0.5) off = vec3(cos(h3 * 6.283), 0.0, sin(h3 * 6.283)) * (0.22 + 0.16 * h4) * (spot.w > 1.5 ? 0.2 : 1.0);
     p = spot.xyz + off;
     p.y += k * (0.6 + 0.9 * h2);
     p.x += sin(uTime * 2.1 + h4 * 30.0) * 0.07 * k + (spot.w > 0.5 ? 0.0 : 0.4 * h3 * k);
