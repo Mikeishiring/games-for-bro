@@ -5489,7 +5489,7 @@ let g = main, W = 0, H = 0, views = [], inset = { t: 0, r: 0, l: 0 }; // inset: 
 // Anything that looks the same every time is painted onto a small canvas of its own the first time, and copied from then on, which
 // costs next to nothing. key: its name, l t w h: the box round it, k: how many pixels for each step.
 const sprites = new Map();
-function cached(key, l, t, w, h, k, body) {
+function sprite(key, l, t, w, h, k, body) {
   let c = sprites.get(key);
   if (!c) {
     const old = g;
@@ -5497,6 +5497,10 @@ function cached(key, l, t, w, h, k, body) {
     try { body(); } finally { g = old; }
     sprites.set(key, c);
   }
+  return c;
+}
+function cached(key, l, t, w, h, k, body) {
+  const c = sprite(key, l, t, w, h, k, body);
   g.drawImage(c, l, t, c.width / k, c.height / k);
 }
 // How wide a text is, remembered, because measuring is slow.
@@ -5628,7 +5632,14 @@ function poly(points, fill) {
   let y0 = Infinity, y1 = -Infinity;
   g.beginPath(); points.forEach((p, i) => { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }); g.closePath(); ink(fill, y0, y1);
 }
+// Bows are everywhere, so each colour and size (to half a step) is one picture. Only a huge one is painted every time.
 function bow(x, y, s, color) {
+  const n = Math.round(s * 2) / 2;
+  if (n < 2 || n > 32) { paintBow(x, y, s, color); return; }
+  const k = s / n, c = sprite('bow' + color + n + ST.ink, -n * 1.5 - 2, -n * 1.2 - 2, n * 3 + 4, n * 2.1 + 4, 3, () => paintBow(0, 0, n, color));
+  g.drawImage(c, x - (n * 1.5 + 2) * k, y - (n * 1.2 + 2) * k, c.width / 3 * k, c.height / 3 * k);
+}
+function paintBow(x, y, s, color) {
   g.beginPath(); g.moveTo(x, y);
   g.quadraticCurveTo(x - s, y - s * 1.1, x - s * 1.25, y - s * 0.5); g.quadraticCurveTo(x - s * 1.4, y + s * 0.7, x, y);
   g.quadraticCurveTo(x + s, y - s * 1.1, x + s * 1.25, y - s * 0.5); g.quadraticCurveTo(x + s * 1.4, y + s * 0.7, x, y); g.closePath(); ink(color, y - s * 0.9, y + s * 0.6);
@@ -5654,6 +5665,11 @@ function tube(w, color) {
   g.strokeStyle = color; g.lineWidth = Math.max(1, w - 3.4); g.stroke();
   if (w > 5) { const was = g.globalAlpha; g.globalAlpha = was * 0.45; g.strokeStyle = '#ffffff'; g.lineWidth = w * 0.2; g.stroke(); g.globalAlpha = was; }
 }
+// A straight line with round ends, w thick. Filled like this it costs a fifth of a stroke.
+function rod(x0, y0, x1, y1, w, color) {
+  const a = Math.atan2(y1 - y0, x1 - x0) + Math.PI / 2;
+  g.beginPath(); g.arc(x0, y0, w / 2, a, a + Math.PI); g.arc(x1, y1, w / 2, a + Math.PI, a + TAU); g.closePath(); g.fillStyle = color; g.fill();
+}
 // Where the knee or elbow goes between two points, for two bones of length l.
 function joint(ax, ay, bx, by, l, bend) {
   const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 0.01, h = Math.sqrt(Math.max(0, l * l - d * d / 4));
@@ -5666,7 +5682,7 @@ function limb(ax, ay, bx, by, l, bend, w, color) {
 // The same, but shaped like a real limb: the half nearest the body is thicker than the half that ends in a hand or a foot.
 function limbT(ax, ay, bx, by, l, bend, w, color) {
   const k = joint(ax, ay, bx, by, l, bend), up = w + 1.8, low = w - 0.6;
-  const half = (x0, y0, x1, y1, wd, c) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.strokeStyle = c; g.lineWidth = wd; g.stroke(); };
+  const half = rod;
   half(ax, ay, k[0], k[1], up, ST.ink); half(k[0], k[1], bx, by, low, ST.ink);
   half(ax, ay, k[0], k[1], up - 3.4, color); half(k[0], k[1], bx, by, Math.max(1, low - 3.4), color);
   const was = g.globalAlpha; g.globalAlpha = was * 0.4; half(ax, ay, k[0], k[1], up * 0.2, '#ffffff'); g.globalAlpha = was;
@@ -5966,6 +5982,9 @@ function drawLit(f, now, k) {
   const every = f.human >= 0 ? 1 : Math.max(QUALITY[quality].skip, crowded > 3 ? 2 : 1);
   if (lite && every === 1) { f.pic = null; drawFighter(f, now); return; }
   k = Math.min(lite ? 2 : 2.5, Math.ceil(k * 2) / 2);
+  // Coming nearer and dropping back in the race asks for a new size all the time, and a new canvas is dear: a slightly bigger one will do
+  if (map.race && f.pic && f.picK > k && f.picK <= k + 1) k = f.picK;
+  f.picK = k;
   const pw = Math.ceil(BOX.w * k), ph = Math.ceil(BOX.h * k), old = g;
   if (!f.pic) { f.pic = blank(pw, ph); f.picAt = -9; }
   if (f.pic.width !== pw || f.pic.height !== ph) { f.pic.width = pw; f.pic.height = ph; f.picAt = -9; }
@@ -6272,7 +6291,9 @@ function cloudPic(n, tint) {
   return c;
 }
 // The cellar round the fighting cage: old bricks that slide by slower than the rest, tall windows, and in front of them the bars.
-let bricks = null;
+// Bars, bolts, windows and chains never change, so each is one small picture (z: how sharp), and only where it goes is worked out anew.
+let bricks = null, brickFill = null;
+function iron(wide) { for (const [c, k, d] of [['#1c0f26', 1, 0], ['#8d7a9c', 0.72, 0], ['#d9c9e4', 0.2, -0.16]]) { g.save(); g.translate(d * wide, d * wide); g.strokeStyle = c; g.lineWidth = wide * k; g.stroke(); g.restore(); } }
 function cellar(w, h, cam, now) {
   if (!bricks) {
     bricks = blank(320, 160);
@@ -6284,26 +6305,33 @@ function cellar(w, h, cam, now) {
       p.fillStyle = q; p.fillRect(x + 2, y + 2, 76, 36); p.fillStyle = 'rgba(255,220,240,0.16)'; p.fillRect(x + 2, y + 2, 76, 3);
     }
   }
-  const s = cam.s, t = calm ? 0 : now;
+  const s = cam.s, t = calm ? 0 : now, z = Math.ceil(Math.min((cam.b || s) * Math.min(sharp, 2), 2.2) * 4) / 4;
   g.save(); g.scale(s, s);
   const ox = -cam.x * 0.6, oy = -cam.y * 0.6, ww = w / s, hh = h / s;
-  g.translate(ox, oy); g.fillStyle = g.createPattern(bricks, 'repeat'); g.fillRect(-ox, -oy, ww, hh);
+  g.translate(ox, oy); g.fillStyle = brickFill || (brickFill = g.createPattern(bricks, 'repeat')); g.fillRect(-ox, -oy, ww, hh);
   for (let i = -1; i < 6; i++) {
     const x = 130 + i * 330;
     if (x + 60 < -ox || x - 60 > ww - ox) continue;
-    g.beginPath(); g.moveTo(x - 44, 420); g.lineTo(x - 44, 220); g.quadraticCurveTo(x - 40, 150, x, 118); g.quadraticCurveTo(x + 40, 150, x + 44, 220); g.lineTo(x + 44, 420); g.closePath(); g.fillStyle = '#1a0c26'; g.fill(); g.strokeStyle = '#a98aa8'; g.lineWidth = 8; g.stroke();
-    stamp(x + 8, 210, 34, 34, '#ffe9c0', 0.8); g.beginPath(); g.moveTo(x, 122); g.lineTo(x, 418); g.moveTo(x - 42, 270); g.lineTo(x + 42, 270); g.strokeStyle = '#8a6d90'; g.lineWidth = 5; g.stroke();
+    g.save(); g.translate(x, 0);
+    cached('window' + z, -50, 106, 100, 322, z, () => {
+      g.lineJoin = 'miter'; g.lineCap = 'butt';
+      g.beginPath(); g.moveTo(-44, 420); g.lineTo(-44, 220); g.quadraticCurveTo(-40, 150, 0, 118); g.quadraticCurveTo(40, 150, 44, 220); g.lineTo(44, 420); g.closePath(); g.fillStyle = '#1a0c26'; g.fill(); g.strokeStyle = '#a98aa8'; g.lineWidth = 8; g.stroke();
+      stamp(8, 210, 34, 34, '#ffe9c0', 0.8); g.beginPath(); g.moveTo(0, 122); g.lineTo(0, 418); g.moveTo(-42, 270); g.lineTo(42, 270); g.strokeStyle = '#8a6d90'; g.lineWidth = 5; g.stroke();
+    });
+    g.restore();
   }
   g.restore();
   // The cage itself belongs to the arena, so it moves along with it
   g.save(); g.scale(s, s); g.translate(-cam.x, -cam.y); g.lineCap = 'butt';
   const x0 = Math.max(0, Math.floor(cam.x / 84) * 84), x1 = Math.min(WW, cam.x + ww);
-  const iron = (wide) => { for (const [c, k, d] of [['#1c0f26', 1, 0], ['#8d7a9c', 0.72, 0], ['#d9c9e4', 0.2, -0.16]]) { g.save(); g.translate(d * wide, d * wide); g.strokeStyle = c; g.lineWidth = wide * k; g.stroke(); g.restore(); } };
-  for (let x = x0; x <= x1 + 1; x += 84) { g.beginPath(); g.moveTo(x, -30); g.lineTo(x, groundY(clamp(x, 0, WW)) + 20); iron(x === 0 || x >= WW ? 22 : 11); }
-  for (const y of [6, 260, 560]) { g.beginPath(); g.moveTo(0, y); g.lineTo(WW, y); iron(y < 10 ? 22 : 12); }
-  for (let x = x0; x <= x1 + 1; x += 84) for (const y of [260, 560]) heartBolt(x, y);
+  for (let x = x0; x <= x1 + 1; x += 84) {
+    const wide = x === 0 || x >= WW ? 22 : 11, long = groundY(clamp(x, 0, WW)) + 50, c = sprite('bar' + wide + '|' + GH + '|' + z, -wide, -34, wide * 2, GH + 90, z, () => { g.lineCap = 'butt'; g.beginPath(); g.moveTo(0, -30); g.lineTo(0, GH + 60); iron(wide); });
+    const high = Math.min(c.height, Math.round((long + 4) * z)); g.drawImage(c, 0, 0, c.width, high, x - wide, -34, c.width / z, high / z);
+  }
+  for (const y of [6, 260, 560]) { const wide = y < 10 ? 22 : 12; g.save(); g.translate(0, y); cached('rail' + wide + '|' + WW + '|' + z, -4, -wide, WW + 8, wide * 2, z, () => { g.lineCap = 'butt'; g.beginPath(); g.moveTo(0, 0); g.lineTo(WW, 0); iron(wide); }); g.restore(); }
+  for (let x = x0; x <= x1 + 1; x += 84) for (const y of [260, 560]) { g.save(); g.translate(x, y); cached('bolt' + z, -13, -11, 26, 22, z, () => heartBolt(0, 0)); g.restore(); }
   // Two chains hang from the lid and sway
-  for (const [x, l] of [[620, 6], [1060, 5]]) { const a = Math.sin(t / 1300 + x) * 0.06; g.save(); g.translate(x, 14); g.rotate(a); for (let k = 0; k < l; k++) { g.beginPath(); g.ellipse(0, 10 + k * 19, k % 2 ? 3 : 7, 11, 0, 0, TAU); iron(6); } g.restore(); }
+  for (const [x, l] of [[620, 6], [1060, 5]]) { g.save(); g.translate(x, 14); g.rotate(Math.sin(t / 1300 + x) * 0.06); cached('chain' + l + '|' + z, -14, -8, 28, l * 19 + 20, z, () => { for (let k = 0; k < l; k++) { g.beginPath(); g.ellipse(0, 10 + k * 19, k % 2 ? 3 : 7, 11, 0, 0, TAU); iron(6); } }); g.restore(); }
   g.restore();
 }
 function heartBolt(x, y) { heartPath(x, y, 7); g.fillStyle = '#c04a7c'; g.fill(); g.strokeStyle = '#1c0f26'; g.lineWidth = 2; g.stroke(); }
@@ -7101,8 +7129,12 @@ function drawMoving(x0, x1, now) {
   for (const l of map.lamps) {
     if (l.x < x0 - 60 || l.x > x1 + 60) continue;
     const on = Math.min(1, l.lit), w = Math.sin(t / 130 + l.x) * 1.4;
-    g.beginPath(); g.moveTo(l.x, l.y + 24); g.quadraticCurveTo(l.x - 9, l.y + 17, l.x, l.y + 9); tube(5, '#c98a4b');
-    part(l.x - 9, l.y + 7, 18, 4.6, '#e0608f', 2); part(l.x - 3.6, l.y - 8, 7.2, 16, '#fff2f8', 2); part(l.x - 3.6, l.y - 8, 7.2, 5, '#ffd9a0', 2);
+    g.save(); g.translate(l.x, l.y);
+    cached('lantern' + map.name, -16, -14, 32, 46, 4, () => {
+      g.beginPath(); g.moveTo(0, 24); g.quadraticCurveTo(-9, 17, 0, 9); tube(5, '#c98a4b');
+      part(-9, 7, 18, 4.6, '#e0608f', 2); part(-3.6, -8, 7.2, 16, '#fff2f8', 2); part(-3.6, -8, 7.2, 5, '#ffd9a0', 2);
+    });
+    g.restore();
     if (on > 0) { stamp(l.x, l.y - 14, 34 * on, 38 * on, '#ffb35c', 0.95, true); g.beginPath(); g.moveTo(l.x - 4 * on, l.y - 11); g.quadraticCurveTo(l.x - 4, l.y - 17, l.x + w, l.y - 11 - 14 * on); g.quadraticCurveTo(l.x + 4, l.y - 16, l.x + 4 * on, l.y - 11); g.closePath(); g.fillStyle = '#ffe27a'; g.fill(); }
   }
   const beat = beatNow();
@@ -7884,6 +7916,13 @@ function aimRace(v, f, dt) {
   c.x += (RC + (f.x - RC) * 0.86 - c.x) * k(w); c.z += (f.z - c.z) * k(w * 1.6); c.h += (Math.max(-f.y, (COURSE.gates[f.gate - 1] || { h: 0 }).h - 60) - c.h) * k(f.on ? 6 : 3);
   v.flash = Math.max(0, (v.flash || 0) - dt);
 }
+// The swirl on a sweet of any size, for things that come nearer all the time: a picture in steps of a fifth.
+function swirlAt(x, y, r) {
+  if (r < 1) return;
+  if (r > 150) { swirl(x, y, r); return; }
+  const n = Math.pow(1.2, Math.ceil(Math.log(r) / 0.18232)), z = Math.max(1, Math.ceil(dpr * 4) / 4), k = r / n, c = sprite('swirl' + n.toFixed(2) + '|' + z, -n - 1, -n - 1, n * 2 + 2, n * 2 + 2, z, () => swirl(0, 0, n));
+  g.drawImage(c, x - (n + 1) * k, y - (n + 1) * k, c.width / z * k, c.height / z * k);
+}
 function drawRace(w, h, v, now) {
   const c = (v && v.race) || { x: RC, h: 40, z: 380 + (calm ? 0 : Math.sin(now / 9000) * 260) }, F = Math.min(h * 0.98, w * 1.06), eye = c.h + 178, cz = c.z - 345, cx = c.x, hy = h * 0.31, far = lite ? 1700 : 2700;
   const sh = v && !calm && setup.shake ? shake * 0.5 * Math.sin(now / 14) : 0;
@@ -7900,7 +7939,7 @@ function drawRace(w, h, v, now) {
   // Scenery drifting past on both sides
   for (let n = Math.max(0, Math.floor(cz / 240)); n < (cz + far) / 240; n++) for (const s of [-1, 1]) {
     const r = noise1(n * 3.1 + s), z = n * 240 + r * 90, x = RC + s * (400 + r * 330), tall = 210 + noise1(n + s * 9) * 260, col = ['#ff8fc0', '#a9d8ff', '#ffe08a', '#c9a7ff', '#a5ecd7'][Math.floor(r * 5)];
-    put(z, () => { const a = at(x, eye - 560, z), b = at(x, c.h - 60 + tall * 0.7, z), fog = fogAt(z), rr = (44 + r * 30) * b[2]; g.lineCap = 'round'; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = mistOf('#ffffff', fog); g.lineWidth = 13 * b[2]; g.stroke(); disc(b[0], b[1], rr, mistOf(col, fog)); if (fog < 0.6) { g.globalAlpha = 0.6; swirl(b[0], b[1], rr * 0.86); g.globalAlpha = 1; } stamp(b[0] - rr * 0.35, b[1] - rr * 0.4, rr * 0.5, rr * 0.4, '#ffffff', 0.7); });
+    put(z, () => { const a = at(x, eye - 560, z), b = at(x, c.h - 60 + tall * 0.7, z), fog = fogAt(z), rr = (44 + r * 30) * b[2]; rod(a[0], a[1], b[0], b[1], 13 * b[2], mistOf('#ffffff', fog)); disc(b[0], b[1], rr, mistOf(col, fog)); if (fog < 0.6) { g.globalAlpha = 0.6; swirlAt(b[0], b[1], rr * 0.86); g.globalAlpha = 1; } stamp(b[0] - rr * 0.35, b[1] - rr * 0.4, rr * 0.5, rr * 0.4, '#ffffff', 0.7); });
   }
   // Floors in short tiles, far ones first
   for (const p of COURSE.floors) {
@@ -7926,8 +7965,8 @@ function drawRace(w, h, v, now) {
       }]);
     }
   }
-  const candy = (a, b, wide, col) => { g.lineCap = 'round'; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = ST.ink; g.lineWidth = wide + 3; g.stroke(); g.strokeStyle = '#ffffff'; g.lineWidth = wide; g.stroke(); g.save(); g.lineCap = 'butt'; g.setLineDash([wide * 0.7, wide * 0.7]); g.strokeStyle = col; g.stroke(); g.restore(); g.beginPath(); g.moveTo(a[0], a[1] - wide * 0.25); g.lineTo(b[0], b[1] - wide * 0.25); g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = wide * 0.18; g.stroke(); };
-  const pop = (x, y, r, col) => { dot(x, y, r, col); swirl(x, y, r * 0.86); stamp(x - r * 0.35, y - r * 0.4, r * 0.45, r * 0.35, '#ffffff', 0.85); };
+  const candy = (a, b, wide, col) => { const u = wide * 0.25; rod(a[0], a[1], b[0], b[1], wide + 3, ST.ink); rod(a[0], a[1], b[0], b[1], wide, '#ffffff'); g.save(); g.lineCap = 'butt'; g.setLineDash([wide * 0.7, wide * 0.7]); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = col; g.lineWidth = wide; g.stroke(); g.restore(); rod(a[0], a[1] - u, b[0], b[1] - u, wide * 0.18, 'rgba(255,255,255,0.55)'); g.lineCap = 'round'; };
+  const pop = (x, y, r, col) => { dot(x, y, r, col); swirlAt(x, y, r * 0.86); stamp(x - r * 0.35, y - r * 0.4, r * 0.45, r * 0.35, '#ffffff', 0.85); };
   const shade = (x, up, z, r, k) => { const q = at(x, up + 1, z); stamp(q[0], q[1], r * q[2], r * 0.34 * q[2], '#24041f', k); };
   for (const b of COURSE.bars) {
     const t = clock * b.sp + b.ph, cc = Math.cos(t), s = Math.sin(t);
