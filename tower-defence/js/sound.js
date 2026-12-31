@@ -1,0 +1,64 @@
+// Small sounds made on the spot. Nothing starts until the player touches something.
+(function (root) {
+  const TD = root.TD = root.TD || {};
+  const KEY = 'tower-defence.sound';
+  let ctx = null, out = null;
+  let on = true;
+  try { on = localStorage.getItem(KEY) !== 'off'; } catch (e) { /* private browsing */ }
+
+  function ready() {
+    if (!on) return false;
+    try {
+      if (!ctx) {
+        const Audio = root.AudioContext || root.webkitAudioContext;
+        if (!Audio) return false;
+        ctx = new Audio();
+        out = ctx.createGain();
+        out.gain.value = 0.22;
+        out.connect(ctx.destination);
+      }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function tone(from, to, length, wave, level, delay) {
+    const t = ctx.currentTime + (delay || 0);
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(to, t + length);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(level, t + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    osc.connect(gain); gain.connect(out);
+    osc.start(t); osc.stop(t + length + 0.02);
+  }
+
+  TD.sound = {
+    get on() { return on; },
+    toggle() {
+      on = !on;
+      try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch (e) { /* private browsing */ }
+      if (on) this.hop(0.3);
+      return on;
+    },
+    // A hop that lands higher on higher ground.
+    hop(height) {
+      if (!ready()) return;
+      const base = 300 + height * 420;
+      tone(base, base * 1.7, 0.11, 'triangle', 0.55);
+      tone(base * 2.6, base * 2.2, 0.06, 'sine', 0.28, 0.1);
+    },
+    ping() {
+      if (!ready()) return;
+      tone(880, 872, 0.5, 'sine', 0.5);
+      tone(1320, 1310, 0.42, 'sine', 0.28, 0.07);
+    },
+    hello() {
+      if (!ready()) return;
+      tone(520, 526, 0.16, 'triangle', 0.4);
+      tone(780, 788, 0.24, 'triangle', 0.4, 0.1);
+    },
+  };
+})(window);

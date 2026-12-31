@@ -3,73 +3,86 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>The game</title>
-<style>
-  html, body { margin: 0; height: 100%; background: #1d2b53; overflow: hidden; touch-action: none; }
-  canvas { display: block; width: 100%; height: 100%; }
-  p {
-    position: fixed; left: 0; right: 0; bottom: 12vh; margin: 0; text-align: center;
-    font: 600 clamp(15px, 2.4vw, 20px)/1.2 system-ui, sans-serif; letter-spacing: 0.01em; color: #fff1e8;
-    pointer-events: none; user-select: none;
-  }
-</style>
+<meta name="theme-color" content="#0b1016">
+<title>Tower Defence</title>
+<link rel="stylesheet" href="style.css?v=1">
 </head>
-<body>
-<canvas id="stage" aria-hidden="true"></canvas>
-<p>Nothing here yet.</p>
-<script>
-  // A single dot that chases the pointer. The first request replaces all of this.
-  const canvas = document.getElementById('stage');
-  const ctx = canvas.getContext('2d');
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const dot = { x: 0, y: 0, vx: 0, vy: 0 };
-  const target = { x: 0, y: 0 };
-  let width = 0, height = 0, last = 0;
+<body class="at-home">
+<canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, plus and minus zoom, Space pings."></canvas>
+<div id="tags" aria-hidden="true"></div>
 
-  function resize() {
-    const scale = Math.min(devicePixelRatio || 1, 2);
-    width = innerWidth; height = innerHeight;
-    canvas.width = width * scale; canvas.height = height * scale;
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    target.x = dot.x = width / 2; target.y = dot.y = height * 0.42;
-    draw();
-  }
+<main id="home">
+  <h1>Tower Defence</h1>
+  <p id="pitch">The battlefield is built. Walk your marker around it, alone or with friends. Towers and enemies come next.</p>
+  <div class="row">
+    <button id="play" class="cut main" type="button">Explore the board</button>
+    <button id="homeOnline" class="cut" type="button">Online</button>
+  </div>
+  <a class="back" href="../">All games</a>
+</main>
 
-  function draw() {
-    ctx.clearRect(0, 0, width, height);
-    const speed = Math.hypot(dot.vx, dot.vy);
-    const stretch = Math.min(speed / 1400, 0.45);
-    ctx.save();
-    ctx.translate(dot.x, dot.y);
-    ctx.rotate(Math.atan2(dot.vy, dot.vx));
-    ctx.scale(1 + stretch, 1 - stretch * 0.6);
-    ctx.fillStyle = '#ffec27';
-    ctx.beginPath();
-    ctx.arc(0, 0, Math.max(14, Math.min(width, height) * 0.035), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
+<div id="hud" hidden>
+  <div class="bar left">
+    <button id="menu" class="cut small" type="button">Menu</button>
+  </div>
+  <div class="bar right">
+    <button id="center" class="cut small" type="button">Whole board</button>
+    <button id="sound" class="cut small" type="button" aria-pressed="true">Sound on</button>
+    <button id="online" class="cut small" type="button">Online</button>
+  </div>
+  <section id="card" class="cut">
+    <div>
+      <h2 id="tileName"></h2>
+      <p id="tileText"></p>
+    </div>
+    <button id="ping" class="cut small main" type="button" hidden>Ping</button>
+  </section>
+</div>
 
-  function frame(now) {
-    const dt = Math.min((now - last) / 1000, 0.032); last = now;
-    // A spring toward the pointer: it overshoots a little and settles.
-    dot.vx += ((target.x - dot.x) * 90 - dot.vx * 11) * dt;
-    dot.vy += ((target.y - dot.y) * 90 - dot.vy * 11) * dt;
-    dot.x += dot.vx * dt; dot.y += dot.vy * dt;
-    draw();
-    if (!document.hidden) requestAnimationFrame(frame);
-  }
+<p id="toast" role="status" aria-live="polite"></p>
 
-  addEventListener('pointermove', (event) => {
-    target.x = event.clientX; target.y = event.clientY;
-    if (still) { dot.x = target.x; dot.y = target.y; draw(); }
-  });
-  addEventListener('pointerdown', (event) => { target.x = event.clientX; target.y = event.clientY; });
-  addEventListener('resize', resize);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !still) { last = performance.now(); requestAnimationFrame(frame); } });
+<dialog id="rooms" class="cut" aria-labelledby="roomsTitle">
+  <h2 id="roomsTitle">Play online</h2>
+  <label for="name">Your name</label>
+  <input id="name" type="text" maxlength="14" autocomplete="off" spellcheck="false">
 
-  resize();
-  if (!still) { last = performance.now(); requestAnimationFrame(frame); }
-</script>
+  <div id="outside">
+    <button id="make" class="cut main wide" type="button">Make a room</button>
+    <form id="joinForm">
+      <label for="code">Or type a friend's room code</label>
+      <div class="row tight">
+        <input id="code" type="text"autocomplete="off" autocapitalize="none" spellcheck="false">
+        <button id="join" class="cut" type="submit">Join</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="inside" hidden>
+    <p>Room code <strong id="roomCode"></strong></p>
+    <label for="link">Send this link to friends (up to 16 players)</label>
+    <div class="row tight">
+      <input id="link" type="text" readonly>
+      <button id="copy" class="cut main" type="button">Copy</button>
+    </div>
+    <h3>On the board</h3>
+    <ul id="people"></ul>
+    <button id="leave" class="cut wide" type="button">Leave room</button>
+  </div>
+
+  <p id="roomNote" role="status"></p>
+  <button id="closeRooms" class="cut wide" type="button">Back to the board</button>
+</dialog>
+
+<noscript><p>This game needs JavaScript turned on.</p></noscript>
+
+<script src="js/board.js?v=1"></script>
+<script src="js/session.js?v=1"></script>
+<script src="js/camera.js?v=1"></script>
+<script src="js/textures.js?v=1"></script>
+<script src="js/shaders.js?v=1"></script>
+<script src="js/renderer.js?v=1"></script>
+<script src="js/sound.js?v=1"></script>
+<script src="js/net.js?v=1"></script>
+<script src="js/main.js?v=1"></script>
 </body>
 </html>
