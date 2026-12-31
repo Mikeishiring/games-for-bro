@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1016">
 <title>Tower Defence</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body class="at-home">
-<canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, plus and minus zoom, F places a unit, R turns it, X takes it back, G starts the next wave, Space pings, T opens the story, L opens the look panel."></canvas>
+<canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom, 1 and 2 pick up a unit, F places it, R turns it, X takes it back, G starts the next wave, Space pings, T opens the story, L opens the look panel."></canvas>
 <div id="tags" aria-hidden="true"></div>
 
 <main id="home">
@@ -38,24 +38,42 @@
       <p id="tileStory"></p>
       <p id="tileText"></p>
     </div>
-    <div class="row tight">
-      <button id="place" class="cut small main" type="button" hidden>Place</button>
-      <button id="turn" class="cut small" type="button" hidden>Turn</button>
-      <button id="take" class="cut small" type="button" hidden>Take back</button>
-      <button id="ping" class="cut small" type="button" hidden>Ping</button>
+    <div class="row">
+      <button id="place" class="cut small main" type="button" hidden><kbd>F</kbd><span>Place</span></button>
+      <button id="turn" class="cut small" type="button" hidden><kbd>R</kbd><span>Turn</span></button>
+      <button id="take" class="cut small" type="button" hidden><kbd>X</kbd><span>Take back</span></button>
+      <button id="ping" class="cut small" type="button" hidden><kbd>Space</kbd><span>Ping</span></button>
     </div>
   </section>
-  <section id="war" class="cut" aria-label="The battle">
-    <div><strong id="warWave"></strong><span id="warStar"></span></div>
-    <button id="go" class="cut small main" type="button">Start wave 1</button>
-  </section>
+  <div id="dock">
+    <div id="tray" role="group" aria-label="Drag a unit onto the board">
+      <button id="trayHigh" class="cut small" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 8h11v5H3zM14 9h8v3h-8zM8 13h3v5H8zM4 18h11v3H4z" fill="currentColor"/></svg>Lookout</button>
+      <button id="trayGround" class="cut small" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 4l8-2 8 2v9l-8 9-8-9zM11 6v9h2V6z" fill="currentColor" fill-rule="evenodd"/></svg>Bulwark</button>
+    </div>
+    <section id="war" class="cut" aria-label="The battle">
+      <div><strong id="warWave"></strong><span id="warStar"></span></div>
+      <button id="go" class="cut small main" type="button">Start wave 1</button>
+    </section>
+  </div>
+  <p id="counter" aria-hidden="true" hidden></p>
   <section id="look" class="cut" aria-labelledby="lookTitle" hidden>
     <h2 id="lookTitle">Look</h2>
     <button id="parade" class="cut small" type="button">Parade of 360</button>
     <p id="speed">Send 360 harmless enemies at once.</p>
+    <div id="switches"></div>
     <div id="knobs"></div>
     <label for="weather">Weather</label>
     <select id="weather"></select>
+    <h3>Swap a model</h3>
+    <label for="swapWhat">Which one</label>
+    <select id="swapWhat"></select>
+    <label for="swapLook">What it looks like</label>
+    <select id="swapLook"></select>
+    <button id="swapPick" class="cut small" type="button">Use my own file</button>
+    <input id="swapFile" type="file" accept=".glb,.png,.webp,.jpg,.jpeg" aria-label="A model or picture" hidden>
+    <p>A .glb model, or a .png picture. Only on your screen.</p>
     <div class="row tight">
       <button id="lookCopy" class="cut small main" type="button">Copy numbers</button>
       <button id="lookReset" class="cut small" type="button">Reset</button>
@@ -101,25 +119,28 @@
   <h2 id="storyTitle">The nine-year sunset</h2>
   <p id="storyNote"></p>
   <ol id="pages"></ol>
+  <h2>Around town</h2>
+  <ul id="talk"></ul>
   <button id="closeStory" class="cut wide" type="button">Back to the board</button>
 </dialog>
 
 <noscript><p>This game needs JavaScript turned on.</p></noscript>
 
-<script src="js/board.js?v=3"></script>
-<script src="js/story.js?v=1"></script>
-<script src="js/sim.js?v=1"></script>
+<script src="js/board.js?v=5"></script>
+<script src="js/story.js?v=5"></script>
+<script src="js/sim.js?v=5"></script>
 <script src="js/session.js?v=3"></script>
-<script src="js/camera.js?v=3"></script>
+<script src="js/camera.js?v=5"></script>
 <script src="js/textures.js?v=2"></script>
-<script src="js/shaders.js?v=4"></script>
+<script src="js/shaders.js?v=5"></script>
 <script src="js/creatures.js?v=1"></script>
-<script src="js/swarm.js?v=1"></script>
-<script src="js/post.js?v=1"></script>
-<script src="js/look.js?v=2"></script>
-<script src="js/renderer.js?v=4"></script>
-<script src="js/sound.js?v=4"></script>
+<script src="js/swarm.js?v=5"></script>
+<script src="js/post.js?v=5"></script>
+<script src="js/look.js?v=5"></script>
+<script src="js/assets.js?v=5"></script>
+<script src="js/renderer.js?v=5"></script>
+<script src="js/sound.js?v=5"></script>
 <script src="js/net.js?v=1"></script>
-<script src="js/main.js?v=4"></script>
+<script src="js/main.js?v=5"></script>
 </body>
 </html>

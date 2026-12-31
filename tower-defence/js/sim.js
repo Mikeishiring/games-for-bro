@@ -11,6 +11,9 @@
   const HOME = 0.3;         // this close to the star counts as reaching it
   const BOLT_SPEED = 11, RAIL_REACH = 3.6, RAIL_WIDE = 0.27, RAIL_EVERY = 5;
   const BURST_REACH = 0.9;  // how far a Doorman's breaking shield pops things
+  // By the tile a unit stands on: seconds between shots, and how long an idle unit draws back
+  // before its first one. The picture uses the same numbers to wind up in time.
+  const WAIT = { high: 0.5, ground: 1.2 }, AIM = { high: 0.1, ground: 0.17 };
   const PHASES = ['calm', 'wave', 'lost'];
 
   // hp: one number per layer, innermost first. An enemy's `tier` is how many layers it has left.
@@ -148,7 +151,7 @@
       this.ids = this.ids || 0;
       this.enemies = new Map();
       this.bolts = []; this.bursts = [];
-      this.guns = new Map(); // tile -> { wait, shots }
+      this.guns = new Map(); // tile -> { wait, shots, eye }; eye: how long it has had something in sight
       this.shots = '';       // fired since the last snapshot
     }
 
@@ -258,7 +261,7 @@
     work(unit) {
       const { tile, dir } = unit, at = tile.r * this.board.cols + tile.c;
       let gun = this.guns.get(tile);
-      if (!gun) { gun = { wait: tile.seed * 0.4, shots: 0 }; this.guns.set(tile, gun); }
+      if (!gun) { gun = { wait: tile.seed * 0.4, shots: 0, eye: 0 }; this.guns.set(tile, gun); }
       gun.wait = Math.max(0, gun.wait - TICK);
       if (gun.wait) return;
       let cover = this.covers.get(at * 4 + dir);
@@ -271,8 +274,9 @@
         // Bulwark: one slam pops a layer off everything on foot in front of it.
         const hit = [];
         for (const cell of cover) for (const e of cell) if (e.tier > 0 && !KINDS[e.kind].air) hit.push(e);
-        if (!hit.length) return;
-        gun.wait = 1.2;
+        gun.eye = hit.length ? gun.eye + TICK : 0;
+        if (gun.eye < AIM.ground) return;
+        gun.wait = WAIT.ground;
         this.fire('s', at, 0);
         for (const e of hit) this.hurt(e, 1);
         return;
@@ -284,8 +288,9 @@
         const togo = e.tier > 0 ? this.routeOf(e).length - e.d : Infinity;
         if (togo < near) { near = togo; best = e; }
       }
-      if (!best) return;
-      gun.wait = 0.5;
+      gun.eye = best ? gun.eye + TICK : 0;
+      if (gun.eye < AIM.high) return;
+      gun.wait = WAIT.high;
       gun.shots++;
       const x = tile.c + 0.5, z = tile.r + 0.5, dx = best.x - x, dz = best.z - z, far = Math.hypot(dx, dz) || 1;
       if (gun.shots % RAIL_EVERY) {
@@ -324,10 +329,11 @@
     // What is left of the blow stops there, so no layer is ever skipped.
     hurt(e, amount) {
       if (e.tier < 1) return;
+      const n = Math.min(amount, e.hp); // the number that floats up
       e.hp -= amount;
-      if (e.hp > 0) { this.emit({ type: 'hurt', id: e.id }); return; }
+      if (e.hp > 0) { this.emit({ type: 'hurt', id: e.id, n }); return; }
       const tier = e.tier--;
-      this.emit({ type: 'pop', id: e.id, kind: e.kind, tier, dead: e.tier < 1 });
+      this.emit({ type: 'pop', id: e.id, kind: e.kind, tier, n, dead: e.tier < 1 });
       if (e.kind === DOORMAN && tier === 3) this.bursts.push({ x: e.x, z: e.z, left: 0.09, id: e.id });
       if (e.tier > 0) { e.hp = this.hpOf(e.kind, e.tier); return; }
       this.enemies.delete(e.id);
@@ -392,8 +398,8 @@
         if (tier < 1 || tier > KINDS[kind].hp.length) continue;
         let e = before.get(id);
         if (e && e.kind === kind && e.route === route) {
-          for (let t = e.tier; t > tier; t--) this.emit({ type: 'pop', id, kind, tier: t, dead: false });
-          if (e.tier === tier && hp < e.hp) this.emit({ type: 'hurt', id });
+          for (let t = e.tier; t > tier; t--) this.emit({ type: 'pop', id, kind, tier: t, n: t === e.tier ? e.hp : this.hpOf(kind, t), dead: false });
+          if (e.tier === tier && hp < e.hp) this.emit({ type: 'hurt', id, n: e.hp - hp });
         } else e = { id, kind, route, x: 0, z: 0 };
         e.tier = tier; e.hp = hp;
         e.d = unpack(snap.e, i + 3, 2) / 128;
@@ -406,7 +412,7 @@
         for (const e of before.values()) {
           if (now.has(e.id)) continue;
           if (this.routeOf(e).length - e.d < HOME + 0.35) this.emit({ type: 'leak', id: e.id, kind: e.kind });
-          else this.emit({ type: 'pop', id: e.id, kind: e.kind, tier: e.tier, dead: true });
+          else this.emit({ type: 'pop', id: e.id, kind: e.kind, tier: e.tier, n: e.hp, dead: true });
         }
       }
       if (was === 'wave' && this.phase === 'calm') this.emit({ type: 'clear' });
@@ -420,5 +426,7 @@
   Sim.BOLT_SPEED = BOLT_SPEED;
   Sim.BURST_REACH = BURST_REACH;
   Sim.MAX = MAX;
+  Sim.WAIT = WAIT;
+  Sim.AIM = AIM;
   TD.Sim = Sim;
 })(window);

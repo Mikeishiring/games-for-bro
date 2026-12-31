@@ -112,13 +112,16 @@ uniform sampler2D uShade;
 uniform vec2 uSize;
 uniform float uStrength;
 uniform float uShading;
+uniform float uSlow; // 1 while a unit is being carried and the battle holds its breath
 void main() {
   vec2 uv = gl_FragCoord.xy / uSize, c = uv - 0.5;
   vec4 seen = texture(uImage, uv);
   vec3 colour = seen.rgb * mix(1.0, texture(uShade, uv).r, uShading * (1.0 - min(seen.a * 4.0, 1.0)));
   vec3 bloom = 1.0 - exp(-texture(uBloom, uv).rgb * uStrength);
-  colour += bloom * (1.0 - 0.6 * clamp(colour, 0.0, 1.0));
-  colour *= 1.0 - 0.24 * smoothstep(0.30, 0.78, length(c));
+  // The glow belongs round a light, not on it: piled onto the core it would bleach the colour.
+  colour += bloom * (1.0 - 0.6 * clamp(colour, 0.0, 1.0)) * (1.0 - 0.65 * min(seen.a * 4.0, 1.0));
+  colour = mix(colour, dot(colour, vec3(0.30, 0.59, 0.11)) * vec3(0.92, 0.97, 1.10), 0.45 * uSlow);
+  colour *= 1.0 - (0.24 + 0.36 * uSlow) * smoothstep(0.30 - 0.10 * uSlow, 0.78, length(c));
   float grit = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
   outColour = vec4(colour + grit * 0.012, 1.0);
 }`;
@@ -226,8 +229,8 @@ void main() {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    // plain: skip the contact shading, for slow devices.
-    finish(rig, look, plain) {
+    // plain: skip the contact shading, for slow devices. slow: how far into slow motion, 0 to 1.
+    finish(rig, look, plain, slow) {
       const gl = this.gl, w = this.w, h = this.h, p = rig.proj;
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.canvas);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.flat);
@@ -253,7 +256,7 @@ void main() {
       gl.disable(gl.BLEND);
 
       this.pass('mix', null, { uImage: this.image, uBloom: glow[0].texture, uShade: this.shade[1].texture },
-        { uStrength: look.strength, uShading: plain ? 0 : 1 });
+        { uStrength: look.strength, uShading: plain ? 0 : 1, uSlow: slow });
       gl.bindVertexArray(null);
     }
   }

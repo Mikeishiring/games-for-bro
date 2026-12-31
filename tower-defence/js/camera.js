@@ -46,6 +46,7 @@
   TD.M = M;
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const MOST_YAW = 20; // degrees either way from the 45 degree corner
 
   class CameraRig {
     constructor(board) {
@@ -53,7 +54,8 @@
       this.fov = 24 * RAD;
       this.lens = Math.tan(this.fov / 2);
       this.home = [board.cols / 2, board.rows / 2];
-      this.goal = { x: this.home[0], z: this.home[1], zoom: 1, inspect: 0, fx: this.home[0], fz: this.home[1], sx: 0, sy: 0, sway: 0 };
+      this.goal = { x: this.home[0], z: this.home[1], zoom: 1, inspect: 0, fx: this.home[0], fz: this.home[1], sx: 0, sy: 0, sway: 0, yaw: 0 };
+      this.azimuth = 45 * RAD;
       this.now = Object.assign({}, this.goal);
       this.w = 1; this.h = 1; this.aspect = 1; this.fit = 25;
       this.jolt = 0;
@@ -79,11 +81,14 @@
 
     // Move by an amount on screen, in world units: right and away from the viewer.
     slide(right, away) {
-      const f = Math.SQRT1_2;
-      this.goal.x += right * f - away * f;
-      this.goal.z += -right * f - away * f;
+      const c = Math.cos(this.azimuth), s = Math.sin(this.azimuth);
+      this.goal.x += right * s - away * c;
+      this.goal.z += -right * c - away * s;
       this.clampGoal();
     }
+
+    // Walks round the board a little, in degrees.
+    orbit(by) { this.goal.yaw = clamp(this.goal.yaw + by, -MOST_YAW, MOST_YAW); }
 
     dragBy(dx, dy) {
       const unit = 2 * this.dist * this.lens / this.h;
@@ -111,15 +116,15 @@
       if (this.now.inspect < 0.02) { this.now.fx = this.goal.fx; this.now.fz = this.goal.fz; }
     }
 
-    recenter() { this.goal.x = this.home[0]; this.goal.z = this.home[1]; this.goal.zoom = 1; }
+    recenter() { this.goal.x = this.home[0]; this.goal.z = this.home[1]; this.goal.zoom = 1; this.goal.yaw = 0; }
 
     update(dt, time) {
       const now = this.now, goal = this.goal;
       const quick = 1 - Math.exp(-dt * 10), slow = 1 - Math.exp(-dt * 5);
       for (const key of ['x', 'z', 'zoom']) now[key] += (goal[key] - now[key]) * quick;
-      for (const key of ['fx', 'fz', 'inspect', 'sx', 'sy', 'sway']) now[key] += (goal[key] - now[key]) * slow;
+      for (const key of ['fx', 'fz', 'inspect', 'sx', 'sy', 'sway', 'yaw']) now[key] += (goal[key] - now[key]) * slow;
 
-      const azimuth = (45 + Math.sin(time * 0.17) * 5 * now.sway) * RAD;
+      const azimuth = this.azimuth = (45 + now.yaw + Math.sin(time * 0.17) * 5 * now.sway) * RAD;
       this.elevation = (35 + 6 * now.inspect) * RAD;
       this.dist = this.fit * now.zoom * (1 - 0.1 * now.inspect);
       const lean = 0.3 * now.inspect;

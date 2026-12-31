@@ -20,6 +20,11 @@
     high: 'Shoots whoever is closest to the star. Every fifth shot is a rail beam that goes through all of them.',
     ground: "Slams the lit tiles and pops a layer off everyone there. It can't reach Kites.",
   };
+  // The short version, for the small card in a wave.
+  const UNIT_STATS = {
+    high: 'Reaches 3 tiles, Kites too. Hits for 1, twice a second. Every 5th shot is a beam for 3.',
+    ground: 'Reaches 1 tile, on foot only. Hits everyone there for 1, every 1.2 seconds.',
+  };
   // Said as the doors open, the first time something new comes out.
   const WAVE_TEXT = {
     1: 'Scamps! Their colour says how many layers they have left. Pink is the last one.',
@@ -171,13 +176,22 @@
   try { best = Math.max(0, Math.min(9999, parseInt(localStorage.getItem(BEST_KEY), 10) || 0)); } catch (e) { /* private browsing */ }
 
   // Moves the battle on to now. Alone, it waits while you are in the menu or a window is open.
+  // Alone it also runs at `pace`, and stands still for `halt` seconds. A room always runs at full
+  // speed, because nobody may slow down everyone else's battle.
   let lastMarch = clock();
-  function march(now) {
+  function march(now, pace, halt) {
     const gone = Math.max(0, now - lastMarch), alone = room.status !== 'open';
     lastMarch = now;
     if (!hasSay()) session.sim.coast(Math.min(gone, 1.2));
-    else if (!alone || !(atHome || book.open || dialog.open)) session.sim.advance(Math.min(gone, alone ? 0.1 : 1.2), session.units);
+    else if (!alone) session.sim.advance(Math.min(gone, 1.2), session.units);
+    else if (!(atHome || book.open || dialog.open)) session.sim.advance(Math.max(0, Math.min(gone, 0.1) - halt) * pace, session.units);
   }
+
+  // The battle's own clock, for everything drawn about it. It slows down and stops with the battle.
+  const SLOWEST = 0.2, HITSTOP = 0.025;
+  let beat = 0;
+  let slow = 0; // eases to 1 while a unit is being carried
+  let hold = 0; // seconds still to stand still, after a Bailiff breaks
 
   function sendWave(what) {
     if (session.sim.phase === 'wave') return;
@@ -189,14 +203,21 @@
   // Sound, shaking and messages for what just happened. The picture gets the same list.
   function hear(events) {
     const sim = session.sim, sound = TD.sound;
+    let pops = 0, slams = 0;
     for (const event of events) {
       if (event.type === 'pop') {
-        if (event.kind === 1 && event.tier === 3) sound.burst();
-        else sound.pop(event.tier, event.kind === 3);
-        if (event.kind === 3 && !calmQuery.matches) rig.bump(event.dead ? 0.02 : 0.009);
+        pops++;
+        if (event.kind === 1 && event.tier === 3) {
+          sound.burst();
+          if (!calmQuery.matches) rig.bump(0.004);
+        } else sound.pop(event.tier, event.kind === 3);
+        if (event.kind === 3 && !calmQuery.matches) {
+          rig.bump(event.dead ? 0.02 : 0.009);
+          if (TD.look.hitstop) hold = HITSTOP;
+        }
       } else if (event.type === 'bolt') sound.bolt();
       else if (event.type === 'rail') sound.rail();
-      else if (event.type === 'slam') sound.slam();
+      else if (event.type === 'slam') { sound.slam(); slams++; }
       else if (event.type === 'leak') {
         sound.leak();
         if (!calmQuery.matches) rig.bump(event.kind === 3 ? 0.022 : 0.008);
@@ -221,6 +242,8 @@
         toast('They took the star, on wave ' + sim.wave + '. Your units are still here. Try again!');
       }
     }
+    // A slam into a crowd can just be felt.
+    if (slams && pops >= 4 && !calmQuery.matches) rig.bump(Math.min(0.005, 0.0012 + pops * 0.0003));
   }
 
   let warShown = '';
@@ -229,6 +252,8 @@
     const key = [sim.phase, sim.wave, sim.lives, left, sim.show, best].join();
     if (key === warShown) return;
     warShown = key;
+    document.body.classList.toggle('fighting', wave);
+    showCard();
     $('warWave').textContent = lost ? 'The star is gone' : wave ? (sim.show ? 'Parade' : 'Wave ' + sim.wave) + ': ' + left + ' left'
       : sim.wave ? 'Wave ' + sim.wave + ' held' : 'The doors are shut';
     $('warStar').textContent = 'Star ' + sim.lives + '/' + TD.Sim.LIVES + (best ? ', best wave ' + best : '');
@@ -255,7 +280,8 @@
   function showStoryCount() { $('storyOpen').textContent = 'Story ' + story.count + '/' + story.total; }
   function openStory() {
     held.clear();
-    story.fill($('pages'), $('storyNote'), board);
+    putAway();
+    story.fill($('pages'), $('storyNote'), board, $('talk'));
     if (!book.open) book.showModal();
     book.scrollTop = 0;
   }
@@ -308,10 +334,92 @@
     TD.sound.take();
   }
 
+  // ---- carrying a unit from the tray ----------------------------------------
+  // Drag one onto the board, or tap it and then tap a tile. Until it is put down the battle holds
+  // its breath (see frame). carry: { kind, dir, tile, spot, pointer, fromX, fromY, moved }; pointer is
+  // null while it is held without dragging.
+  let carry = null;
+  const trays = { high: $('trayHigh'), ground: $('trayGround') };
+  const freeFor = (kind, tile) => !!tile && tile.kind === kind && !session.unitAt(tile);
+
+  function showTray() { for (const kind of Object.keys(trays)) trays[kind].setAttribute('aria-pressed', String(!!carry && carry.kind === kind)); }
+  function putAway() { if (carry) { carry = null; showTray(); } }
+  function pickUp(kind, pointer, x, y) {
+    if (atHome || !renderer) return;
+    carry = { kind, dir: 0, tile: null, spot: null, pointer, fromX: x, fromY: y, moved: false };
+    hover = null;
+    showTray();
+    TD.sound.lift();
+  }
+  function carryOver(tile) {
+    if (tile === carry.tile) return;
+    carry.tile = tile;
+    if (freeFor(carry.kind, tile)) carry.dir = board.bestFacing(tile);
+  }
+  // Follows the pointer. Only the board itself counts, not the panels over it.
+  function carryTo(x, y) {
+    const { origin, dir } = rig.ray(x, y);
+    const t = dir[1] < -0.05 ? (0.75 - origin[1]) / dir[1] : 0;
+    carry.spot = t > 0 ? [0, 1, 2].map((i) => origin[i] + dir[i] * t) : null;
+    carryOver(document.elementFromPoint(x, y) === canvas ? board.raycast(origin, dir) : null);
+  }
+  // Puts it down where it is. Returns false when it does not fit there.
+  function putDown() {
+    const { kind, tile, dir } = carry;
+    if (!freeFor(kind, tile)) {
+      toast(tile && session.unitAt(tile) ? 'Somebody is already standing there.'
+        : kind === 'high' ? 'A Lookout needs high ground, with the metal frame.' : 'A Bulwark needs low ground, beside a lane.');
+      return false;
+    }
+    putAway();
+    choose(tile);
+    aim = { tile, dir };
+    if (order('place', tile, dir)) TD.sound.place();
+    return true;
+  }
+  // Picked up without dragging: with the keyboard, or by a tap.
+  function pickUpByKey(kind) {
+    if (carry && carry.kind === kind) { putAway(); return; }
+    pickUp(kind, null, 0, 0);
+    if (!carry) return;
+    const start = myTile();
+    carryOver(freeFor(kind, start) ? start : board.ofKind(kind).find((tile) => freeFor(kind, tile)) || null);
+    toast('Arrows move it, R turns it, F puts it down.');
+    canvas.focus({ preventScroll: true });
+  }
+
+  for (const [kind, button] of Object.entries(trays)) {
+    // A finger hides what is under it, so a touched unit hangs a little above it.
+    const above = (event) => event.clientY - (event.pointerType === 'mouse' ? 0 : 48);
+    button.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      if (carry) { const same = carry.kind === kind; putAway(); if (same) return; }
+      try { button.setPointerCapture(event.pointerId); } catch (e) { /* pointer already gone */ }
+      pickUp(kind, event.pointerId, event.clientX, event.clientY);
+    });
+    button.addEventListener('pointermove', (event) => {
+      if (!carry || carry.pointer !== event.pointerId) return;
+      if (!carry.moved && Math.hypot(event.clientX - carry.fromX, event.clientY - carry.fromY) < 10) return;
+      carry.moved = true;
+      carryTo(event.clientX, above(event));
+    });
+    button.addEventListener('pointerup', (event) => {
+      if (!carry || carry.pointer !== event.pointerId) return;
+      carry.pointer = null;
+      if (!carry.moved) toast(kind === 'high' ? 'Now tap a lit tile on high ground.' : 'Now tap a lit tile on low ground.');
+      else if (!carry.tile || !putDown()) putAway();
+      canvas.focus({ preventScroll: true });
+    });
+    button.addEventListener('pointercancel', (event) => { if (carry && carry.pointer === event.pointerId) putAway(); });
+    button.addEventListener('click', (event) => { if (event.detail === 0) pickUpByKey(kind); }); // Enter or Space on the button
+    button.addEventListener('contextmenu', (event) => event.preventDefault());
+  }
+
   const cardShown = { tile: undefined };
+  const label = (id, text) => { $(id).querySelector('span').textContent = text; };
   function showCard() {
-    const tile = myTile(), plan = TD.unitFor(tile), unit = session.unitAt(tile);
-    const key = tile ? tile.c + ',' + tile.r + (unit ? ' unit' : '') : 'none';
+    const tile = myTile(), plan = TD.unitFor(tile), unit = session.unitAt(tile), fight = session.sim.phase === 'wave';
+    const key = (tile ? tile.c + ',' + tile.r + (unit ? ' unit' : '') : 'none') + (fight ? ' fight' : '');
     if (cardShown.tile === key) return;
     cardShown.tile = key;
     rig.inspect(atHome ? null : tile);
@@ -319,25 +427,31 @@
     $('turn').hidden = !plan;
     $('take').hidden = !unit;
     $('place').hidden = !plan || !!unit;
-    if (plan) $('place').textContent = 'Place ' + plan.name;
+    if (plan) label('place', fight ? 'Place' : 'Place ' + plan.name);
+    label('take', fight ? 'Take' : 'Take back');
     // Messages sit just above the card on phones, however tall it is.
     requestAnimationFrame(() => document.body.style.setProperty('--card', ($('card').offsetHeight || 172) + 'px'));
     const page = story.pageAt(tile), district = tile ? story.district(tile) : null;
-    $('tilePlace').textContent = district ? district.name : '';
+    // In a wave the stories wait in the Story book, and the card keeps to what helps right now.
+    $('tilePlace').textContent = district && !fight ? district.name : '';
     $('tilePlace').style.color = district ? district.css : '';
-    $('tileStory').textContent = page ? page.text : (district && !unit && district[tile.kind]) || '';
+    $('tileStory').textContent = fight ? '' : page ? page.text : (district && !unit && district[tile.kind]) || '';
     $('tileStory').classList.toggle('page', !!page);
     if (!tile) {
       $('tileName').textContent = 'Pick a tile';
-      $('tileText').textContent = matchMedia('(pointer: coarse)').matches
-        ? 'Tap one to look closer. Drag to move, pinch to zoom.'
-        : 'Click one to look closer. WASD or right-drag moves, scroll zooms.';
+      $('tileText').textContent = fight ? '' : matchMedia('(pointer: coarse)').matches
+        ? 'Or drag a Lookout or Bulwark onto the board. Drag to move, pinch to zoom, twist to turn the view.'
+        : 'Or drag a Lookout or Bulwark onto the board. WASD moves, scroll zooms, Q and E turn the view.';
       return;
     }
-    const [name, text] = TILE_TEXT[tile.kind];
-    const keys = !plan || matchMedia('(pointer: coarse)').matches ? '' : unit ? ' R turns it, X takes it back.' : ' R turns it, F places it.';
-    $('tileName').textContent = (unit ? plan.name : page ? page.title : name) + ' ' + String.fromCharCode(65 + tile.c) + (tile.r + 1);
-    $('tileText').textContent = (unit ? UNIT_TEXT[tile.kind] : text) + keys;
+    const [name, text] = TILE_TEXT[tile.kind], spot = ' ' + String.fromCharCode(65 + tile.c) + (tile.r + 1);
+    if (fight) {
+      $('tileName').textContent = (unit ? plan.name : plan ? 'Free for a ' + plan.name : name) + spot;
+      $('tileText').textContent = plan ? UNIT_STATS[tile.kind] : page ? 'Its page is in the Story book.' : '';
+      return;
+    }
+    $('tileName').textContent = (unit ? plan.name : page ? page.title : name) + spot;
+    $('tileText').textContent = unit ? UNIT_TEXT[tile.kind] : text;
   }
 
   // ---- screens -------------------------------------------------------------
@@ -363,7 +477,11 @@
     document.body.classList.remove('at-home');
     $('home').hidden = true;
     $('hud').hidden = false;
-    frameView();
+    // Measure the screen afresh, and jump to the new framing instead of sliding there half cut off.
+    resize();
+    rig.now.sx = rig.goal.sx;
+    rig.now.sy = rig.goal.sy;
+    requestAnimationFrame(resize);
     rig.inspect(myTile());
     cardShown.tile = undefined;
     showCard();
@@ -374,6 +492,7 @@
     atHome = true;
     hover = null;
     held.clear();
+    putAway();
     document.body.classList.add('at-home');
     $('home').hidden = false;
     $('hud').hidden = true;
@@ -419,6 +538,7 @@
 
   function openRooms() {
     held.clear();
+    putAway();
     $('closeRooms').textContent = atHome ? 'Back' : 'Back to the board';
     if (room.status === 'idle') $('roomNote').textContent = '';
     drawRooms();
@@ -445,6 +565,7 @@
   showStoryCount();
   $('lookToggle').addEventListener('click', () => showLook($('look').hidden));
   TD.lookPanel(toast);
+  TD.swapPanel(toast);
   $('center').addEventListener('click', () => {
     choose(null);
     rig.recenter();
@@ -497,22 +618,24 @@
 
   // ---- mouse and touch -----------------------------------------------------
   const pointers = new Map();
-  const pinch = { x: 0, y: 0, gap: 0 };
+  const pinch = { x: 0, y: 0, gap: 0, tilt: 0, twist: 0 };
   function readPinch() {
     const [a, b] = [...pointers.values()];
-    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, gap: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)) };
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, gap: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), tilt: Math.atan2(b.y - a.y, b.x - a.x) };
   }
   const tileUnder = (event) => {
-    // A loose page floats well above its tile, so it can be tapped itself.
+    // A loose page floats well above its tile, so it can be tapped itself, and so can a tall unit.
+    const raised = new Map([...session.units.keys()].map((tile) => [tile, 0.98]));
     let best = null, near = 20;
     for (const { tile, age } of renderer ? story.loose(board, clock()) : []) {
+      if (age < 0) raised.set(tile, TD.clearOf(tile) + 0.26);
       const spot = age < 0 && rig.project(renderer.pageSpot(tile));
       const gap = spot ? Math.hypot(spot[0] - event.clientX, spot[1] - event.clientY) : Infinity;
       if (gap < near) { near = gap; best = tile; }
     }
     if (best) return best;
     const { origin, dir } = rig.ray(event.clientX, event.clientY);
-    return board.raycast(origin, dir);
+    return board.raycast(origin, dir, raised);
   };
 
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -523,7 +646,7 @@
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, sx: event.clientX, sy: event.clientY, button: event.button, moved: false });
     if (pointers.size === 2) {
       for (const p of pointers.values()) p.moved = true;
-      Object.assign(pinch, readPinch());
+      Object.assign(pinch, readPinch(), { twist: 0 });
     }
     if (event.button === 1) event.preventDefault();
   });
@@ -531,7 +654,9 @@
     if (atHome) return;
     const p = pointers.get(event.pointerId);
     if (!p) {
-      if (event.pointerType === 'mouse') hover = tileUnder(event);
+      if (event.pointerType !== 'mouse') return;
+      if (carry) { if (carry.pointer === null) carryTo(event.clientX, event.clientY); }
+      else hover = tileUnder(event);
       return;
     }
     const dx = event.clientX - p.x, dy = event.clientY - p.y;
@@ -541,6 +666,10 @@
       const next = readPinch();
       rig.dragBy(next.x - pinch.x, next.y - pinch.y);
       rig.zoomBy(pinch.gap / next.gap, next.x, next.y);
+      // Twisting two fingers turns the view, once it is clearly a twist and not a crooked pinch.
+      const turned = Math.atan2(Math.sin(next.tilt - pinch.tilt), Math.cos(next.tilt - pinch.tilt)) * 180 / Math.PI;
+      pinch.twist += turned;
+      if (Math.abs(pinch.twist) > 9) rig.orbit(-turned);
       Object.assign(pinch, next);
       return;
     }
@@ -554,9 +683,15 @@
   function release(event, tapped) {
     const p = pointers.get(event.pointerId);
     pointers.delete(event.pointerId);
-    if (pointers.size === 2) Object.assign(pinch, readPinch());
+    if (pointers.size === 2) Object.assign(pinch, readPinch(), { twist: 0 });
     if (!pointers.size) canvas.classList.remove('dragging');
     if (!p || !tapped || p.moved || p.button !== 0 || atHome) return;
+    if (carry) {
+      // Holding a unit from the tray: this tap says where it goes. Beside the board puts it back.
+      carryTo(event.clientX, event.clientY);
+      if (carry.tile) putDown(); else putAway();
+      return;
+    }
     const tile = tileUnder(event);
     if (tile && tile === myTile()) ping();
     else choose(tile);
@@ -583,17 +718,21 @@
       return;
     }
     const onButton = event.target instanceof Element && event.target.closest('button, a');
-    if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code)) held.add(event.code);
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'].includes(event.code)) held.add(event.code);
     else if (ARROWS[event.code]) {
-      const now = myTile(), [dc, dr] = ARROWS[event.code];
+      const now = (carry && carry.tile) || myTile(), [dc, dr] = ARROWS[event.code];
       const next = now ? board.at(now.c + dc, now.r + dr) : board.at(5, 3);
-      if (next) choose(next);
+      if (next) { if (carry) carryOver(next); else choose(next); }
     } else if (event.code === 'Space' || event.code === 'Enter') {
       if (onButton) return;
-      if (!event.repeat) ping();
+      if (!event.repeat) { if (carry) putDown(); else ping(); }
     } else if (event.code === 'KeyG') { if (!event.repeat) sendWave('go'); }
-    else if (event.code === 'KeyF') { if (!event.repeat) place(); }
-    else if (event.code === 'KeyR') { if (!event.repeat) turn(); }
+    else if (event.code === 'KeyF') { if (!event.repeat) { if (carry) putDown(); else place(); } }
+    else if (event.code === 'KeyR') {
+      if (event.repeat) return;
+      if (carry) { carry.dir = (carry.dir + 1) % 4; TD.sound.turn(); } else turn();
+    } else if (event.code === 'Digit1' || event.code === 'Digit2') { if (!event.repeat) pickUpByKey(event.code === 'Digit1' ? 'high' : 'ground'); }
+    else if (carry && (event.code === 'Escape' || event.code === 'KeyX')) putAway();
     else if (event.code === 'KeyX' || event.code === 'Delete') { if (!event.repeat) takeBack(); }
     else if (event.code === 'KeyL') { if (!event.repeat) showLook($('look').hidden); }
     else if (event.code === 'KeyT') { if (!event.repeat) openStory(); }
@@ -605,10 +744,11 @@
     event.preventDefault();
   });
   addEventListener('keyup', (event) => held.delete(event.code));
-  addEventListener('blur', () => held.clear());
+  addEventListener('blur', () => { held.clear(); if (carry && carry.pointer !== null) putAway(); });
 
   function panWithKeys(dt) {
     if (!held.size) return;
+    rig.orbit(((held.has('KeyE') ? 1 : 0) - (held.has('KeyQ') ? 1 : 0)) * dt * 45);
     const right = (held.has('KeyD') ? 1 : 0) - (held.has('KeyA') ? 1 : 0);
     const away = (held.has('KeyW') ? 1 : 0) - (held.has('KeyS') ? 1 : 0);
     const speed = dt * Math.min(14, rig.dist * 0.34) / (right && away ? Math.SQRT2 : 1);
@@ -639,9 +779,10 @@
   let quality = 1, frames = 0, spent = 0;
   function resize() {
     const scale = Math.min(window.devicePixelRatio || 1, 2) * quality;
-    rig.resize(innerWidth, innerHeight);
+    const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight; // as laid out, not as guessed
+    rig.resize(w, h);
     if (renderer) {
-      renderer.resize(innerWidth * scale, innerHeight * scale);
+      renderer.resize(w * scale, h * scale);
       renderer.frugal = quality < 0.7;
     }
     frameView();
@@ -651,7 +792,11 @@
     frames++; spent += ms;
     if (frames < 45) return;
     const crowd = session.sim.enemies.size;
-    if (!$('look').hidden) $('speed').textContent = Math.round(1000 * frames / spent) + ' frames a second, ' + crowd + ' enemies';
+    const count = Math.round(1000 * frames / spent) + ' frames a second, ' + (renderer ? renderer.drawCalls : 0) + ' draw calls, ' + crowd + ' enemies';
+    if (!$('look').hidden) $('speed').textContent = count;
+    // The corner counter: when switched on, and always while the parade is out.
+    $('counter').hidden = !(TD.look.counter || (session.sim.show && session.sim.phase === 'wave'));
+    $('counter').textContent = count;
     // In a big fight a steady picture matters more than a sharp one.
     if (spent / frames > (crowd > 120 ? 21 : 27) && quality > 0.5) { quality = Math.max(0.5, quality - 0.17); resize(); }
     frames = 0; spent = 0;
@@ -680,7 +825,14 @@
     panWithKeys(dt);
     rig.update(dt, now);
     session.expire(now);
-    march(now);
+    // Everything about the battle moves by `step`: slower while a unit is carried, and not at all
+    // for the blink after a Bailiff breaks. In a room only the picture blinks.
+    slow += ((carry ? 1 : 0) - slow) * (1 - Math.exp(-dt * 14));
+    const alone = room.status !== 'open', pace = alone ? 1 - (1 - SLOWEST) * slow : 1, halt = Math.min(hold, dt);
+    hold -= halt;
+    const step = (dt - halt) * pace;
+    beat += step;
+    march(now, pace, halt);
     const events = session.sim.events.splice(0);
     if (room.status !== 'open') session.sim.shots = ''; // nobody to tell
     hear(events);
@@ -693,7 +845,7 @@
     };
     try {
       renderer.render(rig, {
-        time: now,
+        time: now, beat, step, slow,
         calm: calmQuery.matches,
         look: TD.look,
         rain: calmQuery.matches ? 0 : TD.rainAt(now),
@@ -701,8 +853,12 @@
         complete: story.done,
         sim: session.sim, events, // the battle, and what happened in it since the last frame
         units: [...session.units.values()].map((u) => ({ tile: u.tile, dir: u.dir, colour: COLOURS[u.slot].light })),
-        plan: !atHome && TD.unitFor(myTile()) ? outline(myTile()) : null,
-        hover: atHome || !hover || hover === myTile() ? null : outline(hover),
+        plan: !atHome && !carry && TD.unitFor(myTile()) ? outline(myTile()) : null,
+        hover: atHome || carry || !hover || hover === myTile() ? null : outline(hover),
+        carry: carry && {
+          kind: carry.kind, tile: carry.tile, dir: carry.dir, spot: carry.spot, colour: myLight,
+          ok: freeFor(carry.kind, carry.tile), tiles: board.ofKind(carry.kind).filter((tile) => !session.unitAt(tile)),
+        },
         players: atHome ? [] : [...session.players.values()].map((p) => ({ id: p.id, tile: p.tile, colour: COLOURS[p.slot].light })),
         pings: atHome ? [] : session.pings.map((g) => {
           const owner = session.players.get(g.id);

@@ -84,8 +84,16 @@
       return out;
     },
 
-    // Fills the story book.
-    fill(list, note, board) {
+    // Fills the story book: the pages, then what people say about each district.
+    fill(list, note, board, talk) {
+      talk.replaceChildren(...DISTRICTS.slice(1).map((place) => {
+        const li = document.createElement('li'), name = document.createElement('h3'), text = document.createElement('p');
+        li.style.setProperty('--place', place.css);
+        name.textContent = place.name;
+        text.textContent = [place.high, place.ground, place.lane].join(' ');
+        li.append(name, text);
+        return li;
+      }));
       note.textContent = found.size === PAGES.length
         ? "That is all nine. Look at the sky clock again: the empty arm isn't empty any more."
         : found.size + ' of ' + PAGES.length + ' pages found. The rest float over the board, glowing. Choose one to read it.';

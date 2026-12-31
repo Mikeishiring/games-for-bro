@@ -43,6 +43,10 @@
   };
   const unitFor = (tile) => (tile && UNITS[tile.kind]) || null;
 
+  // How far above a tile things must float to clear what stands on it.
+  const LIFT = { goal: 1.2, gate: 1.45, kiln: 1.2, lamp: 1.3, ear: 1.05, tree: 1.35, clock: 1.0, boat: 1.05 };
+  const clearOf = (tile) => LIFT[tile.landmark || tile.kind] || 0.55;
+
   const walkable = (tile) => !!tile && (tile.kind === 'lane' || tile.kind === 'gate' || tile.kind === 'goal');
   const hash = (c, r) => {
     const v = Math.sin(c * 12.9898 + r * 78.233 + 4.1) * 43758.5453;
@@ -137,12 +141,14 @@
       });
     }
 
-    // First tile block hit by a ray, or null. Tile (c, r) fills x c..c+1, z r..r+1.
-    raycast(o, d) {
+    // First tile hit by a ray, or null. Tile (c, r) fills x c..c+1, z r..r+1.
+    // What stands on a tile counts as part of it: landmarks, gates and the core by themselves,
+    // anything else through `raised`, a Map of tile -> how far up it reaches.
+    raycast(o, d, raised) {
       let best = null, bestT = Infinity;
-      for (const tile of this.tiles) {
-        const lo = [tile.c, this.floor, tile.r];
-        const hi = [tile.c + 1, tile.height + (tile.landmark ? 0.5 : 0), tile.r + 1]; // a landmark can be hit too
+      const box = (tile, inset, top) => {
+        const lo = [tile.c + inset, this.floor, tile.r + inset];
+        const hi = [tile.c + 1 - inset, top, tile.r + 1 - inset];
         let near = 0, far = Infinity;
         for (let a = 0; a < 3; a++) {
           if (Math.abs(d[a]) < 1e-7) {
@@ -154,6 +160,13 @@
           far = Math.min(far, Math.max(t1, t2));
         }
         if (near <= far && near < bestT) { bestT = near; best = tile; }
+      };
+      for (const tile of this.tiles) {
+        box(tile, 0, tile.height);
+        const own = tile.landmark || tile.kind === 'gate' || tile.kind === 'goal' ? clearOf(tile) - 0.15 : 0;
+        const up = Math.max(own, (raised && raised.get(tile)) || 0);
+        // Slimmer than the tile, so the tiles behind it can still be reached past its sides.
+        if (up) box(tile, tile.kind === 'goal' ? 0.28 : 0.16, tile.height + up);
       }
       return best;
     }
@@ -161,5 +174,6 @@
 
   TD.DIRS = DIRS;
   TD.unitFor = unitFor;
+  TD.clearOf = clearOf;
   TD.createBoard = () => new Board(MAP);
 })(window);

@@ -104,6 +104,12 @@
       tone(620, 480, 0.05, 'square', 0.12);
       tone(740, 700, 0.06, 'triangle', 0.35, 0.05);
     },
+    // A unit is lifted out of the tray: the town holds its breath.
+    lift() {
+      if (!ready()) return;
+      tone(520, 180, 0.34, 'sine', 0.4);
+      tone(300, 620, 0.1, 'triangle', 0.3);
+    },
     take() {
       if (!ready()) return;
       tone(760, 240, 0.2, 'triangle', 0.45);

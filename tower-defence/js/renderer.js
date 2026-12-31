@@ -2,6 +2,8 @@
 // Every solid thing is an instance of one of three shapes (block, drum, gem), so the whole
 // board is one draw call per shape, twice: once for the shadow map, once for the picture.
 // Units that are only planned go in a third set of lists, `ghost`, drawn as holograms.
+// Units, landmarks and gates are named in TD.assets (assets.js), which says how each one looks right
+// now. Built looks come from the recipes in here; anything else is drawn by drawCasts().
 // post.js then adds contact shading and glow. Only things with glow power above the glow
 // threshold (TD.look) bloom: give projectiles and tower cores a power of 2 or more.
 (function (root) {
@@ -10,16 +12,18 @@
   const SHADOW_SIZE = 2048;
   const MAX_GLOWS = 340, GLOW_SIZE = 16;
   const DUST = 240, RAIN = 420, SPARKS = 34; // sparks are per gate and per goal
-  const KIND = { prop: 0, ground: 1, high: 2, lane: 3, gate: 4, goal: 5, table: 7 };
+  const UNIT_SIZE = 1.35;            // units are drawn this much bigger than their recipes say
+  const CASTS = 80, CAST_SIZE = 12;  // most swapped-in models of one sort, numbers for each
+  const KIND = { prop: 0, ground: 1, high: 2, lane: 3, gate: 4, goal: 5, unit: 6, table: 7 };
   const TILE_LAYER = { lane: LAYER.plate, gate: LAYER.plate, goal: LAYER.metal };
   // By district: the high and low floors, and the colour of the small lights in the walls.
   const FLOORS = [null, [LAYER.brick, LAYER.ash], [LAYER.glaze, LAYER.moss], [LAYER.mosaic, LAYER.salt], [LAYER.chart, LAYER.starglass]];
   const WALL_LIGHT = [null, [1, 0.42, 0.14], [0.22, 0.9, 0.58], [1, 0.72, 0.32], [0.52, 0.42, 1]];
-  // How far above a tile things must float to clear what stands on it.
-  const LIFT = { goal: 1.2, gate: 1.45, kiln: 1.2, lamp: 1.3, ear: 1.05, tree: 1.35, clock: 1.0, boat: 1.05 };
-  const clearOf = (tile) => LIFT[tile.landmark || tile.kind] || 0.55;
+  const clearOf = TD.clearOf;
   // Paint for props, as numbered in the scene shader.
-  const TINT = { brass: 1, verdigris: 2, rose: 3, cream: 4, teal: 5, violet: 6, copper: 7 };
+  const TINT = { brass: 1, verdigris: 2, rose: 3, cream: 4, teal: 5, violet: 6, copper: 7, ink: 8, ivory: 9 };
+  const NOWHERE = { add() {} }; // a list that keeps nothing
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const RED = [1, 0.10, 0.06], BLUE = [0.12, 0.5, 1], AMBER = [1, 0.55, 0.2], CYAN = [0.2, 0.75, 0.9];
   const EMBER = [1, 0.34, 0.08], PAPER = [1, 0.74, 0.44], PEAR = [0.85, 0.85, 0.22];
 
@@ -91,6 +95,44 @@
     return s;
   }
 
+  // A unit doing nothing, facing DIRS[dir].
+  function resting(dir) {
+    const angle = Math.atan2(-TD.DIRS[dir][1], TD.DIRS[dir][0]);
+    return { angle, head: angle, wind: 0, kick: 0 };
+  }
+
+  // ---- built looks -------------------------------------------------------
+  // add(shape, place, half size, look) puts a part on the half that aims, foot(...) on the half that
+  // does not. Local x is forwards. The plinth fills the bottom 0.09.
+  TD.assets.define('lookout', 'Lookout', (add, foot, { wind, kick }, colour, time, bob) => {
+    // A rail launcher on a crossed foot. The barrel draws in, then slams back past the body.
+    const back = -0.05 * wind - 0.13 * kick, body = back * 0.35 - 0.03;
+    for (const t of [-1, 1]) foot('block', 0, 0.115, 0, 0.22, 0.026, 0.05, { bevel: 0.012, seed: 0.5, turn: t * Math.PI / 4 });
+    foot('drum', 0, 0.24, 0, 0.09, 0.13, 0.09, { bevel: 0.015, layer: LAYER.concrete, tint: TINT.ink });
+    add('block', body, 0.46, 0, 0.17, 0.1, 0.135, { bevel: 0.035, layer: LAYER.concrete, seed: 0.2, tint: TINT.ivory });
+    add('block', body - 0.19, 0.45, 0, 0.055, 0.08, 0.105, { bevel: 0.015, layer: LAYER.concrete, tint: TINT.ink });
+    for (const t of [-1, 1]) add('block', 0.3 + back, 0.47, t * 0.07, 0.2, 0.034, 0.026, { bevel: 0.009, layer: LAYER.concrete, seed: 0.6, tint: TINT.ink });
+    add('block', 0.27 + back, 0.47, 0, 0.15, 0.014, 0.026, { glow: colour, power: 2.2 + 2 * wind });
+    add('gem', body, 0.645 + bob + 0.03 * wind, 0, 0.06 + 0.012 * wind, 0.09, 0.06 + 0.012 * wind, { glow: colour, power: 2.6 + 2 * wind, turn: time });
+  });
+  TD.assets.define('bulwark', 'Bulwark', (add, foot, { wind, kick }, colour, time, bob) => {
+    // A stout body behind a folded shield. It leans back and lifts, then drives the shield forwards.
+    const push = 0.14 * kick - 0.08 * wind, up = 0.03 + 0.05 * wind, body = -0.08 + push * 0.4;
+    add('block', body, 0.25 + up * 0.5, 0, 0.13, 0.18, 0.15, { bevel: 0.04, layer: LAYER.concrete, seed: 0.6, tint: TINT.ivory });
+    add('drum', body, 0.46 + up * 0.5, 0, 0.088, 0.036, 0.088, { bevel: 0.014, layer: LAYER.concrete, tint: TINT.ink });
+    add('block', 0.2 + push, 0.31 + up, 0, 0.034, 0.24, 0.17, { bevel: 0.014, layer: LAYER.concrete, seed: 0.8, tint: TINT.ivory });
+    for (const t of [-1, 1]) {
+      add('block', 0.145 + push, 0.29 + up, t * 0.24, 0.028, 0.2, 0.1, { bevel: 0.012, layer: LAYER.concrete, seed: 0.3, turn: t * 0.55, tint: TINT.ink });
+    }
+    add('block', 0.238 + push, 0.33 + up, 0, 0.007, 0.15, 0.02, { glow: colour, power: 2.2 + 2 * wind });
+    add('block', 0.238 + push, 0.39 + up, 0, 0.007, 0.018, 0.1, { glow: colour, power: 2.2 + 2 * wind });
+    add('gem', body, 0.61 + bob + up, 0, 0.06, 0.09, 0.06, { glow: colour, power: 2.6 + 2 * wind, turn: time });
+  });
+  TD.assets.define('gate', 'Red doors', (scene, tile, x, z) => scene.addGate(tile, x, z));
+  for (const [name, label] of [['kiln', 'First Kiln'], ['ear', 'The Ear'], ['tree', 'Glass Pear Tree'], ['clock', 'Sky Clock'], ['lamp', "Lamplighter's Post"], ['boat', 'Salt Boat']]) {
+    TD.assets.define(name, label, (scene, tile, x, z) => scene.addLandmark(tile, x, z));
+  }
+
   // ---- instance list -----------------------------------------------------
   class Instances {
     constructor(capacity) { this.capacity = capacity; this.data = new Float32Array(capacity * 16); this.count = 0; }
@@ -105,6 +147,89 @@
       ], this.count * 16);
       this.count++;
     }
+  }
+
+  // ---- swapped-in models and pictures --------------------------------------
+  // iForm: how wide, how tall, -1 to mirror. A picture (uFlat 1) stands upright along uAcross: across
+  // your view for the picture, across the sunlight for its shadow, so both show its whole outline.
+  const CAST_VS = TD.GLSL.HEAD + `
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aUv;
+layout(location = 3) in vec3 aTone;
+layout(location = 4) in vec4 iPos;
+layout(location = 5) in vec4 iForm;
+layout(location = 6) in vec4 iCell;
+uniform mat4 uViewProj;
+uniform mat4 uLight;
+uniform vec3 uAcross;
+uniform vec3 uKey;
+uniform float uFlat;
+out vec3 vWorld;
+out vec3 vNormal;
+out vec3 vShadow;
+out vec3 vTone;
+out vec2 vUv;
+void main() {
+  vec3 p, n;
+  if (uFlat > 0.5) {
+    p = uAcross * (aPos.x * iForm.x * iForm.z) + vec3(0.0, aPos.y * iForm.y, 0.0);
+    n = vec3(0.0, 1.0, 0.0);
+  } else {
+    float c = cos(iPos.w), s = sin(iPos.w);
+    p = vec3(c * aPos.x + s * aPos.z, aPos.y, -s * aPos.x + c * aPos.z) * iForm.y;
+    n = vec3(c * aNormal.x + s * aNormal.z, aNormal.y, -s * aNormal.x + c * aNormal.z);
+  }
+  vWorld = p + iPos.xyz;
+  // A picture is lit as one piece, from just in front of it, or its own shadow would cut it in half.
+  vec3 from = uFlat > 0.5 ? iPos.xyz + vec3(0.0, 0.35, 0.0) + uKey * 0.6 : vWorld + n * 0.03;
+  vShadow = (uLight * vec4(from, 1.0)).xyz * 0.5 + 0.5;
+  vNormal = n;
+  vTone = aTone;
+  vUv = mix(iCell.xy, iCell.zw, aUv);
+  gl_Position = uViewProj * vec4(vWorld, 1.0);
+}`;
+  const CAST_SHADOW_FS = TD.GLSL.HEAD + `
+in vec2 vUv;
+uniform sampler2D uImage;
+void main() { if (texture(uImage, vUv).a < 0.5) discard; }`;
+  const CAST_FS = TD.GLSL.HEAD + `
+precision highp sampler2DShadow;
+in vec3 vWorld;
+in vec3 vNormal;
+in vec3 vShadow;
+in vec3 vTone;
+in vec2 vUv;
+uniform sampler2D uImage;
+uniform sampler2DShadow uShadow;
+uniform vec3 uKey;
+uniform vec3 uEye;
+uniform float uFlat;
+out vec4 outColour;
+` + TD.GLSL.FINISH + `
+void main() {
+  vec4 c = texture(uImage, vUv);
+  if (c.a < 0.5) discard;
+  vec3 base = pow(c.rgb / c.a, vec3(2.2)) * vTone;
+  vec3 N = normalize(vNormal), V = normalize(uEye - vWorld);
+  if (dot(N, V) < 0.0) N = -N;
+  float sun = textureLod(uShadow, vec3(vShadow.xy, vShadow.z - 0.001), 0.0) * (uFlat > 0.5 ? 0.5 : max(dot(N, uKey), 0.0));
+  vec3 light = base * (vec3(1.0, 0.92, 0.84) * 2.2 * sun + mix(vec3(0.30, 0.24, 0.34), vec3(0.62, 0.66, 0.84), N.y * 0.5 + 0.5));
+  if (uFlat < 0.5) light += vec3(0.62, 0.72, 0.90) * pow(max(1.0 - dot(N, V), 0.0), 3.0) * 0.4;
+  outColour = vec4(finish(light), 0.0);
+}`;
+  // Two triangles, one tile wide and tall, feet at 0. Same layout as a model: place, normal, uv, tone.
+  const CARD = new Float32Array([[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]].flatMap(([x, y]) => [x - 0.5, y, 0, 0, 1, 0, x, 1 - y, 1, 1, 1]));
+
+  // Counts every draw call the game makes, for the corner counter.
+  function countCalls(gl) {
+    if (gl.tally) return gl.tally;
+    const tally = gl.tally = { calls: 0 };
+    for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
+      const draw = gl[name].bind(gl);
+      gl[name] = (...args) => { tally.calls++; draw(...args); };
+    }
+    return tally;
   }
 
   function build(gl, vertex, fragment) {
@@ -136,15 +261,21 @@
       const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
       if (!gl) throw new Error('WebGL 2 is not available');
       this.canvas = canvas; this.gl = gl; this.board = board;
+      this.tally = countCalls(gl);
+      this.drawCalls = 0;         // in the last picture
+      this.casts = new Map();     // image -> a swapped-in model on the graphics chip
+      this.props = [];            // landmarks and gates that are swapped
+      this.assetsAt = TD.assets.version;
       this.lamps = [];
       this.markers = new Map();
       this.solid = { block: new Instances(900), drum: new Instances(160), gem: new Instances(260) };
-      this.moving = { block: new Instances(920), drum: new Instances(180), gem: new Instances(120) };
-      this.ghost = { block: new Instances(32), drum: new Instances(8), gem: new Instances(4) };
+      this.moving = { block: new Instances(920), drum: new Instances(340), gem: new Instances(140) };
+      this.ghost = { block: new Instances(32), drum: new Instances(12), gem: new Instances(4) };
       this.glows = new Float32Array(MAX_GLOWS * GLOW_SIZE); this.glowCount = 0;
       this.airGlows = [];
       this.sparkSpots = [];       // where sparks rise from
       this.unitViews = new Map(); // tile -> how its unit is shown right now
+      this.covers = new Map();    // tiles each unit reaches, by tile and facing
       this.since = {};            // when the hologram and the brackets last changed tile
       this.paths = board.paths();
       this.lastTime = 0;
@@ -169,9 +300,9 @@
           seed: tile.seed, edges: tile.edges, tint: tile.zone,
           glow: [tile.dirX, tile.dirZ, tile.toGoal],
         });
-        if (tile.kind === 'gate') this.addGate(tile, x, z);
+        if (tile.kind === 'gate') this.addProp('gate', tile, x, z);
         if (tile.kind === 'goal') this.addGoal(x, z);
-        if (tile.landmark) this.addLandmark(tile, x, z);
+        if (tile.landmark) this.addProp(tile.landmark, tile, x, z);
         if (tile.kind === 'high') this.addSlits(tile, x, z);
         if (tile.kind === 'high' || tile.kind === 'ground') this.addTrinkets(tile, x, z);
       }
@@ -188,6 +319,126 @@
 
       // The desk underneath. Kept last: the shadow pass leaves it out.
       block.add(w / 2, -1.5, d / 2, 40, 0.2, 40, { bevel: 0, layer: LAYER.slate, kind: KIND.table });
+    }
+
+    // A landmark or gate, by its name in the registry.
+    addProp(name, tile, x, z) {
+      const asset = TD.assets.get(name);
+      if (asset.kind === 'built') { asset.make(this, tile, x, z); return; }
+      // Swapped: keep its lights and sparks, leave out its blocks.
+      const solid = this.solid;
+      this.solid = { block: NOWHERE, drum: NOWHERE, gem: NOWHERE };
+      TD.assets.built(name)(this, tile, x, z);
+      this.solid = solid;
+      if (name === 'clock') this.clockSpot = null;
+      this.props.push({ asset, x, y: tile.height, z, angle: name === 'gate' ? 0 : -Math.PI / 4 }); // landmarks face the viewer
+    }
+
+    // Someone picked another look: lay the board out again, and forget the old models.
+    takeAssets() {
+      if (this.assetsAt === TD.assets.version) return;
+      this.assetsAt = TD.assets.version;
+      const gl = this.gl;
+      for (const list of Object.values(this.solid)) list.count = 0;
+      this.lamps = []; this.airGlows = []; this.sparkSpots = []; this.props = [];
+      this.layOut();
+      for (const batch of this.batches) {
+        if (!batch.still) continue;
+        gl.bindBuffer(gl.ARRAY_BUFFER, batch.buffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.list.data);
+      }
+      for (const cast of this.casts.values()) {
+        gl.deleteVertexArray(cast.vao); gl.deleteTexture(cast.texture);
+        gl.deleteBuffer(cast.mesh); gl.deleteBuffer(cast.buffer);
+      }
+      this.casts.clear();
+    }
+
+    // Puts a swapped-in model or picture on the graphics chip, the first time it is needed.
+    castOf(asset) {
+      const image = asset.image, known = this.casts.get(image);
+      if (known) return known;
+      const gl = this.gl, flat = asset.kind === 'sheet', data = flat ? CARD : asset.vertices;
+      const cast = { flat, corners: data.length / 11, data: new Float32Array(CASTS * CAST_SIZE), count: 0 };
+      const attach = (sizes, first, each) => {
+        let offset = 0;
+        const stride = sizes.reduce((a, b) => a + b, 0) * 4;
+        sizes.forEach((size, i) => {
+          gl.enableVertexAttribArray(first + i);
+          gl.vertexAttribPointer(first + i, size, gl.FLOAT, false, stride, offset);
+          gl.vertexAttribDivisor(first + i, each);
+          offset += size * 4;
+        });
+      };
+      cast.vao = gl.createVertexArray();
+      gl.bindVertexArray(cast.vao);
+      cast.mesh = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, cast.mesh);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      attach([3, 3, 2, 3], 0, 0);
+      cast.buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, cast.buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, cast.data, gl.DYNAMIC_DRAW);
+      attach([4, 4, 4], 4, 1);
+      gl.bindVertexArray(null);
+
+      cast.texture = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, cast.texture);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      this.plain(gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameterf(gl.TEXTURE_2D, gl.TEXTURE_MAX_LOD, 3); // further down, neighbours in the sheet run together
+      this.casts.set(image, cast);
+      return cast;
+    }
+
+    // One swapped-in thing for this picture. pose: 0 resting, 1 drawing back, 2 firing.
+    addCast(asset, x, y, z, angle, pose) {
+      const cast = this.castOf(asset), d = cast.data;
+      if (cast.count >= CASTS) return;
+      let wide = 1, tall = 1, mirror = 1, cell = [0, 0, 1, 1];
+      if (cast.flat) {
+        const { right, fwd } = this.rig, ax = Math.cos(angle), az = -Math.sin(angle); // the way it faces
+        const back = ax * fwd[0] + az * fwd[2] > 0.05, column = Math.min(asset.columns - 1, pose), row = asset.from + (back && asset.sides > 1 ? 1 : 0);
+        wide = asset.wide; tall = asset.tall;
+        mirror = ax * right[0] + az * right[2] < -0.02 ? -1 : 1;
+        cell = [column / asset.columns, row / asset.rows, (column + 1) / asset.columns, (row + 1) / asset.rows];
+      }
+      d.set([x, y, z, angle, wide, tall, mirror, 0, ...cell], cast.count++ * CAST_SIZE);
+    }
+
+    // shadows: into the shadow map, standing across the sunlight instead of across the view.
+    drawCasts(rig, shadows, exposure) {
+      const gl = this.gl;
+      if (![...this.casts.values()].some((cast) => cast.count)) return;
+      const { program, at } = shadows ? this.prog.castShadow : this.prog.cast;
+      gl.useProgram(program);
+      gl.disable(gl.CULL_FACE);
+      gl.uniformMatrix4fv(at.uViewProj, false, shadows ? this.lightMatrix : rig.viewProj);
+      gl.uniform3fv(at.uAcross, shadows ? M.norm([this.key[2], 0, -this.key[0]]) : rig.right);
+      if (!shadows) {
+        gl.uniformMatrix4fv(at.uLight, false, this.lightMatrix);
+        gl.uniform3fv(at.uKey, this.key);
+        gl.uniform3fv(at.uEye, rig.eye);
+        gl.uniform2f(at.uRes, this.canvas.width, this.canvas.height);
+        gl.uniform1f(at.uExposure, exposure);
+        gl.uniform1i(at.uShadow, 2);
+      }
+      gl.uniform1i(at.uImage, 5);
+      gl.activeTexture(gl.TEXTURE5);
+      for (const cast of this.casts.values()) {
+        if (!cast.count) continue;
+        gl.bindTexture(gl.TEXTURE_2D, cast.texture);
+        gl.uniform1f(at.uFlat, cast.flat ? 1 : 0);
+        gl.bindVertexArray(cast.vao);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, cast.corners, cast.count);
+      }
+      gl.bindVertexArray(null);
+      gl.enable(gl.CULL_FACE);
     }
 
     addGate(tile, x, z) {
@@ -216,8 +467,8 @@
       }
       this.goalSpot = [x, z];
       this.lamps.push({ at: [x, 0.62, z], colour: [0.2, 0.85, 1.9] });
-      this.airGlows.push([x, 0.1, z, 2, 0.36, 1.3, 0, ...BLUE, 0.75]);
-      this.airGlows.push([x, 0.6, z, 0, 1.35, 1.35, 0, ...BLUE, 0.42]);
+      this.airGlows.push([x, 0.1, z, 2, 0.36, 1.3, 0, ...BLUE, 0.45]);
+      this.airGlows.push([x, 0.6, z, 0, 1.35, 1.35, 0, ...BLUE, 0.34]);
       this.airGlows.push([x, 0.03, z, 4, 1.5, 1.5, 0, ...BLUE, 0.25]);
       this.sparkSpots.push({ at: [x, 0.12, z, 1], colour: [0.25, 0.65, 1] });
     }
@@ -239,7 +490,7 @@
         block.add(x + 0.35 * out, y + 0.13, z + 0.35 * out, 0.03, 0.12, 0.12, { turn: facing, layer: brick, seed: 0.5 });
         block.add(x + 0.365 * out, y + 0.12, z + 0.365 * out, 0.025, 0.08, 0.075, { turn: facing, glow: EMBER, power: 2.8 });
         this.lamps.push({ at: [x + 0.42, y + 0.2, z + 0.42], colour: [1.5, 0.5, 0.13] });
-        this.airGlows.push([x + 0.3, y + 0.14, z + 0.3, 0, 0.5, 0.5, 0, ...EMBER, 0.5]);
+        this.airGlows.push([x + 0.3, y + 0.14, z + 0.3, 0, 0.5, 0.5, 0, ...EMBER, 0.3]);
         this.sparkSpots.push({ at: [x, y + 0.92, z, 2], colour: [1, 0.42, 0.1] });
       } else if (tile.landmark === 'lamp') {
         // The lamplighter's post, with somewhere to sit and a bowl of soup.
@@ -359,6 +610,8 @@
         glow: build(gl, ...S.glow),
         holo: build(gl, ...S.holo),
         speck: build(gl, ...S.speck(this.sparkSpots.length)),
+        cast: build(gl, CAST_VS, CAST_FS),
+        castShadow: build(gl, CAST_VS, CAST_SHADOW_FS),
       };
 
       const shapes = { block: blockShape(), drum: drumShape(24), gem: gemShape() };
@@ -411,6 +664,7 @@
       this.setUpTextures();
       this.setUpShadow();
       this.swarm = new TD.Swarm(gl, build, this.board);
+      this.swarm.heads = this.unitViews;
       try { this.post = new TD.Post(gl, build, this.emptyVao); }
       catch (error) { this.post = null; console.warn('Glow is off on this device.', error); }
     }
@@ -513,64 +767,106 @@
       return time - this.since[what].at;
     }
 
-    // One unit from its parts. Local x is forwards. beam: hologram only, how high it is built.
-    addUnit(tile, x, y, z, angle, colour, time, beam) {
-      const lists = beam === undefined ? this.moving : this.ghost;
-      const c = Math.cos(angle), s = Math.sin(angle);
-      const add = (shape, lx, ly, lz, hx, hy, hz, look) => {
-        const turn = angle + (look.turn || 0);
-        lists[shape].add(x + c * lx + s * lz, y + ly, z - s * lx + c * lz, hx, hy, hz, beam === undefined
-          ? Object.assign({}, look, { turn })
-          : { bevel: look.bevel, turn, kind: beam, glow: colour, power: look.glow ? 1.8 : 1 });
+    // One unit. Every unit stands on the same dark plinth with a ring in its owner's colour; what is
+    // on top comes from the registry. pose: angle (the way it faces), head (where it aims), wind
+    // (0 to 1, drawing back before a shot) and kick (1 at the shot, dying away).
+    // beam: hologram only, how high it is built.
+    addUnit(tile, x, y, z, pose, colour, time, beam) {
+      const name = tile.kind === 'high' ? 'lookout' : 'bulwark', real = beam === undefined;
+      const lists = real ? this.moving : this.ghost, S = UNIT_SIZE;
+      const part = (angle) => {
+        const c = Math.cos(angle) * S, s = Math.sin(angle) * S;
+        return (shape, lx, ly, lz, hx, hy, hz, look) => {
+          const turn = angle + (look.turn || 0);
+          lists[shape].add(x + c * lx + s * lz, y + ly * S, z - s * lx + c * lz, hx * S, hy * S, hz * S, real
+            ? Object.assign({ kind: KIND.unit }, look, { turn })
+            : { bevel: look.bevel, turn, kind: beam, glow: colour, power: look.glow ? 1.8 : 1 });
+        };
       };
-      const bob = Math.sin(time * 2 + tile.seed * 9) * 0.02;
-      const core = { glow: colour, power: 3 };
-      add('drum', 0, 0.035, 0, 0.3, 0.035, 0.3, { bevel: 0.014, layer: LAYER.metal, seed: 0.3 });
-      if (tile.kind === 'high') {
-        // Lookout: a rail launcher on a crossed foot.
-        for (const t of [-1, 1]) add('block', 0, 0.09, 0, 0.31, 0.024, 0.05, { bevel: 0.012, seed: 0.5, turn: t * Math.PI / 4 });
-        add('drum', 0, 0.22, 0, 0.09, 0.13, 0.09, { bevel: 0.015, layer: LAYER.plate, seed: 0.7 });
-        add('block', -0.03, 0.43, 0, 0.17, 0.095, 0.13, { bevel: 0.035, layer: LAYER.concrete, seed: 0.2 });
-        add('block', -0.22, 0.42, 0, 0.055, 0.075, 0.1, { bevel: 0.015, layer: LAYER.hazard, seed: 0.4 });
-        for (const t of [-1, 1]) add('block', 0.3, 0.44, t * 0.066, 0.2, 0.03, 0.022, { bevel: 0.009, seed: 0.6 });
-        add('block', 0.27, 0.44, 0, 0.15, 0.012, 0.02, { glow: colour, power: 2.4 });
-        add('gem', -0.03, 0.63 + bob, 0, 0.055, 0.085, 0.055, { ...core, turn: time });
-      } else {
-        // Bulwark: a stout body behind a folded shield.
-        add('block', -0.08, 0.25, 0, 0.13, 0.18, 0.15, { bevel: 0.04, layer: LAYER.concrete, seed: 0.6 });
-        add('drum', -0.08, 0.46, 0, 0.085, 0.035, 0.085, { bevel: 0.014, seed: 0.1 });
-        add('block', 0.2, 0.3, 0, 0.032, 0.24, 0.17, { bevel: 0.014, layer: LAYER.metal, seed: 0.8 });
-        for (const t of [-1, 1]) {
-          add('block', 0.145, 0.28, t * 0.24, 0.028, 0.2, 0.1, { bevel: 0.012, layer: LAYER.hazard, seed: 0.3, turn: t * 0.55 });
-        }
-        add('block', 0.236, 0.32, 0, 0.007, 0.15, 0.018, { glow: colour, power: 2.4 });
-        add('block', 0.236, 0.38, 0, 0.007, 0.016, 0.1, { glow: colour, power: 2.4 });
-        add('gem', -0.08, 0.6 + bob, 0, 0.055, 0.085, 0.055, { ...core, turn: time });
+      const foot = part(pose.angle), ink = { layer: LAYER.concrete, tint: TINT.ink };
+      foot('drum', 0, 0.032, 0, 0.3, 0.032, 0.3, { bevel: 0.016, seed: 0.3, ...ink });
+      foot('drum', 0, 0.066, 0, 0.268, 0.01, 0.268, { bevel: 0.004, glow: colour, power: 0.8 });
+      foot('drum', 0, 0.074, 0, 0.236, 0.014, 0.236, { bevel: 0.008, seed: 0.6, ...ink });
+
+      const asset = TD.assets.get(name);
+      if (real && asset.kind !== 'built') {
+        const slide = (name === 'lookout' ? -0.07 * pose.wind - 0.13 * pose.kick : -0.07 * pose.wind + 0.15 * pose.kick) * S;
+        this.addCast(asset, x + Math.cos(pose.head) * slide, y + 0.115, z - Math.sin(pose.head) * slide, pose.head,
+          pose.kick > 0.3 ? 2 : pose.wind > 0.35 ? 1 : 0);
+        return;
       }
+      TD.assets.built(name)(part(pose.head), foot, pose, colour, time, Math.sin(time * 2 + tile.seed * 9) * 0.02);
     }
 
-    // Units that are really there: they drop in, and swing round when turned.
-    drawUnits({ units, time, calm }, dt) {
+    // What a unit is aiming at: whoever it covers that is closest to the star.
+    findTarget(tile, dir, sim) {
+      const key = tile.c + ',' + tile.r + ',' + dir;
+      let cover = this.covers.get(key);
+      if (!cover) { cover = new Set(this.board.reach(tile, dir)); this.covers.set(key, cover); }
+      let best = 0, near = Infinity;
+      for (const e of sim.enemies.values()) {
+        if (e.kind === 2 && tile.kind === 'ground') continue; // a Bulwark cannot reach Kites
+        const togo = sim.routeOf(e).length - e.d;
+        if (togo < near && cover.has(this.board.at(Math.floor(e.x), Math.floor(e.z)))) { near = togo; best = e.id; }
+      }
+      return best;
+    }
+
+    // Units that are really there: they drop in, swing round when turned, follow their target,
+    // draw back just before each shot and kick with it. Aiming runs on the battle's clock.
+    drawUnits({ units, time, calm, beat, step, events, sim }, dt) {
       const seen = new Set();
+      for (const event of events) {
+        const v = event.tile && this.unitViews.get(event.tile);
+        if (!v) continue;
+        v.shot = beat; v.wind = 0;
+        v.force = event.type === 'rail' ? 1.6 : 1;
+        if (event.id) v.target = event.id;
+      }
       for (const { tile, dir, colour } of units) {
         seen.add(tile);
-        const aim = Math.atan2(-TD.DIRS[dir][1], TD.DIRS[dir][0]);
+        const aim = Math.atan2(-TD.DIRS[dir][1], TD.DIRS[dir][0]), x = tile.c + 0.5, z = tile.r + 0.5, kind = tile.kind;
         let v = this.unitViews.get(tile);
-        if (!v) { v = { angle: aim, start: time }; this.unitViews.set(tile, v); }
-        const off = Math.atan2(Math.sin(aim - v.angle), Math.cos(aim - v.angle));
-        v.angle += off * (calm ? 1 : 1 - Math.exp(-dt * 14));
+        if (!v) { v = { angle: aim, head: aim, start: time, shot: -100, force: 1, wind: 0, kick: 0, target: 0, look: 0 }; this.unitViews.set(tile, v); }
+        v.angle += wrap(aim - v.angle) * (calm ? 1 : 1 - Math.exp(-dt * 14));
+
+        if (beat >= v.look) { v.look = beat + 0.1 + tile.seed * 0.04; v.target = sim.phase === 'wave' ? this.findTarget(tile, dir, sim) : 0; }
+        const foe = v.target ? sim.enemies.get(v.target) : null;
+        const idle = calm ? 0 : Math.sin(time * 0.5 + tile.seed * 20) * 0.14; // nothing about: it looks around
+        const want = kind === 'ground' ? v.angle : foe ? Math.atan2(z - foe.z, foe.x - x) : v.angle + idle;
+        v.head += wrap(want - v.head) * (foe ? 1 - Math.exp(-step * 15) : 1 - Math.exp(-dt * 5));
+        if (kind === 'ground') v.head = v.angle;
+
+        const lead = TD.Sim.AIM[kind], soon = foe && beat - v.shot > TD.Sim.WAIT[kind] - lead;
+        v.wind = soon ? Math.min(1, v.wind + step / lead) : Math.max(0, v.wind - step * 8);
+        v.kick = Math.exp(-(beat - v.shot) * (kind === 'high' ? 13 : 8)) * v.force * (calm ? 0.35 : 1);
+
         const age = time - v.start, t = calm ? 1 : Math.min(1, age / 0.24);
-        const x = tile.c + 0.5, z = tile.r + 0.5;
-        this.addUnit(tile, x, tile.height + (1 - t * t) * 0.9, z, v.angle, colour, calm ? 0 : time);
-        if (age > 0.22 && age < 0.9) this.glow(x, tile.height + 0.04, z, 1, 0.9, 0.9, (age - 0.22) / 0.68, ...colour, 0.9);
+        this.addUnit(tile, x, tile.height + (1 - t * t) * 0.9, z, v, colour, calm ? 0 : time);
+        if (age > 0.22 && age < 0.9) this.glow(x, tile.height + 0.04, z, 1, 1.1, 1.1, (age - 0.22) / 0.68, ...colour, 0.9);
       }
       for (const tile of [...this.unitViews.keys()]) if (!seen.has(tile)) this.unitViews.delete(tile);
     }
 
     drawGhost(tile, dir, colour, strength, age, calm, time) {
-      const angle = Math.atan2(-TD.DIRS[dir][1], TD.DIRS[dir][0]);
-      const beam = calm ? tile.height + 9 : tile.height + 0.02 + age * 2.4;
-      this.addUnit(tile, tile.c + 0.5, tile.height + 0.015, tile.r + 0.5, angle, colour.map((v) => v * strength), calm ? 0 : time, beam);
+      const beam = calm ? tile.height + 9 : tile.height + 0.02 + age * 3;
+      this.addUnit(tile, tile.c + 0.5, tile.height + 0.015, tile.r + 0.5, resting(dir), colour.map((v) => v * strength), calm ? 0 : time, beam);
+    }
+
+    // A unit on its way from the tray: every tile it could stand on lights up, and it hangs under
+    // the pointer until it is over one of them.
+    drawCarry({ kind, tile, dir, spot, ok, colour, tiles }, time, calm) {
+      for (const free of tiles) {
+        this.glow(free.c + 0.5, free.height + 0.016, free.r + 0.5, 5, 0.485, 0.485, 15, ...colour, 0.5, [-99, -99, 1, 0], 0);
+      }
+      if (ok) {
+        this.drawRange(tile, dir, colour, 0.9);
+        this.drawGhost(tile, dir, colour, 1.2, this.ageOf('carry', tile, time) + 0.25, calm, time);
+        return;
+      }
+      this.since.carry = null;
+      if (tile) this.frame(tile, RED, 1.4);
+      if (spot) this.addUnit({ kind, seed: 0 }, spot[0], spot[1], spot[2], resting(0), colour, calm ? 0 : time, spot[1] + 9);
     }
 
     // The tiles a unit covers, each lit at its own height, with the cone it faces along.
@@ -646,7 +942,7 @@
         const sway = calm ? 0 : time + tile.seed * 20;
         const y = up + Math.sin(sway * 1.4) * 0.03 + gone * gone * 1.1;
         this.moving.block.add(x, y, z, 0.075 * size, 0.1 * size, 0.005, { bevel: 0.002, glow: PAPER, power: 1.5, turn: Math.PI / 4 + Math.sin(sway * 0.8) * 0.6 + gone * 7 });
-        this.glow(x, y, z, 0, 0.38, 0.38, 0, ...PAPER, 0.42 * size);
+        this.glow(x, y, z, 0, 0.42, 0.42, 0, ...PAPER, 0.16 * size);
         if (gone) this.glow(x, tile.height + 0.05, z, 1, 1.3, 1.3, gone, ...PAPER, 1.1);
       }
     }
@@ -655,12 +951,14 @@
     markerSpot(id) { const m = this.markers.get(id); return m ? m.spot : null; }
 
     animate(scene) {
-      const { time, calm, hover, plan } = scene;
+      const { time, calm, hover, plan, carry } = scene;
       const dt = Math.max(0, Math.min(0.1, time - this.lastTime));
       this.lastTime = time;
       const gems = this.moving.gem;
       for (const batch of this.batches) if (!batch.still) batch.list.count = 0;
       this.glowCount = 0;
+      for (const cast of this.casts.values()) cast.count = 0;
+      for (const { asset, x, y, z, angle } of this.props) this.addCast(asset, x, y, z, angle, 0);
 
       // Real bloom does part of the work of the painted-on halos.
       for (const g of this.airGlows) {
@@ -672,7 +970,9 @@
       if (!wave) this.drawFlow(time, calm);
       else if (sim.time < TD.Sim.BREATH) this.drawBreath(sim.time / TD.Sim.BREATH);
       this.drawUnits(scene, dt);
-      this.swarm.update(scene, dt);
+      this.swarm.update(scene, scene.step);
+      if (carry) this.drawCarry(carry, time, calm);
+      else this.since.carry = null;
 
       // The chosen tile: a unit's cone, or a hologram of the unit that could stand there.
       if (plan) {
@@ -732,7 +1032,7 @@
         const tile = player.tile;
         let m = this.markers.get(player.id);
         // Float clear of a unit, or of the hologram of one.
-        const lift = this.unitViews.has(tile) || (plan && plan.tile === tile) ? 1.02 : clearOf(tile);
+        const lift = this.unitViews.has(tile) || (plan && plan.tile === tile) ? 1.34 : clearOf(tile);
         if (!m) { m = { tile: null, from: null, start: time, spot: null, lift }; this.markers.set(player.id, m); }
         if (m.tile !== tile) { m.from = m.spot; m.tile = tile; m.start = time; m.lift = lift; }
         m.lift += (lift - m.lift) * 0.16;
@@ -784,6 +1084,9 @@
       if (this.post) {
         try { this.post.fit(w, h); } catch (error) { this.post = null; console.warn('Glow is off on this device.', error); }
       }
+      this.tally.calls = 0;
+      this.rig = rig;
+      this.takeAssets();
       this.aimSun(look.sun, look.height);
       this.animate(scene);
 
@@ -794,6 +1097,11 @@
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, this.glowBuffer);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glows, 0, this.glowCount * GLOW_SIZE);
+      for (const cast of this.casts.values()) {
+        if (!cast.count) continue;
+        gl.bindBuffer(gl.ARRAY_BUFFER, cast.buffer);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, cast.data, 0, cast.count * CAST_SIZE);
+      }
 
       // 1. Shadow map from the key light.
       gl.activeTexture(gl.TEXTURE2);
@@ -807,6 +1115,7 @@
       gl.useProgram(this.prog.shadow.program);
       gl.uniformMatrix4fv(this.prog.shadow.at.uLight, false, this.lightMatrix);
       this.drawBatches(true);
+      this.drawCasts(rig, true);
       gl.disable(gl.POLYGON_OFFSET_FILL);
 
       // 2. Backdrop.
@@ -846,6 +1155,7 @@
       gl.uniform3fv(at.uLampCol, this.lamps.flatMap((lamp) => lamp.colour));
       gl.uniform1f(at.uBusy, this.busy);
       this.drawBatches(false, false, [at.uMute, 1 - look.colour * (1 - 0.6 * this.busy)]);
+      this.drawCasts(rig, false, look.exposure);
       this.swarm.drawSolid(rig, { w, h, exposure: look.exposure, key: this.key, light: this.lightMatrix });
 
       // 4. Holograms, then light in the air and on the ground, then dust, rain and sparks.
@@ -878,18 +1188,17 @@
       gl.uniform1f(speck.at.uAmount, scene.rain);
       gl.uniform4fv(speck.at.uSpots, this.sparkSpots.flatMap((spot) => spot.at));
       gl.uniform3fv(speck.at.uTints, this.sparkSpots.flatMap((spot) => spot.colour));
-      [DUST, scene.rain > 0.01 ? RAIN : 0, SPARKS * this.sparkSpots.length].forEach((count, mode) => {
-        if (!count) return;
-        gl.uniform1i(speck.at.uMode, mode);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-      });
+      const drops = scene.rain > 0.01 ? RAIN : 0;
+      gl.uniform2f(speck.at.uCounts, DUST, drops);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, DUST + drops + SPARKS * this.sparkSpots.length);
       this.swarm.drawLight(rig);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
 
       // 5. Contact shading, glow and vignette, onto the screen.
-      if (this.post) this.post.finish(rig, look, this.frugal);
+      if (this.post) this.post.finish(rig, look, this.frugal, scene.slow);
+      this.drawCalls = this.tally.calls;
     }
   }
 

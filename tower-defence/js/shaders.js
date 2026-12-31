@@ -21,6 +21,12 @@ vec3 backdrop() {
   float up = smoothstep(0.5, 1.05, gl_FragCoord.y / uRes.y);
   return dusk + vec3(0.150, 0.042, 0.034) * up * up;
 }
+// How a light source itself is painted: never so bright that its colour burns out to white.
+// Its full strength goes into the alpha instead, and comes back as coloured glow round it.
+vec3 glowing(vec3 e, float cap) {
+  float m = max(e.r, max(e.g, e.b));
+  return m < 0.0001 ? e : e * (cap * (1.0 - exp(-m / cap)) / m);
+}
 vec3 finish(vec3 c) {
   c *= mix(1.0, 0.6, smoothstep(0.45, 1.05, backRadius()));
   c *= uExposure / 0.6;
@@ -117,9 +123,10 @@ const vec3 TRIM[5] = vec3[5](vec3(1.0), vec3(1.65, 0.78, 0.46), vec3(0.62, 1.30,
 const vec3 ROAD[5] = vec3[5](vec3(1.0), vec3(1.45, 0.95, 0.80), vec3(0.75, 1.22, 1.08), vec3(1.40, 1.05, 1.20), vec3(0.95, 0.98, 1.65));
 const vec3 EARTH_A[5] = vec3[5](vec3(0.10), vec3(0.170, 0.055, 0.030), vec3(0.040, 0.105, 0.085), vec3(0.240, 0.125, 0.125), vec3(0.050, 0.055, 0.160));
 const vec3 EARTH_B[5] = vec3[5](vec3(0.05), vec3(0.050, 0.028, 0.034), vec3(0.135, 0.110, 0.055), vec3(0.095, 0.058, 0.105), vec3(0.150, 0.105, 0.210));
-// Paint for props: 1 brass, 2 verdigris, 3 rose, 4 cream, 5 teal, 6 violet, 7 copper.
-const vec3 PAINT[8] = vec3[8](vec3(1.0), vec3(0.58, 0.35, 0.10), vec3(0.12, 0.34, 0.27), vec3(0.55, 0.14, 0.20),
-  vec3(0.50, 0.40, 0.30), vec3(0.05, 0.26, 0.28), vec3(0.24, 0.13, 0.44), vec3(0.50, 0.20, 0.10));
+// Paint for props: 1 brass, 2 verdigris, 3 rose, 4 cream, 5 teal, 6 violet, 7 copper, 8 ink, 9 ivory.
+const vec3 PAINT[10] = vec3[10](vec3(1.0), vec3(0.58, 0.35, 0.10), vec3(0.12, 0.34, 0.27), vec3(0.55, 0.14, 0.20),
+  vec3(0.50, 0.40, 0.30), vec3(0.05, 0.26, 0.28), vec3(0.24, 0.13, 0.44), vec3(0.50, 0.20, 0.10),
+  vec3(0.020, 0.018, 0.030), vec3(0.44, 0.41, 0.36));
 ` + FINISH + `
 vec3 turn(vec3 v) { return vec3(vTurn.x * v.x + vTurn.y * v.z, v.y, -vTurn.y * v.x + vTurn.x * v.z); }
 float stroke(float x, float c, float w, float aa) { return 1.0 - smoothstep(w, w + aa, abs(x - c)); }
@@ -182,11 +189,24 @@ vec3 lit(vec3 L, vec3 N, vec3 V, vec3 diffuse, vec3 f0, float rough) {
 
 void main() {
   float layer = vMat.x, kind = vMat.y, seed = vMat.z, edges = vMat.w;
+  if (kind > 6.5) {
+    // The desk: nothing but dusk, so the slab floats. A dark pool under it, and a few faint
+    // tide lines close to its edge, where the sea used to be.
+    float d = length(max(abs(vWorld.xz - vec2(6.0, 4.0)) - vec2(6.25, 4.25), 0.0));
+    vec3 dusk = backdrop();
+    vec3 c = mix(dusk, vec3(0.034, 0.024, 0.052), exp(-d * 0.5));
+    c *= (1.0 - 0.7 * exp(-d * 2.4)) * mix(0.7, 1.0, keyShadow());
+    float ring = abs(fract(d * 1.55) - 0.5) / 1.55;
+    c += vec3(0.060, 0.034, 0.056) * (1.0 - smoothstep(0.008, 0.026 + fwidth(d), ring)) * exp(-d * 1.05);
+    outColour = vec4(finish(mix(c, dusk, smoothstep(1.5, 7.0, d))), 0.0);
+    return;
+  }
   bool isTile = kind > 0.5 && kind < 5.5;
+  bool prop = !isTile; // 6 is a unit: a prop with a lit outline
   bool onTop = vFace.y > 0.9;
   // The spare glow number is the district on a tile and the paint on a prop.
   int zone = isTile ? int(vGlow.w + 0.5) : 0;
-  int paint = kind < 0.5 ? int(vGlow.w + 0.5) : 0;
+  int paint = prop ? int(vGlow.w + 0.5) : 0;
   float pick = fract(seed * 7.9);
   vec3 V = normalize(uEye - vWorld);
   vec3 N0 = normalize(vNormal);
@@ -252,13 +272,13 @@ void main() {
         float t = seed * 40.0;
         vec2 w = vec2(cos(t) * q.x - sin(t) * q.y, sin(t) * q.x + cos(t) * q.y);
         float leaf = max(length(w - vec2(0.0, 0.16)), length(w + vec2(0.0, 0.16)));
-        inlay = max(inlay, 1.0 - smoothstep(0.27, 0.27 + aa, leaf));
-        groove = max(groove, max(stroke(leaf, 0.277, 0.006, aa), stroke(w.y, 0.0, 0.005, aa) * (1.0 - smoothstep(0.26, 0.27, leaf))));
+        inlay = max(inlay, 0.45 * (1.0 - smoothstep(0.27, 0.27 + aa, leaf)));
+        groove = max(groove, 0.5 * max(stroke(leaf, 0.277, 0.006, aa), stroke(w.y, 0.0, 0.005, aa) * (1.0 - smoothstep(0.26, 0.27, leaf))));
       } else if (zone == 4) {
-        // The moon, at a different phase on every roof.
+        // The moon, at a different phase on every roof. Kept faint: units stand on it.
         float d = length(q), off = (0.05 + 0.27 * pick) * (seed > 0.5 ? 1.0 : -1.0);
         float moon = (1.0 - smoothstep(0.17, 0.17 + aa, d)) * smoothstep(0.17, 0.17 + aa, length(q - vec2(off, 0.0)));
-        inlay = max(inlay, max(moon, stroke(d, 0.205, 0.008, aa)));
+        inlay = max(inlay, 0.35 * max(moon, stroke(d, 0.205, 0.008, aa)));
       }
     } else if (kind < 3.5) {
       // Lane: hazard stripes along every edge the enemies cannot cross.
@@ -275,8 +295,8 @@ void main() {
       float along = dot(q, vGlow.xy);
       float across = abs(dot(q, vec2(-vGlow.y, vGlow.x)));
       float v = along + across * 0.85;
-      mark = max(stroke(v, 0.13, 0.024, aa), stroke(v, 0.01, 0.024, aa)) * (1.0 - smoothstep(0.145, 0.145 + aa, across));
-      markTone = vec3(0.55, 0.27, 0.06);
+      mark = max(stroke(v, 0.17, 0.034, aa), stroke(v, 0.0, 0.034, aa)) * (1.0 - smoothstep(0.18, 0.18 + aa, across));
+      markTone = vec3(0.62, 0.30, 0.07);
       float run = 1.0 - fract((vGlow.z - along) / 7.0 + uTime * 0.36);
       emit = vec3(1.0, 0.44, 0.10) * mark * (0.10 + 1.9 * pow(run, 5.0));
     } else if (kind < 4.5) {
@@ -322,10 +342,20 @@ void main() {
   vec3 uvC = lane ? vec3(vWorld.xz * 0.5, float(4 + 2 * zone)) : vec3(uvA, layer);
   vec4 colourC = texture(uColour, uvC), detailC = texture(uDetail, uvC);
   vec3 selfLit = colour.rgb * (layer > 4.5 ? detail.a : 0.0);
+  // Floors units stand on keep their pattern but say it quietly. Walls and bevels stay loud.
+  bool deploy = top && kind < 2.5;
+  if (deploy) {
+    colour.rgb = mix(textureLod(uColour, vec3(uvA, layer), 6.0).rgb, colour.rgb, 0.62);
+    colour.a *= 0.4;
+    slope *= 0.6;
+    selfLit *= 0.7;
+  }
   if (lane) {
-    float grown = smoothstep(0.35, 0.65, detail.a) * 0.85;
-    colour.rgb *= ROAD[zone];
-    colour = mix(colour, vec4(colourC.rgb * 0.75, colourC.a), grown);
+    // Dark matt steel from the gates to the core, with only a trace of the district on it.
+    float grown = smoothstep(0.35, 0.65, detail.a) * 0.25;
+    colour.rgb *= mix(vec3(1.0), ROAD[zone], 0.25) * 0.55;
+    colour.a *= 0.6;
+    colour = mix(colour, vec4(colourC.rgb * 0.5, colourC.a), grown);
     detail = mix(detail, detailC, grown);
     slope *= 1.0 - grown * 0.7;
     selfLit = colourC.rgb * detailC.a * grown;
@@ -340,8 +370,10 @@ void main() {
   float metal = colour.a;
   float rough = detail.r;
   float cavity = detail.b;
-  base = mix(base, markTone, mark * 0.7);
-  metal *= 1.0 - mark * 0.7;
+  float painted = mark * (lane ? 0.95 : 0.7);
+  base = mix(base, markTone, painted);
+  metal *= 1.0 - painted;
+  if (deploy) base = mix(vec3(dot(base, vec3(0.30, 0.50, 0.20))), base, 0.7);
   base *= 1.0 - 0.8 * groove;
   cavity *= 1.0 - 0.6 * groove;
 
@@ -358,42 +390,39 @@ void main() {
     float seam = stroke(vWorld.y, -0.36, 0.011, aa);
     base *= 1.0 - 0.75 * seam;
   }
-  if (kind < 0.5) {
+  float form = 1.0; // keeps the facets of a glowing thing visible
+  if (prop) {
     float power = max(vGlow.r, max(vGlow.g, vGlow.b));
+    form = 0.68 + 0.32 * max(dot(N0, V), 0.0);
     emit = vGlow.rgb * (0.75 + 0.35 * max(dot(N0, V), 0.0));
     if (paint > 0) base = PAINT[paint] * (0.4 + 2.1 * dot(colour.rgb, vec3(0.333)));
     base *= 1.0 - 0.85 * min(power, 1.0);
   }
   // The town is cool slate, so that enemies, shots and ranges are the only strong colours.
   // The painted arrows dim in a wave: by then the lane belongs to whoever is walking on it.
+  // The cut-away walls and bevels keep nearly all of theirs, and so does the paint on the lanes.
   if (kind > 2.5 && kind < 3.5) emit *= 1.0 - 0.8 * uBusy;
-  base = mix(base, dot(base, vec3(0.30, 0.50, 0.20)) * vec3(0.82, 0.97, 1.14), uMute);
-  selfLit *= 1.0 - 0.7 * uMute;
+  float mute = uMute;
+  if (isTile && !onTop) mute *= 0.12;
+  if (lane) mute *= 1.0 - max(0.85 * mark, 0.4 * inlay);
+  base = mix(base, dot(base, vec3(0.30, 0.50, 0.20)) * vec3(0.82, 0.97, 1.14), mute);
+  selfLit *= 1.0 - 0.7 * mute;
 
   // Coals and star glass: lit from inside, but too faint to bloom.
   emit += selfLit * 0.55 * (0.8 + 0.2 * sin(uTime * 1.1 + vWorld.x * 3.0 + vWorld.z * 2.0));
 
   vec3 N = normalize(N0 - turn(T * slope.x + B * slope.y) * 1.5 + turn(vec3(tilt.x, 0.0, tilt.y)));
   rough *= 1.0 - 0.3 * uWet * smoothstep(0.5, 0.9, N0.y); // rain slicks the tops
-  rough = clamp(rough, 0.1, 1.0);
-  float ao = cavity;
-  if (kind > 6.5) {
-    float d = length(max(abs(vWorld.xz - vec2(6.0, 4.0)) - vec2(6.25, 4.25), 0.0));
-    ao *= 1.0 - 0.75 * exp(-d * 1.7);
-    // The sea has gone from round the town. It left its tide lines on the desk.
-    float ring = abs(fract(d * 1.1 + detail.g * 0.5) - 0.5) / 1.1;
-    base = mix(base * 0.5, vec3(0.17, 0.10, 0.13), (1.0 - smoothstep(0.01, 0.09, ring)) * 0.45 * exp(-d * 0.35));
-  } else {
-    ao *= contact(vWorld, N0);
-  }
+  rough = clamp(rough, deploy ? 0.55 : lane ? 0.6 : 0.1, 1.0); // no mirrors behind the fighting
+  float ao = cavity * contact(vWorld, N0);
 
   vec3 diffuse = base * (1.0 - metal);
   vec3 f0 = mix(vec3(0.04), base, metal);
 
   // Warm key, cool fill on the shaded side, amber glancing in from behind.
   // On drained ground both lose most of their warmth, or the slate would turn brown.
-  vec3 sun = mix(vec3(1.0, 0.79, 0.58), vec3(0.78, 0.84, 0.92), uMute * 0.8);
-  vec3 glance = mix(vec3(1.0, 0.52, 0.22), vec3(0.50, 0.55, 0.64), uMute * 0.7);
+  vec3 sun = mix(vec3(1.0, 0.79, 0.58), vec3(0.78, 0.84, 0.92), mute * 0.8);
+  vec3 glance = mix(vec3(1.0, 0.52, 0.22), vec3(0.50, 0.55, 0.64), mute * 0.7);
   vec3 light = lit(uKey, N, V, diffuse, f0, rough) * sun * 3.4 * keyShadow();
   float open = mix(0.35, 1.0, ao);
   light += lit(vec3(0.905, 0.302, -0.302), N, V, diffuse, f0, rough) * vec3(0.16, 0.44, 0.58) * 1.05 * open;
@@ -412,13 +441,14 @@ void main() {
   float a4 = min(r4.x * r4.x, exp2(-9.28 * nv)) * r4.x + r4.y;
   vec2 ab = vec2(-1.04, 1.04) * a4 + r4.zw;
   light += surroundings(reflect(-V, N), rough) * (f0 * ab.x + ab.y) * ao * 1.5;
-  light += emit;
+  light += glowing(emit, 0.75) * form;
+  // A pale edge cuts units out from whatever they stand in front of.
+  if (kind > 5.5) light += vec3(0.62, 0.72, 0.90) * pow(1.0 - max(dot(N0, V), 0.0), 3.0) * 0.55;
 
   // Exponential fog: thickens with depth, and in the mist under the board.
   float deep = max(dot(vWorld - uEye, uForward) - (uFocus - 3.0), 0.0) * 0.042;
   float low = max(-0.55 - vWorld.y, 0.0) * 0.55;
   float fog = 1.0 - exp(-(deep * deep + low) * uFog);
-  if (kind > 6.5) fog = max(fog, smoothstep(7.5, 16.0, length(vWorld.xz - vec2(6.0, 4.0))));
   float shine = max(emit.r, max(emit.g, emit.b)) * (1.0 - fog) * uExposure / 1.12;
   outColour = vec4(finish(mix(light, backdrop(), fog)), clamp(shine * 0.25, 0.0, 1.0));
 }`;
@@ -550,7 +580,7 @@ void main() {
 }`;
 
   // Dust, rain and sparks. Nothing is stored: each speck works out where it is from its
-  // number and the time. uMode: 0 dust, 1 rain, 2 sparks.
+  // number and the time. uCounts: how many are dust, then how many are rain; the rest are sparks.
   const SPECK_VS = HEAD + `
 precision highp sampler2D;
 uniform mat4 uViewProj;
@@ -559,7 +589,7 @@ uniform vec3 uUp;
 uniform float uTime;
 uniform float uPixel;
 uniform float uAmount;
-uniform int uMode;
+uniform vec2 uCounts;
 uniform sampler2D uHeights;
 uniform vec4 uSpots[SPOTS];
 uniform vec3 uTints[SPOTS];
@@ -569,21 +599,24 @@ flat out float vShape;
 float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 void main() {
   vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
-  float id = float(gl_InstanceID) + 1.0;
+  int dust = int(uCounts.x + 0.5), rain = int(uCounts.y + 0.5), n = gl_InstanceID, mode = 0;
+  if (n >= dust + rain) { mode = 2; n -= dust + rain; }
+  else if (n >= dust) { mode = 1; n -= dust; }
+  float id = float(n) + 1.0;
   float h1 = hash(id * 1.13), h2 = hash(id * 1.71 + 3.1), h3 = hash(id * 2.37 + 7.7), h4 = hash(id * 0.83 + 11.9);
   vec3 p, o;
   vQ = c;
   vShape = 0.0;
-  if (uMode == 0) {
+  if (mode == 0) {
     vec3 box = vec3(15.0, 3.2, 11.0);
     vec3 at = mod(vec3(h1, h2, h3) * box + uTime * vec3(0.10, 0.03, 0.05) * (0.4 + h4), box);
-    vec3 n = at / box;
+    vec3 part = at / box;
     p = at - vec3(1.5, 0.0, 1.5) + 0.22 * vec3(sin(uTime * 0.31 + h4 * 40.0), 0.0, cos(uTime * 0.27 + h1 * 40.0));
-    float fade = sin(n.x * 3.1416) * sin(n.y * 3.1416) * sin(n.z * 3.1416);
+    float fade = sin(part.x * 3.1416) * sin(part.y * 3.1416) * sin(part.z * 3.1416);
     float size = max(0.013 + 0.022 * h4, uPixel * 1.2);
     o = (uRight * c.x + uUp * c.y) * size;
     vCol = vec4(vec3(1.0, 0.78, 0.50) * 0.55 * fade * (0.6 + 0.4 * sin(uTime * 0.9 + h2 * 50.0)) * (1.0 - 0.7 * uAmount), 0.0);
-  } else if (uMode == 1) {
+  } else if (mode == 1) {
     float ph = uTime / (0.75 + 0.35 * h1) + h2, turn = mod(floor(ph), 512.0), k = fract(ph);
     vec2 xz = vec2(hash(id * 3.1 + turn * 1.7), hash(id * 1.9 + turn * 2.3 + 5.0)) * vec2(15.0, 11.0) - 1.5;
     ivec2 cell = clamp(ivec2(floor(xz)) + 1, ivec2(0), ivec2(13, 9));
@@ -604,7 +637,7 @@ void main() {
       vCol = vec4(vec3(0.55, 0.72, 0.90) * 0.40 * uAmount * (1.0 - e), 0.0);
     }
   } else {
-    int s = gl_InstanceID % SPOTS;
+    int s = n % SPOTS;
     vec4 spot = uSpots[s];
     float k = fract(uTime / (1.3 + 1.5 * h1) + h2);
     vec3 off = vec3((h1 - 0.5) * 0.16, h4 * 0.6, (h3 - 0.5) * 0.7);
@@ -617,6 +650,8 @@ void main() {
     float size = max((0.014 + 0.014 * h4) * (1.0 - 0.5 * k), uPixel);
     o = uRight * c.x * size + uUp * c.y * size * 2.2;
     float life = (1.0 - k) * smoothstep(0.0, 0.1, k) * (0.8 + 0.2 * sin(uTime * 17.0 + h2 * 60.0));
+    // A chimney's sparks all rise through one narrow spot, so each is fainter or they pile up white.
+    life *= spot.w > 1.5 ? 0.42 : 1.0;
     vCol = vec4(uTints[s] * 1.5 * life, 0.7 * life);
   }
   gl_Position = uViewProj * vec4(p + o, 1.0);

@@ -1,12 +1,18 @@
 // Draws the battle: enemies, shots, beams, blasts and bits. Reads the simulation (sim.js) and
-// what it says happened, never changes it. Each enemy model is one draw call however many there
-// are; shots, beams, rings and shards come from fixed pools, so nothing is made mid-fight.
+// what it says happened, never changes it. Every enemy and bolt, of every model, goes in one draw
+// call: the models lie in one texture, cut into chunks of CHUNK corners, and each enemy asks for
+// the chunks of its model. Shots, beams, rings, shards and numbers come from fixed pools, so
+// nothing is made mid-fight. Everything here runs on the battle's own clock (scene.beat), which
+// slows down and stops with it.
 (function (root) {
   const TD = root.TD = root.TD || {};
   const { HEAD, FINISH } = TD.GLSL;
   const BOLTS = 160, BEAMS = 64, RINGS = 260, SHARDS = 3200, TRAIL = 7;
   const TRAIL_GAP = 0.02, BEAM_LIFE = 0.24, SHARD_LIFE = 0.85;
   const FLASH = 0.06; // seconds a popped enemy is white
+  const CHUNK = 96, SHEET = 1024, CROWD = 6400; // corners in a chunk, texture width, most chunks at once
+  const NUMBERS = 90, NUMBER_LIFE = 0.8;
+  const MUZZLE = 0.68, MUZZLE_UP = 0.63;        // the end of a Lookout's barrel, from its middle
 
   // By kind: Scamp, Doorman, Kite, Bailiff.
   const SIZE = [1.3, 1.05, 1.25, 1.05];
@@ -20,16 +26,16 @@
   const BLUE = [0.12, 0.5, 1], RED = [1, 0.10, 0.06];
 
   // ---- programs ------------------------------------------------------------
+  // iChunk: which chunk of the models to draw, and 1 if its limbs are wings.
   const CREATURE_VS = HEAD + `
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec2 aPart;
-layout(location = 3) in vec4 iPos;
-layout(location = 4) in vec4 iForm;
-layout(location = 5) in vec4 iTint;
+precision highp sampler2D;
+layout(location = 0) in vec4 iPos;
+layout(location = 1) in vec4 iForm;
+layout(location = 2) in vec4 iTint;
+layout(location = 3) in vec2 iChunk;
+uniform sampler2D uModels;
 uniform mat4 uViewProj;
 uniform mat4 uLight;
-uniform float uWings;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vShadow;
@@ -43,8 +49,14 @@ vec3 pose(vec3 v) {
   return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z);
 }
 void main() {
-  vec3 p = aPos;
-  if (uWings > 0.5) p.y += abs(p.z) * aPart.y * sin(iTint.w) * 0.6;
+  int at = (int(iChunk.x + 0.5) * ${CHUNK} + gl_VertexID) * 2;
+  vec4 one = texelFetch(uModels, ivec2(at % ${SHEET}, at / ${SHEET}), 0);
+  vec4 two = texelFetch(uModels, ivec2(at % ${SHEET} + 1, at / ${SHEET}), 0);
+  vec3 p = one.xyz, aNormal = vec3(one.w, two.xy);
+  vec2 aPart = two.zw;
+  // A chunk that is not full ends in empty corners. They all sit in one spot and draw nothing.
+  if (dot(aNormal, aNormal) < 0.01) aNormal = vec3(0.0, 1.0, 0.0);
+  if (iChunk.y > 0.5) p.y += abs(p.z) * aPart.y * sin(iTint.w) * 0.6;
   else {
     p.x += aPart.y * sin(iTint.w) * 0.05;
     p.y += max(aPart.y * cos(iTint.w), 0.0) * 0.045;
@@ -82,7 +94,7 @@ void main() {
   vec3 light = base * (vec3(1.0, 0.92, 0.84) * 2.2 * sun + mix(vec3(0.30, 0.22, 0.34), vec3(0.62, 0.66, 0.84), N.y * 0.5 + 0.5));
   light += (tint * 0.8 + 0.12) * rim * rim * rim * 0.8;
   light += vec3(0.5) * pow(max(dot(N, normalize(uKey + V)), 0.0), 36.0) * sun;
-  light = mix(light + emit, vec3(3.2), vTint.a);
+  light = mix(light + glowing(emit, 1.2), vec3(3.2), vTint.a);
   float shine = max(max(emit.r, max(emit.g, emit.b)), vTint.a * 3.2) * uExposure / 1.12;
   outColour = vec4(finish(light), clamp(shine * 0.25, 0.0, 1.0));
 }`;
@@ -206,17 +218,75 @@ flat in vec3 vCol;
 out vec4 outColour;
 ` + FINISH + 'void main() { outColour = vec4(finish(vCol), 0.0); }';
 
+  // Numbers that float up. One instance is one letter, cut out of a sheet drawn once.
+  // iBox: sideways from the middle, half as wide as it is (both in letter heights), strength, spare.
+  const NUMBER_VS = HEAD + `
+layout(location = 0) in vec4 iSpot;
+layout(location = 1) in vec4 iBox;
+layout(location = 2) in vec4 iCell;
+layout(location = 3) in vec3 iCol;
+uniform mat4 uViewProj;
+uniform vec3 uRight;
+uniform vec3 uUp;
+uniform float uPixel;
+out vec2 vUv;
+flat out vec4 vCol;
+void main() {
+  vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  vUv = mix(iCell.xy, iCell.zw, vec2(q.x, 1.0 - q.y));
+  vCol = vec4(iCol, iBox.z);
+  float tall = max(iSpot.w, uPixel * 19.0); // still readable with the whole board in view
+  vec3 o = uRight * (iBox.x + (q.x * 2.0 - 1.0) * iBox.y) + uUp * (q.y - 0.5);
+  gl_Position = uViewProj * vec4(iSpot.xyz + o * tall, 1.0);
+}`;
+  const NUMBER_FS = HEAD + `
+in vec2 vUv;
+flat in vec4 vCol;
+uniform sampler2D uAtlas;
+out vec4 outColour;
+void main() {
+  vec4 c = texture(uAtlas, vUv);
+  outColour = vec4(c.rgb * vCol.rgb, c.a) * vCol.a;
+}`;
+
+  // The sheet of letters: white with a dark rim. where: letter -> its cut-out, its half width
+  // and how far to step on to the next one, in letter heights.
+  function letterSheet() {
+    const canvas = document.createElement('canvas'), wide = 1024, tall = 256, line = 128;
+    canvas.width = wide; canvas.height = tall;
+    const g = canvas.getContext('2d'), where = {};
+    g.font = '800 92px Bahnschrift, "DIN Alternate", "Avenir Next", "Roboto Condensed", system-ui, sans-serif';
+    g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 18; g.strokeStyle = '#0b0814'; g.fillStyle = '#fff';
+    let x = 0, y = 0;
+    for (const text of ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '+', 'BREAK!']) {
+      const run = g.measureText(text).width, box = Math.ceil(run) + 24;
+      if (x + box > wide) { x = 0; y += line; }
+      g.strokeText(text, x + 12, y + line / 2 + 4);
+      g.fillText(text, x + 12, y + line / 2 + 4);
+      where[text] = { cell: [x / wide, y / tall, (x + box) / wide, (y + line) / tall], half: box / line / 2, step: (run + 2) / line };
+      x += box;
+    }
+    return { canvas, where };
+  }
+  // The layer colours as they look on the letters: already screen colours, and a little paler.
+  const onLetters = (light) => light.map((v) => 0.22 + 0.78 * Math.pow(v, 1 / 2.2));
+  const CHIP = [1, 0.96, 0.88], LOSS = [1, 0.36, 0.30], GAIN = [0.55, 0.85, 1];
+
   class Swarm {
     constructor(gl, build, board) {
       this.gl = gl; this.board = board;
       this.prog = {
         creature: build(gl, CREATURE_VS, CREATURE_FS), blob: build(gl, BLOB_VS, BLOB_FS),
         strip: build(gl, STRIP_VS, STRIP_FS), ring: build(gl, RING_VS, RING_FS), shard: build(gl, SHARD_VS, SHARD_FS),
+        number: build(gl, NUMBER_VS, NUMBER_FS),
       };
       const most = TD.Sim.MAX + 40; // a few more than can be alive, for those fading out
-      this.models = TD.CREATURES.models.map((layers, kind) => layers.map((data) => Object.assign(this.list([4, 4, 4], most, data), { wings: kind === KITE ? 1 : 0 })));
-      this.boltList = Object.assign(this.list([4, 4, 4], BOLTS, TD.CREATURES.bolt), { wings: 0 });
-      this.creatures = [...this.models.flat(), this.boltList];
+      this.packModels();
+      this.crowd = this.list([4, 4, 4, 2], CROWD);
+      this.letters = this.list([4, 4, 4, 3], NUMBERS * 6);
+      this.drawLetters();
+      this.tints = TD.CREATURES.tiers.map(onLetters);
+      this.heads = new Map(); // tile -> how its unit is shown; the renderer hands this over
       this.blobs = this.list([4, 1], most);
       this.strips = this.list([4, 4, 4, 2], BOLTS * TRAIL + BEAMS * 2);
       this.ringList = this.list([4, 4, 2], RINGS);
@@ -228,6 +298,7 @@ out vec4 outColour;
       this.bolts = pool(BOLTS, () => ({ at: -100, life: 1, id: 0, a: [0, 0, 0], b: [0, 0, 0], colour: BLUE, hit: true }));
       this.beams = pool(BEAMS, () => ({ at: -100, a: [0, 0, 0], b: [0, 0, 0], colour: BLUE }));
       this.rings = pool(RINGS, () => ({ at: -100, life: 0.1, x: 0, y: 0, z: 0, size: 1, colour: BLUE, style: 0, power: 1 }));
+      this.numbers = pool(NUMBERS, () => ({ at: -100, x: 0, y: 0, z: 0, value: 0, sign: '', word: '', size: 1, colour: CHIP }));
       this.shardAt = 0; this.shardLo = SHARDS; this.shardHi = 0; this.lastShard = -100;
 
       this.views = new Map(); // enemy id -> how it is shown right now
@@ -239,20 +310,48 @@ out vec4 outColour;
       this.goal = [goal.c + 0.5, goal.r + 0.5];
     }
 
-    // A growing list of instances in one buffer, with a model behind it if there is one.
-    list(sizes, capacity, model) {
+    // Lays every model in one texture, two texels to a corner. A model becomes { from, count, wings }:
+    // its chunks.
+    packModels() {
+      const gl = this.gl, parts = [];
+      let from = 0;
+      const pack = (data, wings) => {
+        const model = { from, count: Math.ceil(data.length / 8 / CHUNK), wings };
+        parts.push([from, data]);
+        from += model.count;
+        return model;
+      };
+      this.models = TD.CREATURES.models.map((layers, kind) => layers.map((data) => pack(data, kind === KITE ? 1 : 0)));
+      this.boltModel = pack(TD.CREATURES.bolt, 0);
+      const rows = Math.ceil(from * CHUNK * 2 / SHEET), all = new Float32Array(SHEET * rows * 4);
+      for (const [first, data] of parts) all.set(data, first * CHUNK * 8);
+      this.modelSheet = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.modelSheet);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, SHEET, rows, 0, gl.RGBA, gl.FLOAT, all);
+      for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
+      for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
+    }
+
+    drawLetters() {
+      const gl = this.gl, { canvas, where } = letterSheet();
+      this.where = where;
+      this.letterMap = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.letterMap);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
+    }
+
+    // A growing list of instances in one buffer.
+    list(sizes, capacity) {
       const gl = this.gl, floats = sizes.reduce((a, b) => a + b, 0), data = new Float32Array(capacity * floats);
       const vao = gl.createVertexArray();
       let slot = 0;
       gl.bindVertexArray(vao);
-      if (model) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-        gl.bufferData(gl.ARRAY_BUFFER, model, gl.STATIC_DRAW);
-        [[3, 0], [3, 12], [2, 24]].forEach(([size, offset]) => {
-          gl.enableVertexAttribArray(slot);
-          gl.vertexAttribPointer(slot++, size, gl.FLOAT, false, 32, offset);
-        });
-      }
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
@@ -264,7 +363,7 @@ out vec4 outColour;
         offset += size * 4;
       }
       gl.bindVertexArray(null);
-      return { vao, buffer, data, floats, capacity, count: 0, vertices: model ? model.length / 8 : 4 };
+      return { vao, buffer, data, floats, capacity, count: 0 };
     }
 
     // Copies instances from..to of a list to the graphics chip.
@@ -275,12 +374,30 @@ out vec4 outColour;
       gl.bufferSubData(gl.ARRAY_BUFFER, from * list.floats * 4, list.data, from * list.floats, (to - from) * list.floats);
     }
 
-    creature(list, x, y, z, yaw, size, stretch, bank, flash, tint, step) {
-      if (list.count >= list.capacity) return;
-      const d = list.data, i = list.count++ * 12;
-      d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = yaw;
-      d[i + 4] = size; d[i + 5] = stretch; d[i + 6] = bank; d[i + 7] = flash;
-      d[i + 8] = tint[0]; d[i + 9] = tint[1]; d[i + 10] = tint[2]; d[i + 11] = step;
+    creature(model, x, y, z, yaw, size, stretch, bank, flash, tint, step) {
+      const list = this.crowd, d = list.data;
+      if (list.count + model.count > list.capacity) return;
+      for (let c = 0; c < model.count; c++) {
+        const i = list.count++ * 14;
+        d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = yaw;
+        d[i + 4] = size; d[i + 5] = stretch; d[i + 6] = bank; d[i + 7] = flash;
+        d[i + 8] = tint[0]; d[i + 9] = tint[1]; d[i + 10] = tint[2]; d[i + 11] = step;
+        d[i + 12] = model.from + c; d[i + 13] = model.wings;
+      }
+    }
+
+    // A number floats up. Several at once in one spot add up to a single bigger one.
+    number(x, y, z, value, colour, size, sign, word) {
+      if (!this.wantNumbers || !(value > 0 || word)) return;
+      if (!word) {
+        for (const n of this.numbers) {
+          if (n.word || n.colour !== colour || this.now - n.at > 0.16 || Math.hypot(n.x - x, n.z - z) > 0.5) continue;
+          n.value += value;
+          n.size = Math.min(n.size + size * 0.06, size * 1.6);
+          return;
+        }
+      }
+      Object.assign(this.take(this.numbers), { at: this.now, x, y, z, value, colour, size, sign: sign || '', word: word || '' });
     }
 
     strip(a, b, wa, wb, colour, pa, pb, beam) {
@@ -317,10 +434,12 @@ out vec4 outColour;
       this.lastShard = this.now;
     }
 
-    // Where a unit's shot leaves it.
+    // Where a unit's shot leaves it: the end of its barrel, wherever that points right now.
     muzzle(tile, dir, out) {
-      const [dx, dz] = TD.DIRS[dir];
-      out[0] = tile.c + 0.5 + dx * 0.5; out[1] = tile.height + 0.44; out[2] = tile.r + 0.5 + dz * 0.5;
+      const view = this.heads.get(tile), [dx, dz] = TD.DIRS[dir], turn = view ? view.head : Math.atan2(-dz, dx);
+      out[0] = tile.c + 0.5 + Math.cos(turn) * MUZZLE;
+      out[1] = tile.height + MUZZLE_UP;
+      out[2] = tile.r + 0.5 - Math.sin(turn) * MUZZLE;
       return out;
     }
 
@@ -337,11 +456,16 @@ out vec4 outColour;
           this.ring(v.x, v.mid, v.z, 0.7, 0.16, [1, 0.8, 0.5], 2, 1.4);
           this.shatter(v.x, v.mid, v.z, 0, 10, 1.9, colour);
         }
-        if (big) this.ring(v.x, 0.06, v.z, event.dead ? 2.6 : 1.7, 0.6, colour, 0, 1.4);
+        if (big) {
+          this.ring(v.x, 0.06, v.z, event.dead ? 2.6 : 1.7, 0.6, colour, 0, 1.4);
+          this.number(v.x, v.mid + 0.95, v.z, 0, this.tints[event.tier], 0.62, '', 'BREAK!');
+        }
+        this.number(v.x, v.mid + 0.3, v.z, event.n, this.tints[event.tier], kind === 1 ? 0.36 : big ? 0.44 : 0.3);
         v.hitAt = v.flashAt = now; v.flash = 1;
         if (event.dead) this.views.delete(event.id);
       } else if (event.type === 'hurt') {
         // Tough layers blink when hit, but never stay white.
+        if (v) this.number(v.x, v.mid + 0.3, v.z, event.n, CHIP, 0.26);
         if (!v || now - v.flashAt < 0.14) return;
         v.flashAt = now; v.flash = 0.55;
         if (now - v.hitAt > 0.2) v.hitAt = now - 0.08;
@@ -375,19 +499,25 @@ out vec4 outColour;
       } else if (event.type === 'leak') {
         this.ring(this.goal[0], 0.16, this.goal[1], 1.3, 0.5, RED, 0, 1.6);
         this.ring(this.goal[0], 0.66, this.goal[1], 0.9, 0.3, RED, 1, 1.2);
+        if (!this.show) this.number(this.goal[0], 1.25, this.goal[1], [1, 3, 2, 10][event.kind], LOSS, 0.5, '-');
       } else if (event.type === 'clear' || event.type === 'lost') {
         for (let i = 0; i < 3; i++) this.ring(this.goal[0], 0.5, this.goal[1], 3.5 + i, 1.1, event.type === 'lost' ? RED : BLUE, 0, 1.2, i * 0.16);
+        if (event.type === 'clear' && this.healed) this.number(this.goal[0], 1.25, this.goal[1], 1, GAIN, 0.5, '+');
       }
     }
 
     // ---- once a frame ------------------------------------------------------
     update(scene, dt) {
       const sim = scene.sim;
-      if (this.origin === null) this.origin = scene.time;
-      const now = this.now = scene.time - this.origin;
+      if (this.origin === null) this.origin = scene.beat;
+      const now = this.now = scene.beat - this.origin;
       this.calm = scene.calm;
       this.units = scene.units;
-      for (const list of this.creatures) list.count = 0;
+      this.wantNumbers = scene.look.numbers;
+      this.show = sim.show;
+      this.healed = !sim.show && this.lives !== undefined && sim.lives > this.lives; // the wave just held gave some back
+      this.lives = sim.lives;
+      this.crowd.count = this.letters.count = 0;
       this.blobs.count = this.strips.count = this.ringList.count = 0;
       for (const event of scene.events) this.happen(event);
 
@@ -422,10 +552,32 @@ out vec4 outColour;
         d[i + 8] = r.style; d[i + 9] = r.power;
       }
 
-      for (const list of this.creatures) this.send(list, 0, list.count);
-      for (const list of [this.blobs, this.strips, this.ringList]) this.send(list, 0, list.count);
+      this.spell();
+      for (const list of [this.crowd, this.blobs, this.strips, this.ringList, this.letters]) this.send(list, 0, list.count);
       this.send(this.shards, this.shardLo, this.shardHi);
       this.shardLo = SHARDS; this.shardHi = 0;
+    }
+
+    // Puts the floating numbers into letters: they jump up, hang, and fade.
+    spell() {
+      const list = this.letters, d = list.data;
+      for (const n of this.numbers) {
+        const age = this.now - n.at, t = age / (n.word ? NUMBER_LIFE * 1.3 : NUMBER_LIFE);
+        if (t < 0 || t >= 1) continue;
+        const up = this.calm ? 0.2 : 0.5 * (1 - (1 - t) * (1 - t)), fade = Math.min(1, (1 - t) * 3);
+        const size = n.size * (this.calm ? 1 : 1 + 0.55 * Math.exp(-age * 16));
+        const text = n.word ? [n.word] : [...(n.sign + Math.min(9999, n.value))].map(String);
+        let x = -text.reduce((sum, letter) => sum + this.where[letter].step, 0) / 2;
+        for (const letter of text) {
+          if (list.count >= list.capacity) return;
+          const { cell, half, step } = this.where[letter], i = list.count++ * 15;
+          d[i] = n.x; d[i + 1] = n.y + up; d[i + 2] = n.z; d[i + 3] = size;
+          d[i + 4] = x + step / 2; d[i + 5] = half; d[i + 6] = fade; d[i + 7] = 0;
+          for (let k = 0; k < 4; k++) d[i + 8 + k] = cell[k];
+          for (let k = 0; k < 3; k++) d[i + 12 + k] = n.colour[k];
+          x += step;
+        }
+      }
     }
 
     pose(v, dt, left) {
@@ -475,7 +627,7 @@ out vec4 outColour;
         const spot = (n) => Math.max(0, Math.min(1, (age - n * TRAIL_GAP) / b.life));
         along(b, spot(0), p);
         if (age < b.life) {
-          this.creature(this.boltList, p[0], p[1], p[2], Math.atan2(b.a[2] - b.b[2], b.b[0] - b.a[0]), 1, 1, 0, 0, b.colour, 0);
+          this.creature(this.boltModel, p[0], p[1], p[2], Math.atan2(b.a[2] - b.b[2], b.b[0] - b.a[0]), 1, 1, 0, 0, b.colour, 0);
         } else if (!b.hit) {
           b.hit = true;
           this.ring(p[0], p[1], p[2], 0.24, 0.12, b.colour, 2, 1.2);
@@ -515,9 +667,11 @@ out vec4 outColour;
         this.quads(this.blobs);
         gl.enable(gl.CULL_FACE); gl.depthMask(true); gl.disable(gl.BLEND);
       }
-      if (this.creatures.some((list) => list.count)) {
+      if (this.crowd.count) {
         const { program, at } = this.prog.creature;
         gl.useProgram(program);
+        gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.modelSheet);
+        gl.uniform1i(at.uModels, 4);
         gl.uniformMatrix4fv(at.uViewProj, false, rig.viewProj);
         gl.uniformMatrix4fv(at.uLight, false, env.light);
         gl.uniform1i(at.uShadow, 2);
@@ -525,12 +679,8 @@ out vec4 outColour;
         gl.uniform3fv(at.uKey, env.key);
         gl.uniform2f(at.uRes, env.w, env.h);
         gl.uniform1f(at.uExposure, env.exposure);
-        for (const list of this.creatures) {
-          if (!list.count) continue;
-          gl.uniform1f(at.uWings, list.wings);
-          gl.bindVertexArray(list.vao);
-          gl.drawArraysInstanced(gl.TRIANGLES, 0, list.vertices, list.count);
-        }
+        gl.bindVertexArray(this.crowd.vao);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, CHUNK, this.crowd.count);
       }
       if (this.now - this.lastShard < SHARD_LIFE) {
         const { program, at } = this.prog.shard;
@@ -559,6 +709,21 @@ out vec4 outColour;
         if (name === 'strip') gl.uniform3fv(at.uEye, rig.eye);
         else { gl.uniform3fv(at.uRight, rig.right); gl.uniform3fv(at.uUp, rig.up); }
         this.quads(list);
+      }
+      if (this.letters.count) {
+        // Numbers cover what is behind them, and take its glow away too, so they stay crisp.
+        const { program, at } = this.prog.number;
+        gl.disable(gl.DEPTH_TEST);
+        gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
+        gl.useProgram(program);
+        gl.uniformMatrix4fv(at.uViewProj, false, rig.viewProj);
+        gl.uniform3fv(at.uRight, rig.right);
+        gl.uniform3fv(at.uUp, rig.up);
+        gl.uniform1f(at.uPixel, 2 * rig.dist * rig.lens / rig.h);
+        gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.letterMap);
+        gl.uniform1i(at.uAtlas, 4);
+        this.quads(this.letters);
+        gl.enable(gl.DEPTH_TEST);
       }
       gl.bindVertexArray(null);
     }

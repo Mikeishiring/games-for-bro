@@ -13,16 +13,27 @@
     ['exposure', 'Exposure', 0.4, 2.4, 0.02, 1.12],
     ['colour', 'Town colour', 0, 1, 0.01, 0.25], // 0 is bare slate, 1 the full district colours
   ];
+  // name, label, normal value
+  const SWITCHES = [
+    ['numbers', 'Pop numbers', true],
+    ['hitstop', 'Tiny freeze when a Bailiff breaks', true],
+    ['counter', 'Speed counter in the corner', false],
+  ];
   const WEATHER = { auto: 'Changing', dust: 'Dry and dusty', rain: 'Rain' };
 
   const look = {};
-  const reset = () => { for (const knob of KNOBS) look[knob[0]] = knob[5]; look.weather = 'auto'; };
+  const reset = () => {
+    for (const knob of KNOBS) look[knob[0]] = knob[5];
+    for (const [name, , normal] of SWITCHES) look[name] = normal;
+    look.weather = 'auto';
+  };
   reset();
   try {
     const kept = JSON.parse(localStorage.getItem(KEY)) || {};
     for (const [name, , low, high] of KNOBS) {
       if (Number.isFinite(kept[name])) look[name] = Math.max(low, Math.min(high, kept[name]));
     }
+    for (const [name] of SWITCHES) if (typeof kept[name] === 'boolean') look[name] = kept[name];
     if (Object.prototype.hasOwnProperty.call(WEATHER, kept.weather)) look.weather = kept.weather;
   } catch (e) { /* private browsing, or nothing kept */ }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(look)); } catch (e) { /* private browsing */ } };
@@ -48,6 +59,14 @@
       row.append(text, value, input);
       $('knobs').append(row);
       show.push(draw);
+    }
+    for (const [name, label] of SWITCHES) {
+      const row = document.createElement('label'), input = document.createElement('input');
+      input.type = 'checkbox';
+      input.addEventListener('change', () => { look[name] = input.checked; keep(); });
+      row.append(input, label);
+      $('switches').append(row);
+      show.push(() => { input.checked = look[name]; });
     }
     const weather = $('weather');
     for (const [value, text] of Object.entries(WEATHER)) weather.append(new Option(text, value));
