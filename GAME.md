@@ -275,7 +275,7 @@ Order of play (`LADDER`): 1 Macaron Hills, 2 Teacup Towers, 3 Moonbow Valley, 4 
 A new one goes at the END of `MAPS` (saves and rooms name them by number) and anywhere in `LADDER`. Each level has a look and one thing of its own that it does.
 Three have a "beat" (`beat`, `beatNow`, `moveLevel`): something that happens every so often, with a warning first.
 
-Sized like a classic 2D jetpack shooter: about 3 screens wide and 2 to 3 tall, with the camera pulled far back and leaning towards where you aim. All mirrored left to right, except the tunnels and Macaron Hills (`whole` on an arena: written out in full, its two halves are different places).
+Sized like a classic 2D jetpack shooter: about 3 screens wide and 2 to 3 tall, with the camera pulled far back and leaning towards where you aim. All mirrored left to right, except the tunnels, Macaron Hills and Teacup Towers (`whole` on an arena: written out in full, its two halves are different places).
 The four open arenas are written down small in `MAPS` (4000 x 1700, 3600 x 1900, 4400 x 1920, 3800 x 1700) and built 1.3 times as big (`ROOMY`, `grown` in `makeMap`), so distances between things grew with the view
 while fighters stayed the same. Lay them out in the small numbers: one screen is about 1370 x 770 of them. The hook and pellets reach further there by the same factor (`map.size`).
 The cage and the tunnels are built as written.
@@ -295,9 +295,16 @@ The layouts are our own; do not copy another game's maps.
   Giant macarons are solid isles with a look of their own (`mac` on an isle, built with `macaron()`, drawn by `drawMacaron` from `drawIsle`):
   thick dark edge, they crack and break like cake, nothing grows on them. Only this arena has them.
   The hills are steep, so lollipops and candy canes (scenery that stands on a stick) grow on the hillsides too (`hilly` on the arena).
-- **Teacup Towers:** two hollow towers with floors, windows and roof holes, each on a rise of its own with a yard at the wall and a court towards the middle.
-  A dam with a candy pole on it holds the moat in on each side, and a bridge crosses it. Cannon on the bridge. The bubble lifts boil over
-  every 24 seconds and shoot people up twice as fast.
+- **Teacup Towers:** not mirrored. Four places in a row, tall in the west, low and long in the east:
+  - *West:* one tall tower of four rooms on a rise. The holes in its floors never line up, every room has a door or an open side, and a bubble
+    lift runs up its east side to the roof. A second lift stands at the west wall.
+  - *Court and dam:* low ground with a jelly pad, then the dam with a candy pole on it that holds the cocoa in.
+  - *Middle:* a giant teacup on a saucer over the moat. The saucer is the bridge, the cannon stands on the cup, and the handle is a step down.
+  - *East:* a long low tea house with a hole in its roof and a bubble lift through it, a pole on the roof, and plates that climb the east wall
+    like stairs. The ground here lies higher than the yard at the east wall, so nobody shoots along it from the dam.
+  The bubble lifts boil over every 24 seconds and shoot people up twice as fast.
+  The giant teacup is a solid isle with a look of its own (`cup: true` on an isle, drawn by `drawCup` from `drawIsle`): white porcelain, a pink
+  band of hearts, a gold rim, tea in it. Thick dark edge, it cracks and breaks like cake, nothing grows on it.
 - **Moonbow Valley:** caves under both cliffs with a shaft each and a chimney up the wall at the far end, a great arch over a wide pool. Cannon on top.
   Lighter gravity (`float`), so everybody jumps higher and floats.
 - **Biscuit Lane:** a gingerbread street at dusk, lit by its own windows: iced houses to go into, rooftops, street lamps and icing firs. The street steps down
@@ -586,6 +593,7 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
   arenas that broke them reshaped: Teacup Towers, Biscuit Lane and the cave ends of Moonbow Valley.
 - Mike (the host), built by hand: the first level rebuilt. Macaron Hills now has real macarons to stand on, hills tall enough to be cover, a line to
   ride from the wall to the cannon, and a breeze you can see coming. Then no longer mirrored: every section is its own place.
+- Mike (the host), built by hand: the second level rebuilt the same way. Teacup Towers has one tall tower, a giant teacup to stand on and a tea house, and is no longer mirrored.
 
 ## Ideas for later
 
