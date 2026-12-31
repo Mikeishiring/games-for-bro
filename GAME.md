@@ -520,7 +520,7 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
   - Shadows, `overlay`, filters and reading pixels back do not work on the screen. They belong in a picture painted once on a canvas from `blank()`.
   - Call `getContext` again before painting on such a canvas a second time. That is how the pen notices that it changed.
   - A picture that is painted anew all the time (a fighter, the dark, the sky light) comes from `redrawn(w, h)`, not `blank()`: sending a canvas to the graphics card every frame is dear.
-  - A path that is kept is a `Trail`, not a `Path2D`.
+  - A kept path (`new Path2D()`) works as long as it is built from calls, not from a text. Pictures painted to a clip with an odd shape get hard edges.
   - Every different text, size and colour becomes a small picture. A text that grows smoothly makes many of them, so scale it with `g.scale`.
   - `?gl=0` behind the address shows the game without it. Devices without WebGL get the normal canvas by themselves, so both have to look right.
 - **Paint once:** `cached` (small things by name), `label` (texts that keep coming back), `sheen` (gradients), `drape` (soft colour over a whole view), `streakPic`, `headPic`.

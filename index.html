@@ -5688,12 +5688,12 @@ document.addEventListener('visibilitychange', () => {
   P.createPattern = function (img, how) { const q = pat.call(this, img, how); q.img = img; return q; };
   G.addColorStop = function (o, c) { add.call(this, o, c); if (this.stops) { this.stops.push([o, c]); this.row = undefined; } };
 }
-// A path to keep, which the pen can read as well.
-class Trail extends Path2D {
-  constructor() { super(); this.o = []; }
-  moveTo(...a) { super.moveTo(...a); this.o.push(['moveTo', a]); }
-  lineTo(...a) { super.lineTo(...a); this.o.push(['lineTo', a]); }
-  arc(...a) { super.arc(...a); this.o.push(['arc', a]); }
+// The same for a path that is kept: every Path2D remembers its own steps (o).
+{
+  const Old = Path2D;
+  window.Path2D = class Path2D extends Old { constructor(p) { if (p === undefined) super(); else super(p); this.o = p === undefined ? [] : p.o ? p.o.slice() : null; } };
+  for (const n of ['moveTo', 'lineTo', 'arc', 'arcTo', 'ellipse', 'rect', 'roundRect', 'quadraticCurveTo', 'bezierCurveTo', 'closePath']) if (Old.prototype[n]) window.Path2D.prototype[n] = function (...a) { Old.prototype[n].apply(this, a); if (this.o) this.o.push([n, a]); };
+  window.Path2D.prototype.addPath = function (p, m) { if (m) Old.prototype.addPath.call(this, p, m); else Old.prototype.addPath.call(this, p); if (this.o && p.o) this.o.push(['add', [p.o.slice(), m]]); else this.o = null; };
 }
 function makePen(canvas) {
   const off = () => { try { return sessionStorage.getItem('gl') === '0'; } catch (e) { return false; } }, without = () => { try { sessionStorage.setItem('gl', '0'); } catch (e) { return; } location.reload(); };
@@ -5998,8 +5998,9 @@ void main() {
     }
     I[ni++] = at + V[0] * s; I[ni++] = at + V[1] * s; I[ni++] = at + V[2] * s;
   }
-  // Several outlines in one path: one that lies in another and goes round the other way is a hole in it, all others are just filled.
-  function shapes(P, S, count, np, plain) {
+  // Several outlines in one path: one that lies in another and goes round the other way (or any, with
+  // 'evenodd') is a hole in it, all others are just filled.
+  function shapes(P, S, count, np, plain, odds) {
     if (count === 1) { shape(tidy(P, S[0], np), plain); return; }
     const L = [];
     for (let s = 0; s < count; s++) {
@@ -6008,7 +6009,7 @@ void main() {
       const o = { n, area: around(0, n), x: Array.from(X.subarray(0, n)), y: Array.from(Y.subarray(0, n)), holes: null, inside: false };
       o.x0 = Math.min(...o.x); o.x1 = Math.max(...o.x); o.y0 = Math.min(...o.y); o.y1 = Math.max(...o.y); L.push(o);
     }
-    for (const h of L) for (const o of L) if (o !== h && !h.inside && !o.inside && o.area * h.area < 0 && h.x0 >= o.x0 && h.x1 <= o.x1 && h.y0 >= o.y0 && h.y1 <= o.y1) {
+    for (const h of L) for (const o of L) if (o !== h && !h.inside && !o.inside && (odds || o.area * h.area < 0) && h.x0 >= o.x0 && h.x1 <= o.x1 && h.y0 >= o.y0 && h.y1 <= o.y1) {
       let odd = false; for (let i = 0, j = o.n - 1; i < o.n; j = i++) if ((o.y[i] > h.y[0]) !== (o.y[j] > h.y[0]) && h.x[0] < (o.x[j] - o.x[i]) * (h.y[0] - o.y[i]) / (o.y[j] - o.y[i]) + o.x[i]) odd = !odd;
       if (odd) { h.inside = true; (o.holes || (o.holes = [])).push(h); }
     }
@@ -6156,7 +6157,19 @@ void main() {
     }
     rect(x, y, w, h) { if (!this.ns && !this.hint) { this.note(2, x, y, w, h, 0); return; } this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath(); }
     box(x, y, w, h, r) { this.beginPath(); this.note(2, x, y, w, h, r); } // roundBox asks for this one
-    replay(path) { this.beginPath(); for (const [n, a] of path.o) this[n](...a); }
+    roundRect(x, y, w, h, r) { r = Array.isArray(r) ? r[0] : r || 0; const alone = !this.ns && !this.hint; if (this.hint) this.spell(); this.note(2, x, y, w, h, Math.min(r, w / 2, h / 2)); if (!alone) this.spell(); }
+    // Do something with a kept path, and leave the path that is being drawn alone
+    add(o, m) {
+      const { a, b, c, d, e, f } = this; if (m) this.transform(m.a === undefined ? 1 : m.a, m.b || 0, m.c || 0, m.d === undefined ? 1 : m.d, m.e || 0, m.f || 0);
+      for (const [n, v] of o) this[n](...v);
+      this.a = a; this.b = b; this.c = c; this.d = d; this.e = e; this.f = f;
+    }
+    lend(path, what, how) {
+      if (!path.o) return; // made from a text or by somebody else: cannot be read
+      const { P, S, C, np, ns, hint, shut, q0, q1, q2, q3, q4, ha, hb, hc, hd, he, hf } = this, L = this.lent || (this.lent = { P: [], S: [], C: [] });
+      this.P = L.P; this.S = L.S; this.C = L.C; this.beginPath(); this.add(path.o); this[what](how);
+      this.P = P; this.S = S; this.C = C; this.np = np; this.ns = ns; this.hint = hint; this.shut = shut; this.q0 = q0; this.q1 = q1; this.q2 = q2; this.q3 = q3; this.q4 = q4; this.ha = ha; this.hb = hb; this.hc = hc; this.hd = hd; this.he = he; this.hf = hf;
+    }
 
     // Paint the noted circle or box. l: half the line in pixels, or -1 to fill it. Tells whether that was possible.
     quick(l) {
@@ -6180,14 +6193,14 @@ void main() {
       boxy(a * x + c * y + e, b * x + d * y + f, a / s1, b / s1, c / s2, d / s2, hw + m, hh + m, hw - k, hh - k, k, l);
       return true;
     }
-    fill(path) {
-      if (path && path.o) this.replay(path);
+    fill(path, how) {
+      if (path && typeof path === 'object') { this.lend(path, 'fill', how); return; }
       if ((!this.ns && !this.hint) || !fillWith(this, this.fillStyle)) return;
       if (this.hint) { if (this.quick(-1)) return; this.spell(); }
-      shapes(this.P, this.S, this.ns, this.np, false);
+      shapes(this.P, this.S, this.ns, this.np, false, path === 'evenodd');
     }
     stroke(path) {
-      if (path && path.o) this.replay(path);
+      if (path) { this.lend(path, 'stroke'); return; }
       if ((!this.ns && !this.hint) || !fillWith(this, this.strokeStyle)) return;
       const k = this.size, h = this.lineWidth * k / 2;
       if (h <= 0) return;
@@ -6234,7 +6247,8 @@ void main() {
     }
     // Only paint inside the path from here on. A straight box is a setting of the graphics card, one box with round corners or one
     // circle is worked out for every pixel (smooth edges), and anything else is a stencil.
-    clip() {
+    clip(path) {
+      if (path && typeof path === 'object') { this.lend(path, 'clip'); return; }
       if (this.hint === 2 && this.q4 <= 0 && Math.abs(this.hb) + Math.abs(this.hc) < 1e-6) {
         const x = this.ha * this.q0 + this.he, y = this.hd * this.q1 + this.hf, X1 = x + this.ha * this.q2, Y1 = y + this.hd * this.q3;
         this.x0 = Math.max(this.x0, Math.round(Math.min(x, X1))); this.y0 = Math.max(this.y0, Math.round(Math.min(y, Y1))); this.x1 = Math.max(this.x0, Math.min(this.x1, Math.round(Math.max(x, X1)))); this.y1 = Math.max(this.y0, Math.min(this.y1, Math.round(Math.max(y, Y1)))); return;
@@ -6296,6 +6310,11 @@ void main() {
     createLinearGradient(...a) { return asker.createLinearGradient(...a); }
     createRadialGradient(...a) { return asker.createRadialGradient(...a); }
     createPattern(...a) { return asker.createPattern(...a); }
+  }
+  // A call of a normal canvas that is missing above does nothing here, instead of stopping the game
+  for (const n of Object.getOwnPropertyNames(CanvasRenderingContext2D.prototype)) {
+    const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, n);
+    if (typeof d.value === 'function' && !(n in Pen.prototype)) { let told = false; Pen.prototype[n] = () => { if (!told) console.warn('The pen cannot do ' + n + ', see Speed in GAME.md'); told = true; }; }
   }
   const FOUR = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
   // A picture of its own that the pen paints, for what is painted anew all the time (fighters, the dark, the sky). Used like a canvas.
@@ -8273,7 +8292,7 @@ function spoil(x0, y0, x1, y1) {
 // ----- Damage to the arena -----
 // Cracks of one section: more and longer ones as it gets worse, and little holes along the edge.
 function crackArt(s, st) {
-  const lines = new Trail(), holes = new Trail(), top = (x) => (s.kind === 'ground' ? groundY(x) : s.kind === 'cloud' ? s.y : topAt(s.b, x)), low = (x) => (s.kind === 'ground' ? groundY(x) + 74 : s.kind === 'cloud' ? s.y + 20 : botAt(s.b, x));
+  const lines = new Path2D(), holes = new Path2D(), top = (x) => (s.kind === 'ground' ? groundY(x) : s.kind === 'cloud' ? s.y : topAt(s.b, x)), low = (x) => (s.kind === 'ground' ? groundY(x) + 74 : s.kind === 'cloud' ? s.y + 20 : botAt(s.b, x));
   for (let i = 0; i < st * 2; i++) {
     const up = s.kind !== 'isle' || i % 2 === 0, n = 3 + st;
     // Cracks start near the last hit, and wander off from there
