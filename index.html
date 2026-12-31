@@ -902,7 +902,6 @@ function rollFrom(list) {
   return list[0];
 }
 const stars = (n) => '★'.repeat(n);
-const gunLength = (w) => w.art.L + w.art.B - 7;
 // How the shots of every weapon look: shape, main colour, second colour, muzzle flash, what a hit leaves behind.
 const LOOKS = {
   lolly: ['swirl', '#ff3f90', '#ffffff', 'pop', 'sugar'], ribbon: ['ribbon', '#a77bff', '#ff5fa2', 'curl', 'thread'], jazz: ['note', '#7a4bc0', '#ffb59e', 'rings', 'note'],
@@ -1833,41 +1832,29 @@ const readTool = (v) => (Number.isInteger(v) && TOOLS[v] ? v : 0);
 // ---------- Accessories: pick one of three after every level ----------
 // Kept until somebody goes back to the menu, one of each at most. All small: they add up over a night of playing. A collection is one
 // number (trin) with a bit for each, so new ones go at the END. rare: 1 to 3. on: where it is worn (see dressUp), x, y, size.
-// The picture is drawn round 0,0 and stays within 17 to the sides and 19 up and down.
+// What each one looks like, and what moves on it, is in TRINKETS.
 const RARE = [null, { name: 'Common', color: '#1f7a58' }, { name: 'Rare', color: '#8a3fd0' }, { name: 'Dazzling', color: '#a86a00' }];
 const EXTRAS = [
-  { id: 'bell', name: 'Jingle collar', rare: 1, tip: 'Run and fly 4% faster', on: ['chest', 0, -5, 0.52], draw() { g.beginPath(); g.arc(0, -13, 13, 0.3, Math.PI - 0.3); tube(5, '#ff5fa2'); dot(0, 5, 8, '#ffd23f'); g.beginPath(); g.moveTo(-7.5, 6); g.lineTo(7.5, 6); g.strokeStyle = '#a86a00'; g.lineWidth = 1.6; g.stroke(); disc(0, 9.4, 1.8, INK); } },
-  { id: 'laces', name: 'Springy laces', rare: 1, tip: 'Jump 10% higher', on: ['foot', 3, -5, 0.4], draw() { bow(0, -2, 13, '#4fcfa8'); } },
-  { id: 'locket', name: 'Sugar locket', rare: 1, tip: 'Start every life with 15 extra health', on: ['chest', 0, 1, 0.42], draw() { g.beginPath(); g.arc(0, -10, 9, 0.5, Math.PI - 0.5, true); tube(2.6, '#ffd23f'); heartPath(0, 3, 12); ink('#ff5f8f', -9, 15); disc(-4, -1, 2.4, '#ffffff'); } },
-  { id: 'purse', name: 'Bomb purse', rare: 1, tip: 'One more cupcake bomb, and one back for every pop', on: ['chest', -8, 3, 0.46], draw() { g.beginPath(); g.arc(0, -3, 9, Math.PI, 0); tube(3.4, '#ff8fc0'); part(-14, -4, 28, 19, '#ff8fc0', 8); part(-14, -4, 28, 8, '#ffd0e4', 4); dot(0, 4, 3, '#ffd23f'); } },
-  { id: 'watch', name: 'Candy wristwatch', rare: 1, tip: 'Gadgets are ready 25% sooner', on: ['hand', 0, -1, 0.4], draw() { part(-5, -18, 10, 36, '#c9a7ff', 4); dot(0, 0, 11, '#ffffff'); g.beginPath(); g.moveTo(0, -6); g.lineTo(0, 0); g.lineTo(5, 3); g.strokeStyle = INK; g.lineWidth = 2.4; g.stroke(); } },
-  { id: 'spurs', name: 'Stomp anklets', rare: 1, tip: 'Slams hit 25% harder', on: ['foot', -1, -7, 0.42], draw() { g.beginPath(); g.ellipse(0, 0, 14, 6, 0, 0, TAU); tube(4.6, '#ffc93d'); for (const x of [-9, 0, 9]) dot(x, 6 - Math.abs(x) * 0.15, 3.6, '#ff8a3d'); } },
-  { id: 'glasses', name: 'Heart glasses', rare: 2, tip: 'Hit 15% harder while a rival is above 80 health', on: ['head', 3, -2, 0.9], draw() { for (const x of [-7.6, 7.6]) { heartPath(x, 0, 6.4); ink('rgba(255,70,140,0.55)', 0, 0); disc(x - 2.6, -2.4, 1.3, '#ffffff'); } g.beginPath(); g.moveTo(-2, -1); g.lineTo(2, -1); g.strokeStyle = ST.ink; g.lineWidth = 2; g.stroke(); } },
-  { id: 'scarf', name: 'Cloud scarf', rare: 2, tip: 'Flying uses 15% less fuel', on: ['chest', 0, -4, 0.62], draw() { g.beginPath(); g.moveTo(7, -2); g.quadraticCurveTo(13, 6, 9, 14); tube(7, '#8fd0ff'); g.beginPath(); g.moveTo(-12, -6); g.quadraticCurveTo(0, 4, 12, -6); tube(8, '#a9d8ff'); for (const x of [-6, 0, 6]) disc(x, -2 - Math.abs(x) * 0.2, 1.3, '#ffffff'); } },
-  { id: 'clover', name: 'Lucky brooch', rare: 2, tip: 'Rivals you pop drop two more hearts', on: ['chest', 7, -4, 0.36], draw() { for (let k = 0; k < 4; k++) { g.save(); g.rotate(k * Math.PI / 2 + Math.PI / 4); heartPath(0, -8, 7.4); ink('#5fcf7a', -15, 0); g.restore(); } dot(0, 0, 3, '#ffd23f'); } },
-  { id: 'fangs', name: 'Candy fangs', rare: 2, tip: 'Every slash that lands heals you by 10', on: ['head', 4, 9, 0.3], draw() { part(-15, -9, 30, 8, '#ff3d6e', 4); for (const x of [-8, 8]) poly([[x - 5, -2], [x + 5, -2], [x, 14]], '#ffffff'); } },
-  { id: 'halo', name: 'Marzipan halo', rare: 2, tip: 'Back a second sooner after a pop', on: ['head', 0, -26, 0.95], draw() { g.beginPath(); g.ellipse(0, 0, 14, 5, 0, 0, TAU); tube(4.4, '#ffe27a'); } },
-  { id: 'gems', name: 'Encore earrings', rare: 3, tip: 'Every pop fills your weapon and heals you by 15', on: ['head', -17, 9, 0.4], draw() { g.beginPath(); g.moveTo(0, -17); g.lineTo(0, -8); tube(2.6, '#ffd23f'); poly([[0, -10], [11, 1], [0, 17], [-11, 1]], '#7fd8ff'); poly([[0, -10], [4, 1], [0, 17], [-4, 1]], '#dff6ff'); } },
-  { id: 'star', name: 'Pocket star', rare: 3, tip: 'A little star circles you and zaps rivals who come close', on: ['over', 0, 0, 0.5], draw() { star(0, 0, 17, '#ffcf3f'); disc(-4, -1, 2, INK); disc(4, -1, 2, INK); g.beginPath(); g.arc(0, 2, 3.4, 0.3, Math.PI - 0.3); g.strokeStyle = INK; g.lineWidth = 1.6; g.stroke(); } },
-  { id: 'badge', name: 'Icing badge', rare: 3, tip: 'Blocks one heavy hit, then rests for 12 seconds', on: ['chest', -6, -5, 0.38], draw() { g.beginPath(); g.moveTo(0, -17); g.quadraticCurveTo(8, -11, 15, -12); g.quadraticCurveTo(16, 8, 0, 17); g.quadraticCurveTo(-16, 8, -15, -12); g.quadraticCurveTo(-8, -11, 0, -17); g.closePath(); ink('#9ad8ff', -17, 17); heartPath(0, 0, 7); g.fillStyle = '#ffffff'; g.fill(); } },
+  { id: 'bell', name: 'Jingle collar', rare: 1, tip: 'Run and fly 4% faster', on: ['chest', 0, -5, 0.52] },
+  { id: 'laces', name: 'Springy laces', rare: 1, tip: 'Jump 10% higher', on: ['foot', 3, -5, 0.4] },
+  { id: 'locket', name: 'Sugar locket', rare: 1, tip: 'Start every life with 15 extra health', on: ['chest', 0, 1, 0.42] },
+  { id: 'purse', name: 'Bomb purse', rare: 1, tip: 'One more cupcake bomb, and one back for every pop', on: ['chest', -8, 3, 0.46] },
+  { id: 'watch', name: 'Candy wristwatch', rare: 1, tip: 'Gadgets are ready 25% sooner', on: ['hand', 0, -1, 0.4] },
+  { id: 'spurs', name: 'Stomp anklets', rare: 1, tip: 'Slams hit 25% harder', on: ['foot', -1, -7, 0.42] },
+  { id: 'glasses', name: 'Heart glasses', rare: 2, tip: 'Hit 15% harder while a rival is above 80 health', on: ['head', 3, -2, 0.9] },
+  { id: 'scarf', name: 'Cloud scarf', rare: 2, tip: 'Flying uses 15% less fuel', on: ['chest', 0, -4, 0.62] },
+  { id: 'clover', name: 'Lucky brooch', rare: 2, tip: 'Rivals you pop drop two more hearts', on: ['chest', 7, -4, 0.36] },
+  { id: 'fangs', name: 'Candy fangs', rare: 2, tip: 'Every slash that lands heals you by 10', on: ['head', 4, 9, 0.3] },
+  { id: 'halo', name: 'Marzipan halo', rare: 2, tip: 'Back a second sooner after a pop', on: ['head', 0, -26, 0.95] },
+  { id: 'gems', name: 'Encore earrings', rare: 3, tip: 'Every pop fills your weapon and heals you by 15', on: ['head', -17, 9, 0.4] },
+  { id: 'star', name: 'Pocket star', rare: 3, tip: 'A little star circles you and zaps rivals who come close', on: ['over', 0, 0, 0.5] },
+  { id: 'badge', name: 'Icing badge', rare: 3, tip: 'Blocks one heavy hit, then rests for 12 seconds', on: ['chest', -6, -5, 0.38] },
 ];
 const XT = {};
 EXTRAS.forEach((e, n) => { XT[e.id] = n; });
 const owns = (f, id) => (f.trin >> XT[id] & 1) === 1;
 const readTrin = (v) => (Number.isInteger(v) && v >= 0 && v < 1 << EXTRAS.length ? v : 0);
 const bagOf = (f) => EXTRAS.filter((_, n) => f.trin >> n & 1);
-const extraPic = (e) => cached('extra' + e.id, -19, -21, 38, 42, 3, e.draw);
-// Everything of a collection that is worn in one place: chest, head, hand, foot, or over (circling round them).
-function dressUp(f, where, fc, a) {
-  if (!f.trin) return;
-  for (const e of bagOf(f)) {
-    if (e.on[0] !== where) continue;
-    g.save(); g.translate(e.on[1] * fc, e.on[2]);
-    if (where === 'over') { const t = calm ? 0.6 : a.t * 1.9; g.translate(Math.cos(t) * 31, -32 + Math.sin(t) * 13); } else if (where === 'chest') g.rotate(clamp(a.sk * 0.04, -0.3, 0.3));
-    g.scale(e.on[3], e.on[3]); extraPic(e); g.restore();
-  }
-}
-
 // ---------- The talent tree ----------
 // Three branches of four. The first of a branch opens the two in the middle, and one of those opens the last one.
 // A tree is saved and sent as one number with a bit for every talent. New branches go at the END.
@@ -3139,7 +3126,7 @@ function goLimp(f, from) {
   for (const j of [1, 0]) { const [x, y] = footPose(f, a, j, fc), k = joint(0, hip, x, y - 5, 10, fc); at.push([k[0], k[1]], [x, y - 5]); }
   // Which way the last hit came from. A blast has already thrown them, so it only adds spin.
   const other = from && from !== f, blast = other && Math.hypot(f.vx, f.vy) > 700, dir = other ? Math.atan2(f.y - from.y, f.x - from.x) : -Math.PI / 2, hit = !other ? 90 : blast ? 70 : clamp(170 + unit(from).w.recoil * 1.1, 170, 430);
-  const r = { f, t: 0, fc, w, len: Math.max(18, gunLength(w)), skin: f.skin, fit: f.fit, color: f.color, p: [], shot: new Set() }, sway = rand(-60, 60);
+  const r = { f, t: 0, fc, w, len: Math.max(18, gunLength(w) * HELD), skin: f.skin, fit: f.fit, color: f.color, p: [], shot: new Set() }, sway = rand(-60, 60);
   at.forEach(([x, y], i) => {
     const k = [1.3, 1.1, 0.8, 1, 1.1, 1, 1.1, 0.5, 0.3, 0.5, 0.3][i], X = f.x + x * c - (y + 27) * s, Y = f.y - 27 + x * s + (y + 27) * c;
     r.p.push(ragPoint(X, Y, f.vx + Math.cos(dir) * hit * k + (i < 7 ? sway : -sway), f.vy + Math.sin(dir) * hit * k * 0.7 - 120 * k));
@@ -3221,7 +3208,7 @@ function drawRag(r) {
     // away instead of fading, because a see-through body shows its own insides.
     const P = r.p, k = clamp((RAG_LIFE - r.t) / 0.25, 0, 1);
     g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.globalAlpha = k;
-    g.save(); g.translate(P[11].x, P[11].y); g.rotate(Math.atan2(P[12].y - P[11].y, P[12].x - P[11].x)); g.scale(1, r.fc); drawGun(r.w); g.restore();
+    g.save(); g.translate(P[11].x, P[11].y); g.rotate(Math.atan2(P[12].y - P[11].y, P[12].x - P[11].x)); g.scale(HELD, HELD * r.fc); drawGun(r.w); g.restore();
     g.globalAlpha = 1; g.translate(P[2].x, P[2].y); g.scale(k, k); g.translate(-P[2].x, -P[2].y);
     quickBody = true; try { drawBodyLimp(r, 0); } finally { quickBody = false; } g.restore();
     return;
@@ -3237,7 +3224,7 @@ function drawRag(r) {
   };
   const arm = (j, color) => { bone(1, 3 + j * 2, 4 + j * 2, 7.5, color); dot(P[4 + j * 2].x, P[4 + j * 2].y, 4, '#ffffff'); };
   g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.globalAlpha = left;
-  g.save(); g.translate(P[11].x, P[11].y); g.rotate(ang(11, 12)); g.scale(1, r.fc); drawGun(r.w); g.restore();
+  g.save(); g.translate(P[11].x, P[11].y); g.rotate(ang(11, 12)); g.scale(HELD, HELD * r.fc); drawGun(r.w); g.restore();
   arm(1, mix(cloth, INK, 0.18)); limbs(1); limbs(0);
   g.save(); g.translate(P[2].x, P[2].y); g.rotate(ang(2, 1) + Math.PI / 2);
   for (const k of fit.a) if (PARTS[k].at === 'back') { g.save(); PARTS[k].draw(look); g.restore(); }
@@ -3461,11 +3448,11 @@ function shoot(f, w, more) {
       grav: w.grav, boom: w.boom, life: w.life * (w.pellets > 1 || w.kind === 'flame' ? map.size : 1), t: 0, r: SHOT_SIZE[w.kind] || 2, how: w.name, gone: false, a, hit: [], hops: 0, roll: Math.random() * 4 });
   }
   f.bloom = Math.min(1, f.bloom + w.bloom); f.hotT = 0.2;
-  f.kick = Math.min(8, 2 + w.recoil * 0.035); f.flashV = Math.random();
+  f.kick = Math.min(8, 2 + w.recoil * 0.035); f.flashV = Math.random(); f.an.shotT = 0; f.an.shots++;
   const v = f.human >= 0 && views[f.human]; // the view gets a little shove too
   if (v && !calm) { const k = Math.min(9, 0.8 + w.recoil * 0.035); v.px -= Math.cos(f.aim) * k; v.py -= Math.sin(f.aim) * k; }
   if (w.kind !== 'flame' && w !== BEAM) {
-    const m = 10 + gunLength(w), mx = cx + Math.cos(f.aim) * m, my = cy + Math.sin(f.aim) * m, look = lookOf(w), heavy = w.recoil > 60;
+    const m = 10 + gunLength(w) * HELD, mx = cx + Math.cos(f.aim) * m, my = cy + Math.sin(f.aim) * m, look = lookOf(w), heavy = w.recoil > 60;
     f.flash = FLASH_TIME;
     if (look[3] !== 'none' && bits.length < 300) {
       // A wisp of smoke after every shot, a proper cloud and a few sparks after a heavy one
@@ -3473,8 +3460,7 @@ function shoot(f, w, more) {
       for (let i = 0; i < n; i++) bits.push({ x: mx, y: my, vx: Math.cos(f.aim) * rand(20, 120) + rand(-20, 20), vy: Math.sin(f.aim) * rand(20, 120) - rand(5, 40), t: 0, life: rand(0.35, 0.8), size: heavy ? rand(14, 26) : 10, color: look[3] === 'smoke' ? '#d9b9cc' : '#ffffff', kind: 'smoke' });
       if (heavy) for (let i = 0; i < 5; i++) { const a = f.aim + rand(-0.5, 0.5), v = rand(180, 420); bits.push({ x: mx, y: my, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: rand(0.12, 0.3), size: 2.4, color: look[2], kind: 'spark' }); }
     }
-    // Spent shells are little sprinkles.
-    if (w.kind === 'shot' && bits.length < 260) bits.push({ x: cx + Math.cos(f.aim) * 12, y: cy - 4, vx: -Math.cos(f.aim) * rand(40, 130) + f.vx * 0.4, vy: rand(-260, -150), t: 0, life: 0.65, size: 6, color: pick(['#ffd36b', '#ff8fc0', '#a5ecd7', '#c9a7ff']), kind: 'shell' });
+    if (w.kind === 'shot' && armOf(w).eject === undefined) spentShell(f, w);
   }
   sfx.shot(w, f.x, f.y);
 }
@@ -4776,6 +4762,8 @@ function newAnim() {
     slide: 0, dive: 0,
     // wind: how far into the wind-up of a slam, 0 to 1. spin: how far round they are in it.
     wind: 0, spin: 0, spinDir: 1,
+    // shotT: seconds since the last shot, shots: how many so far, barrels: how far a minigun has turned. The moving parts of a weapon run on these, see gunUse.
+    shotT: 9, shots: 0, barrels: 0, gun: null, gunId: '',
     // face: turns from -1 to 1 instead of jumping. curl: rolled up before a slam. rush: stretched out on a fizzy bottle. hx, hy: the head
     // lags a little behind the body. hand, off, pose: when the free hand gets something else to do it glides there, see drawFighter.
     face: 1, curl: 0, rush: 0, glide: 0, hx: 0, hy: 0, hvx: 0, hvy: 0, vy: 0, hand: [0, 0], off: [0, 0], pose: '', handAt: 0,
@@ -4848,6 +4836,9 @@ function animate(f, dt) {
   toward('lean', held || f.pole ? 0 : f.fizz > 0 || (f.flat && f.jet) ? clamp(f.vx * 0.0016, -1.3, 1.3) : f.slide ? -Math.sign(f.vx) * 0.62 : a.dive > 0.3 ? clamp(f.vx * 0.0016, -0.75, 0.75) : f.on ? clamp(f.vx * 0.0009, -0.24, 0.24) + Math.sign(f.vx) * (a.sprint * 0.16 - a.skid * 0.42) : clamp(f.vx * (f.jet ? 0.0016 : 0.0009), -0.42, 0.42), 11);
   // Squeezed like a spring in a wind-up
   a.sqv += ((winding ? (a.wind < 0.78 ? 70 : -45) * a.wind : 0) - a.sq * 420 - a.sqv * 20) * dt; a.sq = clamp(a.sq + a.sqv * dt, -0.2, 0.26);
+  // The weapon in hand: how long since its last shot, and how far its barrels have turned.
+  a.shotT += dt; a.barrels += f.spin * dt * 24;
+  { const w = unit(f).w, ej = armOf(w).eject; if (ej > 0 && a.shotT >= ej && a.shotT - dt < ej && w.kind === 'shot') spentShell(f, w); } // worked by hand: the case comes out with the action
   a.skv += ((clamp(-f.vx * 0.02, -6, 6) - a.sk) * 170 - a.skv * 13) * dt; a.sk += a.skv * dt;
   a.fl += ((f.on ? a.run * 0.25 : clamp(f.vy * 0.0012, -0.2, 0.4)) - a.fl) * k(10);
   a.flip = Math.max(0, a.flip - dt / 0.55); a.throwT = Math.max(0, a.throwT - dt);
@@ -6620,104 +6611,1354 @@ function track(p, keys) {
   return [z[1], z[2]];
 }
 
-// What makes every weapon itself, painted on top of its basic shape. x is where the body ends and the barrel begins, e the
-// tip of the barrel, t the top of the body.
-const leafy = (x, y, a, c) => oval(x, y, 4.4, 2, c || '#5fbf6a', a);
-const CHARM = {
-  lolly(x, e, t) { for (const [px, r] of [[0, 6.5], [x - 4, 4]]) { dot(px, t - r + 3, r, '#ffffff'); swirl(px, t - r + 3, r); g.beginPath(); g.arc(px, t - r + 3, r * 0.55, 0, 4.4); g.strokeStyle = '#ff2e7e'; g.lineWidth = 1.8; g.stroke(); } },
-  ribbon(x, e, t) { bow(2, t - 2, 7, '#ff5fa2'); g.beginPath(); g.moveTo(e, -4); g.bezierCurveTo(e + 1, 6, e - 9, 2, e - 7, 12); tube(4, '#b98cff'); },
-  jazz(x, e, t) { g.beginPath(); g.moveTo(e - 3, -8); g.quadraticCurveTo(e + 8, -13, e + 9, -15); g.lineTo(e + 9, 6); g.quadraticCurveTo(e + 8, 4, e - 3, 0); g.closePath(); ink('#ffc93d', -15, 6); for (const k of [0, 5, 10]) dot(k - 3, t - 1.5, 2, '#ffc93d'); },
-  blossom(x, e, t) { for (const px of [-1, x - 2]) { for (let k = 0; k < 5; k++) dot(px + Math.cos(k * 1.257) * 3, t - 1 + Math.sin(k * 1.257) * 3, 2.3, '#ffffff'); dot(px, t - 1, 1.9, '#ffcf3f'); } leafy(6, t - 1, 0.3); },
-  cocoa(x, e, t) { g.fillStyle = 'rgba(50,18,10,0.35)'; for (let k = 0; k < 4; k++) g.fillRect(-4 + k * 5, t + 2, 3.6, 4); g.beginPath(); g.moveTo(-6, t); g.quadraticCurveTo(-2, t + 7, 1, t + 1); g.quadraticCurveTo(5, t + 9, 9, t + 1); g.quadraticCurveTo(12, t + 5, 14, t); g.closePath(); ink('#5b2f22', t, t + 8); },
-  bunny(x, e, t) { for (const [px, a] of [[8, -0.5], [13, -0.2]]) { oval(px, t - 6, 2.6, 8, '#ffffff', a); g.beginPath(); g.ellipse(px, t - 6, 1, 5, a, 0, TAU); g.fillStyle = '#ff9cc6'; g.fill(); } dot(-8, 0, 4, '#ffffff'); disc(18, -5, 1.4, INK); },
-  triple(x, e, t) { for (const k of [0, 1, 2]) { heartPath(k * 6 - 2, t - 2, 3.4); ink('#ff2e6e', t - 6, t + 1); } },
-  duchess(x, e, t) { poly([[-6, t], [-7, t - 7], [-3, t - 3], [0, t - 8], [3, t - 3], [7, t - 7], [6, t]], '#ffc93d'); poly([[e - 8, -4], [e - 4, -8], [e, -4], [e - 4, 0]], '#8fd6ff'); },
-  cotton(x, e, t) { for (const [dx, dy, r] of [[0, 0, 5], [-5, -3, 4], [-4, 3, 4], [3, -4, 3.4]]) dot(e - 4 + dx, -4 + dy, r, dx < -4 ? '#ffd0ea' : '#ffb3dc'); for (const k of [0, 5]) dot(k, t - 1, 3, '#d8ecff'); },
-  petal(x, e) { for (let k = 0; k < 6; k++) { const a = k * TAU / 6; oval(e + Math.cos(a) * 3, -4 + Math.sin(a) * 6, 4, 2.8, k % 2 ? '#ff8fc0' : '#ffb9d7', a); } dot(e - 1, -4, 2.8, '#ffcf3f'); },
-  party(x, e, t) { poly([[x - 2, -7], [e + 5, -13], [e + 5, 5], [x - 2, -1]], '#ffd23f'); g.strokeStyle = '#ff3f90'; g.lineWidth = 2.2; g.beginPath(); for (const k of [0.3, 0.65]) { const px = x + (e + 5 - x) * k; g.moveTo(px, -7 - 6 * k); g.lineTo(px + 1, -1 + 5 * k); } g.stroke(); bow(0, t - 1, 5, '#ff5fa2'); },
-  scoop(x, e) { dot(e - 3, -10, 6, '#ff9fc4'); dot(e - 3, 2, 6, '#a5ecd7'); dot(e + 2, -4, 6, '#fff0d9'); dot(e + 4, -10, 2.2, '#ff3d5e'); },
-  rodeo(x, e, t) { for (let k = 0; k < 5; k++) dot(-15 + Math.cos(k * 1.257) * 2.6, 0 + Math.sin(k * 1.257) * 2.6, 2.4, '#ff3d6e'); dot(-15, 0, 1.8, '#ffb3cd'); g.beginPath(); g.ellipse(8, 7, 7, 4, 0.2, 0, TAU); tube(3, '#d9a066'); poly([[x - 2, t - 5], [x, t], [x + 5, t], [x + 1, t + 3], [x + 2, t + 7], [x - 2, t + 4], [x - 6, t + 7], [x - 5, t + 3], [x - 9, t], [x - 4, t]].map((p) => [p[0] * 0.6 + 4, p[1] * 0.6 - 3]), '#ffc93d'); },
-  swan(x, e) { oval(-15, 0, 8, 5, '#ffffff', -0.3); oval(-18, -3, 6, 3, '#f1e6f6', -0.6); g.beginPath(); g.moveTo(e - 7, -4); g.quadraticCurveTo(e, -17, e + 5, -10); tube(6, '#ffffff'); poly([[e + 5, -12], [e + 12, -8], [e + 5, -7]], '#ff9a3d'); disc(e + 3.6, -11, 1, INK); },
-  bigswan(x, e, t) { for (const [px, py, a] of [[-4, -13, -0.6], [2, -15, -0.4], [8, -15, -0.25]]) oval(px, py, 9, 3.4, '#ffffff', a); poly([[e - 2, -10], [e + 5, -12], [e + 5, 4], [e - 2, 2]], '#ff5fa2'); poly([[5, t - 9], [7, t - 13], [9, t - 10], [11, t - 14], [13, t - 10], [15, t - 13], [16, t - 9]], '#ffc93d'); },
-  cake(x, e, t) { part(-6, t - 2, 27, 4, '#ff8fc0', 2); for (const k of [-3, 4, 11, 18]) { part(k, t - 9, 2.4, 7, k % 2 ? '#a9d8ff' : '#fff27a', 1); dot(k + 1.2, t - 11, 1.8, '#ff9a3d'); } for (let k = 0; k < 6; k++) disc(-3 + k * 4.4, 0, 1, ['#ff3d5e', '#5fb4f5', '#5fcf9a'][k % 3]); },
-  merry(x, e, t) { poly([[-9, t + 1], [3, t - 11], [15, t + 1]], '#ffcf3f'); poly([[-3, t + 1], [3, t - 11], [6, t + 1]], '#ff5fa2'); dot(3, t - 12, 2.2, '#5fb4f5'); for (const k of [-6, 0, 6, 12]) dot(k, t + 2, 1.7, '#ffffff'); },
-  bonbon(x, e) { const cx = 4; poly([[cx - 13, -10], [cx - 7, -5], [cx - 13, 1]], '#c9a7ff'); poly([[cx + 13, -10], [cx + 7, -5], [cx + 13, 1]], '#c9a7ff'); oval(cx, -4.5, 9, 7, '#ff9fcb'); g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx - 4, -10); g.lineTo(cx - 1, 1); g.moveTo(cx + 2, -10.5); g.lineTo(cx + 5, 0.5); g.stroke(); },
-  letter(x, e, t) { part(-7, t, 26, 13, '#fff6ea', 1); g.beginPath(); g.moveTo(-7, t); g.lineTo(6, t + 8); g.lineTo(19, t); g.strokeStyle = ST.ink; g.lineWidth = 1.5; g.stroke(); heartPath(6, t + 7, 3.6); ink('#ff2e5e', t + 3, t + 11); part(21, t + 1, 5, 5, '#a9d8ff', 0); },
-  smores(x, e) { part(e - 9, -10, 9, 9, '#fff6ea', 3); part(e - 11, -12, 13, 3, '#c98a4b', 1); part(e - 11, -1, 13, 3, '#c98a4b', 1); part(-9, 1, 13, 11, '#fff6ea', 4); disc(-3, 6, 1.4, '#c98a4b'); disc(-6, 9, 1, '#c98a4b'); },
-  peach(x, e, t) { oval(-1, -3, 7, 6, '#ff9f7a'); g.beginPath(); g.moveTo(-1, -9); g.quadraticCurveTo(-4, -3, -1, 2); g.strokeStyle = 'rgba(160,50,50,0.5)'; g.lineWidth = 1.4; g.stroke(); leafy(3, t - 3, -0.5); },
-  rosy(x, e, t) { for (const r of [5, 3.4, 1.7]) dot(-3, t - 1, r, ['#ff2e5e', '#ff6f8f', '#ffb3c4'][Math.round((5 - r) / 1.6)] || '#ffb3c4'); leafy(4, t - 1, 0.3); leafy(e - 8, 1, 0.2); leafy(e - 3, -9, -0.3); },
-  cherries(x, e, t) { g.beginPath(); g.moveTo(-1, t - 1); g.quadraticCurveTo(2, t - 9, 7, t - 10); g.moveTo(5, t); g.quadraticCurveTo(5, t - 6, 7, t - 10); g.strokeStyle = '#4faf5a'; g.lineWidth = 1.8; g.stroke(); dot(-1, t, 4, '#e8243f'); dot(5, t + 1, 4, '#ff3d5e'); leafy(10, t - 10, 0.3); },
-  teacup(x, e, t) { poly([[-6, t - 5], [8, t - 5], [5, t + 4], [-3, t + 4]], '#ffffff'); g.beginPath(); g.arc(9, t - 1, 3, -1.4, 1.6); g.strokeStyle = '#ff8fc0'; g.lineWidth = 2; g.stroke(); g.beginPath(); g.ellipse(1, t - 5, 6, 1.6, 0, 0, TAU); g.fillStyle = '#a8643f'; g.fill(); },
-  giggle(x, e) { dot(1, -5, 6.4, '#ffd23f'); disc(-1.2, -6.4, 1, INK); disc(3.2, -6.4, 1, INK); g.beginPath(); g.arc(1, -4.6, 3.2, 0.2, Math.PI - 0.2); g.strokeStyle = INK; g.lineWidth = 1.4; g.stroke(); },
-  stubby(x, e) { g.strokeStyle = '#ff8fc0'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + 2, -9); g.lineTo(x + 2, 1); g.stroke(); for (const k of [0, 1, 2]) disc(-4 + k * 3.4, -2, 1.1, '#e8c39a'); },
-  cupid(x, e) { for (const [y, a] of [[-10, -0.5], [-13, -0.8]]) oval(-6, y, 7, 2.6, '#ffffff', a); part(-7, -5.2, 30, 2.2, '#c98a4b', 1); poly([[22, -8], [30, -4], [22, 0]], '#ff2e6e'); },
-  flare(x, e) { const p = []; for (let k = 0; k < 10; k++) { const a = k * TAU / 10 - 0.3, r = k % 2 ? 2.6 : 6; p.push([0 + Math.cos(a) * r, -5 + Math.sin(a) * r]); } poly(p, '#ffe27a'); part(e - 4, -9, 5, 10, '#ffcf3f', 1); },
-  sprinkler(x, e, t) { for (let k = 0; k < 6; k++) disc(-3 + k * 4, t + 4 + (k % 2) * 3, 1.3, ['#ffcf3f', '#ffffff', '#6fe0c4'][k % 3]); },
-  jitter(x, e, t) { oval(3, t + 1, 9, 6, '#2f3a5a'); g.fillStyle = '#ffd83d'; g.fillRect(-1, t - 4, 3, 10); g.fillRect(5, t - 4, 3, 10); g.strokeStyle = '#2f3a5a'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(10, t - 2); g.lineTo(15, t - 8); g.moveTo(8, t - 4); g.lineTo(10, t - 10); g.stroke(); disc(15, t - 8, 1.6, '#4fc3ff'); disc(10, t - 10, 1.6, '#4fc3ff'); for (const k of [-1, 1]) poly([[e - 2, -4 + k * 2], [e + 8, -4 + k * 5], [e - 1, -4 + k * 4.6]], '#e8f6ff'); },
-  bubble(x, e, t) { g.beginPath(); g.ellipse(e + 3, -4, 4, 8, 0, 0, TAU); g.strokeStyle = ST.ink; g.lineWidth = 4.6; g.stroke(); g.strokeStyle = '#ff8fc0'; g.lineWidth = 2.6; g.stroke(); g.fillStyle = 'rgba(200,240,255,0.55)'; g.fill(); part(-2, t - 8, 12, 9, '#c8f0ff', 3); disc(2, t - 3, 1.5, '#ffffff'); disc(6, t - 5, 1, '#ffffff'); },
-  crescent() { g.save(); g.translate(10, -4); g.rotate(-0.3); croissant(); g.restore(); },
-  hole(x, e) { poly([[x - 2, -12], [e + 4, -16], [e + 4, 8], [x - 2, 4]], '#54262f'); g.beginPath(); g.ellipse(e + 4, -4, 4.6, 12, 0, 0, TAU); ink('#1c060f'); g.beginPath(); g.ellipse(e + 4, -4, 2.4, 7, 0, 0, TAU); g.strokeStyle = '#ff5f7d'; g.lineWidth = 1.6; g.stroke(); for (const k of [-2, 5, 12]) dot(k, -13, 3.4, '#ffffff'); dot(5, -17, 3, '#e01f3c'); },
-  boop(x, e) { g.beginPath(); g.moveTo(x, -4); for (let k = 0; k < 6; k++) g.lineTo(x + 2 + k * 2.2, k % 2 ? 0 : -8); tube(3.4, '#dfe6f5'); mitten(e + 6, -4, 1); },
+// ---------- Real things: weapons, gadgets and accessories ----------
+// Mike asked for these to be hyper realistic: every one is the real object its name promises, in steel, brass, wood, glass, leather
+// or lacquer, lit from above, with its own moving parts. A thing is painted once, large, cut down to its own size and given a fine
+// dark rim so it stays easy to see against anything (`thing`). A part that moves is a picture of its own, put in place every frame.
+const EDGE = '#2a0f26', HAIR = 0.36, RIM = 0.24, BY = -4; // the dark of every hairline. BY: how far the bore of most guns lies above the hand on the grip
+// Six shades from the top of a round bar to its bottom: catch of light, glare, the colour itself, shade, core shadow, light off the floor.
+const STUFF = {
+  steel: ['#aab1c4', '#ffffff', '#c9cfdd', '#7b8195', '#454959', '#8d93a6'], blued: ['#565b70', '#bcc4dc', '#666c84', '#383b4c', '#1c1d27', '#474b5e'],
+  black: ['#4b4652', '#96909f', '#504a58', '#322e39', '#19161e', '#39353f'], rubber: ['#3d3843', '#5c5762', '#3a3540', '#29252e', '#17141b', '#28242d'],
+  brass: ['#d9a53c', '#fff5c4', '#f1c95e', '#b47f22', '#74500f', '#c2933a'], gold: ['#eec044', '#fffbe2', '#ffdc66', '#d09a1c', '#8a600c', '#dcae42'],
+  rose: ['#eda093', '#fff1ec', '#f6b6aa', '#c5766a', '#84433a', '#d68d82'], copper: ['#d98a5c', '#ffe6d2', '#e89a6a', '#a85c34', '#6a3418', '#bd7648'],
+  walnut: ['#a8683a', '#dba56e', '#a5642f', '#7c4a22', '#4f2c12', '#6e4120'], rosewood: ['#a8484a', '#e39a90', '#a04040', '#74282c', '#461418', '#682a2c'],
+  maple: ['#e2b274', '#fae2b4', '#dea968', '#b9843f', '#8a5a24', '#a87636'], choc: ['#8a5a44', '#d2a48c', '#7b4a36', '#5a3122', '#341a10', '#4d2a1c'],
+  bone: ['#f4ecdf', '#ffffff', '#f8f2e8', '#e0d4c4', '#b9a792', '#d2c4b2'], leather: ['#b0744a', '#dba77c', '#a66a40', '#7e4c2a', '#51301a', '#70452a'],
 };
-// Shared by the weapons, the shots and the things lying about.
-function croissant() {
-  g.beginPath(); g.arc(0, 6, 15, Math.PI * 1.06, Math.PI * 1.94); g.quadraticCurveTo(8, 0, 0, -0.5); g.quadraticCurveTo(-8, 0, -14.7, 3.2); g.closePath(); ink('#eaa84f', -10, 5);
-  g.strokeStyle = 'rgba(130,65,20,0.7)'; g.lineWidth = 1.5; g.beginPath(); for (const k of [-0.7, -0.35, 0, 0.35, 0.7]) { g.moveTo(Math.sin(k) * 14.4, 6 - Math.cos(k) * 14.4); g.quadraticCurveTo(Math.sin(k) * 9 + 1.5, 3 - Math.cos(k) * 5, Math.sin(k) * 7, 4 - Math.cos(k) * 5); } g.stroke();
+const ROUND = [0, 0.13, 0.3, 0.6, 0.87, 1], FLAT = [0, 0.05, 0.13, 0.6, 0.94, 1], paints = new Map();
+// A material between a0 and a1: top to bottom, or left to right for something that stands up (across). Any colour is glossy paint.
+function stuff(m, a0, a1, flat, across) {
+  let c = STUFF[m] || paints.get(m);
+  if (!c) { if (m[0] !== '#') return m; paints.set(m, c = [mix(m, '#ffffff', 0.3), mix(m, '#ffffff', 0.8), mix(m, '#ffffff', 0.12), m, mix(m, '#26082e', 0.48), mix(m, '#26082e', 0.24)]); }
+  const q = across ? g.createLinearGradient(a0, 0, a1, 0) : g.createLinearGradient(0, a0, 0, a1), at = flat ? FLAT : ROUND;
+  for (let i = 0; i < 6; i++) q.addColorStop(at[i], c[i]);
+  return q;
 }
-function mitten(x, y, s) {
-  g.save(); g.translate(x, y); g.scale(s, s);
-  part(-7, -6, 5, 12, '#ffffff', 2); g.beginPath(); g.moveTo(-3, -6); g.quadraticCurveTo(12, -11, 13, 0); g.quadraticCurveTo(12, 9, -3, 6); g.closePath(); ink('#ff3d5e', -9, 8); oval(3, -7, 5, 3, '#ff5f7a', -0.4); heartPath(5, 1, 3); g.fillStyle = '#ffffff'; g.fill();
+// Fill a shape with a material and give it a hairline. d: an SVG path. `shape` is round like a bar, F flat like a plate, V stands upright.
+function shape(d, m, a0, a1, edge, flat, across) {
+  const p = new Path2D(d);
+  g.fillStyle = stuff(m, a0, a1, flat, across); g.fill(p);
+  if (Math.abs(a1 - a0) >= 2.4) bevel(p);
+  if (edge !== 0) { g.strokeStyle = EDGE; g.lineWidth = edge || HAIR; g.stroke(p); }
+  return p;
+}
+// What makes a cut edge look cut: a line of light just inside the top of a shape, a line of shade just inside its bottom.
+function bevel(p) {
+  g.save(); g.clip(p); g.lineWidth = 0.5;
+  g.translate(0, 0.44); g.strokeStyle = 'rgba(255,255,255,0.42)'; g.stroke(p);
+  g.translate(0, -0.88); g.strokeStyle = 'rgba(24,0,34,0.3)'; g.stroke(p);
   g.restore();
 }
-// Every weapon is painted once, large, and stamped after that. The minigun has a few pictures, for its turning barrels.
-const GP = { x: 36, y: 36, w: 128, h: 72, k: 3 }, gunPics = new Map();
-function drawGun(w, spin, noMag) {
-  const turn = spin && !calm ? 1 + Math.floor(performance.now() / 26) % 3 : 0, key = w.id + turn + (noMag ? '-' : '');
-  let c = gunPics.get(key);
-  if (!c) {
-    const old = g;
-    c = blank(GP.w * GP.k, GP.h * GP.k); g = c.getContext('2d'); g.scale(GP.k, GP.k); g.translate(GP.x, GP.y);
-    try { paintGun(w, turn, noMag); } finally { g = old; }
-    gunPics.set(key, c);
-  }
-  g.drawImage(c, -GP.x, -GP.y, GP.w, GP.h);
+function boxPath(x, y, w, h, r) {
+  const p = new Path2D(); r = Math.max(0, Math.min(r, w / 2, h / 2));
+  p.moveTo(x + r, y); p.arcTo(x + w, y, x + w, y + h, r); p.arcTo(x + w, y + h, x, y + h, r); p.arcTo(x, y + h, x, y, r); p.arcTo(x, y, x + w, y, r); p.closePath();
+  return p;
 }
-// Weapon seen from the side, grip at 0,0 and barrel pointing right. noMag: the magazine is in a hand right now.
-function paintGun(w, spin, noMag) {
-  const a = noMag ? Object.assign({}, w.art, { m: '' }) : w.art, back = -7, front = back + a.L, y = -4, has = (s) => !!a.x && a.x.includes(s);
-  g.lineJoin = 'round'; g.lineCap = 'round';
-  if (a.bare) { CHARM[w.id](front, front + a.B, y - a.H / 2); return; }
-  if (a.s === 1) poly([[back + 1, -8], [back - 15, -6], [back - 15, 5], [back + 1, 0]], a.a);
-  if (a.s === 2) { part(back - 13, -7, 14, 3, METAL); part(back - 14, -7, 3, 12, METAL); }
-  if (has('tank')) { part(back - 6, 2, 15, 10, a.a, 5); part(back + 11, 2, 9, 7, a.a, 4); }
-  const n = a.n || 1, wob = spin ? (spin - 2) * 1.5 : 0;
-  for (let i = 0; i < n; i++) part(front - 1, y - a.T * n / 2 + i * a.T + wob, a.B + 1, a.T, METAL, 1);
-  if (has('flare')) poly([[front + a.B - 5, y - a.T / 2], [front + a.B + 1, y - a.T / 2 - 3], [front + a.B + 1, y + a.T / 2 + 3], [front + a.B - 5, y + a.T / 2]], a.a);
-  if (has('bipod')) { g.strokeStyle = ST.ink; g.lineWidth = 2; g.beginPath(); g.moveTo(front + 7, 0); g.lineTo(front + 3, 10); g.moveTo(front + 7, 0); g.lineTo(front + 11, 10); g.stroke(); }
-  if (a.m === 's') part(front - 11, -1, 6, 13, a.a);
-  if (a.m === 'b') part(front - 15, -1, 13, 12, a.a);
-  if (a.m === 'r') part(back + 1, -1, 6, 11, a.a);
-  if (a.m === 'c') poly([[front - 12, -1], [front - 6, -1], [front - 2, 11], [front - 8, 13]], a.a);
-  if (a.m === 'd') { g.beginPath(); g.arc(front - 7, 5, 7, 0, TAU); ink(a.a); }
-  if (has('lever')) { g.strokeStyle = METAL; g.lineWidth = 2.2; g.beginPath(); g.ellipse(4, 4, 5, 3.5, 0, 0, TAU); g.stroke(); }
-  if (!has('flare') && !has('bow')) part(front + a.B - 3, y - a.T * n / 2 - 1 + wob, 4, a.T * n + 2, METAL, 1);
-  g.beginPath(); g.arc(4, 1, 3.6, 0, Math.PI); g.strokeStyle = ST.ink; g.lineWidth = 1.6; g.stroke();
-  poly([[-4, -2], [2, -2], [0, 9], [-6, 9]], a.a);
-  part(back, y - a.H / 2, a.L, a.H, a.c, 2.5);
-  // A hard glint along the top, a seam and two little screws
-  g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillRect(back + 3, y - a.H / 2 + 1.5, a.L - 6, 0.9); g.fillRect(front + 1, y - a.T * n / 2 + 0.7, Math.max(0, a.B - 4), 0.7);
-  g.fillStyle = 'rgba(60,15,60,0.35)'; g.fillRect(back + a.L * 0.62, y - a.H / 2 + 1.5, 0.9, a.H - 3);
-  disc(back + 3, y + a.H / 2 - 2.6, 0.8, 'rgba(60,15,60,0.55)'); disc(front - 3, y + a.H / 2 - 2.6, 0.8, 'rgba(60,15,60,0.55)');
-  if (a.m === 'k') { g.beginPath(); g.arc(front - 5, y, 4.6, 0, TAU); ink(a.a); }
-  if (has('pump')) part(front + 3, y + 1, 10, 5, a.a, 2);
-  if (has('scope')) { part(back + 8, y - a.H / 2 - 4, 3, 4, METAL, 0); part(back + 3, y - a.H / 2 - 8, 15, 5, a.a, 2); }
-  if (has('sight')) part(back + 6, y - a.H / 2 - 4, 6, 4, a.a, 1);
-  if (has('bow')) {
-    g.beginPath(); g.moveTo(front - 5, -17); g.quadraticCurveTo(front + 7, -4, front - 5, 9);
-    g.strokeStyle = ST.ink; g.lineWidth = 5; g.stroke(); g.strokeStyle = a.a; g.lineWidth = 2.4; g.stroke();
-    g.beginPath(); g.moveTo(front - 5, -17); g.lineTo(front - 13, -4); g.lineTo(front - 5, 9); g.strokeStyle = METAL; g.lineWidth = 1.2; g.stroke();
+const F = (d, m, y0, y1, edge) => shape(d, m, y0, y1, edge, true), V = (d, m, x0, x1, edge) => shape(d, m, x0, x1, edge, false, true);
+function bar(x, y, w, h, m, r, edge, flat) {
+  const p = boxPath(x, y, w, h, r === undefined ? 0.8 : r);
+  g.fillStyle = stuff(m, y, y + h, flat); g.fill(p);
+  if (h >= 2.4 && w >= 2.4) bevel(p);
+  if (edge !== 0) { g.strokeStyle = EDGE; g.lineWidth = edge || HAIR; g.stroke(p); }
+  return p;
+}
+const plate = (x, y, w, h, m, r, edge) => bar(x, y, w, h, m, r, edge, true);
+const pipe = (x0, x1, y, r, m, edge) => bar(x0, y - r, x1 - x0, r * 2, m, Math.min(r, 0.7), edge); // a barrel, a tube, a pin: along x at the height y
+const post = (x, y0, y1, r, m) => { roundBox(x - r, y0, r * 2, y1 - y0, Math.min(r, 0.7)); g.fillStyle = stuff(m, x - r, x + r, false, true); g.fill(); g.strokeStyle = EDGE; g.lineWidth = HAIR; g.stroke(); };
+const circ = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0Z`;
+// Do something inside a shape only: grain, stripes, chequering, a light.
+function within(p, body) { g.save(); g.clip(p); body(); g.restore(); }
+function wood(d, y0, y1, m) {
+  const p = shape(d, m || 'walnut', y0, y1);
+  within(p, () => { g.strokeStyle = 'rgba(48,18,6,0.3)'; g.lineWidth = 0.38; for (let y = y0 - 4; y < y1 + 4; y += 1.45) { g.beginPath(); for (let x = -70; x <= 110; x += 6) g.lineTo(x, y + Math.sin(x * 0.11 + y * 1.7) * 1.1 + x * 0.025); g.stroke(); } });
+  return p;
+}
+const stripes = (p, x0, x1, y0, y1, color, step, w) => within(p, () => { g.strokeStyle = color; g.lineWidth = w; g.lineCap = 'butt'; g.beginPath(); for (let x = x0 - (y1 - y0); x < x1; x += step) { g.moveTo(x, y1); g.lineTo(x + (y1 - y0), y0); } g.stroke(); });
+const chequer = (p, x0, x1, y0, y1, color) => within(p, () => { g.strokeStyle = color || 'rgba(20,6,24,0.26)'; g.lineWidth = 0.3; g.beginPath(); for (let x = x0 - (y1 - y0); x < x1 + (y1 - y0); x += 1.15) { g.moveTo(x, y1); g.lineTo(x + (y1 - y0), y0); g.moveTo(x, y0); g.lineTo(x + (y1 - y0), y1); } g.stroke(); });
+const line = (x0, y0, x1, y1, color, w) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.strokeStyle = color; g.lineWidth = w; g.stroke(); };
+const ribs = (x0, x1, y0, y1, n, color, w) => { g.strokeStyle = color || 'rgba(16,6,20,0.5)'; g.lineWidth = w || 0.45; g.beginPath(); for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * (n > 1 ? i / (n - 1) : 0); g.moveTo(x, y0); g.lineTo(x, y1); } g.stroke(); };
+const bore = (x, y, r) => { g.fillStyle = '#100610'; g.beginPath(); g.ellipse(x - 0.1, y, r * 0.42, r * 0.74, 0, 0, TAU); g.fill(); };
+const pin = (x, y, r) => { r = r || 0.6; disc(x, y, r, '#1b1220'); disc(x - r * 0.2, y - r * 0.25, r * 0.5, 'rgba(255,255,255,0.45)'); };
+const glint = (x, y, w, h, k) => { g.fillStyle = 'rgba(255,255,255,' + (k || 0.75) + ')'; roundBox(x, y, w, h || 0.5, 0.3); g.fill(); };
+// The light on anything round and shiny: a glare up on the left, shade down on the right.
+function gloss(p, x, y, r, k) {
+  within(p, () => {
+    const q = g.createRadialGradient(x - r * 0.38, y - r * 0.42, r * 0.04, x, y, r * 1.08);
+    q.addColorStop(0, 'rgba(255,255,255,' + (k || 0.85) + ')'); q.addColorStop(0.3, 'rgba(255,255,255,0.1)'); q.addColorStop(0.72, 'rgba(50,0,40,0)'); q.addColorStop(1, 'rgba(50,0,40,0.45)');
+    g.fillStyle = q; g.fillRect(x - r * 1.3, y - r * 1.3, r * 2.6, r * 2.6);
+  });
+}
+function bead(x, y, r, c, k) { const p = new Path2D(circ(x, y, r)); g.fillStyle = c; g.fill(p); gloss(p, x, y, r, k); g.strokeStyle = EDGE; g.lineWidth = HAIR; g.stroke(p); return p; }
+function egg(x, y, rx, ry, c, turn, k) { const p = new Path2D(); p.ellipse(x, y, rx, ry, turn || 0, 0, TAU); g.fillStyle = c; g.fill(p); gloss(p, x, y, Math.max(rx, ry), k); g.strokeStyle = EDGE; g.lineWidth = HAIR; g.stroke(p); return p; }
+// Cut a hole right through what has been painted so far.
+function pierce(d) { const p = new Path2D(d); g.globalCompositeOperation = 'destination-out'; g.fill(p); g.globalCompositeOperation = 'source-over'; g.strokeStyle = EDGE; g.lineWidth = HAIR; g.stroke(p); }
+
+// Paint something once, as large as it needs, cut the picture down to what was painted and put a dark rim round it. The body draws
+// round 0,0 and may reach 60 to the left and up, 130 to the right, 60 down. a, b: handed on to the body.
+const reals = new Map(), RK = 4, RB = { x: 60, y: 60, w: 190, h: 120 }, easels = [];
+// In play a fighter is some 55 pixels tall and a hairline is nothing. So everything is kept twice: fine, for when it is seen large (the
+// menu, the help, a close camera), and with a proper dark outline on a picture half the size, for when a unit is under LOD pixels.
+// HELD: how much larger than life a weapon is in a fighter's hands, as the fighters themselves are stout.
+let PLAY_RIM = 0.8, LOD = 1.75, HELD = 1.2;
+let easelN = 0; // one thing may be painted while another is: each has a canvas of its own
+function thing(key, body, a, b, rim) {
+  let o = reals.get(key);
+  if (!o) {
+    const old = g, easel = easels[easelN] || (easels[easelN] = blank(RB.w * RK, RB.h * RK));
+    easelN++; g = easel.getContext('2d', { willReadFrequently: true }); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, easel.width, easel.height);
+    g.setTransform(RK, 0, 0, RK, RB.x * RK, RB.y * RK); g.lineJoin = 'round'; g.lineCap = 'round';
+    // An easel is used again and again, so nothing a body sets on it, least of all a clip, may stay behind
+    try { g.save(); try { body(a, b); } finally { g.restore(); } o = cutOut(easel, rim); } catch (err) { o = { c: blank(1), x: 0, y: 0, w: 0, h: 0 }; console.error(key, err); } finally { g = old; easelN--; }
+    reals.set(key, o);
   }
-  if (CHARM[w.id]) CHARM[w.id](front, front + a.B, y - a.H / 2);
+  if (o.w) {
+    let v = o;
+    if (o.far) { // how large it is being drawn: the pen keeps its own a and b, a canvas is asked
+      const m = typeof g.a === 'number' ? g : g.getTransform(), lod = LOD * clamp(window.devicePixelRatio || 1, 1, 2);
+      if (m.a * m.a + m.b * m.b < lod * lod) v = o.far;
+    }
+    g.drawImage(v.c, v.x, v.y, v.w, v.h);
+  }
+  return o;
+}
+function cutOut(c, rim) {
+  const W2 = c.width, H2 = c.height, d = c.getContext('2d').getImageData(0, 0, W2, H2).data;
+  let x0 = W2, y0 = H2, x1 = -1, y1 = -1;
+  for (let y = 0; y < H2; y++) for (let x = 0, i = y * W2 * 4 + 3; x < W2; x++, i += 4) if (d[i] > 6) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return { c: blank(1), x: 0, y: 0, w: 0, h: 0 };
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  const make = (r) => {
+    const pad = Math.ceil(r) + 1, out = blank(w + pad * 2, h + pad * 2), p = out.getContext('2d'), n = r > 2 ? 16 : 8;
+    if (r) {
+      for (let i = 0; i < n; i++) p.drawImage(c, x0, y0, w, h, pad + Math.cos(i * TAU / n) * r, pad + Math.sin(i * TAU / n) * r, w, h);
+      p.globalCompositeOperation = 'source-in'; p.fillStyle = EDGE; p.fillRect(0, 0, out.width, out.height);
+      p.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 3; i++) p.drawImage(c, x0, y0, w, h, pad, pad, w, h); // glass stays clear
+      p.globalCompositeOperation = 'source-over';
+    }
+    p.drawImage(c, x0, y0, w, h, pad, pad, w, h);
+    return { c: out, x: (x0 - pad) / RK - RB.x, y: (y0 - pad) / RK - RB.y, w: out.width / RK, h: out.height / RK };
+  };
+  // Made smaller by at least `least`, and by whatever it takes to fit 256 pixels: up to that size the pen keeps pictures together on
+  // its sheets, and a larger one costs it a turn of its own every time it is drawn (see Speed in GAME.md).
+  const fit = (o, least) => {
+    const cut = Math.max(least, Math.max(o.c.width, o.c.height) / 256);
+    if (cut <= 1) return o;
+    const small = blank(Math.ceil(o.c.width / cut), Math.ceil(o.c.height / cut)), q = small.getContext('2d');
+    q.imageSmoothingQuality = 'high'; q.drawImage(o.c, 0, 0, o.c.width / cut, o.c.height / cut);
+    return { c: small, x: o.x, y: o.y, w: small.width * cut / RK, h: small.height * cut / RK };
+  };
+  const o = fit(make(rim === 0 ? 0 : (rim || RIM) * RK), 1);
+  // The same again for small sizes. Shrinking a picture to a quarter in one go makes it sparkle, so this one is kept at half,
+  // unless the screen is a fine one and wants every pixel of it.
+  if (rim !== 0 && PLAY_RIM > 0) o.far = fit(make(PLAY_RIM * RK), (window.devicePixelRatio || 1) > 1.25 ? 1 : 2);
+  return o;
+}
+
+// ----- Small things many of them share -----
+// A lollipop: boiled sugar wound into a spiral, with the hard shine sweets have.
+function lollipop(x, y, r, c, c2) {
+  const p = new Path2D(circ(x, y, r));
+  g.fillStyle = c2; g.fill(p);
+  within(p, () => {
+    g.fillStyle = c;
+    for (let i = 0; i < 5; i++) {
+      g.beginPath(); g.moveTo(x, y);
+      for (let t = 0; t <= 1.01; t += 0.1) { const an = i * TAU / 5 + t * 2.4; g.lineTo(x + Math.cos(an) * t * r * 1.15, y + Math.sin(an) * t * r * 1.15); }
+      for (let t = 1; t >= -0.01; t -= 0.1) { const an = i * TAU / 5 + 0.62 + t * 2.4; g.lineTo(x + Math.cos(an) * t * r * 1.15, y + Math.sin(an) * t * r * 1.15); }
+      g.closePath(); g.fill();
+    }
+  });
+  gloss(p, x, y, r); g.strokeStyle = EDGE; g.lineWidth = HAIR; g.stroke(p);
+}
+// A bow of satin ribbon tied at x y: two loops, a knot and two tails cut to a swallow tail. Satin has long soft lights across it.
+function satinBow(x, y, s, c, tails) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  const dk = mix(c, '#26082e', 0.4), lt = mix(c, '#ffffff', 0.6);
+  for (const k of [-1, 1]) {
+    if (tails !== 0) shape(`M0 0Q${k * 3.4} 4 ${k * 2.8} 9.4L${k * 4.3} 8.2L${k * 5.6} 10Q${k * 6} 3 ${k * 1.6} -0.6Z`, c, -1, 10, 0.4);
+    const p = shape(`M0 0C${k * 3} -6.6 ${k * 10.4} -6.2 ${k * 9.6} -1C${k * 9.8} 3.8 ${k * 3.4} 3.6 0 0Z`, c, -5.6, 3.4, 0.4);
+    within(p, () => {
+      g.lineCap = 'round'; g.strokeStyle = lt; g.lineWidth = 0.9; g.globalAlpha = 0.85; g.beginPath(); g.moveTo(k * 1.8, -1.9); g.quadraticCurveTo(k * 5.8, -5.2, k * 8.8, -2.6); g.stroke();
+      g.strokeStyle = dk; g.lineWidth = 1.2; g.globalAlpha = 0.5; g.beginPath(); g.moveTo(k * 1.6, 0.9); g.quadraticCurveTo(k * 5.4, 2.9, k * 8.6, 0.7); g.stroke();
+    });
+  }
+  bar(-1.7, -2, 3.4, 4, c, 1.3, 0.4);
+  g.restore();
+}
+// A blossom with five petals.
+function blossom(x, y, r, c, mid) {
+  for (let k = 0; k < 5; k++) { const a = k * TAU / 5 - Math.PI / 2; g.beginPath(); g.ellipse(x + Math.cos(a) * r * 0.56, y + Math.sin(a) * r * 0.56, r * 0.52, r * 0.36, a, 0, TAU); g.fillStyle = c; g.fill(); g.strokeStyle = 'rgba(170,40,100,0.55)'; g.lineWidth = 0.22; g.stroke(); }
+  disc(x, y, r * 0.24, mid || '#ffcf3f');
+}
+// A rose cut into metal or leather: a few turns of a spiral.
+function roseMark(x, y, r, color, w) { g.strokeStyle = color; g.lineWidth = w || 0.35; g.beginPath(); for (let t = 0; t < 9.5; t += 0.3) g.lineTo(x + Math.cos(t) * t * r / 9.5, y + Math.sin(t) * t * r / 9.5); g.stroke(); for (const a of [0.4, 2.5, 4.6]) { g.beginPath(); g.arc(x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9, r * 0.5, a + 1.2, a + 3.4); g.stroke(); } }
+// A feather, from its quill at x y to its tip, l long.
+function feather(x, y, l, turn, c, w) {
+  g.save(); g.translate(x, y); g.rotate(turn);
+  const p = shape(`M0 0Q${l * 0.3} ${-(w || 2.2)} ${l * 0.8} ${-(w || 2.2) * 0.7}Q${l} ${-(w || 2.2) * 0.3} ${l} 0Q${l} ${(w || 2.2) * 0.4} ${l * 0.75} ${(w || 2.2) * 0.8}Q${l * 0.3} ${w || 2.2} 0 0Z`, c || '#ffffff', -(w || 2.2), w || 2.2, 0.35);
+  within(p, () => { g.strokeStyle = 'rgba(120,110,150,0.4)'; g.lineWidth = 0.25; g.beginPath(); g.moveTo(0, 0); g.lineTo(l, 0); for (let i = 1; i < 8; i++) { const q = l * i / 8; g.moveTo(q, 0); g.lineTo(q + l * 0.1, -3); g.moveTo(q, 0); g.lineTo(q + l * 0.1, 3); } g.stroke(); });
+  g.restore();
+}
+// A dollop of piped cream.
+function cream(x, y, r) { for (const [k, dy] of [[1, 0], [0.72, -0.55], [0.42, -1.05]]) { const p = new Path2D(); p.ellipse(x, y + dy * r, r * k, r * 0.5 * k + 0.3, 0, 0, TAU); g.fillStyle = stuff('bone', y + dy * r - r * 0.5 * k, y + dy * r + r * 0.5 * k); g.fill(p); g.strokeStyle = 'rgba(120,90,80,0.55)'; g.lineWidth = 0.3; g.stroke(p); } }
+// A fluffy tuft: cotton, a pompom, a tail.
+function fluff(x, y, r, c) { for (let i = 0; i < 9; i++) { const a = i * 2.4, d = i ? r * 0.55 : 0; disc(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.9, r * (0.62 - i * 0.02), i % 3 === 2 ? mix(c || '#ffffff', '#c9b6d6', 0.35) : c || '#ffffff'); } stamp(x - r * 0.3, y - r * 0.35, r * 0.9, r * 0.8, '#ffffff', 0.9); g.beginPath(); g.arc(x, y, r * 1.08, 0, TAU); g.strokeStyle = 'rgba(42,15,38,0.0)'; g.stroke(); }
+// A shotgun shell or a cartridge lying along x.
+function shell(x, y, l, r, c) { pipe(x, x + l, y, r, c || '#ff6fa6', 0.4); pipe(x, x + l * 0.32, y, r * 1.05, 'brass', 0.4); }
+// Sights, lamps and glass.
+function lens(x, y, rx, ry, c) { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.fillStyle = c || '#40207a'; g.fill(); g.beginPath(); g.ellipse(x - rx * 0.15, y - ry * 0.34, rx * 0.6, ry * 0.4, 0, 0, TAU); g.fillStyle = 'rgba(170,225,255,0.9)'; g.fill(); }
+// A telescopic sight from x0 to x1 at the height y: tube, eyepiece, a big bell at the front, two turrets, rings down to the gun.
+function scope(x0, x1, y, m, rings, r) {
+  r = r || 1.5; const mid = x0 + (x1 - x0) * 0.46;
+  for (const x of [x0 + (x1 - x0) * 0.28, x0 + (x1 - x0) * 0.64]) bar(x - 0.9, y - r - 0.3, 1.8, r * 2 + 2.8, rings || 'black', 0.5);
+  pipe(x0 + 3, x1 - 5, y, r, m);
+  shape(`M${x0} ${y - r - 0.5}L${x0 + 4} ${y - r - 0.5}L${x0 + 5.4} ${y - r}L${x0 + 5.4} ${y + r}L${x0 + 4} ${y + r + 0.5}L${x0} ${y + r + 0.5}Z`, m, y - r - 0.5, y + r + 0.5);
+  shape(`M${x1} ${y - r - 1.1}L${x1 - 5.4} ${y - r - 1.1}L${x1 - 8} ${y - r}L${x1 - 8} ${y + r}L${x1 - 5.4} ${y + r + 1.1}L${x1} ${y + r + 1.1}Z`, m, y - r - 1.1, y + r + 1.1);
+  bar(mid - 1.2, y - r - 1.8, 2.4, 2, m, 0.5); ribs(mid - 0.8, mid + 0.8, y - r - 1.6, y - r - 0.2, 4); shape(circ(mid + 0.4, y + 0.1, 1.05), m, y - 1, y + 1.1, 0.4);
+  lens(x1 - 0.1, y, 0.7, r + 0.8); lens(x0 + 0.1, y, 0.5, r + 0.2, '#22123c'); glint(x0 + 6.4, y - r + 0.35, x1 - x0 - 15, 0.4, 0.55);
+}
+// The teeth of a rail for sights.
+function rail(x0, x1, y) { bar(x0, y - 0.9, x1 - x0, 1, 'black', 0.2, 0.4); g.fillStyle = '#19161e'; for (let x = x0 + 0.5; x < x1 - 0.6; x += 1.5) g.fillRect(x, y - 1.3, 0.8, 0.5); }
+// The handle of a gun, chequered, raked back by `lean`.
+function grip(m, lean, long, ch) {
+  lean = lean === undefined ? 2.2 : lean; long = long || 10.2;
+  const p = V(`M-4.6 -1.6L2.6 -1.6L${2.9 - lean * 0.8} ${long - 1.2}Q${2.8 - lean * 0.85} ${long} ${1.2 - lean} ${long}L${-4.4 - lean} ${long}Q${-6 - lean} ${long} ${-5.8 - lean} ${long - 1.5}Z`, m, -6.4 - lean, 3);
+  if (ch !== 0) chequer(p, -9, 4, 0.6, long - 1);
+  return p;
+}
+// A trigger in its guard.
+function guard(x, y, w, m) {
+  g.beginPath(); g.moveTo(x - w * 0.42, y); g.quadraticCurveTo(x - w * 0.5, y + 5, x + w * 0.1, y + 5); g.quadraticCurveTo(x + w * 0.62, y + 5, x + w * 0.58, y);
+  g.strokeStyle = EDGE; g.lineWidth = 1.7; g.stroke(); g.strokeStyle = (STUFF[m || 'black'] || STUFF.black)[2]; g.lineWidth = 0.75; g.stroke();
+  g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x - 0.7, y + 2, x + 0.9, y + 3.3); g.strokeStyle = EDGE; g.lineWidth = 1.2; g.stroke(); g.strokeStyle = '#8d93a6'; g.lineWidth = 0.4; g.stroke();
+}
+// A magazine hanging from x y, the middle of its top: w wide, h long, swept forwards by `bend`.
+function magazine(x, y, w, h, bend, m) {
+  const l = x - w / 2, r = x + w / 2, p = V(`M${l} ${y}L${r} ${y}Q${r + bend * 0.25} ${y + h * 0.55} ${r + bend} ${y + h}L${l + bend} ${y + h + 0.5}Q${l + bend * 0.25} ${y + h * 0.55} ${l} ${y}Z`, m, l, r + bend);
+  within(p, () => { g.strokeStyle = 'rgba(16,6,20,0.32)'; g.lineWidth = 0.4; for (const k of [0.34, 0.68]) { g.beginPath(); g.moveTo(l + w * k, y); g.quadraticCurveTo(l + w * k + bend * 0.25, y + h * 0.55, l + w * k + bend, y + h); g.stroke(); } });
+  line(l + bend - 0.2, y + h + 0.1, r + bend + 0.2, y + h - 0.4, EDGE, 1.3); line(l + bend, y + h, r + bend, y + h - 0.5, '#6b7088', 0.5);
+}
+// A wire stock with a rubber pad, pulled out.
+function wireStock(x) { pipe(x - 14.4, x, -7.3, 0.7, 'steel'); pipe(x - 14.4, x, -2.3, 0.7, 'steel'); bar(x - 16.6, -9, 2.8, 8.6, 'rubber', 1.2); }
+// A muzzle with slots cut in it.
+function hider(x0, x1, y, r, m) { bar(x0, y - r, x1 - x0, r * 2, m || 'blued', 0.6); ribs(x0 + 0.9, x1 - 0.9, y - r * 0.55, y + r * 0.55, Math.max(2, Math.round((x1 - x0) / 1.1)), '#100610', 0.42); bore(x1, y, r * 0.8); }
+
+// ----- Weapons -----
+// Every weapon is built like the real firearm it is, and wears its name the way a real one could: in its finish, its wood, an
+// engraving, a charm tied to it. e: where the muzzle is. b: how far it reaches behind the hand. y: the height of its bore, when it is
+// not BY. eject: when the spent case comes out, in seconds after the shot (-1: not until it is loaded). far: where the free hand holds it. near: the hand on the grip. load: how it is loaded (see LOADS), mag: where the magazine
+// sits, grab: where the hand takes hold of that, port: where shells go in. body: painted once. clip: its magazine. Other painters are
+// its moving parts; `under` and `over` put them in place behind and in front of the body, from how the weapon is being used (s).
+const snap = (t, d) => (t < d ? Math.sin(Math.PI * Math.sqrt(t / d)) : 0);            // thrown back at once, home again more slowly
+const span = (v, a, b) => clamp((v - a) / (b - a), 0, 1);
+const there = (v, a, b, c, d) => ease(span(v, a, b)) * (1 - ease(span(v, c, d)));     // 0, up to 1 between a and b, back to 0 between c and d
+// The breech of a rifle that loads itself: what shows through the port in its side.
+const breech = (a) => { bar(2.6, -7.7, 6.3, 2, 'steel', 0.3, 0.3); ribs(4, 7.4, -7.5, -5.9, 4, 'rgba(20,10,30,0.4)', 0.3); };
+const ARMOURY = {
+  // Lollipop SMG: a pressed-steel submachine gun in sweet-shop pink. Its cocking handle is a real lollipop, which jumps back with every shot.
+  lolly: { e: 24, b: 24, far: [15.6, -1.4], load: 'mag', mag: [10.9, -0.6],
+    body(a) {
+      wireStock(-6.6);
+      pipe(18, 24, BY - 0.8, 1.15, 'blued'); bar(20.9, BY - 2.5, 1.7, 3.4, 'blued', 0.5); bore(24, BY - 0.8, 1.15);
+      pipe(8, 20.6, -9.7, 1.05, 'blued'); line(11.4, -9.7, 19, -9.7, '#100610', 0.6);
+      stripes(F('M11 -8.3L19.6 -7.7Q20.6 -7.5 20.6 -6.3L20.6 -2.5Q20.6 -1.3 19.6 -1.1L11 -0.7Z', a.a, -8.3, -0.7), 9, 22, -8.5, -0.5, a.c, 2.5, 0.85);
+      g.beginPath(); g.arc(19.7, -11.9, 1.3, 0, TAU); g.strokeStyle = EDGE; g.lineWidth = 1.4; g.stroke(); g.strokeStyle = '#666c84'; g.lineWidth = 0.6; g.stroke();
+      F('M-7 -8.4Q-7 -9.7 -5.7 -9.7L11.4 -9.7L11.4 -3.5L-7 -3.5Z', a.c, -9.7, -3.5); glint(-5.4, -9.1, 15.4, 0.45);
+      bar(-5.6, -11.5, 3.2, 1.9, 'blued', 0.6);
+      F('M-6.4 -3.5L13.6 -3.5L13.8 1.5L8.2 1.5L8 -0.4L-5.4 -0.4Q-6.4 -0.4 -6.4 -1.4Z', 'black', -3.5, 1.5); pin(-4.2, -2); pin(7, -2); disc(1.2, -2, 0.7, '#ff3d6e');
+      grip('black', 2.4, 10.2); guard(4.5, -0.4, 6.4);
+    },
+    clip() { magazine(10.9, -0.2, 4.1, 12.4, 1.4, 'steel'); },
+    pop(a) { post(14.05, -15.6, -9.2, 0.55, 'bone'); lollipop(14.05, -18.8, 4.5, a.c, '#ffffff'); },
+    over(s) { put('pop', -4.6 * snap(s.t, 0.07), 0); },
+  },
+  // Ribbon PDW: one rounded shell with two holes for the hands, and fifty rounds you can see through the magazine lying on top.
+  ribbon: { e: 22, b: 19, far: [9.2, 4], load: 'mag', mag: [1, -11], grab: [0, -3.6],
+    body(a) {
+      pipe(14, 20, BY - 1, 1.2, 'blued'); hider(19, 22, BY - 1, 1.6);
+      shape('M-17 -7.6Q-17 -9.4 -15 -9.4L9 -9.4Q13.6 -9.2 14.6 -6.4L14.6 -1.6Q14.4 0.6 12.6 1.4L12.6 6.6Q12.6 8.8 10.4 8.8L7.4 8.8Q5.6 8.8 5.6 6.8L5.4 2L2.4 1.5L1.2 9Q1 10.6 -0.6 10.6L-4.8 10.6Q-6.6 10.6 -6.2 8.8L-5.2 3.4L-9 4.4L-9.6 6.2L-17 6.2Z', a.c, -9.4, 10.6);
+      pierce('M7.6 2.9Q7.5 2.1 8.4 2.1L10 2.1Q10.8 2.1 10.8 3L10.8 5.9Q10.8 6.8 9.9 6.8L8.6 6.8Q7.8 6.8 7.8 6Z');
+      line(-16, -3.4, 13.4, -3.4, 'rgba(50,14,70,0.3)', 0.4); line(3.3, 1.7, 3.9, 4.2, EDGE, 1.1); glint(-14, -8.8, 22, 0.45, 0.6);
+      bar(-18.6, -9, 2.2, 15.4, 'rubber', 0.9);
+      shape('M14.4 -8.6L14.4 -13.6Q14.2 -15.4 12.2 -15.4L6.6 -15.4L6.6 -13.2L11.4 -13.2L11.8 -8.8Z', 'black', -15.4, -8.6); lens(8.6, -14.3, 0.6, 0.9, '#ff5fa2');
+      g.beginPath(); g.arc(-15.4, -9.6, 1.1, 0, TAU); g.strokeStyle = EDGE; g.lineWidth = 1.1; g.stroke(); g.strokeStyle = '#aab1c4'; g.lineWidth = 0.45; g.stroke();
+    },
+    clip(a) { bar(-10, -12.8, 20.6, 3.4, 'rgba(255,224,240,0.62)', 1.5); for (let x = -8.8; x < 9.4; x += 1.45) bar(x, -12, 1, 1.8, 'brass', 0.5, 0.25); glint(-8.6, -12.5, 17, 0.35, 0.8); },
+    bow(a) { satinBow(-15.4, -10.4, 0.5, a.a); },
+    over(s) { put('bow', 0, 0, s.sw * 0.5 + Math.sin(s.now * 3.1) * 0.06 - snap(s.t, 0.08) * 0.15, -15.4, -10.4); },
+  },
+  // Jazz Drum Gun: a drum gun in lacquered brass, with the three valves of a trumpet on top and a trumpet's bell for a muzzle.
+  jazz: { e: 30, b: 26, y: -5.2, far: [18.7, 3], load: 'mag', mag: [9.6, -1], grab: [0, 9],
+    body() {
+      wood('M-7 -7L-10.6 -6.6Q-17 -5.4 -23 -7.8Q-24.4 -8 -24.4 -6.6L-24.8 3.6Q-24.8 4.8 -23.6 4.6Q-16 3.4 -11.6 0.4L-7 -1Z', -8, 4.8); bar(-25.6, -8.2, 1.5, 13.2, 'blued', 0.6);
+      pipe(14, 26, -5.2, 1.5, 'blued'); ribs(15.4, 22.8, -6.9, -3.5, 9, 'rgba(8,2,12,0.6)', 0.5);
+      shape('M24.4 -6.5L26.2 -6.7Q28.8 -7.4 30 -10.4L30 0Q28.8 -3 26.2 -3.7L24.4 -3.9Z', 'brass', -10.4, 0);
+      g.beginPath(); g.ellipse(30, -5.2, 0.9, 5.1, 0, 0, TAU); g.fillStyle = '#5a3a0c'; g.fill(); g.strokeStyle = EDGE; g.lineWidth = 0.5; g.stroke();
+      F('M-7 -8.6L14.4 -8.6L14.4 -2L8 -2L8 -0.6L-7 -0.6Z', 'brass', -8.6, -0.6); glint(-5.6, -8.1, 18.6, 0.45);
+      line(-5.6, -4.8, 13.4, -4.8, 'rgba(96,56,0,0.5)', 0.3); roseMark(-2, -3, 1.3, 'rgba(96,56,0,0.6)', 0.25);
+      for (const x of [1.2, 4.8, 8.4]) bar(x - 1.2, -10.5, 2.4, 2.2, 'brass', 0.4);
+      bar(-5.6, -11.6, 2.2, 3.2, 'blued', 0.5);
+      chequer(V('M-4.6 -1.2L2.6 -1.2L0.9 9Q0.7 10.4 -0.8 10.4L-6.4 10.4Q-8 10.4 -7.8 8.8Z', 'walnut', -8.4, 3), -9, 4, 1, 9.6); guard(4.5, -0.6, 6.4, 'blued');
+      bar(15.6, -3, 6.8, 1.4, 'blued', 0.5);
+      V('M17 -1.8L20.6 -1.8L20.3 6.4Q20.1 8 18.8 8Q17.5 8 17.3 6.4Z', 'walnut', 17, 20.6); for (const y of [0.4, 2.4, 4.4]) line(17.3, y, 20.4, y, 'rgba(48,18,6,0.4)', 0.35);
+    },
+    clip() {
+      bar(7.2, -2.6, 4.8, 3, 'blued', 0.4);
+      shape(circ(9.6, 4.6, 6.6), 'blued', -2, 11.2); shape(circ(9.6, 4.6, 5), 'black', -0.4, 9.6, 0.4);
+      g.strokeStyle = 'rgba(255,255,255,0.2)'; g.lineWidth = 0.5; g.beginPath(); for (let k = 0; k < 8; k++) { const an = k * TAU / 8; g.moveTo(9.6 + Math.cos(an) * 1.8, 4.6 + Math.sin(an) * 1.8); g.lineTo(9.6 + Math.cos(an) * 4.7, 4.6 + Math.sin(an) * 4.7); } g.stroke();
+      shape(circ(9.6, 4.6, 1.5), 'brass', 3.1, 6.1, 0.4); bar(8.1, 4.2, 3, 0.8, 'brass', 0.3, 0.3);
+    },
+    valve() { post(0, -12.6, -10.2, 0.5, 'steel'); bar(-1.4, -13.7, 2.8, 1.4, 'bone', 0.6); },
+    over(s) { for (let i = 0; i < 3; i++) put('valve', 1.2 + i * 3.6, 1.7 * snap(s.t, 0.1) * ((s.n + i) % 3 ? 0.25 : 1)); },
+  },
+  // Blossom Rifle: a service carbine in cherry-blossom pink with white furniture, and a sprig of real blossom tucked under the handguard.
+  blossom: { e: 33, b: 25, far: [19.6, -0.8], load: 'mag', mag: [10.2, -0.4],
+    body(a) {
+      const wh = '#fff1f4';
+      pipe(-19, -7, -5.7, 1.3, 'black');
+      F('M-11.6 -8.4L-22.6 -8.4Q-24 -8.4 -24 -7L-24 3.2Q-24 4.3 -23 4.3L-20.6 4.3L-14 -2.6L-11.6 -3.4Z', wh, -8.4, 4.3); bar(-24.8, -8, 1.3, 11.8, 'rubber', 0.6); pierce('M-20.6 -1.4L-17.4 -1.4L-19.6 1.4L-21.4 1.4Z');
+      pipe(25, 31, BY - 0.5, 1.15, 'blued'); hider(30, 33, BY - 0.5, 1.6);
+      bar(25, -7.5, 3.6, 4.6, 'black', 0.5); F('M25.6 -7.4L26.9 -11.6L28.1 -11.6L28.5 -7.4Z', 'black', -11.6, -7.4);
+      const hg = shape('M13 -7.7L25.2 -7.3L25.2 -1.6L13 -1.2Z', wh, -7.7, -1.2); within(hg, () => { ribs(14.4, 24.2, -7.4, -1.6, 9, 'rgba(120,40,90,0.28)', 0.4); for (const x of [15.6, 18.8, 22]) { g.fillStyle = 'rgba(60,10,50,0.55)'; roundBox(x, -5.4, 2, 0.9, 0.45); g.fill(); } });
+      bar(12.3, -8.1, 1.7, 7.4, 'black', 0.6);
+      plate(7.1, -1.2, 6, 2.8, a.c, 0.5);
+      F('M-7 -9L12.6 -9L13 -4.7L13 -0.8L-7 -0.8Z', a.c, -9, -0.8); line(-7, -4.8, 13, -4.8, 'rgba(120,20,70,0.45)', 0.35); glint(-5.6, -8.5, 17, 0.4);
+      bar(2.4, -7.9, 6.7, 2.4, '#1a0d1c', 0.4, 0.4); shape('M-0.4 -7.7L1.7 -6.7L-0.4 -5.7Z', a.c, -7.7, -5.7, 0.4); disc(-2.6, -6.6, 0.9, mix(a.c, '#26082e', 0.3)); pin(-4.6, -2.6); pin(9.6, -3); disc(0.6, -3, 0.7, a.a);
+      rail(-6.4, 12.4, -9); bar(-8, -8.7, 2.4, 1.3, 'black', 0.4);
+      bar(0.2, -11.4, 5.6, 1.6, 'black', 0.4); F('M0.6 -15.8L5.4 -15.8L5.4 -11.2L0.6 -11.2Z', 'black', -15.8, -11.2); g.fillStyle = 'rgba(255,150,190,0.6)'; g.fillRect(1.4, -15, 3.2, 3.2); glint(1.7, -14.7, 1.2, 0.5, 0.9);
+      blossom(-17.4, -5.2, 1.5, '#ffd3e2'); blossom(18, -4.4, 1.3, '#ffc2d8'); blossom(22.4, -5.6, 0.9, '#ffc2d8');
+      grip(wh, 2.6, 10.3); guard(4.4, -0.8, 6.4);
+    },
+    clip() { magazine(10.2, 0.2, 4.6, 11.2, 2.3, 'steel'); },
+    bolt: breech,
+    sprig() {
+      g.lineCap = 'round'; g.strokeStyle = EDGE; g.lineWidth = 1.2; g.beginPath(); g.moveTo(22.4, -1.4); g.quadraticCurveTo(19, 2.6, 13.6, 4.2); g.moveTo(18, 2.6); g.lineTo(16.4, 0.4); g.stroke();
+      g.strokeStyle = '#7a4a34'; g.lineWidth = 0.6; g.stroke();
+      blossom(13.4, 4.4, 2.1, '#ffffff', '#ff8fb8'); blossom(17.4, 3.6, 1.7, '#ffe3ee', '#ff8fb8'); blossom(16.2, 0.2, 1.4, '#ffffff', '#ff8fb8'); disc(20.4, 1.4, 0.8, '#ff9cc0');
+    },
+    under(s) { put('sprig', 0, 0, s.sw * 0.3 + Math.sin(s.now * 2.6) * 0.04 + snap(s.t, 0.09) * 0.14, 22.4, -1.4); },
+    over(s) { behind(2.4, -7.9, 6.7, 2.4, 'bolt', -5.4 * snap(s.t, 0.08)); },
+  },
+  // Cocoa Rifle: the rifle with the curved magazine, its stock and handguard cast in bar chocolate, with the gold foil still on the wrist.
+  cocoa: { e: 34, b: 25, y: -4.6, far: [19, -1.6], load: 'mag', mag: [10.4, -1],
+    body() {
+      const bar2 = (d, y0, y1, xs) => { const p = shape(d, 'choc', y0, y1); within(p, () => { g.strokeStyle = 'rgba(40,16,6,0.55)'; g.lineWidth = 0.5; g.beginPath(); for (const x of xs) { g.moveTo(x, y0); g.lineTo(x - 0.8, y1); } g.stroke(); g.strokeStyle = 'rgba(255,220,200,0.22)'; g.lineWidth = 0.35; g.beginPath(); for (const x of xs) { g.moveTo(x + 0.6, y0); g.lineTo(x - 0.2, y1); } g.stroke(); }); };
+      bar2('M-7 -7.4L-22 -5.4Q-23.6 -5.2 -23.8 -3.6L-24.4 3.6Q-24.4 4.8 -23.2 4.6L-12 0L-7 -1.4Z', -7.4, 4.8, [-20, -16, -12]); pierce('M-24.8 1.2A1.7 1.7 0 0 1 -22.6 3A1.7 1.7 0 0 1 -21 5.2L-25.4 5.6Z');
+      F('M-12.8 -6.9L-7 -7.7L-7 -1.2L-11.9 0.4L-10.9 -1.9L-12.4 -3.3L-11.1 -5Z', 'gold', -7.7, 0.4, 0.4); line(-11, -5, -7, -4.2, 'rgba(120,80,0,0.5)', 0.3); line(-10.9, -1.9, -7, -3, 'rgba(120,80,0,0.5)', 0.3);
+      pipe(13, 33, -4.6, 1.2, 'blued'); pipe(24.8, 33.4, -2.5, 0.35, 'steel', 0.3); pipe(23.6, 28.4, -8, 1, 'blued');
+      F('M29.4 -5.2L30.2 -10.9L31.5 -10.9L32.3 -5.2Z', 'blued', -10.9, -5.2); shape('M32.4 -6L34 -6.4L34.6 -3.4L32.4 -3Z', 'blued', -6.4, -3); bore(34.3, -4.8, 1.1);
+      bar2('M13.4 -5.2L25 -5.2L25 -1.4Q19 -0.5 13.4 -1Z', -5.2, -0.5, [16.6, 20, 23.4]); bar2('M14.4 -9.2L23.8 -9.2L23.8 -6.9L14.4 -6.9Z', -9.2, -6.9, [17.6, 20.8]);
+      F('M-7 -8.2Q3 -10.4 13.4 -8.6L13.4 -1L-7 -1Z', 'blued', -9.6, -1); line(-7, -7.6, 13.4, -7.9, 'rgba(8,2,12,0.5)', 0.35); line(-1.6, -6.2, 8.6, -6.2, '#100610', 0.7);
+      F('M-2 -4L8 -4.9L8.4 -4L-1.6 -3Z', 'steel', -4.9, -3, 0.4); for (const [x, y] of [[-5, -2.4], [11.6, -2.4], [11.6, -6.6], [1, -1.9]]) pin(x, y, 0.5);
+      bar(11, -10.9, 5, 1.2, 'blued', 0.4);
+      grip('choc', 2.4, 10.2, 0); guard(4.4, -1, 6.6, 'blued');
+    },
+    clip() { magazine(10.4, -0.8, 5, 12.4, 5.2, 'blued'); },
+    bolt() { bar(4.4, -6.9, 3.4, 1.4, 'steel', 0.5); post(7.2, -7.6, -5.2, 0.5, 'steel'); },
+    over(s) { put('bolt', -5.6 * snap(s.t, 0.1), 0); },
+  },
+  // Bunny Bullpup: a bullpup in cream plastic. Two soft ears stand on its carry handle and flop back with every shot, and a cotton tail sits on the butt.
+  bunny: { e: 30, b: 22, far: [16.3, 3.2], load: 'mag', mag: [-11.4, 2.8], grab: [0, 6.4],
+    body(a) {
+      pipe(12, 28, BY - 0.4, 1.2, 'blued'); bar(14, BY - 2.2, 2.4, 3.6, 'blued', 0.5); hider(27, 30, BY - 0.4, 1.6);
+      V('M15 -2.6L17.6 -2.6L17.4 6.2Q17.2 7.6 16.3 7.6Q15.4 7.6 15.2 6.2Z', a.c, 15, 17.6);
+      shape('M-20 -7.4Q-20 -8.6 -18.8 -8.6L9 -8.6L12 -7.4L12 -1.4L7.4 -1.4L6.6 8.4Q6.4 10 4.8 10L-4.6 10.2Q-6.2 10.2 -6 8.6L-5 0.6L-8 0.6L-8.4 3L-14.4 3L-14.6 5.6L-20 5.6Z', a.c, -8.6, 10.2);
+      pierce('M-1.2 0.6L5 0.6L4.6 7.4L-2.2 7.4Z'); line(1.6, 0.6, 2.4, 3.6, EDGE, 1.1);
+      line(-19, -3, 11.4, -3, 'rgba(120,70,60,0.3)', 0.4); glint(-18, -8, 26, 0.45, 0.7); bar(-21.4, -8.2, 1.8, 13.4, 'rubber', 0.8); disc(-9.6, -5.6, 0.9, a.a); pin(8.6, -5);
+      shape('M-6 -8.6L-4.6 -12.8Q-4.2 -14 -3 -14L8 -14Q9.6 -14 9.2 -12.6L8.4 -8.6L6.6 -8.6L6.6 -11L-3 -11L-3.4 -8.6Z', a.c, -14, -8.6); pipe(-4.2, 8.8, -12.5, 1.3, 'black'); lens(8.7, -12.5, 0.5, 1.2, '#ff5fa2'); lens(-4.1, -12.5, 0.4, 1.1, '#22123c');
+    },
+    clip() { const p = V('M-13.7 2.8L-9.1 2.8L-8.5 12Q-8.5 12.8 -9.3 12.8L-13.5 12.8Q-14.3 12.8 -14.3 12Z', 'rgba(255,190,214,0.66)', -14.3, -8.5); within(p, () => { for (let y = 3.6; y < 12; y += 1.5) bar(-13.2, y, 3.8, 1, 'brass', 0.5, 0.2); }); glint(-13.4, 3.4, 0.5, 8.4, 0.7); },
+    ear(a) { const p = V('M-1.5 0Q-3.4 -6 -1.5 -11.6Q0 -13.8 1.5 -11.6Q3.4 -6 1.5 0Z', '#fff7f0', -3, 3); within(p, () => { g.fillStyle = a.a; g.beginPath(); g.ellipse(0, -6, 1.1, 4.4, 0, 0, TAU); g.fill(); }); },
+    tail() { fluff(-21.6, -1.6, 3.2); },
+    over(s) { const k = snap(s.t, 0.2); put('ear', 0.2, -13.6, -0.42 - k * 0.8 + s.sw * 0.3, 0, 0); put('ear', 3.6, -13.6, -0.12 - k * 0.65 + s.sw * 0.3 + Math.sin(s.now * 2.3) * 0.03, 0, 0); put('tail', -k * 0.6, Math.sin(s.now * 9) * 0.3 * Math.abs(s.sw)); },
+  },
+  // Triple Kiss: a burst rifle in lipstick red with black furniture. The muzzle is the gold case of a lipstick, and three hearts light up, one for each shot of a burst.
+  triple: { e: 33, b: 25, far: [19.6, -0.8], load: 'mag', mag: [10.2, -0.4],
+    body(a) {
+      const st = F('M-7 -7.6L-23 -7.4Q-24.4 -7.2 -24.4 -6L-24.4 3.8Q-24.4 5 -23.2 4.8L-9 -0.8L-7 -1.2Z', 'black', -7.6, 5); bar(-25.4, -7.6, 1.4, 12.4, 'rubber', 0.6);
+      within(st, () => { for (const [x, y, r] of [[-20, -3, 0.3], [-15.6, -3.8, -0.2], [-18, 0.4, 0.1]]) { g.save(); g.translate(x, y); g.rotate(r); g.fillStyle = a.c; g.beginPath(); g.moveTo(-1.9, 0); g.quadraticCurveTo(-1, -1.5, 0, -0.7); g.quadraticCurveTo(1, -1.5, 1.9, 0); g.quadraticCurveTo(0, 1.6, -1.9, 0); g.fill(); g.strokeStyle = '#322e39'; g.lineWidth = 0.3; g.beginPath(); g.moveTo(-1.6, 0); g.lineTo(1.6, 0); g.stroke(); g.restore(); } });
+      pipe(25, 28, BY - 0.5, 1.15, 'blued'); bar(25, -7.5, 3.6, 4.6, 'black', 0.5); F('M25.6 -7.4L26.9 -11.6L28.1 -11.6L28.5 -7.4Z', 'black', -11.6, -7.4);
+      pipe(27.6, 32, BY - 0.5, 2, 'gold'); ribs(28.6, 29.6, BY - 2.4, BY + 1.4, 2, 'rgba(110,70,0,0.6)', 0.4); bar(31.4, BY - 2.6, 1.6, 4.2, '#d4124a', 0.7); bore(33, BY - 0.5, 1.5);
+      const hg = shape('M13 -7.9L25.2 -6.7L25.2 -1.9L13 -1Z', 'black', -7.9, -1); within(hg, () => ribs(14.4, 24.4, -7.6, -1.4, 11, 'rgba(255,255,255,0.12)', 0.4));
+      bar(12.3, -8.2, 1.7, 7.6, 'gold', 0.6);
+      plate(7.1, -1.2, 6, 2.8, a.c, 0.5);
+      F('M-7 -9L12.6 -9L13 -4.7L13 -0.8L-7 -0.8Z', a.c, -9, -0.8); line(-7, -4.8, 13, -4.8, 'rgba(110,0,40,0.5)', 0.35); glint(-5.6, -8.5, 17, 0.4);
+      shape('M-6 -9L-4.8 -12.7L6 -12.7L7.4 -9L5.2 -9L4.5 -10.9L-2.7 -10.9L-3.3 -9Z', a.c, -12.7, -9);
+      bar(2.4, -7.9, 6.7, 2.4, '#1a0d1c', 0.4, 0.4); shape('M-0.4 -7.7L1.7 -6.7L-0.4 -5.7Z', a.c, -7.7, -5.7, 0.4); pin(-4.6, -2.6); pin(9.6, -3);
+      grip('black', 2.6, 10.3); guard(4.4, -0.8, 6.4);
+    },
+    clip() { magazine(10.2, 0.2, 4.6, 8.6, 0.7, 'steel'); },
+    bolt: breech,
+    over(s) {
+      behind(2.4, -7.9, 6.7, 2.4, 'bolt', -5.4 * snap(s.t, 0.08));
+      const lit = s.t < 0.3 ? (s.n + 2) % 3 + 1 : 0;
+      for (let i = 0; i < 3; i++) { heartPath(-3.4 + i * 2.2, -3.2, 0.85); g.fillStyle = i < lit ? '#fff3a8' : 'rgba(90,0,30,0.55)'; g.fill(); if (i < lit && !lite) stamp(-3.4 + i * 2.2, -3.2, 3, 3, '#ffe27a', 0.8, true); }
+    },
+  },
+  // Duchess: a long battle rifle with a stock in lilac lacquer, a silver action cut with scrolls, gold fittings and an amethyst set in the butt.
+  duchess: { e: 40, b: 27, y: -5.6, far: [17, -1.2], load: 'mag', mag: [8.6, -2.2],
+    body(a) {
+      pipe(21, 37, -5.6, 1.25, 'blued'); pipe(22.4, 31, -3.3, 0.9, 'blued'); bar(30.4, -7.2, 1.4, 5.2, 'gold', 0.4);
+      F('M33.4 -6.6L34.1 -10.2L35.5 -10.2L36.2 -6.6Z', 'blued', -10.2, -6.6); hider(35.4, 40, -5.6, 1.7);
+      shape('M-25.6 -6Q-25.6 -7.6 -24 -7.5L-9.6 -6.4L-6 -8L21 -8Q22.6 -8 22.6 -6.8L22.6 -3.2L10 -2.4L4.4 -1.6Q1.2 2.6 -3.4 4.6Q-6.4 5.4 -9 3.8L-24.6 5.6Q-25.8 5.6 -25.8 4.4Z', a.c, -8, 5.6);
+      g.strokeStyle = '#eec044'; g.lineWidth = 0.4; g.beginPath(); g.moveTo(-24.4, 4.2); g.lineTo(-9.4, 2.5); g.quadraticCurveTo(-5, 4, -1.4, 1.8); g.moveTo(10.4, -3.6); g.lineTo(21.6, -4.2); g.stroke();
+      bar(-27, -7.6, 1.7, 13.2, 'gold', 0.7);
+      shape(circ(-17, -1.2, 2.1), 'gold', -3.3, 0.9, 0.4); bead(-17, -1.2, 1.5, '#9b5cff');
+      bar(11.6, -9.4, 10.6, 2.6, a.a, 1); for (const x of [13.4, 16, 18.6]) { g.fillStyle = 'rgba(90,50,40,0.5)'; roundBox(x, -8.5, 1.7, 0.7, 0.35); g.fill(); }
+      F('M-6 -9L11.6 -9L11.6 -3.6L7 -3.2L-6 -3.6Z', 'steel', -9, -3.2); line(-1.6, -7.5, 9.4, -7.5, '#100610', 0.7);
+      g.strokeStyle = 'rgba(60,64,90,0.6)'; g.lineWidth = 0.28; for (const [x, y] of [[-3.4, -5.2], [0.2, -4.9], [3.8, -5.2]]) { g.beginPath(); for (let t = 0; t < 7; t += 0.4) g.lineTo(x + Math.cos(t) * t * 0.19, y + Math.sin(t) * t * 0.19); g.stroke(); }
+      guard(3.6, -2.6, 6.4, 'steel');
+      scope(-5.4, 13.4, -12.3, 'black', 'gold'); shape('M2 -14.2L1.6 -16.6L2.7 -15.6L3.6 -17L4.5 -15.6L5.6 -16.6L5.2 -14.2Z', 'gold', -17, -14.2, 0.35);
+    },
+    clip() { magazine(8.6, -2.4, 4.8, 9.2, 1, 'blued'); },
+    bolt() { bar(5.6, -8.2, 3.6, 1.5, 'steel', 0.5); post(8.6, -9, -6.6, 0.55, 'gold'); },
+    over(s) { put('bolt', -5.4 * snap(s.t, 0.1), 0); },
+  },
+  // Cotton Carbine: a light carbine whose stock wears a quilted sky-blue cover, with a webbing sling and a boll of real cotton tied under the barrel.
+  cotton: { e: 31, b: 25, y: -5.6, far: [14.6, -1.4], load: 'mag', mag: [6.6, -2.4],
+    body(a) {
+      pipe(9, 29.4, -5.6, 1.05, 'blued'); bar(19, -7.9, 2, 5.2, 'blued', 0.5); F('M27 -6.4L27.5 -9.6L28.9 -9.6L29.4 -6.4Z', 'blued', -9.6, -6.4); bar(29, -6.9, 2, 2.6, 'blued', 0.5); bore(31, -5.6, 1);
+      const st = shape('M-23.6 -5.6Q-23.6 -7.2 -22 -7.1L-8.6 -6.2L-5.4 -7.6L19 -7.6L20 -6.8L20 -3.4L9 -2.6L4 -1.8Q1 2.4 -3.4 4.4Q-6.2 5.2 -8.8 3.6L-22.6 5.2Q-23.8 5.2 -23.8 4Z', a.c, -7.6, 5.2);
+      within(st, () => { for (const [c, o] of [['rgba(40,90,160,0.4)', 0], ['rgba(255,255,255,0.7)', 0.4]]) { g.strokeStyle = c; g.lineWidth = 0.32; g.beginPath(); for (let x = -44; x < 24; x += 3.2) { g.moveTo(x + o, 6); g.lineTo(x + 14 + o, -8); g.moveTo(x + o, -8); g.lineTo(x + 14 + o, 6); } g.stroke(); } g.setLineDash([0.7, 0.7]); g.strokeStyle = a.a; g.lineWidth = 0.4; g.beginPath(); g.moveTo(-22.6, 4.2); g.lineTo(-9, 2.6); g.quadraticCurveTo(-5.6, 4.2, -2.4, 2.6); g.moveTo(-22.4, -6); g.lineTo(-9, -5.2); g.stroke(); g.setLineDash([]); });
+      bar(-24.8, -7.2, 1.5, 12.4, 'blued', 0.6);
+      bar(9, -8.6, 10, 1.9, 'walnut', 0.8);
+      F('M-5.4 -8.8L9 -8.8L9 -3.8L-5.4 -3.8Z', 'blued', -8.8, -3.8); line(-2, -7.4, 7, -7.4, '#100610', 0.7); bar(-5, -10.2, 2.2, 1.6, 'blued', 0.4);
+      guard(2.8, -2.6, 6, 'blued');
+    },
+    clip() { magazine(6.6, -2.6, 3.8, 6.2, 0.7, 'blued'); },
+    bolt() { bar(3.6, -8.1, 3.4, 1.4, 'steel', 0.5); post(6.4, -8.8, -6.6, 0.5, 'steel'); },
+    strap(a) { g.lineCap = 'round'; g.beginPath(); g.moveTo(17, -2.8); g.quadraticCurveTo(2, 9, -14, 4.2); g.strokeStyle = EDGE; g.lineWidth = 2.3; g.stroke(); g.strokeStyle = a.a; g.lineWidth = 1.4; g.stroke(); g.setLineDash([0.6, 0.9]); g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 0.3; g.stroke(); g.setLineDash([]); },
+    boll() { line(20, -3, 20.4, 0.6, '#8a6a4a', 0.4); for (let k = 0; k < 4; k++) { const an = k * TAU / 4 + 0.4; shape(`M20.4 2.6L${20.4 + Math.cos(an) * 3.6} ${2.6 + Math.sin(an) * 3.6}L${20.4 + Math.cos(an + 0.7) * 2.2} ${2.6 + Math.sin(an + 0.7) * 2.2}Z`, '#8a5a34', 0, 5, 0.3); } fluff(20.4, 2.6, 2.5); },
+    under(s) { put('strap', 0, 0, s.sw * 0.07 - snap(s.t, 0.1) * 0.04, 17, -2.8); },
+    over(s) { put('bolt', -5 * snap(s.t, 0.1), 0); put('boll', 0, 0, s.sw * 0.7 + Math.sin(s.now * 2.9) * 0.08 - snap(s.t, 0.12) * 0.5, 20, -3); },
+  },
+  // Petal Pump: a pump-action shotgun in blued steel and rosewood, the forend carved in petals, a rose inlaid in gold on the action.
+  petal: { e: 34, b: 24, y: -7.4, far: [24, -2.6], load: 'shells', port: [9, -1.4], eject: 0.2,
+    body(a) {
+      wood('M2 -7.6L-4 -6.8L-21.4 -4.6Q-22.6 -4.4 -22.6 -3.2L-22.8 6Q-22.8 7.2 -21.6 7L-9 2Q-5 0.4 -2.4 1.4Q1.4 3 2.6 0.4L3 -2.8Z', -7.6, 7.2, 'rosewood'); bar(-24, -4.8, 1.6, 12, 'rubber', 0.7);
+      pipe(17, 34, -7.4, 1.4, 'blued'); line(18, -9, 33.4, -9, EDGE, 0.9); line(18, -9, 33.4, -9, '#666c84', 0.35); bead(33.2, -9.7, 0.6, '#f1c95e'); bore(34, -7.4, 1.3);
+      pipe(17, 31.4, -3.9, 1.4, 'blued'); bar(31, -5.3, 1.4, 2.8, 'steel', 0.6); bar(29.2, -9, 1.2, 6.6, 'blued', 0.4);
+      F('M2 -9.2Q2 -10 3 -10L16.6 -10L18 -8.8L18 -2.6L2 -2.6Z', 'blued', -10, -2.6); glint(3.4, -9.5, 13, 0.4, 0.5);
+      bar(8.4, -8.6, 7, 2.4, '#1a0d1c', 0.5, 0.4); shell(9, -7.4, 5.6, 0.95, a.c);
+      roseMark(5.2, -5.6, 1.7, '#eec044', 0.32); line(6.6, -3.4, 13.4, -3.4, '#100610', 0.6);
+      guard(4.6, -2.6, 6.2, 'blued');
+    },
+    pump() {
+      const p = shape('M19.6 -6L28.6 -6Q29.6 -6 29.6 -5L29.6 -2Q29.6 -1 28.6 -1L19.6 -1Q18.6 -1 18.6 -2L18.6 -5Q18.6 -6 19.6 -6Z', 'rosewood', -6, -1);
+      within(p, () => { g.strokeStyle = 'rgba(40,6,10,0.55)'; g.lineWidth = 0.35; for (let i = 0; i < 6; i++) for (const y of [-4.6, -2.4]) { g.beginPath(); g.arc(20 + i * 1.8 + (y < -3 ? 0 : 0.9), y, 1.15, Math.PI * 0.1, Math.PI * 0.9); g.stroke(); } });
+    },
+    shell(a) { shell(-2.4, 0, 4.8, 0.95, a.c); },
+    over(s) { put('pump', -6.6 * there(s.t, 0.09, 0.26, 0.28, 0.48), 0); if (LOADING(s.p)) put('shell', s.fx, s.fy - 2.4); },
+    hands(s) { if (!s.p) s.fx -= 6.6 * there(s.t, 0.09, 0.26, 0.28, 0.48); },
+  },
+  // Party Popper: a boxy automatic shotgun wrapped in mint foil. The muzzle is the paper cone of a party popper, with streamers still hanging from it.
+  party: { e: 30, b: 25, far: [18.4, -0.6], load: 'mag', mag: [9.2, -1], grab: [0, 9],
+    body(a) {
+      pipe(15, 24, BY - 0.6, 1.9, 'black'); ribs(16.4, 22.4, BY - 2, BY + 0.8, 6, 'rgba(255,255,255,0.14)', 0.4);
+      stripes(shape('M21.6 -6.4L30 -9.8L30 0.6L21.6 -2.8Z', '#ffd23f', -9.8, 0.6), 20, 31, -10, 1, a.a, 2.4, 0.9);
+      g.beginPath(); g.ellipse(30, -4.6, 0.9, 5.1, 0, 0, TAU); g.fillStyle = '#7a4a10'; g.fill(); g.strokeStyle = EDGE; g.lineWidth = 0.5; g.stroke(); bar(21, -6.9, 1.4, 4.6, 'gold', 0.5);
+      const sh = F('M-22 -8.8Q-23.6 -8.8 -23.6 -7.2L-23.6 3Q-23.6 4.4 -22.2 4.4L-18 4.4L-10 -1L15.6 -1L15.6 -8.8Z', a.c, -8.8, 4.4);
+      within(sh, () => { g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 0.3; g.beginPath(); for (let x = -26; x < 18; x += 2.2) { g.moveTo(x, 5); g.lineTo(x + 5, -9); } g.stroke(); });
+      glint(-21, -8.2, 35, 0.5, 0.8); line(-9.6, -5, 15, -5, 'rgba(10,70,60,0.4)', 0.35); bar(-25, -8.4, 1.6, 12.6, 'rubber', 0.7);
+      bar(3, -7.6, 6.4, 2.2, '#1a0d1c', 0.4, 0.4); pin(-6, -3); pin(13, -3); disc(0.4, -3, 0.7, a.a);
+      shape('M-4 -8.8L-2.6 -11.8L10 -11.8L11.4 -8.8L9.4 -8.8L8.6 -10.3L-1.4 -10.3L-2 -8.8Z', 'black', -11.8, -8.8);
+      grip('black', 2.4, 10.2); guard(4.5, -1, 6.4);
+    },
+    clip(a) {
+      bar(6.8, -2.6, 4.8, 3, 'black', 0.4); shape(circ(9.2, 4.8, 6.4), 'black', -1.6, 11.2); const p = shape(circ(9.2, 4.8, 4.9), a.c, -0.1, 9.7, 0.4);
+      within(p, () => { for (let i = 0; i < 9; i++) disc(9.2 + Math.cos(i * 2.4) * (1.4 + (i % 3) * 1.1), 4.8 + Math.sin(i * 2.4) * (1.4 + (i % 3) * 1.1), 0.5, ['#ff5fa2', '#ffd23f', '#ffffff'][i % 3]); }); pin(9.2, 4.8, 0.8);
+    },
+    bolt() { bar(1.6, -10.1, 3.4, 1.3, 'steel', 0.5); },
+    curls(a) {
+      g.lineCap = 'round';
+      for (const [x, c, l, ph] of [[22.2, a.a, 8, 0], [23.4, '#ffd23f', 6.4, 1.4], [24.6, '#ffffff', 7.4, 2.6]]) {
+        g.beginPath(); for (let t = 0; t <= l; t += 0.5) g.lineTo(x + Math.sin(t * 1.5 + ph) * 1.1, -2.6 + t);
+        g.strokeStyle = EDGE; g.lineWidth = 1.3; g.stroke(); g.strokeStyle = c; g.lineWidth = 0.7; g.stroke();
+      }
+    },
+    under(s) { put('curls', 0, 0, s.sw * 0.45 + Math.sin(s.now * 3.4) * 0.07 - snap(s.t, 0.12) * 0.35, 23.4, -2.6); },
+    over(s) { put('bolt', -4.4 * snap(s.t, 0.12), 0); },
+  },
+  // Double Scoop: a double-barrelled shotgun that breaks open to load. The stock is cut like a waffle cone, one barrel is strawberry, the other pistachio.
+  scoop: { e: 36, b: 24, y: -6.2, far: [24, -2.4], load: 'open', port: [15, -7], eject: -1,
+    body(a) {
+      const st = shape('M2 -7.6L-4 -6.8L-21.4 -4.6Q-22.6 -4.4 -22.6 -3.2L-22.8 6Q-22.8 7.2 -21.6 7L-9 2Q-5 0.4 -2.4 1.4Q1.4 3 2.6 0.4L3 -2.8Z', 'maple', -7.6, 7.2);
+      chequer(st, -26, 6, -8, 8, 'rgba(110,60,10,0.6)'); bar(-24, -4.8, 1.6, 12, 'bone', 0.7);
+      F('M2 -9.4Q2 -10.2 3 -10.2L15 -10.2Q18.4 -9.8 18.6 -6L18.6 -2.4L2 -2.4Z', 'steel', -10.2, -2.4); glint(3.4, -9.7, 11, 0.4, 0.6);
+      g.strokeStyle = 'rgba(60,64,90,0.6)'; g.lineWidth = 0.28; for (const [x, y] of [[6, -6.6], [10.4, -5.4], [14, -6.8]]) { g.beginPath(); for (let t = 0; t < 8; t += 0.4) g.lineTo(x + Math.cos(t) * t * 0.2, y + Math.sin(t) * t * 0.2); g.stroke(); }
+      bar(1.2, -11.2, 5, 1.3, 'steel', 0.6); pin(18.4, -3.2, 0.8);
+      guard(5, -2.4, 7, 'steel'); line(6.6, -2.4, 6.2, -0.2, EDGE, 1);
+    },
+    tubes(a) {
+      pipe(17.6, 36, -7.7, 1.5, a.a); pipe(17.6, 36, -4.7, 1.5, '#a5ecd7'); line(18, -6.2, 35.6, -6.2, EDGE, 0.5); bore(36, -7.7, 1.4); bore(36, -4.7, 1.4); bead(35.2, -9.9, 0.75, '#e01f3c');
+      const f = shape('M19.4 -4L28.4 -4Q29.8 -4 29.8 -2.6L29.6 -1.6Q24 -0.4 19.4 -1.2Z', 'maple', -4, -0.4); chequer(f, 18, 31, -4.4, 0, 'rgba(110,60,10,0.6)');
+    },
+    shell(a) { shell(-2.4, 0, 4.8, 1.05, '#ff5f8f'); },
+    over(s) {
+      const o = there(s.p, 0.06, 0.18, 0.8, 0.9), q = span(s.p, 0.18, 0.44);
+      put('tubes', 0, 0, o * 0.52, 18.4, -3.2);
+      if (q > 0 && q < 1) for (const k of [0, 1]) put('shell', 14 - 22 * q, -8 + k * 3 - 14 * q + 40 * q * q, -q * (5 + k * 2), 0, 0);
+      if (s.p > 0.46 && s.p < 0.74) for (const k of [0, 1]) put('shell', s.fx, s.fy - 3.4 + k * 2.2);
+    },
+    hands(s) { if (s.p > 0 && s.p < 0.3) { s.fx = 24; s.fy = -2.4 + 6 * ease(span(s.p, 0.06, 0.18)); } },
+  },
+  // Rodeo Rose: a lever-action saddle rifle with a brass action and a tooled leather cover laced over the butt. A rose bandana is knotted to the saddle ring.
+  rodeo: { e: 37, b: 24, y: -7.5, far: [22.6, -3], load: 'shells', port: [10, -5], eject: 0.14,
+    body() {
+      wood('M2 -7.6L-4 -6.8L-21.4 -4.6Q-22.6 -4.4 -22.6 -3.2L-22.8 6Q-22.8 7.2 -21.6 7L-9 2Q-5 0.6 -2 1.2Q1.4 1.6 2.6 0.2L3 -2.8Z', -7.6, 7.2);
+      const lt = shape('M-9.4 -6.2L-20.4 -4.8L-20.8 6.2L-10.6 2.6Z', 'leather', -6.2, 6.2); roseMark(-15.6, -0.4, 2.4, 'rgba(70,32,10,0.65)', 0.32);
+      within(lt, () => { g.strokeStyle = '#fff0d9'; g.lineWidth = 0.4; g.beginPath(); for (let y = -5; y < 3; y += 1.5) { g.moveTo(-10.8, y); g.lineTo(-9.8, y + 0.8); } g.stroke(); });
+      shape('M-21.6 -4.9Q-24.4 1 -21.8 7.2L-23.2 7.4Q-26 1 -23 -4.7Z', 'brass', -4.9, 7.4);
+      pipe(17, 37, -7.5, 1.3, 'blued'); glint(18, -8.3, 18, 0.3, 0.45); pipe(17, 35.4, -4.9, 1.05, 'blued'); bar(34.6, -8.9, 1.2, 5.2, 'blued', 0.4); F('M35 -8.8L35.6 -10.8L36.4 -10.8L36.6 -8.8Z', 'brass', -10.8, -8.8); bore(37, -7.5, 1.2);
+      wood('M17 -6.8L27 -6.8L27.6 -3.4L17 -3Z', -6.8, -3); bar(26.8, -8.9, 1.5, 6, 'brass', 0.5);
+      F('M2 -9.6L17 -9.6L17.4 -2.6L2 -2.6Z', 'brass', -9.6, -2.6); glint(3, -9.1, 13, 0.4); F('M5 -8L14.6 -8L14.6 -4.4L5 -4.4Z', 'brass', -8, -4.4, 0.35); roseMark(9.8, -6.2, 1.5, 'rgba(96,56,0,0.7)', 0.3);
+      bar(13.6, -11.4, 3, 1.9, 'blued', 0.4);
+      g.beginPath(); g.arc(3.4, -4.4, 1.3, 0, TAU); g.strokeStyle = EDGE; g.lineWidth = 1.2; g.stroke(); g.strokeStyle = '#f1c95e'; g.lineWidth = 0.5; g.stroke();
+      line(6.4, -2.6, 6.8, 0.2, EDGE, 1.1);
+    },
+    hammer() { shape('M1.4 -9.6L3.6 -9.6L3.2 -12.6Q3 -13.6 1.8 -13.4L0.2 -12.4Z', 'blued', -13.6, -9.6, 0.45); },
+    lever() {
+      g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(10.4, -2.4); g.lineTo(3.4, -1.6); g.quadraticCurveTo(1.4, 6.4, -3.4, 6.2); g.quadraticCurveTo(-7.4, 5.6, -6, 2.4); g.quadraticCurveTo(-4.4, 0.6, 0.6, 1.8);
+      g.strokeStyle = EDGE; g.lineWidth = 2; g.stroke(); g.strokeStyle = '#bcc4dc'; g.lineWidth = 0.9; g.stroke(); g.strokeStyle = '#565b70'; g.lineWidth = 0.4; g.stroke();
+    },
+    scarf() {
+      const p = shape('M3.4 -3.4L0 3.2L3.8 2.2L5.6 5.6L6.4 -3Z', '#e8243f', -3.4, 5.6, 0.4); within(p, () => { for (let i = 0; i < 14; i++) disc(0.6 + (i * 1.9) % 6, -2.6 + (i * 2.7) % 8, 0.3, '#ffffff'); });
+      bar(2.4, -4.4, 2.6, 1.7, '#e8243f', 0.8, 0.4);
+    },
+    shell() { shell(-2, 0, 4, 0.7, 'brass'); },
+    under(s) { put('scarf', 0, 0, s.sw * 0.6 + Math.sin(s.now * 3) * 0.07 - snap(s.t, 0.1) * 0.3, 3.4, -4.4); },
+    over(s) {
+      const k = this.work(s);
+      put('lever', 0, 0, k * 0.85, 10.4, -2.4);
+      put('hammer', 0, 0, -0.75 * (s.p ? 0 : ease(span(s.t, 0.06, 0.2)) * (1 - ease(span(s.t, 2.4, 2.8)))), 2.4, -9.6);
+      if (LOADING(s.p)) put('shell', s.fx, s.fy - 2.4);
+    },
+    work: (s) => (s.p ? 0 : there(s.t, 0.05, 0.19, 0.21, 0.38)),
+    hands(s) { const k = this.work(s), c = Math.cos(k * 0.85), q = Math.sin(k * 0.85), x = s.nx - 10.4, y = s.ny + 2.4; s.nx = 10.4 + x * c - y * q; s.ny = -2.4 + x * q + y * c; },
+  },
+  // Swan Song: a bolt-action rifle in white lacquer, its cheek piece carved as the feathers of a wing, with a muzzle brake in the orange and black of a beak.
+  swan: { e: 46, b: 24, y: -6.4, far: [20, -1.6], load: 'mag', mag: [11, -2.2], eject: 0.42,
+    body(a) {
+      pipe(18, 41, -6.4, 1.3, 'steel'); for (const y of [-7, -5.9]) line(20, y, 38, y, 'rgba(40,44,60,0.55)', 0.3);
+      bar(39.6, -8.3, 1.4, 3.8, 'black', 0.4); shape('M40.6 -8.2L44.6 -7.6Q46 -7 46 -6.4Q46 -5.8 44.6 -5.2L40.6 -4.6Z', '#ff8a2a', -8.2, -4.6); ribs(42, 43.6, -7.4, -5.4, 2, '#100610', 0.5);
+      shape('M30 -6.8L30 -3.4Q30 -2.4 29 -2.4L9 -2L8.4 0.4L3.6 0.4L2 8.2Q1.8 9.6 0.4 9.6L-3.6 9.6Q-5.2 9.6 -5 8L-4.2 2.4Q-7 1.8 -8.4 3.6L-12 6.2L-21.4 6.8Q-22.8 6.8 -22.8 5.4L-22.6 -6.4Q-22.6 -8 -21 -8L-9 -8Q-6 -8 -4.4 -6.2L2 -6.2L2 -6.8Z', a.c, -8, 9.6);
+      line(10, -3.2, 29, -3.6, 'rgba(120,110,150,0.35)', 0.35); bar(-24, -8, 1.6, 14.8, 'rubber', 0.7);
+      for (const [x, l] of [[-21.4, 7.2], [-17.4, 7], [-13.4, 6.2]]) feather(x, -8.2, l, -0.16, '#ffffff', 1.7);
+      g.strokeStyle = 'rgba(120,110,150,0.45)'; g.lineWidth = 0.3; for (const [x, y] of [[-19, -2], [-15, -0.6], [-19, 2.6]]) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 3.4, y - 1.6, x + 6.6, y + 0.4); g.stroke(); }
+      pipe(2, 18, -6.4, 2.05, 'steel'); bar(7.4, -7.6, 6.4, 2, '#1a0d1c', 0.5, 0.4);
+      guard(5.6, 0.2, 5.4, 'steel');
+      scope(0, 23, -11.5, 'black', 'steel', 1.8);
+    },
+    clip() { magazine(11, -2.2, 4.4, 4.4, 0.3, 'black'); },
+    bolt() { pipe(-1.4, 3, -6.4, 1.25, 'steel'); line(1.6, -6, 3.4, -3.4, EDGE, 1.6); line(1.6, -6, 3.4, -3.4, '#aab1c4', 0.8); bead(3.7, -2.9, 1.25, '#28222e', 0.6); },
+    over(s) { const c = BOLT(s); put('bolt', -6 * c[1], 0, -1.15 * c[0], 1.4, -6.4); },
+    hands(s) { const c = BOLT(s); if (c[2] > 0) { const an = 0.96 - 1.15 * c[0], x = 1.4 + Math.cos(an) * 3.9 - 6 * c[1], y = -6.4 + Math.sin(an) * 3.9; s.nx += (x - s.nx) * c[2]; s.ny += (y - s.ny) * c[2]; } },
+  },
+  // Big Swan .50: an anti-materiel rifle in lilac anodised alloy. Its whole barrel slides back into the body when it fires, and the legs jump.
+  bigswan: { e: 54, b: 15, y: -6, far: [16, -2.4], load: 'mag', mag: [8.6, -1],
+    body(a) {
+      bar(-12.4, -8.5, 4.6, 9.8, 'black', 1); bar(-14.2, -9.2, 2.2, 11.4, 'rubber', 1);
+      F('M-8 -3.4L14 -3.4L14 -0.8L-6 -0.8Q-8 -0.8 -8 -2.2Z', 'black', -3.4, -0.8);
+      const sh = F('M22 -8.4L31 -8L31 -4L22 -3.6Z', a.c, -8.4, -3.6); within(sh, () => { g.fillStyle = 'rgba(40,10,60,0.6)'; for (const x of [23.6, 26.2, 28.8]) { g.beginPath(); g.ellipse(x, -6, 0.6, 1.5, 0.5, 0, TAU); g.fill(); } });
+      F('M-8 -8.8L22 -8.8L22 -3.4L-8 -3.4Z', a.c, -8.8, -3.4); glint(-6.6, -8.3, 27, 0.45); bar(3, -7.6, 7.4, 2.4, '#1a0d1c', 0.4, 0.4);
+      for (const [x, l] of [[-5.6, 5], [-3.2, 4.4]]) feather(x, -4.6, l, -0.5, '#ffffff', 1.1);
+      for (const [x, y] of [[-6.6, -4.2], [20.6, -4.2], [20.6, -8], [12.6, -2]]) pin(x, y, 0.5);
+      rail(-7, 21, -8.8); shape('M19 -9.6L20.4 -12.4L26.4 -12.4L27.6 -9L25.8 -9L25 -11L21.4 -11L20.8 -9.6Z', 'black', -12.4, -9);
+      scope(-5, 17.4, -12.7, 'black', 'black', 1.8);
+      grip('black', 2.6, 10.3); guard(4.5, -0.8, 6.4);
+    },
+    clip() { magazine(8.6, -0.8, 7, 8.6, 1.5, 'blued'); },
+    tube(a) {
+      pipe(20, 49, -6, 1.7, 'blued'); for (const y of [-6.8, -5.3]) line(32, y, 47, y, 'rgba(8,2,12,0.6)', 0.35);
+      const p = shape('M47.6 -7.8L49.4 -7.8L50 -9.8L53 -9.8L54 -8L54 -4L53 -2.2L50 -2.2L49.4 -4.2L47.6 -4.2Z', a.a, -9.8, -2.2); within(p, () => { g.fillStyle = '#100610'; g.fillRect(50.6, -8.8, 0.9, 5.6); g.fillRect(52.4, -8.6, 0.8, 5.2); });
+    },
+    legs() { for (const x of [-2.6, 2.6]) { line(0, 0, x, 12, EDGE, 1.8); line(0, 0, x, 12, '#666c84', 0.9); bar(x - 1.5, 11.4, 3, 1.4, 'rubber', 0.6); } bar(-1.4, -1.2, 2.8, 2.4, 'black', 0.6); },
+    under(s) { const k = snap(s.t, 0.38); put('tube', -5.6 * k, 0); put('legs', 27.6, -3.2, 0.1 - k * 0.22, 0, 0); },
+    hands(s) { if (!s.p) s.fx -= 1.6 * snap(s.t, 0.38); },
+  },
+  // Layer Cake: a belt-fed machine gun. Its box is a pink cake tin tied with string, its belt a row of birthday candles, and the barrel glows after a long burst.
+  cake: { e: 41, b: 25, y: -5.6, far: [20.6, -0.4], load: 'mag', mag: [8, -0.8], grab: [0, 9],
+    body(a) {
+      F('M-8 -8L-22 -7.4Q-24 -7.2 -24 -5.6L-24 3.4Q-24 5 -22.4 5L-19 5L-9 -1L-8 -1Z', a.c, -8, 5); bar(-25.2, -7.4, 1.5, 12, 'rubber', 0.6); line(-22.6, -1.6, -11, -3.6, 'rgba(150,90,80,0.4)', 0.35);
+      pipe(15, 38, -5.6, 1.5, 'blued'); pipe(15, 31, -2.6, 0.9, 'blued'); bar(30.6, -7.4, 1.6, 6, 'blued', 0.4); F('M32.6 -7L33.2 -10.2L34.6 -10.2L35.2 -7Z', 'blued', -10.2, -7);
+      shape('M37.4 -6.8L41 -7.8L41 -3.4L37.4 -4.4Z', 'blued', -7.8, -3.4); bore(41, -5.6, 1.5);
+      bar(16, -8.9, 12.4, 1.3, '#e9b872', 0.6); bar(16, -7.7, 12.4, 0.8, '#fff6ea', 0.3, 0.3); bar(16, -7, 12.4, 0.7, a.a, 0.3, 0.3); ribs(17.4, 27, -8.6, -6.6, 6, 'rgba(90,40,20,0.35)', 0.35);
+      line(18.4, -1.4, 29.6, -2.4, EDGE, 1.3); line(18.4, -1.4, 29.6, -2.4, '#666c84', 0.6);
+      g.beginPath(); g.moveTo(12, -8.6); g.quadraticCurveTo(15, -13, 19.6, -9); g.strokeStyle = EDGE; g.lineWidth = 1.7; g.stroke(); g.strokeStyle = '#504a58'; g.lineWidth = 0.9; g.stroke();
+      const rc = F('M-8 -8.4L15 -8.4L15 -1L-8 -1Z', a.c, -8.4, -1); within(rc, () => { g.strokeStyle = a.a; g.lineWidth = 0.5; g.beginPath(); for (let x = -8; x < 15; x += 2) g.arc(x + 1, -2.2, 1, 0, Math.PI); g.stroke(); }); pin(-5.6, -5); pin(12.4, -5);
+      grip('black', 2.4, 10.2); guard(4.5, -1, 6.4);
+    },
+    clip(a) {
+      const p = F('M2.6 -0.4L13.4 -0.4L13 8.8Q13 9.6 12.2 9.6L3.8 9.6Q3 9.6 3 8.8Z', a.a, -0.4, 9.6); bar(2.2, -0.9, 11.6, 2.2, mix(a.a, '#ffffff', 0.35), 0.6);
+      within(p, () => { g.fillStyle = '#fff6ea'; g.beginPath(); g.ellipse(8, 5.6, 3.2, 2, 0, 0, TAU); g.fill(); heartPath(8, 5.5, 1.1); g.fillStyle = a.a; g.fill(); });
+      line(8, 1.4, 8, 9.4, '#c98a4b', 0.4); line(3, 3.4, 13, 3.2, '#c98a4b', 0.4);
+    },
+    belt() { for (let i = 0; i < 6; i++) { const x = 3.4 + i * 1.7, c = ['#ff8fc0', '#a9d8ff', '#fff27a'][i % 3]; g.save(); g.translate(x, -1.4); g.rotate(-0.25); bar(-0.55, -3.2, 1.1, 3.6, c, 0.4, 0.3); disc(0, -3.4, 0.4, '#ff9a3d'); g.restore(); } },
+    lid(a) { F('M-6.4 -10.9L11 -10.9Q12 -10.9 12 -9.9L12 -8.4L-6.4 -8.4Z', a.a, -10.9, -8.4); glint(-5.4, -10.4, 15, 0.4, 0.7); bar(-7, -11.9, 3, 1.6, 'blued', 0.4); },
+    under(s) { if (!(s.p > 0.18 && s.p < 0.8)) behind(2.4, -7, 12, 6.4, 'belt', -1.7 * (1 - span(s.t, 0, 0.07)) + (s.n % 2) * 0.01); },
+    over(s) {
+      put('lid', 0, 0, -0.95 * there(s.p, 0.06, 0.18, 0.82, 0.92), 11, -9);
+      if (s.heat > 0.3 && !lite) stamp(27, -5.6, 14, 4.5, '#ff6a3d', (s.heat - 0.3) * 1.1, true);
+    },
+  },
+  // Merry-Go-Minigun: six barrels turned like the brass poles of a carousel, under a striped canopy. A little horse on top rides up and down as they spin.
+  merry: { e: 38, b: 13, y: -5.4, far: [8, -12.6], load: 'mag', mag: [-6, 2], grab: [0, 4],
+    body(a) {
+      g.lineCap = 'round'; g.beginPath(); g.moveTo(-6, -1.4); g.quadraticCurveTo(-11.6, 0.6, -11.6, 8.6); g.strokeStyle = EDGE; g.lineWidth = 5.4; g.stroke(); g.strokeStyle = '#504a58'; g.lineWidth = 4.2; g.stroke(); g.setLineDash([0.5, 1]); g.strokeStyle = 'rgba(255,255,255,0.25)'; g.stroke(); g.setLineDash([]);
+      pipe(13, 16.4, -5.4, 4.9, 'black');
+      const bd = F('M-9 -9.4Q-9 -10.6 -7.8 -10.6L13 -10.6L14.6 -9L14.6 -0.4L-9 -0.4Z', a.c, -10.6, -0.4); stripes(bd, -10, 16, -10.8, -7, a.a, 3, 1.5);
+      within(bd, () => { g.fillStyle = stuff('gold', -7.8, -5.6); g.beginPath(); g.moveTo(-9, -7.4); for (let x = -9; x < 15; x += 2.4) g.arc(x + 1.2, -7.4, 1.2, Math.PI, 0, true); g.lineTo(14.6, -7.6); g.lineTo(-9, -7.6); g.closePath(); g.fill(); g.strokeStyle = EDGE; g.lineWidth = 0.35; g.stroke(); });
+      glint(-7.6, -10.1, 20, 0.4); for (const x of [-6.6, 12]) pin(x, -2.4, 0.55); bar(-1, -4.6, 6, 2.6, 'black', 0.5); disc(0.6, -3.3, 0.6, '#5fe08a'); disc(2.6, -3.3, 0.6, '#ff5f5f');
+      g.beginPath(); g.moveTo(1, -10.6); g.lineTo(2.4, -13.6); g.lineTo(12.6, -13.6); g.lineTo(13.6, -10.6); g.strokeStyle = EDGE; g.lineWidth = 2.5; g.lineJoin = 'round'; g.stroke(); g.strokeStyle = '#504a58'; g.lineWidth = 1.5; g.stroke();
+      grip('black', 2.2, 10.2); guard(4.5, -0.4, 6.4);
+    },
+    pole() { pipe(14.6, 38, 0, 0.95, 'brass', 0.45); g.strokeStyle = 'rgba(110,70,0,0.55)'; g.lineWidth = 0.3; g.beginPath(); for (let x = 16; x < 37; x += 1.5) { g.moveTo(x, -0.9); g.lineTo(x + 0.9, 0.9); } g.stroke(); },
+    board(a) { for (const x of [21.6, 33.4]) { const p = V(`M${x - 1} -10.6L${x + 1} -10.6L${x + 1} -0.2L${x - 1} -0.2Z`, a.a, x - 1, x + 1); within(p, () => { g.fillStyle = '#fff0d9'; for (let y = -10; y < 0; y += 2.6) g.fillRect(x - 1, y, 2, 1.3); }); bar(x - 1.3, -11, 2.6, 0.9, 'gold', 0.3, 0.3); bar(x - 1.3, -0.7, 2.6, 0.9, 'gold', 0.3, 0.3); } },
+    horse(a) {
+      post(0, -5.4, 2.6, 0.35, 'brass');
+      shape('M-3 -1.6Q-3.4 -3.4 -1.6 -3.6L1 -3.6L1.8 -6Q2.2 -7.4 3.4 -6.8L4.6 -5L3.6 -4.4L3.2 -2L3.4 0.4L2.6 0.4L2.2 -1.2L-1.6 -1L-2.2 0.6L-3 0.6Z', '#ffffff', -7, 0.6, 0.35);
+      bar(-1.2, -3.9, 2.4, 1.3, a.c, 0.4, 0.3); line(-3, -3, -4.4, -1.6, a.a, 0.5); disc(3.3, -5.6, 0.25, EDGE);
+    },
+    under(s) { for (let i = 0; i < 6; i++) { const an = s.turn + i * TAU / 6; if (Math.cos(an) < 0) put('pole', 0, -5.4 + Math.sin(an) * 3.7); } },
+    over(s) {
+      put('board');
+      for (let i = 0; i < 6; i++) { const an = s.turn + i * TAU / 6; if (Math.cos(an) >= 0) put('pole', 0, -5.4 + Math.sin(an) * 3.7); }
+      put('horse', -4.6, -13.6 + Math.sin(s.turn * 0.5) * 1.4);
+      if (s.heat > 0.4 && !lite) stamp(30, -5.4, 12, 6, '#ff7a3d', (s.heat - 0.4) * 0.9, true);
+    },
+  },
+  // Bonbon Launcher: a revolving grenade launcher. The big drum is a mint sweet tin that turns a sixth with every shot; spare bonbons ride in loops on the stock.
+  bonbon: { e: 27, b: 24, y: -6, far: [20.4, 2.6], load: 'open', port: [15.6, -1],
+    body(a) {
+      wireStock(-6.6);
+      for (const [x, c] of [[-17, '#ff9fcb'], [-13.4, '#c9a7ff'], [-9.8, '#fff27a']]) { shape(`M${x - 1.9} -6.2L${x - 0.8} -4.9L${x - 1.9} -3.6ZM${x + 1.9} -6.2L${x + 0.8} -4.9L${x + 1.9} -3.6Z`, mix(c, '#ffffff', 0.4), -6.2, -3.6, 0.3); egg(x, -4.9, 1.25, 1.5, c); }
+      line(-19.6, -4.9, -7.4, -4.9, EDGE, 0.5);
+      pipe(17, 27, -6, 2.4, 'blued'); ribs(19, 25, -8, -4, 4, 'rgba(8,2,12,0.5)', 0.4); bore(27, -6, 2.3);
+      F('M-7 -9.8L18 -9.8L18 -8.2L3.4 -8.2L3.4 -0.6L-7 -0.6Z', 'blued', -9.8, -0.6); F('M14.6 -8.2L18 -8.2L18 -0.4L14.6 -0.4Z', 'blued', -8.2, -0.4); pin(-4.6, -3); pin(16.4, -2);
+      pipe(1.6, 10.4, -11.8, 1.25, 'black'); lens(10.3, -11.8, 0.5, 1.1, '#ff5fa2');
+      V('M18.8 -2.2L22 -2.2L21.7 6.2Q21.5 7.6 20.4 7.6Q19.3 7.6 19.1 6.2Z', 'black', 18.8, 22);
+      grip('black', 2.4, 10.2); guard(4.4, -0.6, 6.2);
+    },
+    drum(a) { bar(3.6, -8.4, 10.8, 10.6, a.c, 1.4); bar(3.6, -8.4, 1.5, 10.6, a.a, 0.6, 0.35); bar(12.9, -8.4, 1.5, 10.6, a.a, 0.6, 0.35); glint(5.6, -7.6, 6.8, 0.5, 0.8); },
+    shell() { shape('M-3.2 -1.6L-1.6 0L-3.2 1.6ZM3.2 -1.6L1.6 0L3.2 1.6Z', '#ffe0ef', -1.6, 1.6, 0.3); egg(0, 0, 1.9, 1.7, '#ff9fcb'); },
+    over(s) {
+      const o = there(s.p, 0.06, 0.18, 0.8, 0.9), an = (s.n + ease(span(s.t, 0, 0.16))) * TAU / 6;
+      g.save(); g.translate(-0.6 * o, 4.4 * o); put('drum');
+      for (let i = 0; i < 6; i++) { const q = an + i * TAU / 6, z = Math.cos(q); if (z > 0.1) { g.fillStyle = 'rgba(20,60,50,0.5)'; roundBox(5.6, -3.1 + Math.sin(q) * 4.7 - 0.8 * z, 6.8, 1.6 * z, 0.7); g.fill(); } }
+      g.restore();
+      if (LOADING(s.p)) put('shell', s.fx, s.fy - 2.6);
+    },
+  },
+  // Love Letter: a shoulder launcher with a maple heat guard, trimmed in the red and blue of an airmail envelope. The rocket is sealed with a heart in red wax.
+  letter: { e: 34, b: 25, y: -7, far: [12.6, -3.4], load: 'front',
+    body(a) {
+      shape('M-16 -9.4L-22 -11.2L-24 -11.2L-24 -2.8L-22 -2.8L-16 -4.6Z', 'blued', -11.2, -2.8); g.beginPath(); g.ellipse(-24, -7, 0.8, 4.1, 0, 0, TAU); g.fillStyle = '#100610'; g.fill();
+      const tb = shape('M-16 -9.3L33 -9.3L33 -4.7L-16 -4.7Z', a.c, -9.3, -4.7);
+      within(tb, () => { g.lineCap = 'butt'; for (const [y, c] of [[-9, '#e8243f'], [-5, '#3f6fd8']]) { g.strokeStyle = c; g.lineWidth = 0.7; g.setLineDash([1.6, 1.6]); g.beginPath(); g.moveTo(11, y); g.lineTo(33, y); g.stroke(); } g.setLineDash([]); });
+      g.fillStyle = '#fff6ea'; g.fillRect(21.4, -8.3, 3.4, 2.7); g.strokeStyle = 'rgba(150,90,80,0.7)'; g.lineWidth = 0.25; g.setLineDash([0.4, 0.4]); g.strokeRect(21.4, -8.3, 3.4, 2.7); g.setLineDash([]); heartPath(23.1, -7.1, 0.85); g.fillStyle = '#e8243f'; g.fill();
+      g.strokeStyle = 'rgba(90,31,69,0.45)'; g.lineWidth = 0.25; g.beginPath(); g.arc(27.4, -7, 1.5, 0, TAU); for (const y of [-7.6, -7, -6.4]) { g.moveTo(25.6, y); g.lineTo(30.4, y); } g.stroke();
+      bar(32.2, -9.9, 1.8, 5.8, 'blued', 0.5); g.beginPath(); g.ellipse(34, -7, 0.75, 2.3, 0, 0, TAU); g.fillStyle = '#100610'; g.fill();
+      wood('M-8.6 -10L9.6 -10Q10.6 -10 10.6 -9L10.6 -5Q10.6 -4 9.6 -4L-8.6 -4Q-9.6 -4 -9.6 -5L-9.6 -9Q-9.6 -10 -8.6 -10Z', -10, -4, 'maple'); for (const x of [-7.4, 8.4]) bar(x - 0.7, -10.3, 1.4, 6.6, 'blued', 0.3);
+      bar(1.6, -12.4, 1.6, 2.6, 'black', 0.3); bar(-0.4, -15.4, 6.4, 3.4, 'black', 0.9); lens(6, -13.7, 0.5, 1.3, '#ff5fa2');
+      V('M-8.8 -4.2L-5.4 -4.2L-6 3Q-6.2 4.2 -7.4 4.2Q-8.6 4.2 -8.8 3Z', 'maple', -8.8, -5.4);
+      bar(-3.4, -4.4, 8, 3.2, 'blued', 0.6); grip('maple', 2, 10, 0); guard(4.4, -1.2, 5.6, 'blued');
+    },
+    rocket(a) {
+      pipe(-8, 0, 0, 1.4, 'blued'); const p = shape('M0 -2.4L2 -2.8Q7 -3.8 10 -1.7Q12.4 -0.5 12.6 0Q12.4 0.5 10 1.7Q7 3.8 2 2.8L0 2.4Z', '#fff6ea', -3.4, 3.4);
+      within(p, () => { g.strokeStyle = 'rgba(150,90,80,0.5)'; g.lineWidth = 0.25; g.beginPath(); g.moveTo(1, -3); g.lineTo(6, 0.4); g.lineTo(1, 3); g.stroke(); });
+      shape(circ(6, 0.3, 1.5), '#d81b3c', -1.2, 1.8, 0.35); heartPath(6, 0.4, 0.7); g.fillStyle = '#ff8fa8'; g.fill(); bar(11.6, -0.6, 1.6, 1.2, 'brass', 0.5, 0.35);
+    },
+    over(s) {
+      const flying = s.p > 0.25 && s.p < 0.8, k = flying ? 0 : s.p >= 0.8 ? span(s.p, 0.8, 0.92) : s.p > 0 ? 0 : s.ammo > 0 || s === REST ? 1 : 0;
+      if (flying) put('rocket', s.fx - 3, s.fy - 2.4, 0.5 * (1 - span(s.p, 0.5, 0.8)), 0, 0); else if (k > 0) put('rocket', 34 + 6 * (1 - k), -7);
+      if (s.t < 0.16 && !lite) { stamp(-27, -7, 16 * (1 - s.t * 3), 9, '#ffb14d', 0.9, true); stamp(-30 - s.t * 60, -7, 12, 8, '#ffffff', 0.5 * (1 - s.t * 6)); }
+    },
+  },
+  // S'more Maker: a flame gun fed from a camping gas bottle. A marshmallow sits on a fork over the pilot light and toasts as the gun heats up.
+  smores: { e: 31, b: 18, far: [16, -1.6], load: 'mag', mag: [-11, 1], grab: [0, 2],
+    body(a) {
+      g.lineCap = 'round'; g.beginPath(); g.moveTo(-10.6, 0.6); g.bezierCurveTo(-9, 7, -1, 6, 3.4, -1); g.strokeStyle = EDGE; g.lineWidth = 1.9; g.stroke(); g.strokeStyle = '#3d3843'; g.lineWidth = 1.1; g.stroke();
+      pipe(8, 27, BY - 0.4, 1.3, 'steel'); pipe(21, 30.4, BY + 2.6, 0.5, 'copper', 0.4);
+      const nz = bar(24.6, BY - 3, 5.4, 5.2, 'blued', 1.2); for (const x of [26, 27.8]) for (const y of [BY - 1.9, BY - 0.4, BY + 1.1]) disc(x, y, 0.45, '#100610'); bar(29.6, BY - 2, 1.6, 3.2, 'brass', 0.5); bore(31.2, BY - 0.4, 1.4);
+      line(9, -9.6, 26.4, -9.6, EDGE, 0.9); line(9, -9.6, 26.4, -9.6, '#c9cfdd', 0.4); for (const x of [10.6, 17]) bar(x - 0.6, -9.9, 1.2, 4.6, 'blued', 0.3);
+      F('M-6 -8.4L9 -8.4L9 -1L-6 -1Z', a.c, -8.4, -1); glint(-4.6, -7.9, 12, 0.4); pin(-4.4, -2.4); pin(7.4, -2.4);
+      shape(circ(1.6, -4.8, 2.5), 'steel', -7.3, -2.3, 0.45); disc(1.6, -4.8, 1.9, '#fffdf4'); g.strokeStyle = '#e8243f'; g.lineWidth = 0.5; g.beginPath(); g.arc(1.6, -4.8, 1.5, -0.6, 0.5); g.stroke();
+      post(-3.4, -10.6, -8.2, 0.5, 'brass'); bead(-3.4, -11.4, 1.3, '#e8243f');
+      grip('black', 2.4, 10.2); guard(4.5, -1, 6.4, 'steel');
+    },
+    clip(a) {
+      const p = shape('M-17 -7.6Q-18.2 -7.6 -18.2 -6.4L-18.2 -0.4Q-18.2 0.8 -17 0.8L-7 0.8L-6 -0.4L-6 -6.4L-7 -7.6Z', '#fff6ea', -7.6, 0.8); within(p, () => { g.fillStyle = a.a; g.fillRect(-15.4, -7.6, 5.6, 8.4); g.fillStyle = '#fff6ea'; g.beginPath(); g.moveTo(-12.6, -1.2); g.quadraticCurveTo(-15, -3.4, -12.6, -6); g.quadraticCurveTo(-10.4, -3.4, -12.6, -1.2); g.fill(); });
+      bar(-19.4, -5.2, 1.4, 3.6, 'brass', 0.5); bar(-14.4, -9.4, 6.4, 1, '#d9a45e', 0.3, 0.3); bar(-14, -10.6, 5.6, 1.3, 'choc', 0.3, 0.3); for (const x of [-13.6, -11, -8.6]) line(x, -9.4, x, -7.6, '#c8502e', 0.4);
+    },
+    mallow() { bar(-1.6, -1.4, 3.2, 2.8, '#fffaf2', 0.9, 0.45); },
+    toast() { bar(-1.6, -1.4, 3.2, 2.8, '#a8602a', 0.9, 0.45); g.fillStyle = 'rgba(50,20,6,0.45)'; g.fillRect(-1.2, 0.2, 2.4, 1); },
+    over(s) {
+      put('mallow', 28.4, -9.6); if (s.heat > 0.05) { const was = g.globalAlpha; g.globalAlpha = was * Math.min(1, s.heat * 1.3); put('toast', 28.4, -9.6); g.globalAlpha = was; }
+      const fl = calm ? 0 : Math.sin(s.now * 31) * 0.5 + Math.sin(s.now * 47) * 0.3;
+      if (!lite) stamp(31.6, -1.8, 4.4, 4.4, '#6fb8ff', 0.8, true);
+      g.fillStyle = '#ffb040'; g.beginPath(); g.moveTo(30.6, -1.2); g.quadraticCurveTo(30.4, -2.8, 32.8 + fl * 0.5, -3.8 - fl); g.quadraticCurveTo(32.8, -2.2, 31.8, -1.1); g.closePath(); g.fill(); disc(31.2, -1.5, 0.5, '#d6f0ff');
+      const an = -0.9 + s.heat * 1.5 + (s.t < 0.2 && !calm ? Math.sin(s.now * 60) * 0.12 : 0); line(1.6, -4.8, 1.6 + Math.cos(an - Math.PI / 2) * 1.5, -4.8 + Math.sin(an - Math.PI / 2) * 1.5, EDGE, 0.4);
+    },
+  },
+  // Peach Pistol: a compact service pistol with a polished slide and a frame in the yellow and blush of a ripe peach. A leaf hangs from its lanyard ring.
+  peach: { e: 12, b: 7, y: -6.4, far: [-1.4, 6.6], load: 'mag', mag: [-2.6, 1.6], grab: [0, 8.4],
+    body(a) {
+      pipe(3, 11.4, -6.4, 0.9, 'steel', 0.4);
+      const fr = F('M-6.4 -5L10 -5L10 -2.6L6.6 -2.2L2.4 -1.8L-5.4 -1.8Q-6.6 -2 -6.4 -3.2Z', '#ffc27a', -5, -1.8); within(fr, () => stamp(8, -3.6, 6, 3, '#ff5f6e', 0.75));
+      const gp = V('M-5.6 -2L2 -2L0.2 8.4Q0 9.6 -1.4 9.6L-7 9.6Q-8.6 9.6 -8.2 8Z', '#ffb76e', -8.6, 2.4); within(gp, () => { stamp(-6, 6, 5, 6, '#ff5f6e', 0.7); });
+      const pn = V('M-4.8 -0.6L0.8 -0.6L-0.6 7.4L-6.6 7.4Z', '#a8553a', -6.6, 0.8, 0.4); within(pn, () => { g.strokeStyle = 'rgba(60,20,10,0.55)'; g.lineWidth = 0.3; for (let y = 0; y < 8; y += 1.1) { g.beginPath(); for (let x = -7; x < 2; x += 0.9) g.lineTo(x, y + Math.sin(x * 2.4 + y) * 0.35); g.stroke(); } });
+      guard(3.4, -1.9, 5.6, 'steel'); g.beginPath(); g.arc(-6.4, 9.6, 0.9, 0, TAU); g.strokeStyle = EDGE; g.lineWidth = 1; g.stroke(); g.strokeStyle = '#aab1c4'; g.lineWidth = 0.4; g.stroke();
+    },
+    clip() { magazine(-2.6, 1.6, 3.6, 8.4, -1.6, 'steel'); },
+    slide() { F('M-6.6 -8.6L11.4 -8.6Q12 -8.6 12 -8L12 -5L-6.6 -5Z', 'steel', -8.6, -5); ribs(-5.6, -2.6, -8.2, -5.4, 5, 'rgba(20,24,40,0.55)', 0.35); bar(1.6, -8.1, 4.4, 1.5, '#1a0d1c', 0.4, 0.3); bar(10, -9.4, 1.2, 0.9, 'black', 0.2, 0.3); bar(-6, -9.3, 1.6, 0.8, 'black', 0.2, 0.3); glint(-2, -8.2, 3, 0.35); bore(12, -6.4, 0.9); },
+    hammer() { shape('M-7.4 -5.4L-5.8 -5.4L-6 -8Q-6.4 -8.8 -7.4 -8.2Z', 'steel', -8.8, -5.4, 0.4); },
+    leaf() { line(-6.4, 10.4, -6, 12.4, '#4a8a3a', 0.4); shape('M-6 12.2Q-3.4 12.6 -2.6 15.6Q-5.8 16 -6.6 13.4Z', '#5fbf6a', 12.2, 16, 0.35); line(-5.8, 12.6, -3.4, 15.2, 'rgba(20,80,30,0.6)', 0.25); },
+    under(s) { put('hammer', 0, 0, -0.5 * snap(s.t, 0.09), -6.6, -5.2); put('leaf', 0, 0, s.sw * 0.7 + Math.sin(s.now * 3.3) * 0.08, -6.4, 10.4); },
+    over(s) { put('slide', -4.6 * Math.max(snap(s.t, 0.09), there(s.p, 0.02, 0.06, 0.86, 0.9)), 0); },
+  },
+  // Rosy Revolver: a six-shot revolver plated in rose gold, cut with scrolls, with rosewood grips. The cylinder turns and the hammer comes back for every shot.
+  rosy: { e: 17, b: 8, y: -6.6, far: [-1.6, 6.8], load: 'open', port: [3.4, 0.6], eject: -1,
+    body() {
+      pipe(6.6, 17, -6.6, 1.35, 'rose'); pipe(7.4, 14.6, -4.3, 0.8, 'rose', 0.4); shape('M14.4 -7.9L16.6 -9.2L16.6 -7.9Z', 'rose', -9.2, -7.9, 0.35); bore(17, -6.6, 1.25);
+      F('M-5.6 -9.4L7 -9.4L7 -2.4L8.6 -3.2L8.6 -1.4L2.6 -1L-2 -1.2Q-5 -2 -5.8 -4.6Z', 'rose', -9.4, -1); pierce('M0.4 -8.3L6.6 -8.3L6.6 -1.3L0.4 -1.3Z');
+      g.strokeStyle = 'rgba(120,50,44,0.6)'; g.lineWidth = 0.25; for (const [x, y] of [[-2.6, -6.6], [-2.4, -3.4]]) { g.beginPath(); for (let t = 0; t < 8; t += 0.4) g.lineTo(x + Math.cos(t) * t * 0.17, y + Math.sin(t) * t * 0.17); g.stroke(); }
+      const gp = V('M-5.6 -3.4Q-2 -3.2 0.6 -1.4L-0.6 6.6Q-1 9.4 -3.6 9.6L-7 9.6Q-8.8 9.4 -8.4 7.4Q-7 1 -6.6 -3Z', 'rosewood', -9, 1); chequer(gp, -10, 2, 1, 8); shape(circ(-3.6, 0.2, 1), 'gold', -0.8, 1.2, 0.3);
+      guard(3.6, -1.2, 5.8, 'rose');
+    },
+    cyl() { bar(0.5, -7.9, 6, 6.6, 'rose', 1.2); ribs(1.3, 1.3, -7, -2.2, 1, 'rgba(120,50,44,0.5)', 0.3); },
+    hammer() { shape('M-5.6 -8.4L-3.8 -8.6L-4.4 -11.4Q-5 -12.6 -6.2 -11.8L-7 -10.6Z', 'rose', -12.6, -8.4, 0.4); },
+    shell() { for (let i = 0; i < 6; i++) pipe(-2.6, 2.6, -2 + i * 0.8, 0.36, 'brass', 0.2); bar(-3.4, -2.6, 1, 5.2, 'steel', 0.4, 0.3); },
+    under(s) {
+      const o = there(s.p, 0.08, 0.2, 0.8, 0.9), an = (s.n + ease(span(s.t, 0, 0.12))) * TAU / 6;
+      g.save(); g.translate(-0.4 * o, 5 * o); put('cyl');
+      for (let i = 0; i < 6; i++) { const q = an + i * TAU / 6, z = Math.cos(q); if (z > 0.1) { g.fillStyle = 'rgba(110,40,40,0.55)'; roundBox(2.2, -4.6 + Math.sin(q) * 2.9 - 0.55 * z, 3.9, 1.1 * z, 0.5); g.fill(); } }
+      g.restore();
+      put('hammer', 0, 0, -0.8 * (s.p ? 0 : ease(span(s.t, 0.1, 0.26)) * (1 - ease(span(s.t, 2.4, 2.8)))), -4.6, -8);
+    },
+    over(s) { if (s.p > 0.44 && s.p < 0.72) put('shell', s.fx + 2, s.fy - 2); },
+  },
+  // Twin Cherries: a pair of pistols lacquered the red of cherries, with barrels that show through the open slides, joined by a green cord like a stalk.
+  cherries: { e: 11, b: 7, y: -6.4, far: [4, -1], load: 'mag', mag: [-2.6, 1.6], grab: [0, 8.4],
+    body() {
+      pipe(2, 10.6, -6.4, 0.9, 'steel', 0.4); bore(10.6, -6.4, 0.85);
+      F('M-6.4 -5L9 -5L9 -2.8L6.4 -2.2L2.4 -1.8L-5.4 -1.8Q-6.6 -2 -6.4 -3.2Z', '#d81b3c', -5, -1.8);
+      const gp = V('M-5.6 -2L2 -2L0.2 8.4Q0 9.6 -1.4 9.6L-7 9.6Q-8.6 9.6 -8.2 8Z', '#d81b3c', -8.6, 2.4); chequer(V('M-4.8 -0.6L0.8 -0.6L-0.6 7.4L-6.6 7.4Z', 'black', -6.6, 0.8, 0.4), -8, 2, -1, 8, 'rgba(255,255,255,0.12)');
+      guard(3.4, -1.9, 5.6); stamp(-5, -3.6, 2.6, 1.4, '#ffffff', 0.7);
+    },
+    clip() { magazine(-2.6, 1.6, 3.6, 8.4, -1.6, 'steel'); },
+    slide() { F('M-6.6 -8.4L10 -8.4Q10.6 -8.4 10.6 -7.8L10.6 -5L-6.6 -5Z', '#d81b3c', -8.4, -5); pierce('M0.6 -8.9L7.6 -8.9L7.6 -6.6L0.6 -6.6Z'); ribs(-5.6, -3, -8, -5.4, 4, 'rgba(60,0,10,0.6)', 0.35); glint(-5.6, -7.9, 5.6, 0.45, 0.9); bar(8.6, -9.1, 1.1, 0.8, 'black', 0.2, 0.3); },
+    stalk() { g.lineCap = 'round'; g.beginPath(); g.moveTo(-6.6, 9.4); g.quadraticCurveTo(-11, 8, -11.6, 1.6); g.strokeStyle = EDGE; g.lineWidth = 1.4; g.stroke(); g.strokeStyle = '#5fbf6a'; g.lineWidth = 0.7; g.stroke(); shape('M-11.6 1.8Q-14.6 0.2 -15 -3Q-11.6 -2.6 -11.2 1Z', '#5fbf6a', -3, 1.8, 0.35); },
+    under(s) { put('stalk', 0, 0, s.sw * 0.4 + Math.sin(s.now * 3 + s.alt) * 0.06, -6.6, 9.4); },
+    over(s) { put('slide', -4.2 * Math.max((s.n + s.alt) % 2 ? 0 : snap(s.t, 0.09), there(s.p, 0.02, 0.06, 0.86, 0.9)), 0); },
+  },
+  // Teacup Derringer: a two-shot pocket pistol with grips of painted bone china and a finger ring like the handle of a cup. It tips open upwards to load.
+  teacup: { e: 8, b: 6, y: -5.6, far: [-2, 6.2], load: 'open', port: [-2.4, -5.6], eject: -1,
+    body(a) {
+      F('M-5 -8.6L-1.6 -8.6L-1.6 -2L1.6 -1.6L1.4 0L-3 0.4Q-5.4 -0.6 -5.4 -4Z', 'steel', -8.6, 0.4);
+      const gp = V('M-4.6 -1L0.6 -0.4L-0.6 4.6Q-1.2 8.4 -4.6 8.6Q-8.2 8.4 -8 5Q-7.2 0.6 -4.6 -1Z', 'bone', -8.2, 0.6);
+      within(gp, () => { for (const [x, y] of [[-4.4, 2.4], [-5.4, 5.6]]) { blossom(x, y, 1.3, a.a, '#ffd23f'); shape(`M${x + 1.2} ${y + 0.6}Q${x + 2.8} ${y + 0.4} ${x + 2.6} ${y + 2}Q${x + 1.2} ${y + 1.8} ${x + 1.2} ${y + 0.6}Z`, '#6fbf7a', y, y + 2, 0.2); } g.strokeStyle = '#eec044'; g.lineWidth = 0.4; g.beginPath(); g.moveTo(-4.4, -0.6); g.lineTo(0.2, -0.1); g.stroke(); });
+      g.beginPath(); g.ellipse(3.2, 1.6, 2.5, 2.9, 0, 0, TAU); g.strokeStyle = EDGE; g.lineWidth = 2.1; g.stroke(); g.strokeStyle = '#fff8ee'; g.lineWidth = 1.2; g.stroke(); g.beginPath(); g.ellipse(3.2, 1.6, 2.5, 2.9, 0, 3.6, 5.4); g.strokeStyle = a.a; g.lineWidth = 0.4; g.stroke();
+      line(1, -1.4, 1.4, 1, EDGE, 0.9);
+    },
+    tubes() { F('M-2 -9L7.4 -9Q8 -9 8 -8.4L8 -2.8Q8 -2.2 7.4 -2.2L-2 -2.2Z', 'steel', -9, -2.2); line(-2, -5.6, 8, -5.6, EDGE, 0.5); bore(8, -7.3, 1.1); bore(8, -3.9, 1.1); bar(5.6, -9.9, 1, 1, 'gold', 0.3, 0.3); bar(0.4, -9.2, 1.2, 7.2, 'gold', 0.2, 0.3); glint(-1, -8.5, 6, 0.4); },
+    hammer() { shape('M-5.4 -7.4L-3.8 -7.8L-4.6 -10.4Q-5.2 -11.2 -6.2 -10.4Z', 'steel', -11.2, -7.4, 0.4); },
+    shell() { shell(-1.4, 0, 2.8, 0.75, 'brass'); },
+    under(s) { put('hammer', 0, 0, -0.7 * (s.p ? 0 : ease(span(s.t, 0.08, 0.22)) * (1 - ease(span(s.t, 2.4, 2.8)))), -4.6, -7.4); },
+    over(s) {
+      put('tubes', 0, 0, -0.95 * there(s.p, 0.06, 0.18, 0.8, 0.9), -2, -8.8);
+      if (s.p > 0.46 && s.p < 0.74) put('shell', s.fx + 2, s.fy - 2);
+      if (s.t < 0.7 && !calm) for (const k of [0, 1]) { const u = (s.t + k * 0.2) / 0.9; if (u < 1) stamp(9.5 + u * 3 + Math.sin(u * 9 + k) * 1.2, -6 - u * 9, 2 + u * 3.4, 2 + u * 3.4, '#ffffff', 0.5 * (1 - u)); }
+    },
+  },
+  // Giggle Gun: a machine pistol with a lilac frame, a long magazine and a slotted muzzle. A smiley badge is pinned to the slide and shakes with laughter.
+  giggle: { e: 14, b: 7, y: -6.4, far: [-1.4, 7], load: 'mag', mag: [-2.6, 1.6], grab: [0, 12.6],
+    body(a) {
+      pipe(3, 11, -6.4, 0.9, 'steel', 0.4);
+      F('M-6.4 -5L10.4 -5L10.4 -2.8L6.6 -2.2L2.4 -1.8L-5.4 -1.8Q-6.6 -2 -6.4 -3.2Z', a.c, -5, -1.8); rail(5.4, 10.2, -1.9);
+      const gp = V('M-5.6 -2L2 -2L0.2 8.4Q0 9.6 -1.4 9.6L-7 9.6Q-8.6 9.6 -8.2 8Z', a.c, -8.6, 2.4); chequer(gp, -9, 2, 0, 9); guard(3.4, -1.9, 5.6);
+      disc(-3.6, -3.4, 0.7, '#ff3d6e');
+    },
+    clip() { magazine(-2.6, 1.6, 3.6, 12.8, -2.4, 'steel'); },
+    slide() { F('M-6.6 -8.6L11 -8.6L11 -5L-6.6 -5Z', 'black', -8.6, -5); bar(11, -8.2, 3, 3.6, 'black', 0.5); ribs(11.9, 13.2, -8.6, -7.4, 2, '#100610', 0.6); ribs(-5.6, -3, -8.2, -5.4, 4, 'rgba(255,255,255,0.14)', 0.35); bar(1.8, -8.1, 4.2, 1.5, '#0c060e', 0.4, 0.3); bore(14, -6.4, 0.9); },
+    badge() { bead(0, 0, 1.9, '#ffd23f'); disc(-0.65, -0.4, 0.3, EDGE); disc(0.65, -0.4, 0.3, EDGE); g.beginPath(); g.arc(0, 0.1, 1, 0.25, Math.PI - 0.25); g.strokeStyle = EDGE; g.lineWidth = 0.35; g.stroke(); },
+    over(s) { const k = Math.max(snap(s.t, 0.06), there(s.p, 0.02, 0.06, 0.86, 0.9)); put('slide', -4.4 * k, 0); put('badge', -2.6 - 4.4 * k, -6.8, calm ? 0 : Math.sin(s.now * 50) * 0.5 * span(0.3 - s.t, 0, 0.3), 0, 0); },
+  },
+  // Stubby: a double-barrelled shotgun sawn short at both ends. The cut metal is still bright, the stump of the stock is bound in pink tape, and it breaks open to load.
+  stubby: { e: 16, b: 9, y: -6.2, far: [9.6, -2.4], load: 'open', port: [3, -7], eject: -1,
+    body(a) {
+      const st = wood('M-2 -7.4Q-5.4 -7 -6.6 -3.6Q-9 2 -8.4 7.2Q-8 9 -6 8.6L-3 7.8Q-1.6 7.4 -1.4 6L0.4 0.6L-0.4 -2.4Z', -7.4, 9); stripes(st, -10, 2, 0.6, 7.6, a.a, 1.8, 1.1); within(st, () => { g.strokeStyle = 'rgba(90,10,50,0.35)'; g.lineWidth = 0.25; for (let y = 1; y < 8; y += 1.7) { g.beginPath(); g.moveTo(-10, y + 1.2); g.lineTo(2, y - 1.2); g.stroke(); } });
+      F('M-2.4 -9.2L5.4 -9.2L5.6 -2.4L-1.6 -2.4Q-3 -5 -2.4 -9.2Z', 'blued', -9.2, -2.4); pin(5.2, -3.2, 0.7); bar(-2.6, -10.2, 4, 1.2, 'blued', 0.5);
+      guard(2.6, -2.4, 6, 'blued'); line(3.8, -2.4, 3.4, -0.4, EDGE, 0.9);
+    },
+    tubes() { pipe(5, 16, -7.7, 1.5, 'blued'); pipe(5, 16, -4.7, 1.5, 'blued'); line(5.4, -6.2, 15.6, -6.2, EDGE, 0.5); for (const y of [-7.7, -4.7]) { bar(15.3, y - 1.5, 0.9, 3, 'steel', 0.3, 0.3); bore(16, y, 1.35); } wood('M6.4 -3.6L12.4 -3.6Q13.4 -3.4 13 -2.2Q9.6 -1 6.4 -1.6Z', -3.6, -1); },
+    ears() { for (const x of [-1.4, 0.6]) shape(`M${x} -9L${x + 1.3} -9L${x + 0.6} -11.6Q${x} -12.4 ${x - 0.8} -11.6Z`, 'steel', -12.4, -9, 0.4); },
+    shell() { shell(-2.2, 0, 4.4, 1.05, '#ff5f8f'); },
+    under(s) { put('ears', 0, 0, -0.6 * (s.p ? 0 : ease(span(s.t, 0.1, 0.24)) * (1 - ease(span(s.t, 2.4, 2.8)))), 0, -9); },
+    over(s) {
+      const o = there(s.p, 0.06, 0.18, 0.8, 0.9), q = span(s.p, 0.18, 0.44);
+      put('tubes', 0, 0, o * 0.6, 5.2, -3.2);
+      if (q > 0 && q < 1) for (const k of [0, 1]) put('shell', 2 - 18 * q, -8 + k * 3 - 14 * q + 40 * q * q, -q * (5 + k * 2), 0, 0);
+      if (s.p > 0.46 && s.p < 0.74) for (const k of [0, 1]) put('shell', s.fx, s.fy - 3.4 + k * 2.2);
+    },
+    hands(s) { if (s.p > 0 && s.p < 0.3) { s.fx = 9.6; s.fy = -2.4 + 5 * ease(span(s.p, 0.06, 0.18)); } },
+  },
+  // Cupid Crossbow: a pistol crossbow with gilded limbs in the curve of Cupid's bow. Its bolt has a red heart for a head and white feathers; the string snaps forward and is drawn back by hand.
+  cupid: { e: 20, b: 9, y: -6, far: [-1.4, 6.8], load: 'pull',
+    body(a) {
+      F('M-7 -7.2L18 -7.2L18 -4.6L-5.6 -4.6Q-7 -4.6 -7 -5.8Z', a.c, -7.2, -4.6); line(-5.6, -6.6, 17.4, -6.6, '#100610', 0.5); glint(-5.4, -7, 20, 0.3, 0.6);
+      bar(14.6, -8.2, 4.6, 4.6, 'gold', 0.8); pin(16.9, -5.9, 0.7);
+      for (const k of [-1, 1]) feather(-6.4, -5.9 + k * 0.6, 5.6, Math.PI + k * 0.5, '#ffffff', 1.3);
+      shape('M-6.6 -4.8L2.6 -4.8L2.6 -2.2L-2 -1.8L-5.4 -1.8Q-6.8 -2 -6.6 -3.4Z', 'gold', -4.8, -1.8);
+      const gp = V('M-5.6 -2L2 -2L0.2 8.4Q0 9.6 -1.4 9.6L-7 9.6Q-8.6 9.6 -8.2 8Z', 'rosewood', -8.6, 2.4); chequer(gp, -9, 2, 0, 9); guard(3.4, -1.9, 5.6, 'gold');
+    },
+    bolt(a) { pipe(-12, 3, 0, 0.42, 'maple', 0.35); for (const k of [-1, 1]) shape(`M-11.6 0L-13.2 ${k * 1.9}L-8.6 ${k * 1.7}L-7.2 0Z`, '#ffffff', -1.9, 1.9, 0.3); g.save(); g.translate(4.4, 0); g.rotate(-Math.PI / 2); heartPath(0, -0.3, 2.1); g.fillStyle = stuff('#e8243f', -2.4, 2.4, false, true); g.fill(); g.strokeStyle = EDGE; g.lineWidth = 0.4; g.stroke(); g.restore(); glint(3.4, -1.2, 1.2, 0.4, 0.8); },
+    over(s) {
+      // The limbs and the string are drawn afresh every frame, because they bend
+      const drawn = s.p ? ease(span(s.p, 0.2, 0.55)) : s.ammo > 0 || s === REST ? 1 : 0, shake = !s.p && s.t < 0.5 && !calm ? Math.sin(s.t * 95) * Math.exp(-s.t * 13) * 1.3 : 0;
+      const tx = 15.4 - drawn * 2.6 + shake, nx = drawn ? 15.4 - drawn * 12.4 : tx;
+      for (const k of [-1, 1]) {
+        g.beginPath(); g.moveTo(16.9, -5.9); g.quadraticCurveTo(19.6 - drawn, -5.9 + k * 6.4, tx, -5.9 + k * 11.4);
+        g.strokeStyle = EDGE; g.lineWidth = 2.5; g.lineCap = 'round'; g.stroke(); g.strokeStyle = '#eec044'; g.lineWidth = 1.5; g.stroke(); g.strokeStyle = '#fffbe2'; g.lineWidth = 0.4; g.stroke();
+      }
+      g.beginPath(); g.moveTo(tx, -17.3); g.lineTo(nx, -5.9); g.lineTo(tx, 5.5); g.strokeStyle = EDGE; g.lineWidth = 0.9; g.stroke(); g.strokeStyle = '#f4ecdf'; g.lineWidth = 0.45; g.stroke();
+      if (drawn > 0.98 && !(s.p > 0 && s.p < 0.72)) put('bolt', 16.4, -5.9); else if (s.p > 0.58 && s.p <= 0.72) put('bolt', s.fx + 12, s.fy - 1);
+    },
+  },
+  // Sparkle Flare: a signal pistol in orange plastic flecked with glitter, with spare flares in loops under its fat barrel. It tips open to load and sparks after a shot.
+  flare: { e: 12, b: 7, y: -6.2, far: [-1.6, 6.6], load: 'open', port: [0.6, -6.2],
+    body(a) {
+      const fr = F('M-6.4 -8.4L1 -8.4L1.6 -2.4L6.6 -2.2L2.4 -1.6L-5.4 -1.6Q-6.8 -2 -6.4 -3.6Z', a.c, -8.4, -1.6);
+      const gp = V('M-5.6 -2L2 -2L0.2 8.4Q0 9.6 -1.4 9.6L-7 9.6Q-8.6 9.6 -8.2 8Z', a.c, -8.6, 2.4);
+      for (const p of [fr, gp]) within(p, () => { for (let i = 0; i < 26; i++) disc(-8 + noise1(i) * 10, -8 + noise1(i + 40) * 17, 0.22, i % 2 ? '#fffbe0' : '#ffd23f'); });
+      chequer(gp, -9, 2, 1.4, 9); guard(3.4, -1.7, 6, 'black'); pin(1.2, -3.2, 0.7); g.beginPath(); g.arc(-6.6, 9.6, 0.9, 0, TAU); g.strokeStyle = EDGE; g.lineWidth = 1; g.stroke();
+    },
+    tubes(a) {
+      pipe(0.6, 12, -6.2, 2.5, a.c); bar(10.4, -9, 1.7, 5.6, 'black', 0.5); bore(12.1, -6.2, 2.2); glint(2, -8.2, 7.6, 0.5, 0.8);
+      for (const x of [3, 6.2]) { shell(x, -2.6, 2.8, 0.85, a.a); } bar(2.4, -3.4, 7.6, 0.5, 'black', 0.2, 0.2);
+    },
+    hammer() { shape('M-6.4 -8L-4.8 -8.4L-5.4 -10.8Q-6 -11.6 -7 -10.8Z', 'black', -11.6, -8, 0.4); },
+    shell(a) { shell(-1.8, 0, 3.6, 1.6, a.a); },
+    under(s) { put('hammer', 0, 0, -0.7 * (s.p ? 0 : ease(span(s.t, 0.06, 0.18)) * (1 - ease(span(s.t, 1, 1.2)))), -5.6, -8); },
+    over(s) {
+      put('tubes', 0, 0, 0.75 * there(s.p, 0.06, 0.18, 0.8, 0.9), 1.2, -3.2);
+      if (s.p > 0.46 && s.p < 0.74) put('shell', s.fx + 2, s.fy - 2.4);
+      if (s.t < 0.7 && !calm && !s.p) for (let i = 0; i < 3; i++) { const u = noise1(i + Math.floor(s.now * 24)); stamp(12.6 + u * 4, -6.2 + (noise1(i * 7 + Math.floor(s.now * 24)) - 0.5) * 5, 1.6, 1.6, i % 2 ? '#fff3c4' : '#ff8a3d', 0.9 * (1 - s.t / 0.7), true); }
+    },
+  },
+  // Jitterbug: a spark-gap zapper in yellow enamel. A glass valve glows as it charges, an arc crackles between two brass prongs, and a clockwork beetle waits on the rail to be fired.
+  jitter: { e: 25, b: 8, far: [9, -0.4], load: 'none',
+    body(a) {
+      g.lineCap = 'round'; g.beginPath(); for (let t = 0; t <= 1; t += 0.05) g.lineTo(-7 - Math.sin(t * Math.PI) * 3 + Math.sin(t * 40) * 0.8, -3 + t * 12); g.strokeStyle = EDGE; g.lineWidth = 1.1; g.stroke(); g.strokeStyle = '#4fc3ff'; g.lineWidth = 0.5; g.stroke();
+      for (const y of [-7.6, -2.6]) { pipe(14, 24.4, y, 0.6, 'brass', 0.45); for (const x of [14.4, 15.8, 17.2]) bar(x, y - 1.5, 1, 3, 'bone', 0.4, 0.35); bead(24.6, y, 1.05, '#f1c95e'); }
+      const bd = F('M-7 -9L12 -9L14.4 -7L14.4 -1.4L-7 -1.4Z', a.c, -9, -1.4); stripes(bd, -8, -1.6, -9.2, -1.2, '#28222e', 2.2, 1); line(-1.6, -9, -1.6, -1.4, EDGE, 0.5); glint(-0.6, -8.5, 12, 0.4); pin(12.6, -2.6); pin(0, -2.6);
+      bar(0.6, -10, 8.8, 1.4, 'brass', 0.5); bar(3.4, -5.6, 5.6, 2.6, 'black', 0.5); for (const x of [4.6, 6.2, 7.8]) disc(x, -4.3, 0.5, a.a);
+      grip('black', 2.4, 10.2); guard(4.5, -1.4, 6.4);
+    },
+    valve() {
+      const p = shape('M1.4 -10Q0.6 -13 2 -15Q5 -17.6 8 -15Q9.4 -13 8.6 -10Z', 'rgba(190,235,255,0.42)', -17, -10, 0.5);
+      within(p, () => { line(3.6, -10, 3.6, -13.6, '#8d93a6', 0.35); line(6.4, -10, 6.4, -13.6, '#8d93a6', 0.35); g.strokeStyle = '#ffb347'; g.lineWidth = 0.4; g.beginPath(); for (let x = 3.6; x <= 6.4; x += 0.35) g.lineTo(x, -13.6 + ((x * 10) % 2 < 1 ? -0.5 : 0.5)); g.stroke(); });
+      glint(2.2, -14.6, 0.5, 2.6, 0.8);
+    },
+    bug(a) {
+      const p = egg(0, 0, 2.6, 1.7, a.c); within(p, () => { g.fillStyle = '#28222e'; g.fillRect(-1.4, -2, 0.9, 4); g.fillRect(0.4, -2, 0.9, 4); }); bead(2.7, 0, 0.9, '#28222e', 0.6);
+      for (const x of [-1.4, 0, 1.4]) { line(x, 1.4, x - 0.5, 2.6, EDGE, 0.4); } line(3.2, -0.5, 4.4, -1.8, EDGE, 0.3); line(3.3, 0.1, 4.8, -0.6, EDGE, 0.3); bar(-3.4, -0.5, 1, 1, 'brass', 0.3, 0.3);
+    },
+    over(s) {
+      const charge = span(s.t, 0.05, 0.45), tw = Math.floor(s.now * 30);
+      if (!lite) stamp(5, -13.4, 5 + charge * 3, 4 + charge * 2.4, '#4fc3ff', 0.35 + 0.6 * charge, true);
+      put('valve');
+      if (s.ammo > 0 && charge > 0.3) put('bug', 13 + 4.6 * ease(span(charge, 0.3, 1)), -5.1, 0, 0, 0);
+      if (charge > 0.5) for (const k of [0, 1]) {
+        g.beginPath(); g.moveTo(24.6, -6.6); for (let i = 1; i < 4; i++) g.lineTo(24.6 + (calm ? 0 : (noise1(tw * 3 + i + k * 9) - 0.5) * 2.8), -6.6 + i * 0.95); g.lineTo(24.6, -3.6);
+        g.strokeStyle = k ? '#ffffff' : '#4fc3ff'; g.lineWidth = k ? 0.35 : 0.9; g.lineJoin = 'round'; g.stroke();
+      }
+    },
+  },
+  // Bubble Trouble: a bubble blower in sky-blue plastic. The pink soap sloshes in its bottle and runs low, and a film shivers across the big hoop at the front until a shot blows it away.
+  bubble: { e: 26, b: 8, y: -5.8, far: [9.6, 4.2], load: 'none',
+    body(a) {
+      pipe(13.6, 21.6, -5.8, 1.6, 'bone'); ribs(15, 20, -7.2, -4.4, 5, 'rgba(120,100,90,0.4)', 0.35);
+      shape('M-7 -6Q-7 -10.4 -2.6 -10.4L9.6 -10.4Q14.4 -10.4 14.4 -6L14.4 -1.4L-7 -1.4Z', a.c, -10.4, -1.4); glint(-3.4, -9.8, 12, 0.5, 0.85);
+      shape(circ(2, -5.8, 2.9), 'bone', -8.7, -2.9, 0.45); disc(2, -5.8, 2.2, '#3b5f8a'); g.strokeStyle = '#a9d8ff'; g.lineWidth = 0.4; g.beginPath(); for (let k = 0; k < 6; k++) { g.moveTo(2, -5.8); g.lineTo(2 + Math.cos(k * TAU / 6) * 2.1, -5.8 + Math.sin(k * TAU / 6) * 2.1); } g.stroke(); pin(2, -5.8, 0.6);
+      bar(7.4, -1.9, 4.6, 1.5, a.a, 0.5);
+      grip(a.c, 2.4, 10.2, 0); guard(4.4, -1.4, 5, 'bone');
+    },
+    bottle(a) { V('M7.2 -0.6L12.2 -0.6L12.6 7Q12.6 8.4 11.2 8.4L8.2 8.4Q6.8 8.4 6.8 7Z', 'rgba(255,214,235,0.4)', 6.8, 12.6, 0.5); glint(7.7, 0.4, 0.6, 6.4, 0.8); },
+    hoop(a) { const p = new Path2D(); p.ellipse(23.6, -5.8, 2.5, 6.8, 0, 0, TAU); g.strokeStyle = EDGE; g.lineWidth = 2.3; g.stroke(p); g.strokeStyle = a.a; g.lineWidth = 1.5; g.stroke(p); g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 0.35; g.beginPath(); g.ellipse(23.6, -5.8, 2.5, 6.8, 0, 3.4, 4.6); g.stroke(); bar(21, -6.6, 1.2, 1.6, a.a, 0.4); },
+    film() { const q = g.createLinearGradient(21, -12, 26, 1); q.addColorStop(0, 'rgba(255,170,220,0.5)'); q.addColorStop(0.35, 'rgba(170,240,255,0.45)'); q.addColorStop(0.7, 'rgba(255,245,170,0.4)'); q.addColorStop(1, 'rgba(190,170,255,0.5)'); g.fillStyle = q; g.beginPath(); g.ellipse(23.6, -5.8, 2.2, 6.4, 0, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.ellipse(22.8, -8.6, 0.5, 1.7, 0.2, 0, TAU); g.fill(); },
+    over(s) {
+      const lv = clamp(s.ammo / 4, 0, 1), top = 7.6 - 7.2 * lv, tip = s.sw * 1.1;
+      if (lv > 0) { g.fillStyle = 'rgba(255,90,170,0.75)'; g.beginPath(); g.moveTo(7.4, top - tip); g.lineTo(12.1, top + tip); g.lineTo(12.3, 7.8); g.lineTo(7.2, 7.8); g.closePath(); g.fill(); }
+      put('bottle');
+      const back = span(s.t, 0.16, 0.5);
+      if (back > 0 && s.ammo > 0) { const was = g.globalAlpha, bl = calm ? 0 : Math.sin(s.now * 6) * 0.12; g.globalAlpha = was * back; g.save(); g.translate(23.6, 0); g.scale(1 + bl + (1 - back), 1); g.translate(-23.6, 0); thing('bubblefilm', this.film, 0, 0, 0); g.restore(); g.globalAlpha = was; }
+      put('hoop');
+    },
+  },
+  // Croissant Comeback: a real croissant, held by one horn. The one you throw comes back; until it does the hand is empty.
+  crescent: { e: 17, b: 5, far: [-6, 9], near: [3, -1], load: 'none',
+    body() { g.translate(10, -4); g.rotate(-0.3); croissant(); },
+    gone: (s) => s.t < 0.24,
+  },
+  // Black Forest Hole: a hand mortar bound in brass, lacquered the brown of chocolate cake, with piped cream and a cherry along the top. Something dark turns in its mouth.
+  hole: { e: 28, b: 8, far: [13, 0.6], load: 'none',
+    body(a) {
+      const tb = shape('M5 -8.8L22 -9.6Q26 -10 28 -11.6L28 3.6Q26 2 22 1.6L5 0.8Z', a.c, -11.6, 3.6); within(tb, () => { g.fillStyle = 'rgba(30,8,10,0.45)'; for (let i = 0; i < 16; i++) g.fillRect(6 + noise1(i) * 20, -9 + noise1(i + 30) * 10, 1.2, 0.35); });
+      for (const x of [8.4, 15, 21.4]) bar(x, -10 - (x - 8) * 0.03, 1.5, 12 + (x - 8) * 0.06, 'brass', 0.4);
+      F('M-7 -8.4L5.6 -8.4L5.6 -0.8L-7 -0.8Z', 'blued', -8.4, -0.8); pin(-4.6, -2.4); pin(3.4, -2.4); bar(-5.6, -10, 3, 1.8, 'brass', 0.5);
+      shape('M27.4 -11.9Q29.6 -4 27.4 3.9Q29 3.6 29.2 -4Q29 -11.6 27.4 -11.9Z', 'brass', -11.9, 3.9, 0.45);
+      grip('black', 2.4, 10.2); guard(4.5, -0.8, 6.4, 'brass');
+    },
+    top() {
+      for (const x of [9.4, 14.6, 19.8]) cream(x, -10.2, 2.3);
+      line(14.6, -14.6, 16, -17.6, '#5a7a3a', 0.4); bead(14.6, -13.6, 1.5, '#c8102e');
+      for (const [x, y, r] of [[11.8, -10.6, 0.4], [17.4, -10.8, -0.5], [22.6, -10.4, 0.2]]) { g.save(); g.translate(x, y); g.rotate(r); bar(-1.2, -0.35, 2.4, 0.7, 'choc', 0.3, 0.25); g.restore(); }
+    },
+    over(s) {
+      put('top', 0, 0, s.sw * 0.05 - snap(s.t, 0.2) * 0.07, 14.6, -9.4);
+      g.beginPath(); g.ellipse(27.9, -4, 1.15, 7.2, 0, 0, TAU); g.fillStyle = '#080206'; g.fill();
+      const sp = calm ? 0.6 : s.now * (2.4 + 9 * (1 - span(s.t, 0, 1.2)));
+      for (let k = 0; k < 3; k++) { g.beginPath(); g.ellipse(27.9, -4, 0.8 - k * 0.2, 5.8 - k * 1.6, 0, sp + k * 2.1, sp + k * 2.1 + 1.5); g.strokeStyle = k ? '#ffb3c4' : '#ff3d5e'; g.lineWidth = 0.55; g.stroke(); }
+      if (!lite) stamp(28.4, -4, 4, 9, '#ff3d5e', 0.35, true);
+    },
+  },
+  // Big Boop: a joke-shop punching box in green enamel: a boxing glove on a lattice of steel tongs. The glove is away for as long as a punch lasts.
+  boop: { e: 22, b: 8, far: [3.4, -9.4], load: 'none',
+    body(a) {
+      F('M-7 -9.4L9 -9.4L9 -1L-7 -1Z', a.c, -9.4, -1); glint(-5.6, -8.9, 13, 0.45); for (const [x, y] of [[-5.6, -8], [7.6, -8], [-5.6, -2.4], [7.6, -2.4]]) pin(x, y, 0.55);
+      const p = new Path2D(); for (let k = 0; k < 12; k++) { const an = k * TAU / 12, r = k % 2 ? 2 : 3.2; p[k ? 'lineTo' : 'moveTo'](1 + Math.cos(an) * r, -5.2 + Math.sin(an) * r); } p.closePath(); g.fillStyle = '#ffd23f'; g.fill(p); g.strokeStyle = EDGE; g.lineWidth = 0.35; g.stroke(p);
+      bar(8.6, -7.4, 1.6, 4.4, 'steel', 0.4); bar(-1.6, -11, 5.2, 1.8, 'black', 0.8);
+      grip('black', 2.4, 10.2); guard(4.5, -1, 6.4, 'steel');
+    },
+    fist() {
+      g.lineJoin = 'round'; for (const k of [-1, 1]) { g.beginPath(); g.moveTo(10, -5.2 + k * 2); for (let i = 1; i <= 4; i++) g.lineTo(10 + i * 1.3, -5.2 + k * (i % 2 ? -2 : 2)); g.strokeStyle = EDGE; g.lineWidth = 1.3; g.stroke(); g.strokeStyle = '#c9cfdd'; g.lineWidth = 0.6; g.stroke(); }
+      for (let i = 0; i <= 4; i++) pin(10 + i * 1.3, -5.2 + (i % 2 ? 2 : -2) * (i % 2 ? -1 : 1) * 0 + (i % 2 ? -2 : 2), 0.4);
+      mitten(17.4, -5.2, 0.62);
+    },
+    over(s) { if (s.t > 0.26) { const u = s.t - 0.26; put('fist', calm ? 0 : 3.4 * Math.exp(-u * 8) * Math.cos(u * 34), 0); } },
+  },
+  // Sprinkle Cannon: the mounted gun. Two barrels in pierced jackets take turns, and a glass jar of sprinkles on top feeds them.
+  sprinkler: { e: 42, b: 10, y: -5, far: [-6, 3], load: 'mag', mag: [4, -10], grab: [0, -6],
+    body(a) {
+      for (const y of [-8.6, -1.4]) { g.beginPath(); g.moveTo(-8, y); g.quadraticCurveTo(-12.6, y, -12.6, y + (y < -5 ? 2.6 : -2.6)); g.strokeStyle = EDGE; g.lineWidth = 2.3; g.lineCap = 'round'; g.stroke(); g.strokeStyle = '#504a58'; g.lineWidth = 1.3; g.stroke(); }
+      const bd = F('M-8 -10.4L15 -10.4L16.6 -8.6L16.6 -1.4L15 0.4L-8 0.4Z', a.c, -10.4, 0.4); within(bd, () => { for (let i = 0; i < 22; i++) { g.save(); g.translate(-6 + noise1(i) * 20, -9 + noise1(i + 50) * 8.4); g.rotate(noise1(i + 9) * 3); bar(-0.9, -0.3, 1.8, 0.6, ['#ffd23f', '#ffffff', '#6fe0c4', '#c9a7ff'][i % 4], 0.3, 0); g.restore(); } });
+      glint(-6.6, -9.9, 20, 0.45); for (const [x, y] of [[-6.4, -8.6], [13.6, -8.6], [-6.4, -1.4], [13.6, -1.4]]) pin(x, y, 0.55);
+    },
+    tube() { pipe(15, 40.6, 0, 1.2, 'blued'); const j = bar(16.4, -2.1, 14.6, 4.2, 'steel', 1); for (let x = 18; x < 30; x += 2.4) for (const y of [-1, 1]) disc(x + (y > 0 ? 1.2 : 0), y * 0.95, 0.5, '#100610'); shape('M39 -1.3L42 -2.4L42 2.4L39 1.3Z', 'blued', -2.4, 2.4, 0.45); bore(42, 0, 1.4); },
+    clip() {
+      bar(1, -12.2, 6, 2, 'steel', 0.5); const p = V('M0.4 -23Q0.4 -24.4 1.8 -24.4L6.2 -24.4Q7.6 -24.4 7.6 -23L7.2 -12.4L0.8 -12.4Z', 'rgba(220,245,255,0.42)', 0.4, 7.6, 0.5);
+      within(p, () => { for (let i = 0; i < 40; i++) { g.save(); g.translate(1 + noise1(i) * 6, -21 + noise1(i + 70) * 8.4); g.rotate(noise1(i + 5) * 3); bar(-0.8, -0.28, 1.6, 0.56, ['#ffd23f', '#ff5fa2', '#6fe0c4', '#c9a7ff', '#ffffff'][i % 5], 0.28, 0); g.restore(); } });
+      glint(1.2, -22.6, 0.6, 8, 0.8); bar(0, -25.6, 8, 1.6, 'brass', 0.6);
+    },
+    under(s) { const k = snap(s.t, 0.09); put('tube', -3.4 * (s.n % 2 ? k : 0), -7.4); put('tube', -3.4 * (s.n % 2 ? 0 : k), -2.6); },
+  },
+};
+// Loading shells one at a time: the three moments a hand comes up with one.
+const LOADING = (p) => (p > 0.14 && p < 0.3) || (p > 0.44 && p < 0.58) || (p > 0.7 && p < 0.84);
+// A bolt worked by hand after every shot, and once more at the end of a reload: [lifted, pulled back, how much the hand is on it].
+const boltAt = [0, 0, 0];
+function BOLT(s) {
+  const u = s.p ? span(s.p, 0.8, 1) : span(s.t, 0.16, 0.86), on = s.p ? s.p > 0.8 : s.t > 0.08 && s.t < 0.96;
+  boltAt[0] = there(u, 0.02, 0.2, 0.8, 0.98); boltAt[1] = there(u, 0.2, 0.45, 0.5, 0.8); boltAt[2] = !on || calm ? 0 : s.p ? there(s.p, 0.78, 0.82, 0.97, 1) : there(s.t, 0.08, 0.18, 0.86, 0.96);
+  return boltAt;
+}
+// Where the free hand goes while a weapon is loaded, by the way it is loaded. p: 0 to 1, h: where the hand was.
+const GRAB = [0, 5], POUCH = [-7, 20];
+const LOADS = {
+  // A magazine: out, down to the pouch, a fresh one up and in
+  mag(m, p, h) { const x = m.mag[0] + (m.grab || GRAB)[0], y = m.mag[1] + (m.grab || GRAB)[1]; return track(p, [[0, h[0], h[1]], [0.18, x, y], [0.42, POUCH[0], POUCH[1]], [0.68, x, y + 4], [0.8, x, y], [1, h[0], h[1]]]); },
+  // Shells, one at a time: three trips from the pouch to the port
+  shells(m, p, h) { const [x, y] = m.port; return track(p, [[0, h[0], h[1]], [0.14, POUCH[0], POUCH[1]], [0.28, x, y + 2], [0.36, x, y], [0.44, POUCH[0], POUCH[1]], [0.56, x, y + 2], [0.64, x, y], [0.7, POUCH[0], POUCH[1]], [0.82, x, y + 2], [0.9, x, y], [1, h[0], h[1]]]); },
+  // Broken open: the hand lets the barrels drop, fetches what goes in, thumbs it home and swings the gun shut
+  open(m, p, h) { const [x, y] = m.port; return track(p, [[0, h[0], h[1]], [0.22, h[0], h[1]], [0.44, POUCH[0], POUCH[1]], [0.62, x, y + 2], [0.74, x, y], [0.9, h[0], h[1]], [1, h[0], h[1]]]); },
+  // Something pushed in at the muzzle
+  front(m, p, h) { return track(p, [[0, h[0], h[1]], [0.25, POUCH[0], POUCH[1]], [0.55, m.e + 8, (m.y || BY) + 3], [0.8, m.e - 2, (m.y || BY) + 2], [1, h[0], h[1]]]); },
+  // A string drawn back, then a bolt laid in the groove
+  pull(m, p, h) { return track(p, [[0, h[0], h[1]], [0.2, 15, -5], [0.55, 3.6, -5], [0.6, POUCH[0], POUCH[1]], [0.72, 6, -5], [1, h[0], h[1]]]); },
+  none(m, p, h) { return h; },
+};
+// How a weapon is being used right now. t: seconds since its last shot, n: shots so far, p: how far a reload is (0 to 1), spin and
+// turn: a minigun, now: a clock, sw: how hard things on it swing, heat: after a long burst, ammo, alt: the second of two pistols.
+// fx fy: where the free hand is, nx ny: the hand on the grip, both in the weapon's own space.
+const REST = { t: 9, n: 0, p: 0, spin: 0, turn: 0, now: 0, sw: 0, heat: 0, ammo: 9, alt: 0, fx: 0, fy: 0, nx: -2, ny: 4 };
+const armOf = (w) => ARMOURY[w.id] || ARMOURY.blossom;
+function gunUse(f, w, p) {
+  const a = f.an, s = a.gun || (a.gun = Object.assign({}, REST)), m = armOf(w);
+  if (a.gunId !== w.id) { a.gunId = w.id; a.shotT = 9; }
+  s.t = calm ? 9 : a.shotT; s.n = a.shots; s.p = p; s.spin = f.spin; s.turn = a.barrels; s.now = calm ? 0 : a.t; s.sw = calm ? 0 : clamp(a.sk * 0.1, -1, 1); // with reduced motion nothing sways or shakes; a reload still shows s.heat = f.bloom; s.ammo = unit(f).ammo; s.alt = 0;
+  const h = m.far, far = p > 0 ? (LOADS[m.load] || LOADS.mag)(m, p, h) : h;
+  s.fx = far[0]; s.fy = far[1]; s.nx = m.near ? m.near[0] : -2; s.ny = m.near ? m.near[1] : 4;
+  if (m.hands) m.hands(s);
+  return s;
+}
+// Put one part of the weapon being drawn in its place: moved by dx dy, and turned round px py.
+let gunM = null, gunW = null;
+function put(name, dx, dy, turn, px, py) {
+  if (!dx && !dy && !turn) { thing(gunW.id + name, gunM[name], gunW.art, gunW); return; }
+  g.save(); g.translate(dx || 0, dy || 0); if (turn) { g.translate(px, py); g.rotate(turn); g.translate(-px, -py); }
+  thing(gunW.id + name, gunM[name], gunW.art, gunW); g.restore();
+}
+// The same, seen only through a window in the body: a bolt behind its port, a belt in its tray. Cutting a picture to a window on
+// every frame is dear, and on a turned weapon the pen can only do it with hard edges. So each quarter step of its travel is a picture.
+function behind(x, y, w, h, name, dx) {
+  const n = Math.round(dx * 4), id = gunW.id, m = gunM, art = gunW.art, wp = gunW;
+  thing(id + name + 'in' + n, () => { g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(n / 4, 0); thing(id + name, m[name], art, wp); }, 0, 0, 0);
+}
+// Weapon seen from the side, grip at 0,0 and barrel pointing right. s: how it is being used; without it, at rest.
+function drawGun(w, s) {
+  const m = armOf(w), oldM = gunM, oldW = gunW;
+  if (!s || typeof s !== 'object') s = REST; // anything else, such as the old spin number, is a weapon at rest
+  gunM = m; gunW = w;
+  if (m.under) m.under(s, w);
+  if (m.clip) {
+    const out = s.p > 0.18 && s.p < 0.8, gr = m.grab || GRAB;
+    if (!out) put('clip'); else if (s.p < 0.4 || s.p > 0.46) put('clip', s.fx - m.mag[0] - gr[0], s.fy - m.mag[1] - gr[1]);
+  }
+  if (!m.gone || !m.gone(s)) put('body');
+  if (m.over) m.over(s, w);
+  gunM = oldM; gunW = oldW;
+}
+const gunLength = (w) => armOf(w).e, gunBack = (w) => armOf(w).b;
+const leafy = (x, y, a, c) => oval(x, y, 4.4, 2, c || '#5fbf6a', a);
+// A croissant, baked: dough rolled up from both ends, each turn glazed and darker where it tucks under the next. Shared by the
+// weapon, its shot and the pickup.
+function croissant() {
+  thing('croissant', () => {
+    const seg = (k, r) => {
+      g.save(); g.translate(Math.sin(k) * 11.5, 6.4 - Math.cos(k) * 11.5); g.rotate(k);
+      const p = new Path2D(); p.ellipse(0, 0, r * 1.25, r, 0, 0, TAU); g.fillStyle = stuff('#dd9a44', -r, r); g.fill(p);
+      within(p, () => { stamp(-r * 0.3, -r * 0.55, r * 1.2, r * 0.6, '#fff0c0', 0.7); g.strokeStyle = 'rgba(120,56,10,0.45)'; g.lineWidth = 0.4; for (const o of [-0.5, 0.2]) { g.beginPath(); g.ellipse(o * r, 0, r * 0.5, r * 1.3, 0, -1.2, 1.2); g.stroke(); } });
+      g.strokeStyle = EDGE; g.lineWidth = HAIR; g.stroke(p); g.restore();
+    };
+    for (const [k, r] of [[-1.12, 2.4], [1.12, 2.4], [-0.72, 3.9], [0.72, 3.9], [-0.33, 5], [0.33, 5], [0, 5.6]]) seg(k, r);
+  });
+}
+// A boxing glove, laced at the cuff. Shared by the Big Boop, its punch and the buttons.
+function mitten(x, y, s) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  thing('glove', () => {
+    bar(-8.4, -5.6, 5.4, 11.2, '#fff6ea', 1.2); for (const yy of [-3.4, -1.1, 1.2, 3.5]) line(-7.4, yy, -4, yy + 0.9, '#c8102e', 0.5);
+    const p = shape('M-3.4 -6.6Q4 -10.6 10 -8.4Q14.6 -6 14.6 0Q14.6 6.4 9.6 8.4Q3 10 -3.4 6.6Z', '#d81b3c', -10, 9.6);
+    shape('M-1 -6.4Q3 -11.6 7.4 -10.4Q9.6 -9.4 8.6 -7.2Q5 -6.6 2.6 -4.6Z', '#d81b3c', -11.6, -4.6, 0.5);
+    within(p, () => { g.strokeStyle = 'rgba(90,0,20,0.5)'; g.lineWidth = 0.4; g.beginPath(); g.moveTo(-3, -3); g.quadraticCurveTo(6, -6.6, 13.6, -2.6); g.moveTo(9, -8); g.quadraticCurveTo(12.6, 0, 9, 8); g.stroke(); stamp(4, -5.4, 6.4, 2.6, '#ffffff', 0.55); });
+  });
+  g.restore();
+}
+// A spent case, thrown out of the port: brass, or the coloured hull of a shotgun shell. Weapons worked by hand throw theirs out
+// when the action is worked (eject: seconds after the shot), and the ones that break open keep theirs until they are loaded.
+function spentShell(f, w) {
+  if (bits.length >= 260) return;
+  bits.push({ x: f.x + Math.cos(f.aim) * 12, y: f.y - shoulder(f) - 4, vx: -Math.cos(f.aim) * rand(40, 130) + f.vx * 0.4, vy: rand(-260, -150), t: 0, life: 0.65, size: 6, color: w.pellets > 1 ? '#ff5f8f' : '#f1c95e', kind: 'shell' });
+}
+const heartD = (x, y, s) => `M${x} ${y + s}C${x - s * 1.5} ${y - s * 0.1} ${x - s * 0.9} ${y - s * 1.1} ${x} ${y - s * 0.4}C${x + s * 0.9} ${y - s * 1.1} ${x + s * 1.5} ${y - s * 0.1} ${x} ${y + s}Z`;
+// A star cut like a jewel: every point has a face in the light and a face in the shade.
+function facetStar(x, y, r, r2) {
+  const pt = (k, rr) => [x + Math.cos(k * TAU / 10 - Math.PI / 2) * rr, y + Math.sin(k * TAU / 10 - Math.PI / 2) * rr];
+  for (let k = 0; k < 10; k += 2) {
+    const tip = pt(k, r);
+    for (const [q, c] of [[pt(k - 1, r2), '#fff3a8'], [pt(k + 1, r2), '#c98a12']]) { g.beginPath(); g.moveTo(x, y); g.lineTo(q[0], q[1]); g.lineTo(tip[0], tip[1]); g.closePath(); g.fillStyle = c; g.fill(); g.strokeStyle = 'rgba(110,70,0,0.5)'; g.lineWidth = 0.25; g.stroke(); }
+  }
+  g.beginPath(); for (let k = 0; k < 10; k++) { const q = pt(k, k % 2 ? r2 : r); g.lineTo(q[0], q[1]); } g.closePath(); g.strokeStyle = EDGE; g.lineWidth = HAIR; g.stroke();
+}
+
+// ----- Melee weapons: the hand is at 0,0 and they point right. All our own designs, nodding at jokes everybody knows. -----
+const BLADE_ART = {
+  // Butter Knife: a table knife from the good drawer, pressed from one piece of steel, with a pat of butter still on it.
+  butter() {
+    const b = shape('M4 -2.6L24 -3.4Q30.6 -3 31 0.4Q29.6 2.8 24 3L4 2.6Z', 'steel', -3.4, 3);
+    within(b, () => { for (let x = 8; x < 28; x += 1.1) line(x, 2.2, x + 0.4, 3, 'rgba(40,44,60,0.55)', 0.25); glint(7, -2.5, 18, 0.5, 0.9); });
+    const h = shape('M-11 -2.2Q-12.6 0 -11 2.2L4 3L5.4 0L4 -3Z', 'steel', -3, 3);
+    for (const x of [-9, -6.6, -4.2, -1.8]) bead(x, 0, 0.75, '#c9cfdd', 0.9);
+    g.save(); g.translate(21.5, -4.6); g.rotate(-0.08); shape('M-4 1.4Q-2 4 0.6 2.4Q2.6 3.6 4 1.4Z', '#ffe27a', 1.4, 3.8, 0.35); const pat = bar(-4.4, -2.6, 8.8, 4.4, '#ffe27a', 0.9); within(pat, () => glint(-3.6, -2.1, 6, 0.6, 0.8)); g.restore();
+  },
+  // Go-Alone Sword: a longsword with gilded wings for a guard, a ruby between them and blue enamel run into the fuller.
+  alone() {
+    const b = shape('M9 -4.2L40 -3.6L49 0L40 3.6L9 4.2Z', 'steel', -4.2, 4.2);
+    within(b, () => { g.fillStyle = 'rgba(40,44,70,0.3)'; g.fillRect(9, 0, 42, 5); line(9.4, -3.7, 41, -3.2, 'rgba(255,255,255,0.9)', 0.4); });
+    bar(11, -0.9, 27, 1.8, '#8fe8ff', 0.9, 0.3); glint(12.4, -0.55, 24, 0.35, 0.9);
+    for (const k of [-1, 1]) { shape(`M5 ${k}Q3 ${k * 6} 0.6 ${k * 10.4}Q4.6 ${k * 10} 7 ${k * 7.6}Q9.6 ${k * 4.4} 9.2 ${k}Z`, 'gold', k < 0 ? -10.4 : 1, k < 0 ? -1 : 10.4); for (const q of [0.25, 0.5, 0.75]) line(3.4 + q * 2, k * (9.4 - q * 4), 7.4 + q, k * (7 - q * 4.4), 'rgba(110,70,0,0.55)', 0.3); }
+    bead(7, 0, 1.9, '#e8243f');
+    const gp = shape('M-11 -2.2L5 -2.6L5 2.6L-11 2.2Z', '#3f6fd8', -2.6, 2.6); stripes(gp, -12, 6, -2.8, 2.8, 'rgba(10,20,70,0.55)', 2.2, 0.5);
+    shape(circ(-12.6, 0, 2.6), 'gold', -2.6, 2.6); pin(-12.6, 0, 0.7);
+  },
+  // Bonk Bat: a baseball bat turned from ash, the grip wound in pink tape, the maker's star burned into the barrel.
+  bonk() {
+    const p = wood('M-10 -2.2L8 -2.6Q22 -6.4 36 -6.8Q44.6 -6 44.6 0Q44.6 6 36 6.8Q22 6.4 8 2.6L-10 2.2Z', -6.8, 6.8, 'maple');
+    within(p, () => { glint(10, -5.4, 31, 0.8, 0.4); g.save(); g.translate(31, 0); g.strokeStyle = 'rgba(70,30,6,0.7)'; g.lineWidth = 0.5; g.beginPath(); g.ellipse(0, 0, 6.4, 3.6, 0, 0, TAU); g.stroke(); g.fillStyle = 'rgba(70,30,6,0.7)'; g.beginPath(); for (let k = 0; k < 10; k++) { const a = k * TAU / 10 - Math.PI / 2, r = k % 2 ? 1.1 : 2.6; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill(); g.restore(); });
+    const tp = shape('M-10 -2.2L4 -2.5L4 2.5L-10 2.2Z', '#ff5fa2', -2.5, 2.5); stripes(tp, -11, 5, -2.7, 2.7, 'rgba(120,10,60,0.55)', 1.7, 0.45);
+    shape('M-12.6 -3.4Q-10 -3.6 -10 -2.2L-10 2.2Q-10 3.6 -12.6 3.4Q-13.8 0 -12.6 -3.4Z', 'maple', -3.6, 3.6);
+  },
+  // Unreasonable Sword: a slab of hammered iron as long as its owner, ground bright along one edge, nicked, with a sticking plaster on it.
+  huge() {
+    const b = shape('M7 -12.6L64 -12.6Q70 -12 82 6.6L80 12.6L7 12.6Z', 'blued', -12.6, 12.6);
+    within(b, () => {
+      for (let i = 0; i < 28; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.13)'; g.beginPath(); g.ellipse(10 + noise1(i) * 64, -11 + noise1(i + 60) * 17, 2.6, 1.6, noise1(i + 5) * 3, 0, TAU); g.fill(); }
+      g.fillStyle = stuff('steel', 7.6, 13.6); g.beginPath(); g.moveTo(7, 8.4); g.lineTo(78.4, 8.4); g.lineTo(83, 13); g.lineTo(7, 13); g.fill(); line(7, 8.4, 79, 8.4, 'rgba(10,6,20,0.6)', 0.35);
+      for (const x of [22, 41, 63]) { g.fillStyle = EDGE; g.beginPath(); g.moveTo(x, 13); g.lineTo(x + 1.2, 10.4); g.lineTo(x + 2.4, 13); g.fill(); }
+      g.font = '700 6px sans-serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(10,6,20,0.55)'; g.fillText('XXL', 44, -1.6); g.fillStyle = 'rgba(255,255,255,0.2)'; g.fillText('XXL', 44.3, -1.3);
+    });
+    g.save(); g.translate(66, -5); g.rotate(-0.6); bar(-6, -2.2, 12, 4.4, '#f2c9a4', 2); bar(-2, -1.6, 4, 3.2, '#fbe3cc', 0.6, 0.25); for (const x of [-4.4, 4.4]) for (const y of [-0.8, 0.8]) disc(x, y, 0.3, 'rgba(120,70,40,0.5)'); g.restore();
+    bar(1, -15, 6.4, 30, 'brass', 1.6); for (const y of [-11, 11]) pin(4.2, y, 0.9);
+    const gp = shape('M-15 -2.8L1.4 -3L1.4 3L-15 2.8Z', 'leather', -3, 3); stripes(gp, -16, 2, -3.2, 3.2, 'rgba(50,20,6,0.6)', 2.4, 0.5);
+    shape(circ(-16.6, 0, 3.2), 'brass', -3.2, 3.2);
+  },
+  // Respect Shovel: a digging spade with an ash shaft and a D handle, an F stamped in the steel and earth still on its tip.
+  shovel() {
+    wood('M-9 -1.5L27 -1.7L27 1.7L-9 1.5Z', -1.7, 1.7, 'maple');
+    shape('M-8.6 -1.6L-12.6 -5.6L-19 -5.6Q-20 -5.6 -20 -4.6L-20 4.6Q-20 5.6 -19 5.6L-12.6 5.6L-8.6 1.6Z', 'maple', -5.6, 5.6); pierce('M-12.4 -3.2L-17.4 -3.2L-17.4 3.2L-12.4 3.2L-10.4 0Z');
+    shape('M21 -2.2L27.6 -3.4L27.6 3.4L21 2.2Z', 'steel', -3.4, 3.4); pin(23.6, 0, 0.6);
+    const b = shape('M26.6 -8.2L37 -8.8Q46.6 -6.4 49 0Q46.6 6.4 37 8.8L26.6 8.2Q25.6 0 26.6 -8.2Z', 'steel', -8.8, 8.8);
+    within(b, () => {
+      line(27, 0, 46, 0, 'rgba(40,44,70,0.45)', 0.5); glint(28, -7.6, 12, 0.6, 0.8);
+      g.fillStyle = 'rgba(110,70,40,0.4)'; for (let i = 0; i < 14; i++) g.fillRect(41 + noise1(i) * 7, -6 + noise1(i + 20) * 12, 1.5, 0.55);
+      g.font = '700 7px sans-serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(30,34,60,0.6)'; g.fillText('F', 34.6, 2.6);
+    });
+    bar(26, -9.6, 2.2, 2.2, 'steel', 0.4, 0.3); bar(26, 7.4, 2.2, 2.2, 'steel', 0.4, 0.3);
+  },
+  // Sus Spatula: a fish slice with a red handle. Its two slots happen to look like narrowed eyes.
+  sus() {
+    const h = shape('M-12 -2.4Q-13.4 0 -12 2.4L8 2L8 -2Z', '#e8243f', -2.4, 2.4); within(h, () => glint(-10, -1.9, 16, 0.5, 0.7)); disc(-10, 0, 0.9, EDGE);
+    pipe(8, 17.4, 0, 0.9, 'steel');
+    const b = shape('M16.6 -7.4Q16 -8.6 17.4 -8.6L34.6 -8.2Q36 -8 36 -6.6L36 6.6Q36 8 34.6 8.2L17.4 8.6Q16 8.6 16.6 7.4Q18 0 16.6 -7.4Z', 'steel', -8.6, 8.6);
+    within(b, () => glint(18, -7.8, 15, 0.6, 0.85));
+    for (const y of [-3.9, 3.9]) pierce(`M20.6 ${y - 0.9}L32.6 ${y - 1.5}Q33.6 ${y} 32.6 ${y + 1.1}L20.6 ${y + 0.9}Q19.8 ${y} 20.6 ${y - 0.9}Z`);
+  },
+};
+// Painted once and stamped after that, like the guns.
+function drawBlade(n) { thing('blade' + n, BLADE_ART[BLADES[n].id]); }
+// How each one moves through a slash, on top of the sweep itself: [extra turn, how flat it is seen, after-images]. u: 0 to 1,
+// dir: which way round, t: seconds.
+const SWING = {
+  butter: (u, dir) => [dir * 0.3 * Math.sin(u * Math.PI), 1, 0],                                         // a flick of the wrist
+  alone: (u, dir) => [-dir * 0.34 * Math.sin(u * Math.PI), 1, 1],                                        // the point trails the hand
+  bonk: (u, dir, t) => [u > 0.8 ? dir * 0.1 * Math.sin(t * 90) : -dir * 0.22 * (1 - u), 1, 0],           // rings in the hands after the hit
+  huge: (u, dir) => [-dir * 0.5 * (1 - u) * (1 - u), 1, 3],                                              // too heavy: it starts late and smears
+  shovel: (u) => [0, 1 - 0.5 * Math.sin(u * Math.PI), 0],                                                // turned to hit with the flat
+  sus: (u) => [0, Math.cos(u * TAU), 0],                                                                 // flipped once, like a pancake
+};
+const PLAIN_SWING = [0, 1, 0];
+
+// ----- Gadgets -----
+// A cupcake bomb: sponge in a pleated paper case, piped buttercream, and where the cherry belongs a cherry bomb with a fuse.
+// x y: the top of its paper case.
+function cupcake(x, y) {
+  g.save(); g.translate(x, y);
+  thing('cupcake', () => {
+    const cs = shape('M-6.6 0.4L6.6 0.4L5 9Q0 10 -5 9Z', '#ffd9a0', 0.4, 9.6);
+    within(cs, () => { g.fillStyle = 'rgba(255,255,255,0.28)'; for (let k = -5; k < 5; k += 2) g.fillRect(k * 1.2, 0.4, 1.1, 9.4); g.strokeStyle = 'rgba(150,80,30,0.5)'; g.lineWidth = 0.35; g.beginPath(); for (let k = -5; k <= 5; k++) { g.moveTo(k * 1.2, 0.4); g.lineTo(k * 0.92, 9.6); } g.stroke(); });
+    shape('M-7.4 0.6Q-8 -2.4 -5 -3L5 -3Q8 -2.4 7.4 0.6Q0 1.8 -7.4 0.6Z', '#c98a4b', -3, 1.4, 0.35);
+    for (const [w2, yy] of [[7, -2.6], [5.4, -5], [3.6, -7.2]]) { const p = new Path2D(); p.ellipse(0, yy, w2, 2.1, 0, 0, TAU); g.fillStyle = stuff('#ff8fc0', yy - 2.1, yy + 2.1); g.fill(p); g.strokeStyle = 'rgba(150,30,90,0.6)'; g.lineWidth = 0.3; g.stroke(p); }
+    for (const [sx, sy, c] of [[-4, -2.6, '#ffffff'], [2.6, -3.2, '#a5ecd7'], [-1.6, -5.2, '#fff27a'], [2, -6.8, '#ffffff'], [4.6, -2, '#c9a7ff']]) { g.save(); g.translate(sx, sy); g.rotate(sx); bar(-0.8, -0.25, 1.6, 0.5, c, 0.25, 0); g.restore(); }
+    bead(0, -10.2, 2.7, '#c8102e'); bar(-0.8, -13.6, 1.6, 1.4, 'brass', 0.3, 0.3);
+    g.beginPath(); g.moveTo(0, -13.6); g.quadraticCurveTo(0.4, -15.6, 2.6, -15.4); g.strokeStyle = EDGE; g.lineWidth = 0.9; g.stroke(); g.strokeStyle = '#c9a26a'; g.lineWidth = 0.45; g.stroke();
+  });
+  g.restore();
+}
+// The spark at the end of its fuse.
+function fuse(x, y, t) { const k = calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * 47); if (!lite) stamp(x + 2.7, y - 15.4, 4.5, 4.5, '#ffd36b', k, true); disc(x + 2.7, y - 15.4, 0.7, '#fffbe0'); }
+// A grapnel: steel claws on a shank, claws to the right, with the ribbon tied through its eye in a bow.
+function grapnel() {
+  thing('grapnel', () => {
+    for (const k of [-1, 1]) shape(`M4.6 ${k * 0.6}Q10.6 ${k * 1.6} 9.6 ${k * 6.2}Q8.6 ${k * 9.4} 3.2 ${k * 8.2}Q7 ${k * 7.2} 7.2 ${k * 4.6}Q7.2 ${k * 2.4} 4.6 ${k * 2.2}Z`, 'steel', k < 0 ? -9.4 : 0.6, k < 0 ? -0.6 : 9.4);
+    shape('M4.6 -1.3Q8.8 -1.2 9.4 0Q8.8 1.2 4.6 1.3Z', 'steel', -1.3, 1.3);
+    pipe(-6, 5.4, 0, 1.15, 'steel'); bar(2.4, -1.9, 2.6, 3.8, 'blued', 0.6);
+    g.beginPath(); g.arc(-7.4, 0, 1.7, 0, TAU); g.strokeStyle = EDGE; g.lineWidth = 1.5; g.stroke(); g.strokeStyle = '#c9cfdd'; g.lineWidth = 0.75; g.stroke();
+    satinBow(-7.4, 0, 0.62, HOT);
+  });
+}
+// A moulded jelly on its plate, w wide to each side and h tall: clear enough to see through, fluted like the tin it came out of.
+function jellyMould(x, y, w, h, c) {
+  g.beginPath(); g.ellipse(x, y + 2, w * 1.14, 3.2, 0, 0, TAU); g.fillStyle = '#fffaf4'; g.fill(); g.strokeStyle = EDGE; g.lineWidth = 0.7; g.stroke();
+  g.beginPath(); g.ellipse(x, y + 1.7, w * 1.02, 2.3, 0, 0, TAU); g.strokeStyle = '#eec044'; g.lineWidth = 0.5; g.stroke();
+  const p = new Path2D(); p.moveTo(x - w, y + 1.6); p.bezierCurveTo(x - w * 0.9, y - h * 1.25, x + w * 0.9, y - h * 1.25, x + w, y + 1.6); p.quadraticCurveTo(x, y + 4.4, x - w, y + 1.6);
+  const q = g.createLinearGradient(0, y - h, 0, y + 3); q.addColorStop(0, fade(c, 0.7)); q.addColorStop(0.6, fade(c, 0.86)); q.addColorStop(1, fade(c, 0.96));
+  g.fillStyle = q; g.fill(p);
+  g.save(); g.clip(p);
+  g.strokeStyle = 'rgba(255,255,255,0.3)'; g.lineWidth = Math.max(0.6, w * 0.035); g.beginPath(); for (let k = -3; k <= 3; k++) { g.moveTo(x + k * w * 0.1, y - h * 0.95); g.quadraticCurveTo(x + k * w * 0.3, y - h * 0.4, x + k * w * 0.3, y + 3); } g.stroke();
+  g.fillStyle = 'rgba(40,0,50,0.16)'; g.beginPath(); g.ellipse(x, y + 3, w, 3, 0, 0, TAU); g.fill();
+  g.restore();
+  g.strokeStyle = EDGE; g.lineWidth = 0.8; g.stroke(p);
+  g.beginPath(); g.ellipse(x - w * 0.36, y - h * 0.6, w * 0.2, Math.max(0.6, h * 0.12), -0.5, 0, TAU); g.fillStyle = 'rgba(255,255,255,0.85)'; g.fill();
+}
+// A jelly in an arena, w wide to each side and h tall right now: painted once per colour, cream and cherry on top, and squashed to fit.
+function jellyAt(x, y, w, h, c) {
+  if (w < 0.5 || h < 0.5) return;
+  g.save(); g.translate(x, y); g.scale(w / 34, h / 26); thing('jelly' + c, () => { jellyMould(0, 0, 34, 26, c); cream(0, -23.2, 5); bead(0, -28.4, 2.6, '#c8102e'); }); g.restore();
+}
+// The lamp clamped under a barrel in the dark levels, from x = 0 forwards.
+function barrelLamp() { thing('lamp', () => { pipe(0, 9, 5.6, 1.9, 'black'); bar(8.4, 3.2, 2.4, 4.8, 'steel', 0.6); lens(10.9, 5.6, 0.8, 2, '#fff6c9'); }); }
+// A glass bottle of orange fizz, standing on its base with the crown cap up.
+function fizzBottle() {
+  thing('fizz', () => {
+    const p = shape('M-3.6 9Q-4 9.6 -3 9.6L3 9.6Q4 9.6 3.6 9L3.8 -1Q3.6 -3.6 1.6 -5.4L1.4 -9.4L-1.4 -9.4L-1.6 -5.4Q-3.6 -3.6 -3.8 -1Z', 'rgba(255,236,214,0.5)', -4, 4, HAIR, false, true);
+    within(p, () => { g.fillStyle = 'rgba(255,138,30,0.88)'; g.fillRect(-4, -3.4, 8, 13.4); for (const [x, y, r] of [[-1.6, 5.6, 0.5], [1.2, -1.4, 0.4], [0, 7.6, 0.35], [-0.6, -2.2, 0.4], [1.8, 6.6, 0.3]]) disc(x, y, r, 'rgba(255,255,255,0.7)'); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillRect(-4, -4.2, 8, 0.9); });
+    bar(-3.9, 0.4, 7.8, 4.6, '#fff6ea', 0.3, 0.3); g.fillStyle = '#ff5fa2'; g.beginPath(); g.ellipse(0, 2.7, 2.3, 1.5, 0, 0, TAU); g.fill();
+    glint(-2.9, -2.4, 0.7, 11, 0.7);
+    bar(-1.9, -10.8, 3.8, 1.7, 'gold', 0.5); ribs(-1.4, 1.4, -10.5, -9.4, 5, 'rgba(110,70,0,0.6)', 0.3);
+  });
+}
+// A small picture of a gadget round 0,0, about 24 wide.
+function toolPic(n) {
+  if (n === 1) { g.save(); g.translate(1, 0); g.rotate(-0.6); g.scale(1.05, 1.05); grapnel(); g.restore(); }
+  else if (n === 2) jellyAt(0, 6.4, 11, 10.5, '#4fd0a0');
+  else if (n === 3) thing('fizzpic', () => { g.save(); g.rotate(0.62); fizzBottle(); g.restore(); for (const [x, y, r] of [[8.6, -9.6, 1.9], [12, -5.4, 1.3], [5.6, -12.4, 1.2]]) bead(x, y, r, '#fff6ea', 0.9); }, 0, 0, 0);
+  else { cupcake(0, 3); fuse(0, 3, 0.03); }
+}
+
+// ----- Accessories: each one the real thing, round 0,0, within 17 to the sides and 19 up and down. -----
+// body: painted once. more(s): what moves on it. s.now: a clock, s.sw: how hard things swing, s.rest: it is resting.
+const WORN = { now: 0, sw: 0, rest: 0 }, worn = { now: 0, sw: 0, rest: 0 };
+const LENSES = [-7.8, 7.8].map((x) => new Path2D(heartD(x, 0.6, 4.9)));
+function knit(p, x0, x1, y0, y1) { within(p, () => { g.strokeStyle = 'rgba(40,90,150,0.42)'; g.lineWidth = 0.3; g.beginPath(); for (let y = y0; y < y1; y += 1.5) for (let x = x0; x < x1; x += 1.6) { g.moveTo(x, y); g.lineTo(x + 0.8, y + 1.1); g.lineTo(x + 1.6, y); } g.stroke(); }); }
+const TRINKETS = {
+  // Jingle collar: a pink leather collar, stitched, with a brass buckle. The bell hangs from a ring and swings as they run.
+  bell: {
+    body() {
+      const p = shape('M-14.6 -13.6Q0 -3.4 14.6 -13.6L13 -17.4Q0 -8.4 -13 -17.4Z', '#ff5fa2', -17.4, -6);
+      within(p, () => { g.setLineDash([0.9, 0.9]); g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 0.4; g.beginPath(); g.moveTo(-13.4, -15.2); g.quadraticCurveTo(0, -5.8, 13.4, -15.2); g.stroke(); g.setLineDash([]); });
+      g.save(); g.translate(9.4, -11.4); g.rotate(-0.45); bar(-2, -2.6, 4, 5.2, 'brass', 0.9); bar(-0.9, -1.5, 1.8, 3, '#ff5fa2', 0.3, 0.3); g.restore();
+      g.beginPath(); g.arc(0, -6.4, 1.7, 0, TAU); g.strokeStyle = EDGE; g.lineWidth = 1.3; g.stroke(); g.strokeStyle = '#f1c95e'; g.lineWidth = 0.6; g.stroke();
+    },
+    bell() {
+      bar(-1.4, -5.6, 2.8, 2.6, 'brass', 0.6, 0.35);
+      const p = shape(circ(0, 4.6, 8.2), 'brass', -3.6, 12.8); gloss(p, 0, 4.6, 8.2, 0.9);
+      bar(-8.4, 3.8, 16.8, 1.4, 'brass', 0.6, 0.3);
+      g.fillStyle = EDGE; roundBox(-4.4, 8.6, 8.8, 1.2, 0.6); g.fill(); disc(-4.4, 9.2, 1.3, EDGE); disc(4.4, 9.2, 1.3, EDGE);
+    },
+    more(s) { hang('bell', 'bell', 0, -5, s.sw * 0.6 + Math.sin(s.now * 3.2) * 0.05); },
+  },
+  // Springy laces: two coiled elastic laces tied in a bow, with steel tips.
+  laces: {
+    body() {
+      const run = (pts, c, w, dash) => { g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); if (dash) { g.setLineDash(dash); g.lineCap = 'butt'; } g.strokeStyle = c; g.lineWidth = w; g.stroke(); g.setLineDash([]); g.lineCap = 'round'; };
+      const coil = (pts) => { run(pts, EDGE, 3.6); run(pts, '#35b890', 2.7); run(pts, 'rgba(210,255,240,0.75)', 2.7, [0.7, 1.1]); };
+      for (const k of [-1, 1]) { const tail = [], loop = []; for (let t = 0; t <= 1.001; t += 0.05) { tail.push([k * (t * 8.6 + Math.sin(t * 8) * 1.3), -2 + t * 15]); loop.push([k * (7 - 7 * Math.cos(t * TAU)), -2 - 5.4 * Math.sin(t * TAU)]); } coil(tail); coil(loop); g.save(); g.translate(k * 8.9, 13.6); g.rotate(-k * 0.5); bar(-0.9, -0.6, 1.8, 3.6, 'steel', 0.5, 0.35); g.restore(); }
+      bead(0, -2, 2.7, '#35b890');
+    },
+  },
+  // Sugar locket: a gold heart on a fine chain, its face set with pink sugar crystal.
+  locket: {
+    body() { g.setLineDash([1.1, 0.9]); g.beginPath(); g.moveTo(-10, -18); g.quadraticCurveTo(-3, -9, 0, -7.4); g.quadraticCurveTo(3, -9, 10, -18); g.strokeStyle = EDGE; g.lineWidth = 1.7; g.stroke(); g.strokeStyle = '#f1c95e'; g.lineWidth = 0.9; g.stroke(); g.setLineDash([]); },
+    heart() {
+      g.beginPath(); g.arc(0, -6, 1.5, 0, TAU); g.strokeStyle = EDGE; g.lineWidth = 1.3; g.stroke(); g.strokeStyle = '#f1c95e'; g.lineWidth = 0.6; g.stroke();
+      const p = shape(heartD(0, 4.4, 10.6), 'gold', -4, 15); gloss(p, 0, 3, 11, 0.7);
+      const e = shape(heartD(0, 4.6, 7), '#ff7fa8', -1, 11.6, 0.3); within(e, () => { for (let i = 0; i < 16; i++) disc(-6 + noise1(i) * 12, -1 + noise1(i + 30) * 11, 0.35, 'rgba(255,255,255,0.85)'); });
+      bar(-11.4, 1.4, 1.5, 3.2, 'gold', 0.4, 0.3);
+    },
+    more(s) { hang('locket', 'heart', 0, -7.4, s.sw * 0.5 + Math.sin(s.now * 2.7) * 0.04); },
+  },
+  // Bomb purse: a quilted pink leather clutch on a gold chain, with a kiss clasp.
+  purse: {
+    body() {
+      g.setLineDash([1.2, 1]); g.beginPath(); g.moveTo(-9, -4); g.quadraticCurveTo(0, -20, 9, -4); g.strokeStyle = EDGE; g.lineWidth = 1.8; g.stroke(); g.strokeStyle = '#f1c95e'; g.lineWidth = 1; g.stroke(); g.setLineDash([]);
+      const p = shape('M-13 -3Q-14.6 -3 -14.6 -1L-13.6 12Q-13.4 14.6 -11 14.6L11 14.6Q13.4 14.6 13.6 12L14.6 -1Q14.6 -3 13 -3Z', '#ff8fc0', -3, 14.6);
+      within(p, () => { for (const [c, o] of [['rgba(150,30,90,0.45)', 0], ['rgba(255,255,255,0.4)', 0.4]]) { g.strokeStyle = c; g.lineWidth = 0.35; g.beginPath(); for (let x = -34; x < 34; x += 3.6) { g.moveTo(x + o, 15); g.lineTo(x + 18 + o, -3); g.moveTo(x + o, -3); g.lineTo(x + 18 + o, 15); } g.stroke(); } });
+      const fl = shape('M-14.6 -1Q-14.8 -4.4 -12 -4.6L12 -4.6Q14.8 -4.4 14.6 -1Q8 6.6 0 6.8Q-8 6.6 -14.6 -1Z', '#ff9fcb', -4.6, 6.8);
+      bead(-1.3, 6.8, 1.5, '#f1c95e'); bead(1.3, 6.8, 1.5, '#f1c95e');
+    },
+  },
+  // Candy wristwatch: a steel watch on a bracelet of candy beads. The red hand ticks.
+  watch: {
+    body() {
+      for (let i = 3; i >= 0; i--) for (const k of [-1, 1]) bead(0, k * (9.6 + i * 3), 2.4 - i * 0.15, ['#ff8fc0', '#a5ecd7', '#fff27a', '#c9a7ff'][(i + (k > 0 ? 2 : 0)) % 4]);
+      bar(8.2, -1.1, 1.9, 2.2, 'steel', 0.5, 0.3); shape(circ(0, 0, 8.6), 'steel', -8.6, 8.6); shape(circ(0, 0, 7), '#fffdf6', -7, 7, 0.3, true);
+      for (let k = 0; k < 12; k++) { const a = k * TAU / 12; line(Math.cos(a) * 5.3, Math.sin(a) * 5.3, Math.cos(a) * 6.3, Math.sin(a) * 6.3, EDGE, k % 3 ? 0.3 : 0.65); }
+      line(0, 0, 0, -3.6, EDGE, 0.95); line(0, 0, 3.4, 1.9, EDGE, 0.7);
+    },
+    more(s) { const a = Math.floor(s.now) * TAU / 12 - Math.PI / 2; line(-Math.cos(a) * 1.4, -Math.sin(a) * 1.4, Math.cos(a) * 5.6, Math.sin(a) * 5.6, '#e8243f', 0.45); disc(0, 0, 0.75, EDGE); g.beginPath(); g.arc(0, 0, 6.2, 3.5, 4.5); g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 0.8; g.stroke(); },
+  },
+  // Stomp anklets: a gold curb chain with three star charms that swing.
+  spurs: {
+    body() { g.beginPath(); g.ellipse(0, -3, 14, 5.4, 0, 0, TAU); g.setLineDash([2.2, 1]); g.strokeStyle = EDGE; g.lineWidth = 3.1; g.stroke(); g.strokeStyle = '#f1c95e'; g.lineWidth = 2.1; g.stroke(); g.setLineDash([]); g.beginPath(); g.ellipse(0, -3.5, 14, 5.4, 0, 3.4, 4.6); g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 0.5; g.stroke(); },
+    charm() { g.beginPath(); g.arc(0, 1.2, 1.2, 0, TAU); g.strokeStyle = EDGE; g.lineWidth = 1.1; g.stroke(); g.strokeStyle = '#f1c95e'; g.lineWidth = 0.5; g.stroke(); facetStar(0, 6, 4, 1.8); },
+    more(s) { for (const [x, y, ph] of [[-9.4, 1, 0], [0, 2.4, 1], [9.4, 1, 2]]) { g.save(); g.translate(x, y); g.rotate(s.sw * 0.7 + Math.sin(s.now * 4 + ph) * 0.08); thing('extraspurscharm', TRINKETS.spurs.charm); g.restore(); } },
+  },
+  // Heart glasses: sunglasses with heart frames in red acetate. Every so often the light runs across the lenses.
+  glasses: {
+    body() {
+      for (const k of [-1, 1]) line(k * 13.4, -1.4, k * 17, -2.6, EDGE, 1.6);
+      g.beginPath(); g.moveTo(-2.6, -1.2); g.quadraticCurveTo(0, -3.2, 2.6, -1.2); g.strokeStyle = EDGE; g.lineWidth = 1.7; g.stroke(); g.strokeStyle = '#e8243f'; g.lineWidth = 0.9; g.stroke();
+      for (let i = 0; i < 2; i++) { const x = i ? 7.8 : -7.8, p = shape(heartD(x, 0.6, 6.7), '#e8243f', -4.6, 7.4); gloss(p, x, 0.6, 7, 0.6); const q = g.createLinearGradient(0, -3, 0, 5.6); q.addColorStop(0, 'rgba(50,8,44,0.92)'); q.addColorStop(1, 'rgba(255,90,150,0.62)'); g.fillStyle = q; g.fill(LENSES[i]); g.strokeStyle = EDGE; g.lineWidth = 0.3; g.stroke(LENSES[i]); }
+    },
+    shine(n) { const x = -16 + (n + 0.5) / 16 * 34; for (const l of LENSES) { g.save(); g.clip(l); g.fillStyle = 'rgba(255,255,255,0.7)'; g.beginPath(); g.moveTo(x, 8); g.lineTo(x + 5, -6); g.lineTo(x + 7, -6); g.lineTo(x + 2, 8); g.fill(); g.restore(); } },
+    more(s) { const u = s.now ? (s.now * 0.45) % 2.6 : 0.42; if (u < 1) thing('extraglassesshine' + Math.floor(u * 16), TRINKETS.glasses.shine, Math.floor(u * 16), 0, 0); },
+  },
+  // Cloud scarf: knitted in sky-blue wool, wound once round the neck, with a fringed end that swings behind.
+  scarf: {
+    body() { const p = shape('M-13.6 -9Q0 1.4 13.6 -9L12.4 -2.6Q0 7.4 -12.4 -2.6Z', '#a9d8ff', -9, 6); knit(p, -14, 14, -9, 7); },
+    tail() { const p = shape('M5 -2.8L11.6 -2.4L12.8 12.6L4.4 13Z', '#8fd0ff', 4.4, 12.8, HAIR, false, true); knit(p, 4, 13, -3, 13); for (let x = 5; x < 12.6; x += 1.4) { line(x, 12.8, x - 0.2, 16.4, EDGE, 1.1); line(x, 12.8, x - 0.2, 16.4, '#ffffff', 0.55); } bar(4.6, -3.6, 7.4, 2.6, '#a9d8ff', 1.1); },
+    more(s) { hang('scarf', 'tail', 8, -2, s.sw * 0.55 + Math.sin(s.now * 2.4) * 0.05); },
+  },
+  // Lucky brooch: a four-leaf clover in green enamel set in gold, with a gold stem.
+  clover: {
+    body() {
+      g.beginPath(); g.moveTo(0, 2); g.quadraticCurveTo(3.4, 10, -1, 17.4); g.strokeStyle = EDGE; g.lineWidth = 2.3; g.stroke(); g.strokeStyle = '#f1c95e'; g.lineWidth = 1.3; g.stroke();
+      for (let k = 0; k < 4; k++) { g.save(); g.rotate(k * Math.PI / 2 + Math.PI / 4); shape(heartD(0, -8.2, 7.6), 'gold', -14, -0.6); const e = shape(heartD(0, -8.4, 5.9), '#2fae5e', -13, -2.4, 0.3); gloss(e, 0, -8.6, 6, 0.55); line(0, -3.4, 0, -10, 'rgba(10,80,40,0.5)', 0.3); g.restore(); }
+      bead(0, 0, 2.2, '#f1c95e');
+    },
+  },
+  // Candy fangs: the red wax gums and long white fangs of joke-shop sweets.
+  fangs: {
+    body() {
+      for (const x of [-9, 9]) shape(`M${x - 3} -2L${x + 3} -2Q${x + 1.6} 9 ${x} 15.8Q${x - 1.6} 9 ${x - 3} -2Z`, 'bone', x - 3, x + 3, HAIR, false, true);
+      for (const x of [-4.4, -1.5, 1.5, 4.4]) shape(`M${x - 1.3} -2L${x + 1.3} -2L${x + 1.1} 3Q${x} 4.2 ${x - 1.1} 3Z`, 'bone', -2, 4.2, 0.3);
+      const p = shape('M-15 -8Q0 -12.6 15 -8Q16.6 -3 13 -1L-13 -1Q-16.6 -3 -15 -8Z', '#d81b3c', -12, -1); gloss(p, 0, -6, 15, 0.5);
+    },
+  },
+  // Marzipan halo: a ring of rolled marzipan dusted with sugar. It floats, a little behind every move of the head.
+  halo: {
+    body() {
+      const ring = (c, w) => { g.beginPath(); g.ellipse(0, 0, 13.6, 4.6, 0, 0, TAU); g.strokeStyle = c; g.lineWidth = w; g.stroke(); };
+      ring(EDGE, 4.7); ring('#b8862c', 3.9); ring('#f3d27a', 3.1);
+      for (let k = 0; k < 26; k++) { const a = k * TAU / 26, x = Math.cos(a) * 13.6, y = Math.sin(a) * 4.6; line(x - 0.8, y + 1.3, x + 0.8, y - 1.3, 'rgba(150,100,20,0.5)', 0.35); }
+      g.beginPath(); g.ellipse(0, -0.7, 13.6, 4.6, 0, Math.PI * 1.1, Math.PI * 1.9); g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 0.8; g.stroke();
+      for (let i = 0; i < 18; i++) { const a = noise1(i) * TAU; disc(Math.cos(a) * 13.6, Math.sin(a) * 4.6 - 0.6, 0.3, '#ffffff'); }
+    },
+    float: true,
+    more() { if (!lite) stamp(0, 0, 18, 8, '#ffe9a0', 0.3, true); },
+  },
+  // Encore earrings: a gold hook and a pear-cut blue stone that swings from it.
+  gems: {
+    body() { g.beginPath(); g.arc(0, -15, 2.6, Math.PI * 0.9, Math.PI * 2.3); g.strokeStyle = EDGE; g.lineWidth = 1.6; g.stroke(); g.strokeStyle = '#f1c95e'; g.lineWidth = 0.8; g.stroke(); },
+    drop() {
+      bar(-1.2, -12.8, 2.4, 3.4, 'gold', 0.5, 0.35);
+      const p = shape('M0 -9.6L7.4 1.4L0 16.6L-7.4 1.4Z', '#3fb4f0', -9.6, 16.6);
+      within(p, () => { for (const [d, c] of [['M0 -9.6L3 1.4L0 16.6L-3 1.4Z', 'rgba(225,246,255,0.75)'], ['M0 -9.6L-7.4 1.4L-3 1.4Z', 'rgba(255,255,255,0.35)'], ['M3 1.4L7.4 1.4L0 16.6Z', 'rgba(10,40,110,0.35)']]) { g.fillStyle = c; g.fill(new Path2D(d)); } line(-7.4, 1.4, 7.4, 1.4, 'rgba(10,50,110,0.5)', 0.3); });
+    },
+    more(s) { hang('gems', 'drop', 0, -12.4, s.sw * 0.8 + Math.sin(s.now * 3.4) * 0.07); },
+  },
+  // Pocket star: a gold star cut with facets, which turns as it circles.
+  star: { body() { facetStar(0, 0, 16.6, 7); }, more() { if (!lite) stamp(0, 0, 20, 20, '#ffe27a', 0.35, true); } },
+  // Icing badge: a shield-shaped biscuit flooded with blue royal icing, a white heart piped on it. Cracked and pale while it rests.
+  badge: {
+    body() {
+      const d = 'M0 -17Q8 -11.4 15 -12.4Q16 8 0 17Q-16 8 -15 -12.4Q-8 -11.4 0 -17Z';
+      shape(d, '#d9a45e', -17, 17);
+      g.save(); g.scale(0.84, 0.84); const p = shape(d, '#8fd0ff', -17, 17, 0.3); gloss(p, 0, 0, 17, 0.5); g.setLineDash([0.01, 2]); g.strokeStyle = '#ffffff'; g.lineWidth = 1.3; g.stroke(p); g.setLineDash([]); g.restore();
+      shape(heartD(0, 0.4, 6.2), '#ffffff', -4, 7, 0.3);
+    },
+    tired: (f) => f.badgeT > 0,
+    more(s) { if (!s.rest) return; g.beginPath(); for (const [x, y] of [[-3, -14], [2, -5], [-2.4, 2], [3, 14]]) g.lineTo(x, y); g.moveTo(2, -5); g.lineTo(8, -1); g.strokeStyle = EDGE; g.lineWidth = 0.7; g.stroke(); },
+  },
+};
+// One part of an accessory, hanging from px py and swung by `turn`.
+function hang(id, part, px, py, turn) { g.save(); g.translate(px, py); g.rotate(turn); g.translate(-px, -py); thing('extra' + id + part, TRINKETS[id][part]); g.restore(); }
+// A picture of one accessory. s: how it is being worn; without it, hanging still.
+function extraPic(e, s) { const m = TRINKETS[e.id]; thing('extra' + e.id, m.body); if (m.more) m.more(s || WORN); }
+// Everything of a collection that is worn in one place: chest, head, hand, foot, or over (circling round them).
+function dressUp(f, where, fc, a) {
+  if (!f.trin) return;
+  for (const e of bagOf(f)) {
+    if (e.on[0] !== where) continue;
+    const m = TRINKETS[e.id];
+    worn.now = calm ? 0 : a.t; worn.sw = calm ? 0 : clamp(a.sk * 0.1, -1, 1); worn.rest = m.tired && m.tired(f) ? 1 : 0;
+    g.save(); g.translate(e.on[1] * fc, e.on[2]);
+    if (where === 'over') { const t = calm ? 0.6 : a.t * 1.9; g.translate(Math.cos(t) * 31, -32 + Math.sin(t) * 13); if (!calm) g.scale(0.25 + 0.75 * Math.abs(Math.cos(a.t * 2.3)), 1); } else if (where === 'chest') g.rotate(clamp(a.sk * 0.04, -0.3, 0.3));
+    if (m.float && !calm) g.translate(-a.hx * 0.9, Math.sin(a.t * 2.3) * 1.2 - a.hy * 0.9);
+    if (worn.rest) g.globalAlpha *= 0.55;
+    g.scale(e.on[3], e.on[3]); extraPic(e, worn); g.restore();
+  }
 }
 
 // ----- Things to wear. Each is drawn round 0,0, about 34 wide, facing right. o: t seconds, dir, on when it is working. -----
@@ -6949,9 +8190,10 @@ function bodyLight() {
 }
 // The flash at the tip of the barrel. Every family of weapons has its own, it grows and fades over a few frames, and no two are quite the same.
 function drawFlash(f) {
-  const w = unit(f).w, L = lookOf(w), p = 1 - f.flash / FLASH_TIME, fc = Math.cos(f.aim) >= 0 ? 1 : -1, c = Math.cos(f.aim), s = Math.sin(f.aim), m = 14 + gunLength(w), z = (8 + Math.min(15, w.dmg * w.pellets * 0.11)) * (0.65 + 0.6 * Math.sin((0.2 + 0.8 * p) * Math.PI));
+  const w = unit(f).w, L = lookOf(w), p = 1 - f.flash / FLASH_TIME, fc = Math.cos(f.aim) >= 0 ? 1 : -1, c = Math.cos(f.aim), s = Math.sin(f.aim), m = 14 + gunLength(w) * HELD, z = (8 + Math.min(15, w.dmg * w.pellets * 0.11)) * (0.65 + 0.6 * Math.sin((0.2 + 0.8 * p) * Math.PI));
   if (L[3] === 'none') return;
-  g.save(); g.translate(f.x + c * m + 4 * fc * s, f.y - shoulder(f) + s * m - 4 * fc * c); g.rotate(f.aim); g.lineJoin = 'round'; g.lineCap = 'round';
+  const up = -(armOf(w).y || BY) * HELD; // the flash sits on the bore, wherever this weapon has it
+  g.save(); g.translate(f.x + c * m + up * fc * s, f.y - shoulder(f) + s * m - up * fc * c); g.rotate(f.aim); g.lineJoin = 'round'; g.lineCap = 'round';
   stamp(0, 0, z * 5, z * 5, '#ffc46b', 0.55 * (1 - p * 0.6), true); stamp(z * 0.5, 0, z * 1.7, z * 1.2, '#fff4c9', 1, true);
   const how = L[3], v = f.flashV, c1 = L[1] === '#ffffff' ? L[2] : L[1], spikes = (n, long, thin, color, wide) => { g.fillStyle = color; g.beginPath(); for (let k = 0; k < n * 2; k++) { const a = (k / (n * 2) - 0.5) * wide + (k % 2 ? 0 : (v - 0.5) * 0.3), d = k % 2 ? long * thin : long * (0.75 + 0.5 * noise1(k * 3 + v * 40)); g.lineTo(Math.cos(a) * d, Math.sin(a) * d); } g.closePath(); g.fill(); };
   if (how === 'cone') { spikes(6, z * 2, 0.4, c1, 1.9); g.fillStyle = '#fff6d0'; spikes(4, z * 1.2, 0.4, '#fff6d0', 1.4); }
@@ -7272,19 +8514,19 @@ function drawBody(f, now, limp) {
   // ----- Where the hands go. Worked out in the gun's space, then turned into the body's, before anything is painted,
   // because the far arm goes behind the body and the near one in front of it -----
   const p = f.load > 0 ? clamp(1 - f.load / w.load, 0, 1) : 0, tilt = f.aim - face2 * Math.sin(p * Math.PI) * 0.4, c = Math.cos(tilt), s = Math.sin(tilt), lift = -shoulder(f);
-  const place = (x, y) => { x += 11 - f.kick; y *= face2; return [x * c - y * s, lift + x * s + y * c]; };
+  // Every weapon says where it is held and how it is loaded, and may move the hands itself: a pump, a lever, a bolt
+  const gs = LP || f.bare || digs ? null : gunUse(f, w, p), held = gs ? HELD : 1;
+  const place = (x, y) => { x = x * held + 11 - f.kick; y *= face2 * held; return [x * c - y * s, lift + x * s + y * c]; };
   const rt = Math.cos(turn), ru = Math.sin(turn), roll = (q) => { const x = ox + mir * q[0], y = hipY + q[1]; return [x * rt - (y + 27) * ru, x * ru + (y + 27) * rt - 27]; };
   const sN = roll(Sn), sF = roll(Sf), sx = (sN[0] + sF[0]) / 2, sy = (sN[1] + sF[1]) / 2 + 2;
-  const side = w.slot === 'side', magX = w.art.L - 15, hold = [side ? -1 : clamp(w.art.L - 6, 8, 14), side ? 6 : 1];
-  let far = hold, carry = false, farHand, grip, candle = false;
+  const side = w.slot === 'side', far = gs ? [gs.fx, gs.fy] : [14, 1];
+  let farHand, grip, candle = false;
   if (LP) { farHand = off(6); grip = off(4); }
   else if (f.bare) {
     // Without a weapon, for the wardrobe: the arms hang and swing a little
     const sway = calm ? 0 : Math.sin(a.t * 2.6) * 0.8;
     farHand = [sF[0] + (4 + sway) * face2, sF[1] + 15.5]; grip = [sN[0] + (0.5 - sway) * face2, sN[1] + 16.5];
   } else {
-    if (w.art.two) far = [5, 0];
-    if (p > 0) { far = track(p, [[0, far[0], far[1]], [0.18, magX, 8], [0.42, -7, 20], [0.68, magX, 11], [0.8, magX, 6], [1, far[0], far[1]]]); carry = p > 0.45 && p < 0.7 && !!w.art.m; }
     farHand = place(far[0], far[1]);
     if (a.throwT > 0) { const th = -2.5 + ease(1 - a.throwT / 0.32) * 2.9; farHand = [sx + Math.cos(th) * 17 * face2, sy + Math.sin(th) * 17]; }
     // The free hand has plenty to do: hold the ribbon, climb, show off a find, wave after a pop, reach down in a slam
@@ -7309,7 +8551,7 @@ function drawBody(f, now, limp) {
     const job = face2 + (f.slash ? 'cut' : a.throwT > 0 ? 'throw' : f.hook ? 'hook' : f.got && f.got.t < 0.9 ? 'show' : a.cheer > 0 ? 'wave' : p > 0 ? 'load' : candle ? 'candle' : f.trap > 0 || f.stun > 0 ? 'stuck' : w.id);
     if (a.pose !== job) { if (a.pose) { a.off = [a.hand[0] - farHand[0], a.hand[1] - farHand[1]]; a.handAt = a.t; } a.pose = job; }
     { const u = clamp((a.t - a.handAt) / (f.slash ? 0.05 : 0.17), 0, 1), k = a.handAt ? 1 - ease(u) : 0; farHand = [farHand[0] + clamp(a.off[0], -34, 34) * k, farHand[1] + clamp(a.off[1], -34, 34) * k]; a.hand = farHand; }
-    grip = place(-2, 4);
+    grip = gs ? place(gs.nx, gs.ny) : place(-2, 4);
   }
   // An arm, measured from the height of the hips so the light on a sleeve matches the light on the body it grows out of.
   // The shoulder gives a little towards the hand, like a real one. Returns the shapes and where the wrist ended up.
@@ -7438,14 +8680,18 @@ function drawBody(f, now, limp) {
     part(hx - 2.6, hy - 12, 5.2, 13, '#fff2f8', 1.6); stamp(hx, hy - 17, 24, 24, '#ffb35c', 0.9, true);
     g.beginPath(); g.moveTo(hx - 3, hy - 14); g.quadraticCurveTo(hx - 3 + w2, hy - 19, hx + w2, hy - 25); g.quadraticCurveTo(hx + 4 + w2 * 0.5, hy - 18, hx + 3, hy - 14); g.closePath(); g.fillStyle = '#ffd23f'; g.fill(); disc(hx, hy - 15, 1.7, '#ffffff');
   }
-  const gunAt = (dx, dy, body) => { g.save(); g.translate(0, lift); g.rotate(tilt); g.scale(1, face2); g.translate(11 - f.kick + dx, dy); body(); g.restore(); };
-  if (w.art.two) gunAt(6, -5, () => drawGun(w));
+  const gunAt = (dx, dy, body) => { g.save(); g.translate(0, lift); g.rotate(tilt); g.scale(1, face2); g.translate(11 - f.kick + dx, dy); g.scale(held, held); body(); g.restore(); };
+  if (w.art.two && gs) gunAt(6, -5, () => { const was = gs.p; gs.alt = 1; gs.p = 0; drawGun(w, gs); gs.alt = 0; gs.p = was; });
   gunAt(0, 0, () => {
     if (digs) { g.rotate(f.kick * -0.035); drawSpade(f.dg ? f.dg.lv[0] : 0, f.dg ? f.dg.lv[2] : 0); return; } // in the dig everybody holds a spade
-    drawGun(w, f.spin, p > 0.18 && p < 0.7);
-    if (carry) part(far[0] - 3, far[1] - 9, 6, 10, w.art.a);
-    if (map.th.dim && mode !== 'menu') { const l = Math.max(4, gunLength(w) - 13); part(l, 3.4, 10, 4.6, '#54405c', 1.6); disc(l + 10.5, 5.7, 2.6, '#fff6c9'); } // the little lamp under the barrel
+    drawGun(w, gs);
+    if (map.th.dim && mode !== 'menu') { const l = Math.max(4, gunLength(w) - 13); g.save(); g.translate(l, 0); barrelLamp(); g.restore(); } // the little lamp under the barrel
   });
+  if (a.rush > 0.05) { // riding a fizzy bottle: it points backwards and the foam does the rest
+    g.save(); g.translate(farHand[0], farHand[1]); g.rotate(Math.atan2(f.vy, f.vx) - Math.PI / 2); g.globalAlpha = Math.min(1, a.rush * 2); g.scale(1.3, 1.3); fizzBottle();
+    for (let i = 0; i < 4; i++) stamp(calm ? 0 : Math.sin(a.t * 40 + i * 2) * (1 + i), -12 - i * 5.5, 4 + i * 2, 5 + i * 2, i % 2 ? '#ffe0a8' : '#ffffff', 0.85 - i * 0.17);
+    g.restore();
+  }
   // The far hand closes round the weapon, the near arm lies over it
   if (arm) { g.save(); g.translate(farHand[0], farHand[1]); arm.hand(face2); g.restore(); } else { g.save(); g.translate(0, hipY); wrap(mitt(farHand[0], farHand[1] - hipY, farAng, true)); shine(farHand[0], farHand[1] - hipY, B.hand); g.restore(); }
   nearArm();
@@ -7531,14 +8777,12 @@ function drawFighter(f, now) {
 
   // Weapon and both arms. Hand places are worked out in the gun's space, then turned into the body's.
   const p = f.load > 0 ? clamp(1 - f.load / w.load, 0, 1) : 0, tilt = f.aim - face2 * Math.sin(p * Math.PI) * 0.4, c = Math.cos(tilt), s = Math.sin(tilt), lift = -shoulder(f);
-  const place = (x, y) => { x += 11 - f.kick; y *= face2; return [x * c - y * s, lift + x * s + y * c]; };
+  const place = (x, y) => { x = x * held + 11 - f.kick; y *= face2 * held; return [x * c - y * s, lift + x * s + y * c]; };
   const rt = Math.cos(turn), ru = Math.sin(turn), roll = (x, y) => [x * rt - (y + 27) * ru, x * ru + (y + 27) * rt - 27];
   const [sx, sy] = roll(Math.sin(a.lean + twist) * 10, hipY - Math.cos(a.lean + twist) * 9), dim = mix(cloth, INK, 0.18);
   if (f.bare) { for (const k of [-1, 1]) { limbT(k * 6, hipY - 9, k * 13, hipY + 3, 7, k, 7.5, cloth); dot(k * 6, hipY - 9.5, 3.8, cloth); if (k > 0) glove(k * 13, hipY + 3, 3.8); else dot(k * 13, hipY + 3, 3.8, '#ffffff'); } g.restore(); return; } // without a weapon, for the wardrobe
-  const side = w.slot === 'side', magX = w.art.L - 15, hold = [side ? -1 : clamp(w.art.L - 6, 8, 14), side ? 6 : 1];
-  let far = hold, carry = false;
-  if (w.art.two) far = [5, 0];
-  if (p > 0) { far = track(p, [[0, far[0], far[1]], [0.18, magX, 8], [0.42, -7, 20], [0.68, magX, 11], [0.8, magX, 6], [1, far[0], far[1]]]); carry = p > 0.45 && p < 0.7 && !!w.art.m; }
+  // Every weapon says where it is held and how it is loaded, and may move the hands itself: a pump, a lever, a bolt
+  const side = w.slot === 'side', gs = digs ? null : gunUse(f, w, p), held = gs ? HELD : 1, far = gs ? [gs.fx, gs.fy] : [14, 1];
   let farHand = place(far[0], far[1]);
   if (a.throwT > 0) { const th = -2.5 + ease(1 - a.throwT / 0.32) * 2.9; farHand = [sx + Math.cos(th) * 17 * face2, sy + Math.sin(th) * 17]; }
   // The free hand has plenty to do: hold the ribbon, climb, show off a find, wave after a pop, reach down in a slam
@@ -7569,71 +8813,26 @@ function drawFighter(f, now) {
     part(hx - 2.6, hy - 12, 5.2, 13, '#fff2f8', 1.6); stamp(hx, hy - 17, 24, 24, '#ffb35c', 0.9, true);
     g.beginPath(); g.moveTo(hx - 3, hy - 14); g.quadraticCurveTo(hx - 3 + w2, hy - 19, hx + w2, hy - 25); g.quadraticCurveTo(hx + 4 + w2 * 0.5, hy - 18, hx + 3, hy - 14); g.closePath(); g.fillStyle = '#ffd23f'; g.fill(); disc(hx, hy - 15, 1.7, '#ffffff');
   }
-  const gunAt = (dx, dy, body) => { g.save(); g.translate(0, lift); g.rotate(tilt); g.scale(1, face2); g.translate(11 - f.kick + dx, dy); body(); g.restore(); };
-  if (w.art.two) gunAt(6, -5, () => drawGun(w));
+  const gunAt = (dx, dy, body) => { g.save(); g.translate(0, lift); g.rotate(tilt); g.scale(1, face2); g.translate(11 - f.kick + dx, dy); g.scale(held, held); body(); g.restore(); };
+  if (w.art.two && gs) gunAt(6, -5, () => { const was = gs.p; gs.alt = 1; gs.p = 0; drawGun(w, gs); gs.alt = 0; gs.p = was; });
   gunAt(0, 0, () => {
     if (digs) { g.rotate(f.kick * -0.035); drawSpade(f.dg ? f.dg.lv[0] : 0, f.dg ? f.dg.lv[2] : 0); return; } // in the dig everybody holds a spade
-    drawGun(w, f.spin, p > 0.18 && p < 0.7);
-    if (carry) part(far[0] - 3, far[1] - 9, 6, 10, w.art.a);
-    if (map.th.dim && mode !== 'menu') { const l = Math.max(4, gunLength(w) - 13); part(l, 3.4, 10, 4.6, '#54405c', 1.6); disc(l + 10.5, 5.7, 2.6, '#fff6c9'); } // the little lamp under the barrel
+    drawGun(w, gs);
+    if (map.th.dim && mode !== 'menu') { const l = Math.max(4, gunLength(w) - 13); g.save(); g.translate(l, 0); barrelLamp(); g.restore(); } // the little lamp under the barrel
   });
+  if (a.rush > 0.05) { // riding a fizzy bottle: it points backwards and the foam does the rest
+    g.save(); g.translate(farHand[0], farHand[1]); g.rotate(Math.atan2(f.vy, f.vx) - Math.PI / 2); g.globalAlpha = Math.min(1, a.rush * 2); g.scale(1.3, 1.3); fizzBottle();
+    for (let i = 0; i < 4; i++) stamp(calm ? 0 : Math.sin(a.t * 40 + i * 2) * (1 + i), -12 - i * 5.5, 4 + i * 2, 5 + i * 2, i % 2 ? '#ffe0a8' : '#ffffff', 0.85 - i * 0.17);
+    g.restore();
+  }
   glove(farHand[0], farHand[1], 3.8);
-  const grip = place(-2, 4);
+  const grip = gs ? place(gs.nx, gs.ny) : place(-2, 4);
   limbT(sx - 3 * face2, sy, grip[0], grip[1], 9, -face2, 8, cloth); dot(sx - 3.5 * face2, sy - 0.5, 4, cloth);
   dot(grip[0], grip[1], 4.2, '#ffffff');
   if (f.trin) { g.save(); g.translate(grip[0] - 4 * face2, grip[1]); dressUp(f, 'hand', face2, a); g.restore(); dressUp(f, 'over', 1, a); }
   g.restore();
 }
 
-// ----- Melee weapons: the hand is at 0,0 and they point right. All our own designs, nodding at jokes everybody knows. -----
-const BLADE_ART = {
-  butter() {
-    part(-11, -3, 15, 6, '#ff8fc0', 3); disc(-7, 0, 1.1, '#ffffff'); disc(-2, 0, 1.1, '#ffffff');
-    g.beginPath(); g.moveTo(4, -3); g.lineTo(22, -5); g.quadraticCurveTo(31, -4, 31, 1); g.quadraticCurveTo(26, 4, 4, 3); g.closePath(); ink('#f1f5ff', -5, 4);
-    part(17, -9, 9, 6, '#ffe06a', 1.4); // a pat of butter still on it
-  },
-  alone() {
-    part(-12, -2.8, 14, 5.6, '#ff8fc0', 2); g.strokeStyle = '#d92c7a'; g.lineWidth = 1.4; g.beginPath(); for (const x of [-9, -5, -1]) { g.moveTo(x, -2.4); g.lineTo(x + 2, 2.4); } g.stroke(); bow(-13, 0, 4.6, '#ff2e7e');
-    poly([[9, -5.4], [38, -5], [49, 0], [38, 5], [9, 5.4]], '#e6f8ff'); g.beginPath(); g.moveTo(12, 0); g.lineTo(40, 0); g.strokeStyle = '#6fd8ff'; g.lineWidth = 2.2; g.stroke();
-    // A guard of two little wings with a heart between them
-    for (const k of [-1, 1]) { oval(3, k * 8, 3, 7, '#ffcf3f', k * 0.35); oval(7, k * 6, 2.6, 5, '#ffe27a', k * 0.5); }
-    g.save(); g.translate(5, 0); g.rotate(Math.PI / 2); heartPath(0, 0, 5); ink('#ff2e7e', -5, 5); g.restore();
-  },
-  bonk() {
-    g.beginPath(); g.moveTo(-11, -2.4); g.lineTo(8, -2.8); g.quadraticCurveTo(22, -7, 36, -7); g.quadraticCurveTo(45, -6, 45, 0); g.quadraticCurveTo(45, 6, 36, 7); g.quadraticCurveTo(22, 7, 8, 2.8); g.lineTo(-11, 2.4); g.closePath(); ink('#e6ac68', -7, 7);
-    dot(-12, 0, 3.8, '#b9793f'); g.strokeStyle = '#ff5fa2'; g.lineWidth = 2; g.beginPath(); for (const x of [-7, -3, 1]) { g.moveTo(x, -2.4); g.lineTo(x + 2, 2.4); } g.stroke();
-    star(35, 0, 4.6, '#ffe27a');
-  },
-  huge() {
-    part(-15, -3, 18, 6, '#6a4a86', 2); dot(-16, 0, 4, '#ffcf3f');
-    poly([[7, -13], [66, -13], [82, 8], [80, 13], [7, 13]], '#d5dcf4'); g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillRect(10, 7, 66, 3);
-    part(1, -15, 7, 30, '#ffcf3f', 3); g.save(); g.translate(20, 0); g.rotate(Math.PI / 2); heartPath(0, 0, 6); ink('#ff5fa2', -6, 6); g.restore();
-    label('XXL', 46, -2, 13, 'center', '#6a4a86', '#fff'); g.save(); g.translate(66, -6); g.rotate(-0.6); part(-6.5, -2.4, 13, 4.8, '#ffd9b8', 2.4); g.restore();
-  },
-  shovel() {
-    g.beginPath(); g.moveTo(-12, 0); g.lineTo(27, 0); tube(6.4, '#c98a4b'); part(-17, -6, 5, 12, '#ff8fc0', 2.4);
-    g.beginPath(); g.moveTo(25, -8.5); g.lineTo(36, -9); g.quadraticCurveTo(47, -6, 49, 0); g.quadraticCurveTo(47, 6, 36, 9); g.lineTo(25, 8.5); g.closePath(); ink('#c3cff0', -9, 9);
-    label('F', 35, 0.5, 10, 'center', '#5a4a86', '#fff');
-  },
-  sus() {
-    part(-12, -2.8, 21, 5.6, '#ff3d5e', 2.6); g.beginPath(); g.moveTo(8, 0); g.lineTo(18, 0); tube(4.6, '#dfe6f5'); part(16, -8.5, 20, 17, '#e6ecfa', 5);
-    // Two narrowed eyes, looking the other way
-    for (const y of [-4, 4]) { oval(27, y, 4.4, 2.8, '#ffffff'); disc(29.4, y, 1.4, INK); }
-    g.beginPath(); g.moveTo(22, -7.6); g.lineTo(33, -6.2); g.moveTo(22, 0.8); g.lineTo(33, 1.6); g.strokeStyle = ST.ink; g.lineWidth = 1.7; g.stroke();
-  },
-};
-// Painted once and stamped after that, like the guns.
-const BP = { x: 22, y: 20, w: 110, h: 40, k: 3 }, bladePics = new Map();
-function drawBlade(n) {
-  let c = bladePics.get(n);
-  if (!c) {
-    const old = g;
-    c = blank(BP.w * BP.k, BP.h * BP.k); g = c.getContext('2d'); g.scale(BP.k, BP.k); g.translate(BP.x, BP.y); g.lineJoin = 'round'; g.lineCap = 'round';
-    try { BLADE_ART[BLADES[n].id](); } finally { g = old; }
-    bladePics.set(n, c);
-  }
-  g.drawImage(c, -BP.x, -BP.y, BP.w, BP.h);
-}
 // Fit one into a box of a given width, middle on 0,0.
 function showBlade(n, wide) { const l = BLADES[n].len, k = Math.min(1.3, wide / (l + 16)); g.scale(k, k); g.translate(-(l - 16) / 2, 0); drawBlade(n); }
 // A slash: a bright crescent that thins out behind the blade, then the blade itself.
@@ -7645,7 +8844,10 @@ function drawSlash(f) {
     g.globalAlpha = k * 0.8 * out2; g.fillStyle = i < 2 ? '#ffffff' : b.color;
     g.beginPath(); g.arc(0, 0, R, a0, a1, s.dir < 0); g.arc(0, 0, R * (1 - 0.5 * k), a1, a0, s.dir > 0); g.closePath(); g.fill();
   }
-  g.globalAlpha = out2; g.translate(Math.cos(at) * 17, Math.sin(at) * 17); g.rotate(at); g.scale(1, Math.cos(s.a) >= 0 ? 1 : -1); drawBlade(s.n);
+  const sw = calm ? PLAIN_SWING : SWING[b.id](clamp(s.t / b.dur, 0, 1), s.dir, s.t), flat = Math.abs(sw[1]) < 0.14 ? (sw[1] < 0 ? -0.14 : 0.14) : sw[1], flip = Math.cos(s.a) >= 0 ? 1 : -1;
+  g.translate(Math.cos(at) * 17, Math.sin(at) * 17);
+  for (let k = sw[2]; k > 0; k--) { g.save(); g.globalAlpha = out2 * 0.2; g.rotate(at + sw[0] - s.dir * 0.17 * k * Math.min(1, done)); g.scale(1, flip); drawBlade(s.n); g.restore(); }
+  g.globalAlpha = out2; g.rotate(at + sw[0]); g.scale(1, flip * flat); drawBlade(s.n);
   g.restore();
 }
 
@@ -7658,12 +8860,11 @@ function drawHook(f, now) {
   const path = () => { g.beginPath(); g.moveTo(0, 0); for (let i = 12; i < d; i += 12) g.lineTo(i, Math.sin(i * 0.09 + t) * wave * (1 - i / d)); g.lineTo(d, 0); };
   g.save(); g.translate(x, y); g.rotate(Math.atan2(h.y - y, h.x - x)); g.lineCap = 'round'; g.lineJoin = 'round';
   if (tight > 0.5) { path(); g.strokeStyle = fade('#ff8fc0', 0.35); g.lineWidth = 16; g.stroke(); }
-  path(); tube(fat, mix('#ffd0e4', '#ffffff', Math.round(tight * 4) / 8));
-  g.setLineDash([7, 9]); path(); g.strokeStyle = HOT; g.lineWidth = fat * 0.38; g.stroke(); g.setLineDash([]);
+  for (const [c, wd] of [[EDGE, fat + 1.2], [HOT, fat], ['rgba(255,255,255,0.55)', fat * 0.3]]) { path(); g.strokeStyle = c; g.lineWidth = wd; g.stroke(); } // satin: one long light down the middle
   g.restore();
   const bite = h.on ? clamp((now - h.at) / 260, 0, 1) : 1;
   if (bite < 1) { g.beginPath(); g.arc(h.x, h.y, 8 + 26 * ease(bite), 0, TAU); g.strokeStyle = fade('#ff5fa2', Math.round((1 - bite) * 10) / 10); g.lineWidth = 6 * (1 - bite) + 0.5; g.stroke(); }
-  g.save(); g.translate(h.x, h.y); g.rotate(h.on ? clamp(Math.atan2(h.x - x, y - h.y), -0.7, 0.7) : now / 60); bow(0, 0, 9 + 5 * Math.sin(bite * Math.PI), HOT); g.restore();
+  g.save(); g.translate(h.x, h.y); g.rotate(Math.atan2(h.y - y, h.x - x)); { const k = 1.2 + 0.4 * Math.sin(bite * Math.PI); g.scale(k, k * (h.on || calm ? 1 : Math.cos(now / 70) * 0.7 + 0.3)); } grapnel(); g.restore(); // it tumbles on the way out and digs in when it bites
 }
 // Fireball mode: three flames wrapped round the fighter, streaming out behind.
 function drawBlaze(f, now) {
@@ -8649,7 +9850,7 @@ function drawMoving(x0, x1, now) {
     g.beginPath(); g.moveTo(c.x - 15, c.y); g.lineTo(c.x, c.y - 20); g.lineTo(c.x + 15, c.y); tube(8, '#ffffff');
     g.beginPath(); g.moveTo(c.x, c.y - 4); g.lineTo(c.x, c.y - 24); tube(9, HOT);
     if (c.user) continue;
-    g.save(); g.translate(c.x, c.y - 25); g.rotate(c.a); g.scale(1, Math.cos(c.a) >= 0 ? 1 : -1); g.translate(2, 0); drawGun(TURRET); g.restore();
+    g.save(); g.translate(c.x, c.y - 25); g.rotate(c.a); g.scale(1, Math.cos(c.a) >= 0 ? 1 : -1); g.translate(2, 0); drawGun(TURRET, c.user ? gunUse(c.user, TURRET, 0) : null); g.restore();
     bow(c.x, c.y - 21, 8, HOT);
   }
   drawCocoa(x0, x1, now, false);
@@ -8684,8 +9885,7 @@ function drawMoving(x0, x1, now) {
     // Somebody's jelly: it wobbles after every bounce, and flickers when it is about to go
     const s = clamp((now - j.at) / 520, 0, 1), born = clamp((JELLY_LIFE - j.t) / 0.25, 0, 1), k = born * (1 + Math.sin(s * Math.PI * 5) * 0.5 * (1 - s)), h = 26 * k, wide = 34 * born * (1.2 - k * 0.2), c = rules.mode === 'team' && j.by ? j.by.color : '#4fd0a0';
     if (j.t < 1.4 && !calm && Math.sin(now / 45) > 0.4) continue;
-    useful(j.x, j.y - 6, 60, 34, now); g.beginPath(); g.moveTo(j.x - wide, j.y + 2); g.bezierCurveTo(j.x - wide * 0.86, j.y - h * 1.3, j.x + wide * 0.86, j.y - h * 1.3, j.x + wide, j.y + 2); g.closePath(); ink(c, j.y - h, j.y + 2);
-    g.beginPath(); g.ellipse(j.x - wide * 0.34, j.y - h * 0.62, wide * 0.26, Math.max(1, h * 0.12), -0.3, 0, TAU); g.fillStyle = 'rgba(255,255,255,0.85)'; g.fill(); bow(j.x, j.y - h * 0.95, 7, HOT);
+    useful(j.x, j.y - 6, 60, 34, now); jellyAt(j.x, j.y, wide, h, c);
   }
 }
 const wave = (p, x, t) => p.y + Math.sin(x * 0.045 + t / 420) * 2.4 + Math.sin(x * 0.021 - t / 610) * 1.4;
@@ -8882,12 +10082,6 @@ function treat(kind, n, x, y, s, now) {
   } else if (kind === 'gear') { dot(0, 0, 25, '#fff0b8'); g.scale(n && n.dir < 0 ? -1 : 1, 1); drawGear(n ? n.g : 0, 1, { t: t / 1000, on: false }); }
   g.restore();
 }
-function cupcake(x, y) {
-  poly([[x - 7, y], [x + 7, y], [x + 5, y + 9], [x - 5, y + 9]], '#ffd9a0');
-  g.strokeStyle = 'rgba(140,70,30,0.5)'; g.lineWidth = 1; g.beginPath(); for (const k of [-3, 0, 3]) { g.moveTo(x + k * 1.3, y + 1); g.lineTo(x + k, y + 8); } g.stroke();
-  g.beginPath(); g.arc(x, y - 2, 7.5, Math.PI, 0); g.closePath(); ink('#ff8fc0', y - 9, y);
-  dot(x, y - 10, 2.6, '#ff3d5e');
-}
 // What somebody just picked up, held high above them for everyone to see.
 function drawGot(f, now) {
   const o = f.got, inn = clamp(o.t / 0.22, 0, 1), out2 = clamp((GOT_TIME - o.t) / 0.3, 0, 1), s = (1 + Math.sin(inn * Math.PI) * 0.45) * inn * (0.5 + out2 * 0.5) * (f.human >= 0 ? 1.25 : 0.9), y = f.y - 118 - inn * 14 - o.t * 5;
@@ -8956,7 +10150,7 @@ function drawShot(s, now) {
     const k = s.t / s.life, c = k < 0.16 ? '#fff6cf' : k < 0.42 ? '#ffb040' : k < 0.75 ? '#ff5f5f' : '#b06a90';
     g.globalAlpha = clamp((1.15 - k) * 1.2, 0, 1); stamp(s.x, s.y, s.r * 2.1, s.r * (1.7 + 0.3 * Math.sin(s.t * 40 + s.roll)), c, k < 0.75 ? 0.75 : 0.45, k < 0.75 && !lite); g.globalAlpha = 1; return;
   }
-  if (s.kind === 'nade') { g.save(); g.translate(s.x, s.y); stamp(0, 0, 24, 24, '#ff9a3d', 0.6, !lite); g.rotate(s.t * 9); cupcake(0, 0); g.restore(); if (Math.sin(s.t * (14 + s.t * 16)) > 0) stamp(s.x, s.y - 6, 20, 20, '#ff3d3d', 0.8, true); return; }
+  if (s.kind === 'nade') { g.save(); g.translate(s.x, s.y); stamp(0, 0, 24, 24, '#ff9a3d', 0.6, !lite); g.rotate(s.t * 9); cupcake(0, 0); fuse(0, 0, s.t); g.restore(); if (Math.sin(s.t * (14 + s.t * 16)) > 0) stamp(s.x, s.y - 6, 20, 20, '#ff3d3d', 0.8, true); return; }
   if (s.kind === 'bubble') { const p = calm ? 0 : Math.sin(s.t * 9) * 1.6; g.save(); g.translate(s.x, s.y); g.scale(1 + p * 0.04, 1 - p * 0.04); drawBubble(0, 0, 22, '#7fd4ff'); g.restore(); return; }
   if (s.kind === 'hole') { drawHole(s, now); return; }
   if (s.kind === 'boop') {
@@ -9007,7 +10201,11 @@ function drawBit(b) {
   else if (b.kind === 'ring') { g.strokeStyle = b.color; g.lineWidth = 14 * k + 1; g.beginPath(); g.arc(b.x, b.y, b.size * (1.05 - k * 0.8), 0, TAU); g.stroke(); }
   else if (b.kind === 'heart') { heartPath(b.x, b.y, b.size * (0.4 + k * 0.5)); g.fillStyle = b.color; g.fill(); }
   else if (b.kind === 'dust') { g.globalAlpha = clamp(k, 0, 1) * 0.7; disc(b.x, b.y, b.size * (1.5 - k * 0.8), b.color); }
-  else if (b.kind === 'shell') { const a = b.t * 16 + b.size; g.beginPath(); g.moveTo(b.x - Math.cos(a) * 2.6, b.y - Math.sin(a) * 2.6); g.lineTo(b.x + Math.cos(a) * 2.6, b.y + Math.sin(a) * 2.6); g.lineCap = 'round'; g.strokeStyle = b.color; g.lineWidth = 3.2; g.stroke(); }
+  else if (b.kind === 'shell') { // a spent case, tumbling: brass, darker at the rim
+    const a = b.t * 16 + b.size, dx = Math.cos(a) * 2.5, dy = Math.sin(a) * 2.5; g.lineCap = 'butt';
+    for (const [c, wd, k] of [[EDGE, 3.1, 1.15], [b.color, 2.1, 1], ['#8a600c', 2.5, -0.5]]) { g.beginPath(); g.moveTo(b.x - dx * Math.abs(k), b.y - dy * Math.abs(k)); g.lineTo(b.x + dx * k, b.y + dy * k); g.strokeStyle = c; g.lineWidth = wd; g.stroke(); }
+    g.lineCap = 'round';
+  }
   else if (b.kind === 'bow') { g.save(); g.translate(b.x, b.y); g.rotate(b.t * 7); bow(0, 0, b.size, b.color); g.restore(); }
   else if (b.kind === 'coin') coinAt(b.x, b.y, b.size, b.t * 3000, b.size);
   else if (b.kind === 'bubble') drawBubble(b.x, b.y, b.size, b.color);
@@ -10476,7 +11674,7 @@ function drawHud(v, f, now) {
   }
   g.fillStyle = 'rgba(217,44,122,0.14)'; g.fillRect(x + 10, y + bh - 34, bw - 20, 1.4);
   // The weapon as a picture, with what is left in it. Then the melee weapon, if it is more than the butter knife, and the gadget.
-  const odd = u.w.slot === 'special', gy2 = y + bh - 17, back2 = u.w.art.s ? 22 : 7, room2 = slim ? 38 : 58, k2 = Math.min(0.9, room2 / (gunLength(u.w) + back2)), few = u.ammo <= u.w.mag * 0.25;
+  const odd = u.w.slot === 'special', gy2 = y + bh - 17, back2 = gunBack(u.w), room2 = slim ? 38 : 58, k2 = Math.min(0.9, room2 / (gunLength(u.w) + back2)), few = u.ammo <= u.w.mag * 0.25;
   if (odd) stamp(x + 10 + room2 / 2, gy2, 40, 20, '#ffc21f', 0.8);
   g.save(); g.lineJoin = 'round'; g.lineCap = 'round'; g.translate(x + 9 + room2 / 2 - (gunLength(u.w) - back2) / 2 * k2, gy2 + 1); g.scale(k2, k2); if (f.load > 0) g.globalAlpha = 0.45; drawGun(u.w); g.restore();
   const ax = x + room2 + 17, aw = plain(f.load > 0 ? '…' : String(u.ammo), ax, gy2, slim ? 16 : 19, 'left', few && f.load <= 0 ? '#d6213c' : INK);
@@ -10580,7 +11778,7 @@ function causePic(how) {
   g.lineJoin = 'round'; g.lineCap = 'round';
   if (cut >= 0) showBlade(cut, 42);
   else if (w) {
-    const back = w.art.s ? 22 : 7, long = gunLength(w), k = Math.min(0.8, 40 / (long + back));
+    const back = gunBack(w), long = gunLength(w), k = Math.min(0.8, 40 / (long + back));
     g.scale(k, k); g.translate(-(long - back) / 2, 3); drawGun(w);
   } else if (how === 'Cupcake Bomb') cupcake(0, 3);
   else if (how === 'Pocket Star') { g.scale(0.6, 0.6); extraPic(EXTRAS[XT.star]); }
@@ -10623,13 +11821,6 @@ function drawFeed(y0) {
     for (const [w, body] of cells) { body(x); x += w; }
     g.restore();
   });
-}
-// A small picture of a gadget round 0,0, about 24 wide.
-function toolPic(n) {
-  if (n === 1) { g.beginPath(); g.moveTo(-10, 9); g.quadraticCurveTo(-9, -2, 0, -3); tube(4, '#ffd0e4'); bow(3, -4, 6.4, HOT); }
-  else if (n === 2) { g.beginPath(); g.moveTo(-12, 7); g.quadraticCurveTo(-12, -7, 0, -7); g.quadraticCurveTo(12, -7, 12, 7); g.closePath(); ink('#6fd3a8', -7, 7); part(-13, 5, 26, 4, '#ffffff', 2); g.fillStyle = 'rgba(255,255,255,0.75)'; g.beginPath(); g.ellipse(-5, -2, 3, 1.6, -0.5, 0, TAU); g.fill(); }
-  else if (n === 3) { g.save(); g.rotate(0.7); part(-5, -4, 10, 15, '#ff9a3d', 3); part(-2.6, -10, 5.2, 7, '#ffd9a0', 1.5); part(-5, 0, 10, 5, '#ffffff', 0.5); g.restore(); for (const [x, y, r] of [[8, -10, 2.2], [12, -6, 1.5], [5, -12, 1.4]]) disc(x, y, r, '#ff9a3d'); }
-  else cupcake(0, 3);
 }
 // The big scoreboard while Tab is held, or after a tap on the little one: everybody, with pops, times popped, damage done and levels won.
 function drawRoster(now) {
@@ -11039,7 +12230,7 @@ function markStats() {
 function markTiles() {
   const p = setup.players[editing], t = readFit(p.fit), skin = skinOf(editing);
   const doll = (fit, s, up) => { const f = makeFighter(skin, -2, 0, MAINS[0], SIDES[0]); f.bare = f.on = true; f.color = skin.color; f.fit = fit; g.translate(75, up); g.scale(s, s); drawFighter(f, 0); };
-  const gunPic = (w) => { const back = w.art.s ? 22 : 7, long = gunLength(w), k = Math.min(2.3, 128 / (long + back)); g.translate(75 - (long - back) / 2 * k, 58); g.scale(k, k); drawGun(w); };
+  const gunPic = (w) => { const back = gunBack(w), long = gunLength(w), k = Math.min(2.3, 128 / (long + back)); g.translate(75 - (long - back) / 2 * k, 58); g.scale(k, k); drawGun(w); };
   const tile = (id, name, body) => {
     const o = tileOf[id], x = o.c.getContext('2d'), kept = !!(p.lock >> TILES.findIndex((q) => q[0] === id) & 1);
     x.clearRect(0, 0, 150, 110); paint(x, 0, 0, 150, 110, () => { g.lineJoin = 'round'; g.lineCap = 'round'; body(); });
@@ -11547,7 +12738,7 @@ function buildHelp() {
     ['Golden rays', 'A one-off weapon. A few shots, no reloading.', item('special', 0)], ['Blue shield', 'A melee weapon. Yours until you are popped.', item('blade', 1)], ['Heart', 'A little health. Six make a Sugar Rush.', small(1.7, () => treat('heart', 0, 0, 0, 1, 0))], ['Round and cream', 'Silly loot. Press down to wear it for 60 seconds.', item('gear', { g: 2, dir: 1 })],
   ]);
   rows('Melee weapons', BLADES.map((b, n) => [b.name, b.tip + '.', () => { g.rotate(-0.6); showBlade(n, 50); }]));
-  rows('One-off weapons', SPECIALS.map((w) => [w.name, w.tip + '. ' + w.mag + ' shots.', () => { const back = w.art.s ? 22 : 7, long = gunLength(w), k = Math.min(1.1, 44 / (long + back)); g.scale(k, k); g.translate(-(long - back) / 2, 4); drawGun(w); }]));
+  rows('One-off weapons', SPECIALS.map((w) => [w.name, w.tip + '. ' + w.mag + ' shots.', () => { const back = gunBack(w), long = gunLength(w), k = Math.min(1.1, 44 / (long + back)); g.scale(k, k); g.translate(-(long - back) / 2, 4); drawGun(w); }]));
   rows('Toys in a level', [
     ['Candy pole', 'Hold up to climb. The top flings you into the sky.', () => { g.save(); g.beginPath(); g.rect(-5, -16, 10, 38); g.clip(); g.fillStyle = '#fff'; g.fillRect(-5, -16, 10, 38); g.strokeStyle = '#e8246e'; g.lineWidth = 6; for (let y = -20; y < 28; y += 14) { g.beginPath(); g.moveTo(-8, y + 6); g.lineTo(8, y - 6); g.stroke(); } g.restore(); golden(0, -16, 8); }],
     ['Sky ring', 'Fly through for speed and a full tank, or hook onto it.', () => { g.beginPath(); g.arc(0, -2, 16, 0, TAU); tube(9, '#ffcf3f'); bow(0, 15, 8, HOT); }],
@@ -11643,7 +12834,7 @@ function buildGuns() {
       b.type = 'button'; b.dataset.id = w.id;
       drawWith(c.getContext('2d'), () => {
         const s = 3.1;
-        g.translate(130 - (gunLength(w) - (w.art.s ? 22 : 7)) / 2 * s, 50); g.scale(s, s);
+        g.translate(130 - (gunLength(w) - (gunBack(w))) / 2 * s, 50); g.scale(s, s);
         if (w.art.two) { g.save(); g.translate(8, -5); drawGun(w); g.restore(); }
         drawGun(w);
       });

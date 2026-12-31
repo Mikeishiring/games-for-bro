@@ -62,6 +62,9 @@ Everything is in `index.html`.
 - **Gadgets** (`TOOLS`, `useTool`): everybody always carries all four and steps through them with one press. The one picked in the menu is out first.
   *Cupcake bombs* (3), *Ribbon hook*, *Jelly pop-up* (throw down a trampoline that bounces everybody, 8 seconds, ready again after 7), *Fizzy bottle* (shoots you
   off where you aim and bowls rivals over, ready again after 3.2).
+  Each is the real object (`cupcake`, `grapnel`, `jellyMould`, `fizzBottle`): a cupcake in a pleated paper case with a cherry bomb on top, whose fuse burns while
+  it flies; a steel grapnel on a satin ribbon that tumbles on the way out and digs in when it bites; a fluted jelly on a gold-rimmed plate with cream and a cherry;
+  a glass bottle of orange fizz, held out with its cap backwards and foam behind it for as long as the ride lasts.
 - **Movement skill, keep it rewarding:** every trick has a moment to hit, and a small word or sound when you do.
   - *Perfect swing:* letting go while the ribbon carries you up and forwards adds speed and fuel. Hooking on keeps the speed you came with.
   - *Stomp jump:* jumping within 0.38 seconds after a slam lands shoots you up twice as high.
@@ -100,6 +103,11 @@ Pick with a click or tap, with 1 2 3, or with left and right and fly. Whoever do
   Marzipan halo (back a second sooner).
 - **Dazzling:** Encore earrings (a pop fills your weapon and heals 15), Pocket star (zaps rivals close by), Icing badge (blocks one heavy hit every 12 seconds).
 - In the race and the dig only collar, laces and scarf do something. A collection is one number with a bit for each (`trin`), so new ones go at the END.
+- Each is the real thing (`TRINKETS`, `extraPic`): a stitched leather collar with a brass bell, coiled elastic laces, a gold locket on a chain, a quilted clutch, a
+  steel watch on candy beads, a gold chain with star charms, acetate sunglasses, a knitted scarf, an enamel brooch, wax fangs, a marzipan ring, a pear-cut stone on a
+  gold hook, a faceted gold star, an iced biscuit. `body` is painted once; what hangs or moves is a piece of its own, moved by how the fighter moves (`hang`, `more`):
+  bell, locket, stone, charms and the scarf's end swing, the watch's red hand ticks, light runs across the glasses, the halo floats a little behind the head, the
+  star turns as it circles, the badge is pale and cracked while it rests. Keep the footprint: 17 to the sides, 19 up and down.
 
 ## Talents
 
@@ -185,7 +193,15 @@ derringer, machine pistol, sawn-off, hand crossbow, flare gun. All in the `GUNS`
 - A present weaker than your own weapon is left alone unless you press down beside it.
 - **Traits:** Ribbon PDW shots curl after rivals, Jazz Drum Gun and Giggle Gun bounce, Duchess and both Swans go through people, Cocoa Rifle and Party Popper shove,
   Triple Kiss heals you, Rodeo Rose hits flyers harder, Layer Cake gets steadier while you hold on, S'more Maker sets alight.
-- Every weapon looks like its name: decorations in `CHARM`, and in `LOOKS` its own shots (swirls, petals, carrots, notes, candles and
+- Every weapon is built as the real thing it is named after, with its theme made into it and never stuck on (`ARMOURY`, `drawGun`): the Lollipop SMG is cocked
+  with a lollipop, the Jazz Drum Gun ends in a trumpet bell, the Cotton Carbine wears a quilted cover, the Double Scoop breaks open, the barrels of the
+  Merry-Go-Minigun turn. A model says where its muzzle, bore, hands, magazine and port are (`e`, `y`, `far`, `near`, `mag`, `port`) and how it is loaded (`load`),
+  and has its moving parts as pieces of their own. Lengths stayed what they were, so shots start where they did.
+- **Every weapon moves** (`gunUse`, `LOADS`, `BOLT`): on every frame the state is worked out (time since the shot, shots fired, how far the reload is, sway, heat)
+  and the model moves by it. Slides and bolts go back, pumps and levers are worked by the hand that holds them, cylinders turn, bows are drawn, magazines leave
+  with the free hand and come back, break-actions open, and the spent case flies out of the port when the action works (`spentShell`, `eject`). The mounted gun
+  moves the same way for whoever is on it. A new weapon needs a model here, with a reload that fits how it loads.
+- In `LOOKS` every weapon has its own shots (swirls, petals, carrots, notes, candles and
   so on, with four pictures each), its own muzzle flash and its own mark where it hits (`HEADS`, `drawFlash`, `splat`).
 - **Bloom:** holding the trigger opens up the aim, short bursts and ducking keep it sharp (`aimWide`).
 - **One-off weapons** (`SPECIALS`, `moveOdd`): found in the arena only, a few shots, no reloading, then gone and your main weapon comes back.
@@ -203,6 +219,10 @@ then dropped. With a good one in hand, down beside another swaps them. Preg-B wa
   until you land), and at full health it throws a wave. **Bonk Bat:** sends rivals flying. **Unreasonable Sword:** huge, slow, one spin hits all round.
 - **Respect Shovel:** aimed down it bounces you off floors and heads; a pop leaves an F. **Sus Spatula:** huge damage from behind.
 - Slashes also chip the arena and open pinatas. Rivals pick blades up and use them close by.
+- Each is the real object (`BLADE_ART`, `drawBlade`): a table knife with a pat of butter on it, a longsword with gilded wings and blue enamel in the fuller, an ash
+  bat with pink grip tape, a slab of hammered iron with a sticking plaster, a digging spade stamped F, a fish slice whose two slots look like narrowed eyes.
+  Each moves in its own way through a slash (`SWING`): the knife flicks, the sword's point trails the hand, the bat rings in the hands after the hit, the slab
+  starts late and smears, the spade turns its face, the spatula flips. With reduced motion they only sweep.
 
 ## Sound and music
 
@@ -482,6 +502,22 @@ cute, with thin dark outlines so fighters stay easy to see. No other styles shou
 "Hyper realistic" means about a fifth more real than the plain candy look (Preg-B): light, shine and shadow, never a photo look. Effects are over the top but
 quick and subtle, and made of what is in this world: icing, sugar, hearts, crumbs, steam.
 
+**Weapons, gadgets and accessories are real things** (Mike): believable objects in blued steel, brass, gold, walnut, glass, leather, satin and porcelain, lit
+from above, with fine hairlines in place of the thick toy outline, so they read as objects in a fighter's hands. What makes one a lollipop gun or a jazz gun is
+part of how it is built. The tools are under "Real things" in the code: `STUFF` (the materials), `shape`, `pipe`, `bar`, `wood`, `bead`, `lens`, `within`, and
+`thing(key, body)`, which paints something once at four times its size, trims it, gives it a thin dark rim and stamps it from then on. The eight Silly loot
+wearables are still toys.
+
+**Two sizes of every one.** In play a fighter is some 55 pixels tall, and there a hairline is nothing and the thing turns to mist. So `thing` keeps each
+picture twice: the fine one, for when it is seen large (the menu, the help, a close camera), and one with a proper dark outline (`PLAY_RIM`) on a picture half
+the size, which it stamps whenever a unit is drawn under `LOD` screen pixels. It reads the size from the pen itself, so nothing that draws one has to say.
+A weapon in a fighter's hands, or dropped by one, is drawn `HELD` (1.2) times its size, as the fighters are stout; `gunLength` is still the true length, so
+multiply by `HELD` wherever a muzzle is needed. Look at any new item at game size before it is called done.
+
+**Kind to the pen.** A fighter is painted through the pen on every frame, so an item does nothing there but stamp pictures and draw plain lines. No picture
+is larger than 256 pixels (`fit` in `cutOut`), because up to that size the pen keeps them together on its sheets. A part seen through a window, such as a
+bolt in its port, is not cut to the window on every frame: `behind` keeps a picture for each quarter step of its travel.
+
 - The still parts of an arena are painted once into square pictures (`drawTiles`); anything that moves is drawn in `drawMoving` and `drawToys`.
 - `ink` with a top and bottom lights a shape, `stamp` is soft light or shadow, `drawLit` lights a whole fighter, `texture` makes the materials.
 - Devices that cannot keep up lower the picture step by step by themselves, see "Speed". The lowest steps are `lite`: no materials, reflections or extra light, same game.
@@ -539,7 +575,7 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
   - A kept path (`new Path2D()`) works as long as it is built from calls, not from a text. Pictures painted to a clip with an odd shape get hard edges.
   - Every different text, size and colour becomes a small picture. A text that grows smoothly makes many of them, so scale it with `g.scale`.
   - `?gl=0` behind the address shows the game without it. Devices without WebGL get the normal canvas by themselves, so both have to look right.
-- **Paint once:** `cached` (small things by name), `label` (texts that keep coming back), `sheen` (gradients), `drape` (soft colour over a whole view), `streakPic`, `headPic`.
+- **Paint once:** `cached` (small things by name), `thing` (weapons, gadgets, accessories and each of their moving parts), `label` (texts that keep coming back), `sheen` (gradients), `drape` (soft colour over a whole view), `streakPic`, `headPic`.
   A sprite is kept by its key, so everything that changes how it looks has to be in the key.
 - **Sky:** the light is a half-size picture painted again about 7 times a second, the scenery three long strips that only slide by (`skyLight`, `skyStrip`).
 - **Arena:** square pictures painted in pieces, at most two a frame (`drawTiles`, `patch`). A crater or crack repaints only the patch round it (`spoil`, `inkCracks`);
@@ -618,6 +654,8 @@ after that. No gradient, shadow or edged text on every frame if a picture can do
 - Mike (the host), built by hand: the second level rebuilt the same way. Teacup Towers has one tall tower, a giant teacup to stand on and a tea house, and is no longer mirrored.
 - Mike (the host), built by hand: the third level rebuilt the same way. Moonbow Valley has caves in the west, a solid rainbow over the pool and floating stones up to a high mesa in the east, and is no longer mirrored.
 - Mike (the host), built by hand: the Gingerdread Cage is much darker outside the light, so you have to get close or aim your lamp. Lanterns light less and for a shorter time.
+- Mike (the host), built by hand: every weapon, gadget and accessory redrawn as the real object it is named after, hyper realistic, redesigned where that brought
+  it closer to its idea, each with its own animation. See "Weapons", "Melee", "Accessories" and "Art style".
 
 ## Ideas for later
 
