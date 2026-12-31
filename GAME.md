@@ -431,6 +431,11 @@ Fighters are not drawn from a list of frames. Everything is worked out from how 
 zapped or bubbled all look different and flow into each other. Turning round takes a few frames, the head follows a moment later, and the free hand travels
 from one job to the next instead of jumping (`a.pose`, `a.hand`). Nothing may snap from one pose to another.
 
+A fighter has to read as one body, not as parts (Mike). The emote is the head, drawn a little smaller (`HEAD`) and sitting on the shoulders so the
+chest shows. It shifts and tilts towards the aim and nods with the recoil. The body leans into the aim (`twist`) and the shoulders go with it. Arms and
+legs are thicker near the body than at the hand or foot (`limbT`), with a round sleeve on each shoulder. Standing still, they visibly breathe. The view
+sits a tenth closer than it used to, so fighters are big enough to read. Keep all of this when changing how fighters are drawn.
+
 **Title:** the big title is drawn in code (`drawTitle`): letters crash down one by one, dance on the beat, and every few seconds an emote rockets through
 them. Below it the fighter shows off on a little stage. Over the top on purpose. It keeps still for people who ask their device for less motion.
 
