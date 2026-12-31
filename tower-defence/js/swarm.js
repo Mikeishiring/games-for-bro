@@ -1,0 +1,568 @@
+// Draws the battle: enemies, shots, beams, blasts and bits. Reads the simulation (sim.js) and
+// what it says happened, never changes it. Each enemy model is one draw call however many there
+// are; shots, beams, rings and shards come from fixed pools, so nothing is made mid-fight.
+(function (root) {
+  const TD = root.TD = root.TD || {};
+  const { HEAD, FINISH } = TD.GLSL;
+  const BOLTS = 160, BEAMS = 64, RINGS = 260, SHARDS = 3200, TRAIL = 7;
+  const TRAIL_GAP = 0.02, BEAM_LIFE = 0.24, SHARD_LIFE = 0.85;
+  const FLASH = 0.06; // seconds a popped enemy is white
+
+  // By kind: Scamp, Doorman, Kite, Bailiff.
+  const SIZE = [1.3, 1.05, 1.25, 1.05];
+  const MIDDLE = [0.24, 0.38, 0, 0.55];   // where shots hit, above its feet
+  const SOFT = [1, 0.5, 1, 0.28];         // how much a hit squashes it
+  const LEAN = [0.17, 0.05, 0.24, 0.03];  // how far it banks into a corner
+  const STRIDE = [13, 9, 0, 6.5];
+  const SHADE = [0.25, 0.4, 0.3, 0.56];   // blob shadow size
+  const BITS = [8, 14, 9, 26];            // shards per layer
+  const KITE = 2, KITE_HEIGHT = 1.12;
+  const BLUE = [0.12, 0.5, 1], RED = [1, 0.10, 0.06];
+
+  // ---- programs ------------------------------------------------------------
+  const CREATURE_VS = HEAD + `
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec2 aPart;
+layout(location = 3) in vec4 iPos;
+layout(location = 4) in vec4 iForm;
+layout(location = 5) in vec4 iTint;
+uniform mat4 uViewProj;
+uniform mat4 uLight;
+uniform float uWings;
+out vec3 vWorld;
+out vec3 vNormal;
+out vec3 vShadow;
+flat out vec4 vTint;
+flat out float vRole;
+// iForm: size, stretch, bank, flash. iTint: layer colour, then where it is in its step.
+vec3 pose(vec3 v) {
+  float c = cos(iForm.z), s = sin(iForm.z);
+  v = vec3(v.x, c * v.y - s * v.z, s * v.y + c * v.z);
+  c = cos(iPos.w); s = sin(iPos.w);
+  return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z);
+}
+void main() {
+  vec3 p = aPos;
+  if (uWings > 0.5) p.y += abs(p.z) * aPart.y * sin(iTint.w) * 0.6;
+  else {
+    p.x += aPart.y * sin(iTint.w) * 0.05;
+    p.y += max(aPart.y * cos(iTint.w), 0.0) * 0.045;
+  }
+  float wide = 1.0 / sqrt(iForm.y);
+  vec3 form = vec3(wide, iForm.y, wide);
+  vWorld = pose(p * form * iForm.x) + iPos.xyz;
+  vNormal = pose(normalize(aNormal / form));
+  vShadow = (uLight * vec4(vWorld + vNormal * 0.03, 1.0)).xyz * 0.5 + 0.5;
+  vTint = vec4(iTint.rgb, iForm.w);
+  vRole = aPart.x;
+  gl_Position = uViewProj * vec4(vWorld, 1.0);
+}`;
+  const CREATURE_FS = HEAD + `
+precision highp sampler2DShadow;
+in vec3 vWorld;
+in vec3 vNormal;
+in vec3 vShadow;
+flat in vec4 vTint;
+flat in float vRole;
+uniform sampler2DShadow uShadow;
+uniform vec3 uEye;
+uniform vec3 uKey;
+out vec4 outColour;
+` + FINISH + `
+void main() {
+  vec3 N = normalize(vNormal), V = normalize(uEye - vWorld);
+  vec3 tint = vTint.rgb, base = tint, emit = vec3(0.0);
+  if (vRole > 3.5) { base = vec3(0.0); emit = tint * 3.2 + 0.4; }
+  else if (vRole > 2.5) base = mix(tint, vec3(1.0, 0.92, 0.80), 0.68) * 0.75;
+  else if (vRole > 1.5) { base = vec3(0.0); emit = vec3(1.9, 1.6, 0.9); }
+  else if (vRole > 0.5) base = vec3(0.022, 0.018, 0.034);
+  float sun = max(dot(N, uKey), 0.0) * textureLod(uShadow, vec3(vShadow.xy, vShadow.z - 0.001), 0.0);
+  float rim = 1.0 - max(dot(N, V), 0.0);
+  vec3 light = base * (vec3(1.0, 0.92, 0.84) * 2.2 * sun + mix(vec3(0.30, 0.22, 0.34), vec3(0.62, 0.66, 0.84), N.y * 0.5 + 0.5));
+  light += (tint * 0.8 + 0.12) * rim * rim * rim * 0.8;
+  light += vec3(0.5) * pow(max(dot(N, normalize(uKey + V)), 0.0), 36.0) * sun;
+  light = mix(light + emit, vec3(3.2), vTint.a);
+  float shine = max(max(emit.r, max(emit.g, emit.b)), vTint.a * 3.2) * uExposure / 1.12;
+  outColour = vec4(finish(light), clamp(shine * 0.25, 0.0, 1.0));
+}`;
+
+  // Darkens the ground under each enemy.
+  const BLOB_VS = HEAD + `
+layout(location = 0) in vec4 iSpot;
+layout(location = 1) in float iDark;
+uniform mat4 uViewProj;
+out vec2 vQ;
+flat out float vDark;
+void main() {
+  vQ = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+  vDark = iDark;
+  gl_Position = uViewProj * vec4(iSpot.xyz + vec3(vQ.x, 0.0, vQ.y) * iSpot.w, 1.0);
+}`;
+  const BLOB_FS = HEAD + `
+in vec2 vQ;
+flat in float vDark;
+out vec4 outColour;
+void main() { outColour = vec4(vec3(1.0 - vDark * (1.0 - smoothstep(0.25, 1.0, length(vQ)))), 1.0); }`;
+
+  // A strip between two points that always shows its flat side. iMore: far strength, 1 for a beam.
+  const STRIP_VS = HEAD + `
+layout(location = 0) in vec4 iFrom;
+layout(location = 1) in vec4 iTo;
+layout(location = 2) in vec4 iCol;
+layout(location = 3) in vec2 iMore;
+uniform mat4 uViewProj;
+uniform vec3 uEye;
+out float vAcross;
+out float vPower;
+flat out vec4 vCol;
+void main() {
+  float t = float(gl_VertexID & 1);
+  vAcross = float(gl_VertexID >> 1) * 2.0 - 1.0;
+  vec3 at = mix(iFrom.xyz, iTo.xyz, t);
+  vec3 side = cross(iTo.xyz - iFrom.xyz, uEye - at);
+  side /= max(length(side), 0.00001);
+  vPower = mix(iCol.a, iMore.x, t);
+  vCol = vec4(iCol.rgb, iMore.y);
+  gl_Position = uViewProj * vec4(at + side * vAcross * mix(iFrom.w, iTo.w, t), 1.0);
+}`;
+  const STRIP_FS = HEAD + `
+in float vAcross;
+in float vPower;
+flat in vec4 vCol;
+out vec4 outColour;
+void main() {
+  float e = 1.0 - abs(vAcross), core = smoothstep(0.55, 0.8, e) * vCol.a;
+  outColour = vec4((vCol.rgb * e * e * 1.3 + vec3(core)) * vPower, (e * e * 0.3 + core * 0.4) * vPower);
+}`;
+
+  // Blast waves. iMore: 0 a wave rolling over the ground, 1 a ring facing you, 2 a flash.
+  const RING_VS = HEAD + `
+layout(location = 0) in vec4 iSpot;
+layout(location = 1) in vec4 iCol;
+layout(location = 2) in vec2 iMore;
+uniform mat4 uViewProj;
+uniform vec3 uRight;
+uniform vec3 uUp;
+out vec2 vQ;
+flat out vec4 vCol;
+flat out float vStyle;
+void main() {
+  vQ = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+  vCol = vec4(iCol.rgb * iMore.y, iCol.a);
+  vStyle = iMore.x;
+  vec3 o = iMore.x < 0.5 ? vec3(vQ.x, 0.0, vQ.y) : uRight * vQ.x + uUp * vQ.y;
+  gl_Position = uViewProj * vec4(iSpot.xyz + o * iSpot.w, 1.0);
+}`;
+  const RING_FS = HEAD + `
+in vec2 vQ;
+flat in vec4 vCol;
+flat in float vStyle;
+out vec4 outColour;
+void main() {
+  float r = length(vQ), t = vCol.a, left = 1.0 - t;
+  float front = mix(0.12, 0.93, 1.0 - left * left * left), d = r - front, a;
+  if (vStyle < 0.5) {
+    a = exp(-abs(d) * 30.0) * 1.3;
+    a += step(d, 0.0) * (0.22 + 0.18 * sin(d * 48.0)) * smoothstep(front - 0.5, front, r);
+    a *= left;
+  } else if (vStyle < 1.5) a = exp(-abs(d) * 15.0) * left * left;
+  else { float soft = max(1.0 - r, 0.0); a = soft * soft * left; }
+  a *= 1.0 - smoothstep(0.94, 1.0, r);
+  outColour = vec4(vCol.rgb * a, a * 0.3 * min(max(vCol.r, max(vCol.g, vCol.b)), 1.0));
+}`;
+
+  // Shards. Each works out its own fall from where, when and how fast it was thrown.
+  const SHARD_VS = HEAD + `
+layout(location = 0) in vec4 iFrom;
+layout(location = 1) in vec4 iPush;
+layout(location = 2) in vec4 iCol;
+uniform mat4 uViewProj;
+uniform vec3 uKey;
+uniform float uNow;
+flat out vec3 vCol;
+const vec3 BIT[6] = vec3[6](vec3(-0.9, 0.0, -0.5), vec3(0.8, 0.0, -0.7), vec3(0.2, 0.35, 0.3),
+  vec3(-0.9, 0.0, -0.5), vec3(0.2, 0.35, 0.3), vec3(-0.3, 0.0, 1.0));
+float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+void main() {
+  float id = float(gl_InstanceID) + 1.0, h1 = hash(id * 1.31), h2 = hash(id * 1.77 + 2.0), h3 = hash(id * 2.13 + 5.0);
+  float age = uNow - iFrom.w, k = age / (0.5 + 0.3 * h1);
+  vCol = vec3(0.0);
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (k < 0.0 || k > 1.0) return;
+  vec3 at = iFrom.xyz + iPush.xyz * age * (1.0 - 0.35 * k);
+  at.y = max(at.y - 4.6 * age * age, iCol.a + 0.02);
+  vec3 axis = normalize(vec3(h1, h2, h3) - 0.5 + 0.001);
+  float turn = h2 * 6.283 + age * (8.0 + 16.0 * h3), c = cos(turn), s = sin(turn);
+  vec3 v = BIT[gl_VertexID] * iPush.w * (1.0 - k * k);
+  v = v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
+  vec3 n = vec3(0.0, 1.0, 0.0);
+  n = n * c + cross(axis, n) * s + axis * dot(axis, n) * (1.0 - c);
+  vCol = iCol.rgb * (0.7 + 1.6 * abs(dot(n, uKey)));
+  gl_Position = uViewProj * vec4(at + v, 1.0);
+}`;
+  const SHARD_FS = HEAD + `
+flat in vec3 vCol;
+out vec4 outColour;
+` + FINISH + 'void main() { outColour = vec4(finish(vCol), 0.0); }';
+
+  class Swarm {
+    constructor(gl, build, board) {
+      this.gl = gl; this.board = board;
+      this.prog = {
+        creature: build(gl, CREATURE_VS, CREATURE_FS), blob: build(gl, BLOB_VS, BLOB_FS),
+        strip: build(gl, STRIP_VS, STRIP_FS), ring: build(gl, RING_VS, RING_FS), shard: build(gl, SHARD_VS, SHARD_FS),
+      };
+      const most = TD.Sim.MAX + 40; // a few more than can be alive, for those fading out
+      this.models = TD.CREATURES.models.map((layers, kind) => layers.map((data) => Object.assign(this.list([4, 4, 4], most, data), { wings: kind === KITE ? 1 : 0 })));
+      this.boltList = Object.assign(this.list([4, 4, 4], BOLTS, TD.CREATURES.bolt), { wings: 0 });
+      this.creatures = [...this.models.flat(), this.boltList];
+      this.blobs = this.list([4, 1], most);
+      this.strips = this.list([4, 4, 4, 2], BOLTS * TRAIL + BEAMS * 2);
+      this.ringList = this.list([4, 4, 2], RINGS);
+      this.shards = this.list([4, 4, 4], SHARDS);
+      for (let i = 0; i < SHARDS; i++) this.shards.data[i * 12 + 3] = -100;
+      this.send(this.shards, 0, SHARDS);
+
+      const pool = (size, blank) => Object.assign(Array.from({ length: size }, blank), { cursor: 0 });
+      this.bolts = pool(BOLTS, () => ({ at: -100, life: 1, id: 0, a: [0, 0, 0], b: [0, 0, 0], colour: BLUE, hit: true }));
+      this.beams = pool(BEAMS, () => ({ at: -100, a: [0, 0, 0], b: [0, 0, 0], colour: BLUE }));
+      this.rings = pool(RINGS, () => ({ at: -100, life: 0.1, x: 0, y: 0, z: 0, size: 1, colour: BLUE, style: 0, power: 1 }));
+      this.shardAt = 0; this.shardLo = SHARDS; this.shardHi = 0; this.lastShard = -100;
+
+      this.views = new Map(); // enemy id -> how it is shown right now
+      this.units = [];
+      this.origin = null;     // times are kept small so the graphics chip stays exact
+      this.turn = 0;
+      this.spot = {}; this.p = [0, 0, 0]; this.q = [0, 0, 0];
+      const goal = board.ofKind('goal')[0];
+      this.goal = [goal.c + 0.5, goal.r + 0.5];
+    }
+
+    // A growing list of instances in one buffer, with a model behind it if there is one.
+    list(sizes, capacity, model) {
+      const gl = this.gl, floats = sizes.reduce((a, b) => a + b, 0), data = new Float32Array(capacity * floats);
+      const vao = gl.createVertexArray();
+      let slot = 0;
+      gl.bindVertexArray(vao);
+      if (model) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, model, gl.STATIC_DRAW);
+        [[3, 0], [3, 12], [2, 24]].forEach(([size, offset]) => {
+          gl.enableVertexAttribArray(slot);
+          gl.vertexAttribPointer(slot++, size, gl.FLOAT, false, 32, offset);
+        });
+      }
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+      let offset = 0;
+      for (const size of sizes) {
+        gl.enableVertexAttribArray(slot);
+        gl.vertexAttribPointer(slot, size, gl.FLOAT, false, floats * 4, offset);
+        gl.vertexAttribDivisor(slot++, 1);
+        offset += size * 4;
+      }
+      gl.bindVertexArray(null);
+      return { vao, buffer, data, floats, capacity, count: 0, vertices: model ? model.length / 8 : 4 };
+    }
+
+    // Copies instances from..to of a list to the graphics chip.
+    send(list, from, to) {
+      const gl = this.gl;
+      if (to <= from) return;
+      gl.bindBuffer(gl.ARRAY_BUFFER, list.buffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, from * list.floats * 4, list.data, from * list.floats, (to - from) * list.floats);
+    }
+
+    creature(list, x, y, z, yaw, size, stretch, bank, flash, tint, step) {
+      if (list.count >= list.capacity) return;
+      const d = list.data, i = list.count++ * 12;
+      d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = yaw;
+      d[i + 4] = size; d[i + 5] = stretch; d[i + 6] = bank; d[i + 7] = flash;
+      d[i + 8] = tint[0]; d[i + 9] = tint[1]; d[i + 10] = tint[2]; d[i + 11] = step;
+    }
+
+    strip(a, b, wa, wb, colour, pa, pb, beam) {
+      const s = this.strips;
+      if (s.count >= s.capacity) return;
+      const d = s.data, i = s.count++ * 14;
+      d[i] = a[0]; d[i + 1] = a[1]; d[i + 2] = a[2]; d[i + 3] = wa;
+      d[i + 4] = b[0]; d[i + 5] = b[1]; d[i + 6] = b[2]; d[i + 7] = wb;
+      d[i + 8] = colour[0]; d[i + 9] = colour[1]; d[i + 10] = colour[2]; d[i + 11] = pa;
+      d[i + 12] = pb; d[i + 13] = beam;
+    }
+
+    // ---- things that start something ---------------------------------------
+    take(pool) { const one = pool[pool.cursor]; pool.cursor = (pool.cursor + 1) % pool.length; return one; }
+
+    ring(x, y, z, size, life, colour, style, power, delay) {
+      Object.assign(this.take(this.rings), { at: this.now + (delay || 0), life, x, y, z, size, colour, style, power });
+    }
+
+    shatter(x, y, z, ground, count, spread, colour) {
+      const d = this.shards.data;
+      for (let n = 0; n < count; n++) {
+        const i = this.shardAt * 12, a = Math.random() * Math.PI * 2, out = (0.5 + Math.random()) * spread;
+        d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = this.now;
+        d[i + 4] = Math.cos(a) * out; d[i + 5] = 1 + Math.random() * 1.7; d[i + 6] = Math.sin(a) * out;
+        d[i + 7] = 0.035 + Math.random() * 0.04;
+        const pale = Math.random() < 0.25 ? 0.6 : 0; // some shards catch the light
+        for (let k = 0; k < 3; k++) d[i + 8 + k] = colour[k] + (1 - colour[k]) * pale;
+        d[i + 11] = ground;
+        this.shardLo = Math.min(this.shardLo, this.shardAt);
+        this.shardHi = Math.max(this.shardHi, this.shardAt + 1);
+        this.shardAt = (this.shardAt + 1) % SHARDS;
+      }
+      this.lastShard = this.now;
+    }
+
+    // Where a unit's shot leaves it.
+    muzzle(tile, dir, out) {
+      const [dx, dz] = TD.DIRS[dir];
+      out[0] = tile.c + 0.5 + dx * 0.5; out[1] = tile.height + 0.44; out[2] = tile.r + 0.5 + dz * 0.5;
+      return out;
+    }
+
+    happen(event) {
+      const v = this.views.get(event.id), now = this.now;
+      if (event.type === 'pop') {
+        if (!v) return;
+        const colour = TD.CREATURES.tiers[event.tier], kind = event.kind, big = kind === 3;
+        this.shatter(v.x, v.mid, v.z, v.ground, BITS[kind], big ? 1.7 : 1, colour);
+        this.ring(v.x, v.mid, v.z, big ? 1.3 : 0.34 + 0.07 * event.tier, big ? 0.45 : 0.26, colour, 1, 1.1);
+        if (kind === 1 && event.tier === 3) {
+          // The shield goes with a bang that others feel.
+          this.ring(v.x, 0.06, v.z, TD.Sim.BURST_REACH * 1.15, 0.42, colour, 0, 1.6, 0.05);
+          this.ring(v.x, v.mid, v.z, 0.7, 0.16, [1, 0.8, 0.5], 2, 1.4);
+          this.shatter(v.x, v.mid, v.z, 0, 10, 1.9, colour);
+        }
+        if (big) this.ring(v.x, 0.06, v.z, event.dead ? 2.6 : 1.7, 0.6, colour, 0, 1.4);
+        v.hitAt = v.flashAt = now; v.flash = 1;
+        if (event.dead) this.views.delete(event.id);
+      } else if (event.type === 'hurt') {
+        // Tough layers blink when hit, but never stay white.
+        if (!v || now - v.flashAt < 0.14) return;
+        v.flashAt = now; v.flash = 0.55;
+        if (now - v.hitAt > 0.2) v.hitAt = now - 0.08;
+      } else if (event.type === 'bolt' || event.type === 'rail' || event.type === 'slam') {
+        const unit = this.units.find((u) => u.tile === event.tile);
+        if (!unit) return;
+        const [dx, dz] = TD.DIRS[unit.dir], tile = event.tile;
+        if (event.type === 'slam') {
+          const x = tile.c + 0.5 + dx, z = tile.r + 0.5 + dz;
+          this.ring(x, 0.235, z, 1.6, 0.42, unit.colour, 0, 1.5);
+          this.ring(x, 0.24, z, 1.25, 0.4, [1, 0.95, 0.85], 0, 0.5, 0.07);
+          this.ring(tile.c + 0.5 + dx * 0.35, tile.height + 0.3, tile.r + 0.5 + dz * 0.35, 0.45, 0.14, unit.colour, 2, 1.2);
+          return;
+        }
+        if (!v) return;
+        if (event.type === 'bolt') {
+          const b = this.take(this.bolts);
+          this.muzzle(tile, unit.dir, b.a);
+          b.b[0] = v.x; b.b[1] = v.mid; b.b[2] = v.z;
+          b.at = now; b.id = event.id; b.colour = unit.colour; b.hit = false;
+          b.life = Math.max(0.08, Math.hypot(v.x - tile.c - 0.5, v.z - tile.r - 0.5) / TD.Sim.BOLT_SPEED);
+          this.ring(b.a[0], b.a[1], b.a[2], 0.2, 0.09, unit.colour, 2, 1);
+        } else {
+          const b = this.take(this.beams), x = v.x - tile.c - 0.5, z = v.z - tile.r - 0.5, l = Math.hypot(x, z) || 1;
+          this.muzzle(tile, unit.dir, b.a);
+          b.b[0] = tile.c + 0.5 + x / l * TD.Sim.RAIL_REACH; b.b[1] = v.mid; b.b[2] = tile.r + 0.5 + z / l * TD.Sim.RAIL_REACH;
+          b.at = now; b.colour = unit.colour;
+          this.ring(b.a[0], b.a[1], b.a[2], 0.42, 0.16, unit.colour, 2, 1.6);
+          this.ring(v.x, v.mid, v.z, 0.5, 0.24, unit.colour, 1, 1.2);
+        }
+      } else if (event.type === 'leak') {
+        this.ring(this.goal[0], 0.16, this.goal[1], 1.3, 0.5, RED, 0, 1.6);
+        this.ring(this.goal[0], 0.66, this.goal[1], 0.9, 0.3, RED, 1, 1.2);
+      } else if (event.type === 'clear' || event.type === 'lost') {
+        for (let i = 0; i < 3; i++) this.ring(this.goal[0], 0.5, this.goal[1], 3.5 + i, 1.1, event.type === 'lost' ? RED : BLUE, 0, 1.2, i * 0.16);
+      }
+    }
+
+    // ---- once a frame ------------------------------------------------------
+    update(scene, dt) {
+      const sim = scene.sim;
+      if (this.origin === null) this.origin = scene.time;
+      const now = this.now = scene.time - this.origin;
+      this.calm = scene.calm;
+      this.units = scene.units;
+      for (const list of this.creatures) list.count = 0;
+      this.blobs.count = this.strips.count = this.ringList.count = 0;
+      for (const event of scene.events) this.happen(event);
+
+      this.turn++;
+      const chase = 1 - Math.exp(-dt * 14);
+      for (const e of sim.enemies.values()) {
+        const goal = e.d + sim.speedOf(e) * sim.debt; // between two steps of the simulation
+        let v = this.views.get(e.id);
+        if (!v || v.kind !== e.kind) {
+          v = { id: e.id, kind: e.kind, route: sim.routeOf(e), off: sim.offsetOf(e), d: goal, bank: 0, hitAt: -100, flashAt: -100, flash: 0, gone: -1, x: 0, z: 0, mid: 0, ground: 0 };
+          this.views.set(e.id, v);
+        }
+        v.tier = e.tier; v.turn = this.turn; v.gone = -1;
+        v.d += Math.abs(goal - v.d) > 1.2 ? goal - v.d : (goal - v.d) * chase;
+        this.pose(v, dt, 1);
+      }
+      // Anything that reached the star, or gave up, shrinks away.
+      for (const v of this.views.values()) {
+        if (v.turn === this.turn) continue;
+        if (v.gone < 0) v.gone = now;
+        const left = 1 - (now - v.gone) / 0.25;
+        if (left > 0) this.pose(v, dt, left); else this.views.delete(v.id);
+      }
+      this.shoot();
+
+      for (const r of this.rings) {
+        const t = (now - r.at) / r.life, list = this.ringList;
+        if (t < 0 || t >= 1) continue;
+        const d = list.data, i = list.count++ * 10;
+        d[i] = r.x; d[i + 1] = r.y; d[i + 2] = r.z; d[i + 3] = r.size;
+        d[i + 4] = r.colour[0]; d[i + 5] = r.colour[1]; d[i + 6] = r.colour[2]; d[i + 7] = t;
+        d[i + 8] = r.style; d[i + 9] = r.power;
+      }
+
+      for (const list of this.creatures) this.send(list, 0, list.count);
+      for (const list of [this.blobs, this.strips, this.ringList]) this.send(list, 0, list.count);
+      this.send(this.shards, this.shardLo, this.shardHi);
+      this.shardLo = SHARDS; this.shardHi = 0;
+    }
+
+    pose(v, dt, left) {
+      const { kind, route } = v, s = this.spot, now = this.now, age = now - v.hitAt;
+      const jelly = this.calm ? 0 : Math.exp(-age * 9) * SOFT[kind];
+      route.at(v.d - 0.2 * jelly, s); // knocked back a little
+      v.x = s.x - s.dz * v.off; v.z = s.z + s.dx * v.off;
+      const size = SIZE[kind] * Math.min(1, 0.2 + v.d * 1.8) * left;
+      const stretch = 1 - 0.45 * jelly * Math.cos(age * 30);
+      v.bank += (Math.max(-0.7, Math.min(0.7, s.bend * LEAN[kind])) - v.bank) * (1 - Math.exp(-dt * 9));
+      let y = 0, step = v.d * STRIDE[kind] + v.id, bank = v.bank;
+      v.ground = 0;
+      if (kind === KITE) {
+        const up = Math.min(1, v.d / 1.5, 0.35 + (route.length - v.d) / 1.5), beat = this.calm ? 0 : now;
+        y = 0.5 + (KITE_HEIGHT - 0.5) * Math.max(0, up) + Math.sin(beat * 2.2 + v.id) * 0.05;
+        step = beat * 13 + v.id;
+        const tile = this.board.at(Math.floor(v.x), Math.floor(v.z));
+        v.ground = tile ? tile.height : 0;
+      } else if (!this.calm) {
+        if (kind === 0) y = Math.abs(Math.sin(step * 0.5)) * 0.07;
+        else bank += Math.sin(step) * (kind === 1 ? 0.07 : 0.045); // the big ones waddle
+      }
+      v.mid = y + MIDDLE[kind];
+      const flash = now - v.flashAt < FLASH ? v.flash * (this.calm ? 0.5 : 1) : 0;
+      this.creature(this.models[kind][v.tier - 1], v.x, y, v.z, Math.atan2(-s.dz, s.dx), size, stretch, bank, flash, TD.CREATURES.tiers[v.tier], step % 6283.18);
+
+      const b = this.blobs, i = b.count * 5;
+      if (b.count++ >= b.capacity) { b.count = b.capacity; return; }
+      b.data[i] = v.x; b.data[i + 1] = v.ground + 0.02; b.data[i + 2] = v.z;
+      b.data[i + 3] = SHADE[kind] * (size / SIZE[kind]) * (1 - y * 0.9 * (kind ? 0 : 1));
+      b.data[i + 4] = kind === KITE ? 0.45 : 0.68;
+    }
+
+    // Shots chase what they were aimed at, each trailing a ribbon. Beams thin out and die.
+    shoot() {
+      const now = this.now, p = this.p, q = this.q;
+      const along = (b, t, out) => {
+        for (let k = 0; k < 3; k++) out[k] = b.a[k] + (b.b[k] - b.a[k]) * t;
+        out[1] += Math.sin(t * Math.PI) * 0.12;
+        return out;
+      };
+      for (const b of this.bolts) {
+        const age = now - b.at;
+        if (age < 0 || age > b.life + TRAIL * TRAIL_GAP) continue;
+        const v = b.hit ? null : this.views.get(b.id);
+        if (v) { b.b[0] = v.x; b.b[1] = v.mid; b.b[2] = v.z; }
+        const spot = (n) => Math.max(0, Math.min(1, (age - n * TRAIL_GAP) / b.life));
+        along(b, spot(0), p);
+        if (age < b.life) {
+          this.creature(this.boltList, p[0], p[1], p[2], Math.atan2(b.a[2] - b.b[2], b.b[0] - b.a[0]), 1, 1, 0, 0, b.colour, 0);
+        } else if (!b.hit) {
+          b.hit = true;
+          this.ring(p[0], p[1], p[2], 0.24, 0.12, b.colour, 2, 1.2);
+        }
+        for (let n = 0; n < TRAIL; n++) {
+          const from = spot(n), to = spot(n + 1);
+          if (from <= to) continue;
+          along(b, from, p); along(b, to, q);
+          const a = 1 - n / TRAIL, z = 1 - (n + 1) / TRAIL;
+          this.strip(p, q, 0.055 * a, 0.055 * z, b.colour, a, z, 0);
+        }
+      }
+      for (const b of this.beams) {
+        const t = (now - b.at) / BEAM_LIFE;
+        if (t < 0 || t >= 1) continue;
+        const thin = (1 - t) * (1 - t);
+        this.strip(b.a, b.b, 0.09 * thin, 0.07 * thin, b.colour, 1.6, 1.2, 1);
+        this.strip(b.a, b.b, 0.3 * thin, 0.24 * thin, b.colour, 0.7, 0.3, 0);
+      }
+    }
+
+    // ---- drawing -----------------------------------------------------------
+    quads(list) {
+      this.gl.bindVertexArray(list.vao);
+      this.gl.drawArraysInstanced(this.gl.TRIANGLE_STRIP, 0, 4, list.count);
+    }
+
+    // Right after the board. The shadow map must be on texture unit 2.
+    drawSolid(rig, env) {
+      const gl = this.gl;
+      if (this.blobs.count) {
+        const { program, at } = this.prog.blob;
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+        gl.depthMask(false); gl.disable(gl.CULL_FACE);
+        gl.useProgram(program);
+        gl.uniformMatrix4fv(at.uViewProj, false, rig.viewProj);
+        this.quads(this.blobs);
+        gl.enable(gl.CULL_FACE); gl.depthMask(true); gl.disable(gl.BLEND);
+      }
+      if (this.creatures.some((list) => list.count)) {
+        const { program, at } = this.prog.creature;
+        gl.useProgram(program);
+        gl.uniformMatrix4fv(at.uViewProj, false, rig.viewProj);
+        gl.uniformMatrix4fv(at.uLight, false, env.light);
+        gl.uniform1i(at.uShadow, 2);
+        gl.uniform3fv(at.uEye, rig.eye);
+        gl.uniform3fv(at.uKey, env.key);
+        gl.uniform2f(at.uRes, env.w, env.h);
+        gl.uniform1f(at.uExposure, env.exposure);
+        for (const list of this.creatures) {
+          if (!list.count) continue;
+          gl.uniform1f(at.uWings, list.wings);
+          gl.bindVertexArray(list.vao);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, list.vertices, list.count);
+        }
+      }
+      if (this.now - this.lastShard < SHARD_LIFE) {
+        const { program, at } = this.prog.shard;
+        gl.disable(gl.CULL_FACE);
+        gl.useProgram(program);
+        gl.uniformMatrix4fv(at.uViewProj, false, rig.viewProj);
+        gl.uniform3fv(at.uKey, env.key);
+        gl.uniform1f(at.uNow, this.now);
+        gl.uniform2f(at.uRes, env.w, env.h);
+        gl.uniform1f(at.uExposure, env.exposure);
+        gl.bindVertexArray(this.shards.vao);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, SHARDS);
+        gl.enable(gl.CULL_FACE);
+      }
+      gl.bindVertexArray(null);
+    }
+
+    // With the other lights in the air: adding up, not covering.
+    drawLight(rig) {
+      const gl = this.gl;
+      for (const [name, list] of [['strip', this.strips], ['ring', this.ringList]]) {
+        if (!list.count) continue;
+        const { program, at } = this.prog[name];
+        gl.useProgram(program);
+        gl.uniformMatrix4fv(at.uViewProj, false, rig.viewProj);
+        if (name === 'strip') gl.uniform3fv(at.uEye, rig.eye);
+        else { gl.uniform3fv(at.uRight, rig.right); gl.uniform3fv(at.uUp, rig.up); }
+        this.quads(list);
+      }
+      gl.bindVertexArray(null);
+    }
+  }
+
+  TD.Swarm = Swarm;
+})(window);

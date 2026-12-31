@@ -16,6 +16,7 @@
       this.pings = [];
       this.pingSeq = 0;
       this.units = new Map(); // tile -> { tile, dir, slot }; slot is the placer's colour
+      this.sim = new TD.Sim(board); // the battle
     }
 
     // Forgets the people, not the units: those stay on the board between rooms.
@@ -24,11 +25,13 @@
     unitAt(tile) { return (tile && this.units.get(tile)) || null; }
 
     // row is [what, column, row, facing], what being place, turn or take.
+    // Or just ['go'] for the next wave, ['show'] for the parade.
     // Returns true when it changed something.
     order(id, row) {
       const player = this.players.get(id);
       if (!player || !Array.isArray(row)) return false;
       const [what, c, r, dir] = row;
+      if (what === 'go' || what === 'show') return this.sim.start(what);
       const tile = this.validTile([c, r]);
       if (!TD.unitFor(tile)) return false;
       const unit = this.units.get(tile), facing = Number.isInteger(dir) && dir >= 0 && dir < 4;
@@ -83,6 +86,7 @@
         p: [...this.players.values()].map((p) => [p.id, p.name, p.slot, p.tile ? p.tile.c : -1, p.tile ? p.tile.r : -1]),
         g: this.pings.map((g) => [g.seq, g.id, g.tile.c, g.tile.r]),
         u: [...this.units.values()].map((u) => [u.tile.c, u.tile.r, u.dir, u.slot]),
+        b: this.sim.snapshot(),
       };
     }
 
@@ -114,6 +118,7 @@
         }
         this.units = units;
       }
+      this.sim.restore(snap.b);
       let fresh = 0;
       for (const row of snap.g.slice(0, 24)) {
         if (!Array.isArray(row) || !Number.isInteger(row[0]) || row[0] <= this.pingSeq) continue;

@@ -9,13 +9,25 @@
   const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
 
   const TILE_TEXT = {
-    high: ['High ground', 'A Lookout fits here. It covers three tiles ahead.'],
-    ground: ['Low ground', "A Bulwark fits here. It covers the row in front, but can't reach high ground."],
-    lane: ['Lane', 'Enemies will follow the lit arrows along here.'],
-    gate: ['Enemy gate', 'Enemies will come out of here.'],
-    goal: ['The core', 'This is what you will be defending.'],
+    high: ['High ground', 'A Lookout fits here. It shoots three tiles ahead, and is the only one that reaches Kites.'],
+    ground: ['Low ground', 'A Bulwark fits here. Its slam pops everything on foot in the row in front.'],
+    lane: ['Lane', 'Enemies follow the arrows along here.'],
+    gate: ['Enemy gate', 'Enemies come out of here. It breathes in first.'],
+    goal: ['The core', 'This is the star. Do not let them reach it.'],
     blocked: ['Landmark', 'Nothing can be built here.'],
   };
+  const UNIT_TEXT = {
+    high: 'Shoots whoever is closest to the star. Every fifth shot is a rail beam that goes through all of them.',
+    ground: "Slams the lit tiles and pops a layer off everyone there. It can't reach Kites.",
+  };
+  // Said as the doors open, the first time something new comes out.
+  const WAVE_TEXT = {
+    1: 'Scamps! Their colour says how many layers they have left. Pink is the last one.',
+    3: 'Doormen brought their own doors. Break one and the bang pops everyone close by.',
+    4: 'Kites fly over the roofs. Only Lookouts can hit them.',
+    5: 'The Bailiff is here about the star. He has four layers and a very full briefcase.',
+  };
+  const BEST_KEY = 'tower-defence.best';
 
   // One colour per player slot: css for the page, linear light for the board.
   const COLOURS = ['#ffb13d', '#4fd0ff', '#ff6f9f', '#8be35a', '#b58cff', '#ff7a45', '#3fe0b0', '#ffe45c',
@@ -48,7 +60,9 @@
       if (room.hosting) for (const peer of peers) session.add(peer.id, peer.name);
       session.look(room.me, tile && [tile.c, tile.r]);
       // A host brings their units along; a guest gets the room's.
-      if (!room.hosting) session.units.clear();
+      // The same goes for a battle that is under way.
+      if (!room.hosting) { session.units.clear(); session.sim.reset(); }
+      session.sim.shots = '';
       waitingPings = []; waitingOrders = []; lastOrder = -10; dirty = true; lastChoice = clock();
       startPlaying();
       TD.sound.hello();
@@ -134,8 +148,10 @@
     if (room.status !== 'open') return;
     const now = clock();
     session.expire(now);
+    // Browsers stop drawing a tab that is out of sight, but a host's battle must go on.
+    if (document.hidden) { march(now); session.sim.events.length = 0; }
     if (room.hosting) {
-      if (!dirty && now - lastSent < 0.5) return;
+      if (!dirty && session.sim.phase !== 'wave' && now - lastSent < 0.5) return;
       room.send(session.snapshot());
     } else {
       if (!dirty && !waitingPings.length && !waitingOrders.length && now - lastSent < 2) return;
@@ -149,6 +165,77 @@
     lastSent = now;
   }
   setInterval(talk, 66);
+
+  // ---- the battle ----------------------------------------------------------
+  let best = 0;
+  try { best = Math.max(0, Math.min(9999, parseInt(localStorage.getItem(BEST_KEY), 10) || 0)); } catch (e) { /* private browsing */ }
+
+  // Moves the battle on to now. Alone, it waits while you are in the menu or a window is open.
+  let lastMarch = clock();
+  function march(now) {
+    const gone = Math.max(0, now - lastMarch), alone = room.status !== 'open';
+    lastMarch = now;
+    if (!hasSay()) session.sim.coast(Math.min(gone, 1.2));
+    else if (!alone || !(atHome || book.open || dialog.open)) session.sim.advance(Math.min(gone, alone ? 0.1 : 1.2), session.units);
+  }
+
+  function sendWave(what) {
+    if (session.sim.phase === 'wave') return;
+    if (hasSay()) { if (session.order(myId(), [what])) dirty = true; }
+    else if (!waitingOrders.some((row) => row[0] === what)) waitingOrders.push([what]);
+    canvas.focus({ preventScroll: true });
+  }
+
+  // Sound, shaking and messages for what just happened. The picture gets the same list.
+  function hear(events) {
+    const sim = session.sim, sound = TD.sound;
+    for (const event of events) {
+      if (event.type === 'pop') {
+        if (event.kind === 1 && event.tier === 3) sound.burst();
+        else sound.pop(event.tier, event.kind === 3);
+        if (event.kind === 3 && !calmQuery.matches) rig.bump(event.dead ? 0.02 : 0.009);
+      } else if (event.type === 'bolt') sound.bolt();
+      else if (event.type === 'rail') sound.rail();
+      else if (event.type === 'slam') sound.slam();
+      else if (event.type === 'leak') {
+        sound.leak();
+        if (!calmQuery.matches) rig.bump(event.kind === 3 ? 0.022 : 0.008);
+      } else if (event.type === 'open') {
+        sound.breath();
+        if (sim.show) toast('A parade of 360! They only want to look at the star.');
+        else if (!session.units.size) toast('Nobody is guarding the star! Tap high or low ground beside a lane, then Place.');
+        else if (WAVE_TEXT[sim.wave]) toast(WAVE_TEXT[sim.wave]);
+      } else if (event.type === 'clear') {
+        sound.cleared();
+        if (sim.show) toast('The parade went home.');
+        else {
+          if (sim.wave > best) {
+            best = sim.wave;
+            try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) { /* private browsing */ }
+          }
+          toast('Wave ' + sim.wave + ' held! The star shines a little brighter.');
+        }
+      } else if (event.type === 'lost') {
+        sound.lost();
+        if (!calmQuery.matches) rig.bump(0.03);
+        toast('They took the star, on wave ' + sim.wave + '. Your units are still here. Try again!');
+      }
+    }
+  }
+
+  let warShown = '';
+  function showWar() {
+    const sim = session.sim, wave = sim.phase === 'wave', lost = sim.phase === 'lost', left = sim.left;
+    const key = [sim.phase, sim.wave, sim.lives, left, sim.show, best].join();
+    if (key === warShown) return;
+    warShown = key;
+    $('warWave').textContent = lost ? 'The star is gone' : wave ? (sim.show ? 'Parade' : 'Wave ' + sim.wave) + ': ' + left + ' left'
+      : sim.wave ? 'Wave ' + sim.wave + ' held' : 'The doors are shut';
+    $('warStar').textContent = 'Star ' + sim.lives + '/' + TD.Sim.LIVES + (best ? ', best wave ' + best : '');
+    $('go').hidden = wave;
+    $('go').textContent = lost ? 'Try again' : 'Start wave ' + (sim.wave + 1);
+    $('parade').disabled = wave;
+  }
 
   // ---- choosing tiles ------------------------------------------------------
   function choose(tile) {
@@ -250,7 +337,7 @@
     const [name, text] = TILE_TEXT[tile.kind];
     const keys = !plan || matchMedia('(pointer: coarse)').matches ? '' : unit ? ' R turns it, X takes it back.' : ' R turns it, F places it.';
     $('tileName').textContent = (unit ? plan.name : page ? page.title : name) + ' ' + String.fromCharCode(65 + tile.c) + (tile.r + 1);
-    $('tileText').textContent = (unit ? 'On watch. The lit tiles are the ones it covers.' : text) + keys;
+    $('tileText').textContent = (unit ? UNIT_TEXT[tile.kind] : text) + keys;
   }
 
   // ---- screens -------------------------------------------------------------
@@ -350,6 +437,8 @@
     $('lookToggle').setAttribute('aria-expanded', String(open));
     if (!open) canvas.focus({ preventScroll: true });
   }
+  $('go').addEventListener('click', () => sendWave('go'));
+  $('parade').addEventListener('click', () => sendWave('show'));
   $('storyOpen').addEventListener('click', openStory);
   $('closeStory').addEventListener('click', () => book.close());
   book.addEventListener('close', () => { if (!atHome) canvas.focus({ preventScroll: true }); });
@@ -502,7 +591,8 @@
     } else if (event.code === 'Space' || event.code === 'Enter') {
       if (onButton) return;
       if (!event.repeat) ping();
-    } else if (event.code === 'KeyF') { if (!event.repeat) place(); }
+    } else if (event.code === 'KeyG') { if (!event.repeat) sendWave('go'); }
+    else if (event.code === 'KeyF') { if (!event.repeat) place(); }
     else if (event.code === 'KeyR') { if (!event.repeat) turn(); }
     else if (event.code === 'KeyX' || event.code === 'Delete') { if (!event.repeat) takeBack(); }
     else if (event.code === 'KeyL') { if (!event.repeat) showLook($('look').hidden); }
@@ -560,7 +650,10 @@
     if (ms > 250) return; // the tab was away
     frames++; spent += ms;
     if (frames < 45) return;
-    if (spent / frames > 27 && quality > 0.5) { quality = Math.max(0.5, quality - 0.17); resize(); }
+    const crowd = session.sim.enemies.size;
+    if (!$('look').hidden) $('speed').textContent = Math.round(1000 * frames / spent) + ' frames a second, ' + crowd + ' enemies';
+    // In a big fight a steady picture matters more than a sharp one.
+    if (spent / frames > (crowd > 120 ? 21 : 27) && quality > 0.5) { quality = Math.max(0.5, quality - 0.17); resize(); }
     frames = 0; spent = 0;
   }
 
@@ -587,6 +680,11 @@
     panWithKeys(dt);
     rig.update(dt, now);
     session.expire(now);
+    march(now);
+    const events = session.sim.events.splice(0);
+    if (room.status !== 'open') session.sim.shots = ''; // nobody to tell
+    hear(events);
+    showWar();
     const mine = session.players.get(myId()), myLight = COLOURS[mine ? mine.slot : 0].light;
     // What the renderer needs to know about a tile someone points at or has chosen.
     const outline = (tile) => {
@@ -601,7 +699,7 @@
         rain: calmQuery.matches ? 0 : TD.rainAt(now),
         pages: story.loose(board, now),
         complete: story.done,
-        flow: true, // the running chevrons: switch off while a wave is on
+        sim: session.sim, events, // the battle, and what happened in it since the last frame
         units: [...session.units.values()].map((u) => ({ tile: u.tile, dir: u.dir, colour: COLOURS[u.slot].light })),
         plan: !atHome && TD.unitFor(myTile()) ? outline(myTile()) : null,
         hover: atHome || !hover || hover === myTile() ? null : outline(hover),

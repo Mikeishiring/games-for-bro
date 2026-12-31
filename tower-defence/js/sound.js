@@ -35,7 +35,49 @@
     osc.start(t); osc.stop(t + length + 0.02);
   }
 
+  // In a fight the same thing happens many times a second: let only so many be heard.
+  const heard = {};
+  function often(what, gap) {
+    const now = performance.now();
+    if (now - (heard[what] || 0) < gap || !ready()) return false;
+    heard[what] = now;
+    return true;
+  }
+
   TD.sound = {
+    // A layer pops. The outer ones are deeper, so peeling one enemy climbs a little scale.
+    pop(tier, big) {
+      if (big) {
+        if (!often('big', 120)) return;
+        tone(210, 48, 0.4, 'triangle', 1);
+        tone(620, 90, 0.18, 'square', 0.14);
+        return;
+      }
+      if (!often('pop', 38)) return;
+      const base = [0, 760, 640, 540, 450][tier] * (0.96 + Math.random() * 0.08);
+      tone(base, base * 1.9, 0.06, 'triangle', 0.42);
+    },
+    burst() {
+      if (!often('burst', 80)) return;
+      tone(300, 55, 0.26, 'sawtooth', 0.3);
+      tone(1500, 500, 0.14, 'triangle', 0.3);
+    },
+    bolt() { if (often('bolt', 75)) tone(1250, 520, 0.05, 'triangle', 0.13); },
+    rail() {
+      if (!often('rail', 110)) return;
+      tone(1900, 210, 0.2, 'sawtooth', 0.13);
+      tone(2600, 900, 0.12, 'sine', 0.16);
+    },
+    slam() { if (often('slam', 110)) tone(140, 44, 0.17, 'triangle', 0.6); },
+    leak() { if (often('leak', 140)) { tone(330, 150, 0.32, 'square', 0.14); tone(196, 90, 0.4, 'triangle', 0.6); } },
+    // The doors breathe in.
+    breath() {
+      if (!ready()) return;
+      tone(58, 190, 1.6, 'sawtooth', 0.2);
+      tone(90, 420, 1.6, 'sine', 0.3);
+    },
+    cleared() { if (ready()) [523, 659, 784, 1047].forEach((note, i) => tone(note, note * 1.003, 0.4, 'triangle', 0.36, i * 0.09)); },
+    lost() { if (ready()) [440, 349, 262, 175].forEach((note, i) => tone(note, note * 0.97, 0.6, 'triangle', 0.5, i * 0.2)); },
     get on() { return on; },
     toggle() {
       on = !on;

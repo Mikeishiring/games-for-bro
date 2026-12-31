@@ -148,6 +148,7 @@
       this.since = {};            // when the hologram and the brackets last changed tile
       this.paths = board.paths();
       this.lastTime = 0;
+      this.busy = 0;             // eases to 1 while a wave is on
       this.frugal = false;        // set on slow devices: skips contact shading
       this.layOut();
       this.setUp();
@@ -409,6 +410,7 @@
 
       this.setUpTextures();
       this.setUpShadow();
+      this.swarm = new TD.Swarm(gl, build, this.board);
       try { this.post = new TD.Post(gl, build, this.emptyVao); }
       catch (error) { this.post = null; console.warn('Glow is off on this device.', error); }
     }
@@ -607,6 +609,18 @@
       }
     }
 
+    // The doors breathe in before they open: rings close on each gate and it swells. t runs 0 to 1.
+    drawBreath(t) {
+      for (const gate of this.board.ofKind('gate')) {
+        const x = gate.c + 0.5, z = gate.r + 0.5;
+        for (const lag of [0, 0.3, 0.6]) {
+          const k = (t * 1.6 + lag) % 1;
+          this.glow(x, 0.06, z, 1, 1.5, 1.5, 1 - k, ...RED, 1.5 * Math.min(1, t * 3));
+        }
+        this.glow(x - 0.1, 0.5, z, 0, 0.7 + t * 0.7, 0.7 + t * 0.7, 0, ...RED, 0.9 * t);
+      }
+    }
+
     // The sky clock's turning arms. Its still arm holds a small star once every page is found.
     drawClock(time, complete) {
       if (!this.clockSpot) return;
@@ -653,8 +667,12 @@
         this.glow(...g);
         if (this.post && (g[3] === 0 || g[3] === 4)) this.glows[(this.glowCount - 1) * GLOW_SIZE + 11] *= 0.65;
       }
-      if (scene.flow) this.drawFlow(time, calm);
+      const sim = scene.sim, wave = sim.phase === 'wave';
+      this.busy += ((wave ? 1 : 0) - this.busy) * (1 - Math.exp(-dt * 3));
+      if (!wave) this.drawFlow(time, calm);
+      else if (sim.time < TD.Sim.BREATH) this.drawBreath(sim.time / TD.Sim.BREATH);
       this.drawUnits(scene, dt);
+      this.swarm.update(scene, dt);
 
       // The chosen tile: a unit's cone, or a hologram of the unit that could stand there.
       if (plan) {
@@ -663,11 +681,11 @@
       }
       if (!plan || plan.placed) this.since.plan = null;
 
-      // The core at the goal, with three shards circling it.
+      // The star at the goal. It dims as it is hurt, and loses the three shards circling it.
       if (this.goalSpot) {
-        const [x, z] = this.goalSpot, bob = Math.sin(time * 1.5) * 0.035;
-        gems.add(x, 0.66 + bob, z, 0.17, 0.3, 0.17, { glow: BLUE, power: 2.4, turn: time * 0.6 });
-        for (let i = 0; i < 3; i++) {
+        const [x, z] = this.goalSpot, bob = Math.sin(time * 1.5) * 0.035, health = sim.lives / TD.Sim.LIVES;
+        gems.add(x, 0.66 + bob, z, 0.17, 0.3, 0.17, { glow: BLUE, power: 0.5 + 1.9 * health, turn: time * 0.6 });
+        for (let i = 0; i < Math.ceil(health * 3); i++) {
           const a = -time * 0.9 + i * Math.PI * 2 / 3;
           gems.add(x + Math.cos(a) * 0.32, 0.6 + Math.sin(time * 1.3 + i * 2) * 0.09, z + Math.sin(a) * 0.32,
             0.04, 0.075, 0.04, { glow: BLUE, power: 3, turn: a });
@@ -746,12 +764,14 @@
       for (const id of [...this.markers.keys()]) if (!seen.has(id)) this.markers.delete(id);
     }
 
-    drawBatches(shadows, ghosts) {
+    // mute: only when drawing the board itself, [uniform, how far the town is drained of colour].
+    drawBatches(shadows, ghosts, mute) {
       const gl = this.gl;
       for (const batch of this.batches) {
         if (batch.ghost !== !!ghosts) continue;
         const count = batch.list.count - (shadows && batch.desk ? 1 : 0);
         if (count <= 0) continue;
+        if (mute) gl.uniform1f(mute[0], batch.still ? mute[1] : 0);
         gl.bindVertexArray(batch.vao);
         gl.drawElementsInstanced(gl.TRIANGLES, batch.indexCount, gl.UNSIGNED_SHORT, 0, count);
       }
@@ -824,7 +844,9 @@
       gl.uniform1f(at.uTexel, 1 / SHADOW_SIZE);
       gl.uniform3fv(at.uLampPos, this.lamps.flatMap((lamp) => lamp.at));
       gl.uniform3fv(at.uLampCol, this.lamps.flatMap((lamp) => lamp.colour));
-      this.drawBatches(false);
+      gl.uniform1f(at.uBusy, this.busy);
+      this.drawBatches(false, false, [at.uMute, 1 - look.colour * (1 - 0.6 * this.busy)]);
+      this.swarm.drawSolid(rig, { w, h, exposure: look.exposure, key: this.key, light: this.lightMatrix });
 
       // 4. Holograms, then light in the air and on the ground, then dust, rain and sparks.
       const time = scene.calm ? 0 : scene.time;
@@ -861,6 +883,7 @@
         gl.uniform1i(speck.at.uMode, mode);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
       });
+      this.swarm.drawLight(rig);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
       gl.bindVertexArray(null);

@@ -109,6 +109,8 @@ uniform vec3 uLampCol[LAMPS];
 uniform float uTexel;
 uniform float uFog;
 uniform float uWet;
+uniform float uMute; // how far the town is drained to cool slate; 0 for units and markers
+uniform float uBusy; // 1 while a wave is on
 out vec4 outColour;
 // Colours by district: 0 none, 1 kilns, 2 orchard, 3 market, 4 stargazers.
 const vec3 TRIM[5] = vec3[5](vec3(1.0), vec3(1.65, 0.78, 0.46), vec3(0.62, 1.30, 1.02), vec3(1.65, 1.18, 1.08), vec3(1.85, 1.22, 0.48));
@@ -362,6 +364,12 @@ void main() {
     if (paint > 0) base = PAINT[paint] * (0.4 + 2.1 * dot(colour.rgb, vec3(0.333)));
     base *= 1.0 - 0.85 * min(power, 1.0);
   }
+  // The town is cool slate, so that enemies, shots and ranges are the only strong colours.
+  // The painted arrows dim in a wave: by then the lane belongs to whoever is walking on it.
+  if (kind > 2.5 && kind < 3.5) emit *= 1.0 - 0.8 * uBusy;
+  base = mix(base, dot(base, vec3(0.30, 0.50, 0.20)) * vec3(0.82, 0.97, 1.14), uMute);
+  selfLit *= 1.0 - 0.7 * uMute;
+
   // Coals and star glass: lit from inside, but too faint to bloom.
   emit += selfLit * 0.55 * (0.8 + 0.2 * sin(uTime * 1.1 + vWorld.x * 3.0 + vWorld.z * 2.0));
 
@@ -383,10 +391,13 @@ void main() {
   vec3 f0 = mix(vec3(0.04), base, metal);
 
   // Warm key, cool fill on the shaded side, amber glancing in from behind.
-  vec3 light = lit(uKey, N, V, diffuse, f0, rough) * vec3(1.0, 0.79, 0.58) * 3.4 * keyShadow();
+  // On drained ground both lose most of their warmth, or the slate would turn brown.
+  vec3 sun = mix(vec3(1.0, 0.79, 0.58), vec3(0.78, 0.84, 0.92), uMute * 0.8);
+  vec3 glance = mix(vec3(1.0, 0.52, 0.22), vec3(0.50, 0.55, 0.64), uMute * 0.7);
+  vec3 light = lit(uKey, N, V, diffuse, f0, rough) * sun * 3.4 * keyShadow();
   float open = mix(0.35, 1.0, ao);
   light += lit(vec3(0.905, 0.302, -0.302), N, V, diffuse, f0, rough) * vec3(0.16, 0.44, 0.58) * 1.05 * open;
-  light += lit(vec3(-0.690, 0.483, -0.539), N, V, diffuse, f0, rough) * vec3(1.0, 0.52, 0.22) * 0.55 * open;
+  light += lit(vec3(-0.690, 0.483, -0.539), N, V, diffuse, f0, rough) * glance * 0.55 * open;
   light += diffuse * mix(vec3(0.062, 0.050, 0.075), vec3(0.27, 0.29, 0.46), N.y * 0.5 + 0.5) * ao;
 
   for (int i = 0; i < LAMPS; i++) {
@@ -622,6 +633,7 @@ void main() {
   outColour = vCol * a;
 }`;
 
+  TD.GLSL = { HEAD, FINISH }; // swarm.js builds on the same start and the same tone curve
   TD.SHADERS = {
     holo: [SCENE_VS, HOLO_FS],
     speck: (spots) => [SPECK_VS.split('SPOTS').join(String(spots)), SPECK_FS],

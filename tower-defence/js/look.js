@@ -11,6 +11,7 @@
     ['height', 'Sun height', 25, 80, 1, 44],
     ['fog', 'Fog', 0, 4, 0.05, 1],
     ['exposure', 'Exposure', 0.4, 2.4, 0.02, 1.12],
+    ['colour', 'Town colour', 0, 1, 0.01, 0.25], // 0 is bare slate, 1 the full district colours
   ];
   const WEATHER = { auto: 'Changing', dust: 'Dry and dusty', rain: 'Rain' };
 

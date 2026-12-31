@@ -56,8 +56,12 @@
       this.goal = { x: this.home[0], z: this.home[1], zoom: 1, inspect: 0, fx: this.home[0], fz: this.home[1], sx: 0, sy: 0, sway: 0 };
       this.now = Object.assign({}, this.goal);
       this.w = 1; this.h = 1; this.aspect = 1; this.fit = 25;
+      this.jolt = 0;
       this.update(0, 0);
     }
+
+    // A short shake. amount is in half screens: 0.01 is a good thump.
+    bump(amount) { this.jolt = Math.max(this.jolt, amount); }
 
     // fit is the distance at which the whole board just fills the screen.
     resize(w, h) {
@@ -128,6 +132,8 @@
 
       const proj = M.perspective(this.fov, this.aspect, Math.max(0.5, this.dist - 20), this.dist + 50);
       proj[8] = -now.sx; proj[9] = -now.sy; // lens shift: slides the picture without turning the camera
+      this.jolt *= Math.exp(-dt * 8);
+      proj[8] += Math.sin(time * 71) * this.jolt; proj[9] += Math.cos(time * 83) * this.jolt;
       this.proj = proj;
       this.near = Math.max(0.5, this.dist - 20); this.far = this.dist + 50;
       this.viewProj = M.mul(proj, M.view(this.eye, this.right, this.up, this.fwd));
