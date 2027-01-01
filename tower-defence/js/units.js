@@ -192,6 +192,7 @@
   }
 
   TD.TYPE = TYPE;
+  TD.LOW_HP = 0.35; // below this share of its health a unit is in trouble: red bar, red ring, a soft ping
   TD.UNITS = UNITS;
   TD.PRIORITY = PRIORITY;
   TD.pathsOf = pathsOf;

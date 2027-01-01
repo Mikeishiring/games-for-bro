@@ -231,8 +231,18 @@
     return true;
   }
   const toBoard = () => canvas.focus({ preventScroll: true });
+  let againAt = -10;
   function sendWave(what) {
-    if (session.sim.phase !== 'wave') command(what);
+    const now = clock();
+    if (session.sim.phase === 'lost' && what === 'go') {
+      // Trying again only clears the board. The doors wait for a second, separate press, and so does Auto-start.
+      if (command('again')) {
+        againAt = now;
+        putAway();
+        choose(null);
+        announce('A fresh board! Place your units, then open wave 1.' + (session.auto ? ' Auto-start waits until you do.' : ''));
+      }
+    } else if (session.sim.phase !== 'wave' && now - againAt > 0.7) command(what);
     toBoard();
   }
   function pause(on) {
@@ -246,13 +256,16 @@
   }
   function switchAuto() {
     command('auto', session.auto ? 0 : 1);
-    if (hasSay()) toast(session.auto ? 'Auto-start on. The next wave comes 4 seconds after the last one.' : 'Auto-start off. You open the doors.');
+    if (hasSay()) toast(!session.auto ? 'Auto-start off. You open the doors.' : session.sim.wave && session.sim.phase !== 'lost' ? 'Auto-start on. The next wave comes 4 seconds after the last one.'
+      : 'Auto-start on. It takes over once you have opened wave 1.');
     toBoard();
   }
 
-  // Sound, shaking and messages for what just happened. The picture gets the same list.
+  // Sound, shaking and messages for what just happened. The picture gets the same list. Waves and what is
+  // new in them are announced at the top; everything that passes is a small toast low down, so a toast can
+  // never push an announcement away.
   const told = new Set(); // tips said once
-  const tip = (key, text) => { if (!told.has(key)) { told.add(key); toast(text); } };
+  const tip = (key, text, say) => { if (!told.has(key)) { told.add(key); (say || toast)(text); } };
   function hear(events) {
     const sim = session.sim, sound = TD.sound;
     const shake = (much) => { if (!calmQuery.matches) rig.bump(much); };
@@ -291,16 +304,16 @@
       } else if (event.type === 'open') {
         sound.breath();
         if (sim.wave === 1) spoiled = false;
-        if (sim.show) toast('A parade of 360! They only want to look at the star.');
-        else if (!session.units.size) toast('Nobody is guarding the star! Drag a unit out of the row at the bottom.');
-        else if (sim.wave % 10 === 0) {
+        if (sim.show) { announce('A parade of 360! They only want to look at the star.'); continue; }
+        if (!session.units.size) toast('Nobody is guarding the star! Drag a unit out of the row at the bottom.');
+        if (sim.wave % 10 === 0) {
           sound.boss();
           banner('The Landlord is here', sim.wave === FINAL ? 'Two airships, and the last wave. Hold it and Tidewick is safe.' : 'His airship is packed with Doormen. Nobody can hold it, so shoot it down.');
-        } else if (WAVE_TEXT[sim.wave]) toast(WAVE_TEXT[sim.wave]);
+        } else if (WAVE_TEXT[sim.wave]) announce(WAVE_TEXT[sim.wave]);
       } else if (event.type === 'clear') {
         paused = false;
-        if (!sim.wave && !sim.show) { toast('The battle started over.'); continue; }
-        if (sim.show) { sound.cleared(); toast('The parade went home.'); continue; }
+        if (!sim.wave && !sim.show) { announce('The battle started over.'); continue; }
+        if (sim.show) { sound.cleared(); announce('The parade went home.'); continue; }
         if (sim.wave > best && !spoiled && !session.sandbox) {
           best = sim.wave;
           try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) { /* private browsing */ }
@@ -310,13 +323,13 @@
           banner('Tidewick holds!', 'All ' + FINAL + ' waves, and the star is still here. Freeplay starts whenever you like.');
         } else {
           sound.cleared();
-          toast('Wave ' + sim.wave + ' held! The town pays you ' + TD.Sim.wavePay(sim.wave) + ' gold, and everyone is patched up.');
+          announce('Wave ' + sim.wave + ' held! The town pays you ' + TD.Sim.wavePay(sim.wave) + ' gold, and everyone is patched up.');
         }
       } else if (event.type === 'lost') {
         paused = false;
         sound.lost();
         shake(0.03);
-        toast('They took the star, on wave ' + sim.wave + '. Try again with a fresh board!');
+        announce('They took the star, on wave ' + sim.wave + '. Try again with a fresh board!');
       }
     }
     if (session.sandbox) spoiled = true;
@@ -336,6 +349,18 @@
       }
     }
     for (const tile of fullRings) if (!session.unitAt(tile)) fullRings.delete(tile);
+  }
+
+  // A soft ping when somebody is nearly down. Once each, until they have been patched up a bit.
+  const weak = new Set();
+  function watchHealth() {
+    const fight = session.sim.phase === 'wave';
+    for (const [tile, unit] of session.units) {
+      const share = unit.hp / TD.statsOf(unit.type, unit.level, tile).hp;
+      if (!fight || share > TD.LOW_HP + 0.1) weak.delete(tile);
+      else if (share < TD.LOW_HP && !weak.has(tile)) { weak.add(tile); TD.sound.alert(); }
+    }
+    for (const tile of weak) if (!session.unitAt(tile)) weak.delete(tile);
   }
 
   const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
@@ -389,8 +414,11 @@
     $('go').hidden = wave;
     const go = lost ? 'Try again' : 'Wave ' + (sim.wave + 1) + (count ? ' in ' + count : '');
     setText($('go').querySelector('span'), go);
-    $('go').setAttribute('aria-label', lost ? go : 'Start ' + go.toLowerCase());
+    $('go').setAttribute('aria-label', lost ? 'Try again with a fresh board' : 'Start ' + go.toLowerCase());
     $('auto').setAttribute('aria-pressed', String(session.auto));
+    const waits = session.auto && (lost || (!wave && !sim.wave));
+    $('auto').classList.toggle('waits', waits);
+    $('auto').title = waits ? 'Auto-start waits until you open wave 1 (N)' : 'Auto-start: the next wave comes by itself (N)';
     $('pause').hidden = !wave || !alone();
     $('pause').querySelector('path').setAttribute('d', paused ? PLAY_ICON : PAUSE_ICON);
     $('pause').setAttribute('aria-label', paused ? 'Go on' : 'Pause');
@@ -428,7 +456,7 @@
     popUp(null);
     story.fill($('pages'), $('storyNote'), board, $('talk'));
     if (!book.open) book.showModal();
-    book.scrollTop = 0;
+    $('reading').scrollTop = 0;
   }
 
   // Pings are for showing other people something, so there are none when you play alone.
@@ -487,11 +515,26 @@
   }
 
   // ---- Overdrives along the bottom left --------------------------------------
-  // One round button per unit on the board, in the order they were placed: its ring sweeps round as the
-  // unit charges up. The number is its key.
+  // One row of eight places, each with its own key and one unit: its ring sweeps round as the unit charges
+  // up. A unit keeps its place, and so its key, for as long as it stands. When it leaves, the place stays
+  // empty and the next unit gets it.
   const SKILL_KEYS = ['Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyJ', 'KeyK', 'KeyM'];
   const crew = () => [...session.units.values()];
-  const skills = [];
+  const seats = SKILL_KEYS.map(() => null); // the tile of the unit in each place
+  const seated = (i) => session.unitAt(seats[i]);
+  function seatUnits() {
+    seats.forEach((tile, i) => { if (tile && !session.unitAt(tile)) seats[i] = null; });
+    for (const [tile, unit] of session.units) {
+      if (seats.includes(tile)) continue;
+      let free = seats.indexOf(null);
+      // More units than places, which only a room or the sandbox can have: your own go before a friend's.
+      // Whoever has no place still has the gold bolt and the drawer.
+      if (free < 0 && !alone() && unit.slot === mySlot()) {
+        for (let i = seats.length - 1; i >= 0 && free < 0; i--) if (seated(i).slot !== unit.slot) free = i;
+      }
+      if (free >= 0) seats[free] = tile;
+    }
+  }
   const skyClock = document.createElement('button');
   skyClock.type = 'button';
   skyClock.className = 'skill clock';
@@ -501,27 +544,37 @@
   skyClock.hidden = true;
   skyClock.addEventListener('click', stopClock);
   $('skills').append(skyClock);
-  function addSkill() {
-    const i = skills.length, button = document.createElement('button');
+  const skills = SKILL_KEYS.map((code, i) => {
+    const button = document.createElement('button');
     button.type = 'button';
     button.className = 'skill';
-    button.innerHTML = '<span></span>' + (SKILL_KEYS[i] ? '<kbd>' + SKILL_KEYS[i].slice(-1) + '</kbd>' : '');
-    button.addEventListener('click', () => { overdrive(crew()[i]); toBoard(); });
-    button.addEventListener('pointerenter', (event) => { const unit = crew()[i]; if (event.pointerType === 'mouse' && unit) hover = unit.tile; });
+    button.hidden = true;
+    button.innerHTML = '<span></span><kbd>' + code.slice(-1) + '</kbd>';
+    button.addEventListener('click', () => { overdrive(seated(i)); toBoard(); });
+    button.addEventListener('pointerenter', (event) => { const unit = seated(i); if (event.pointerType === 'mouse' && unit) hover = unit.tile; });
     button.addEventListener('pointerleave', () => { hover = null; });
-    $('skills').append(button);
-    skills.push({ button, face: button.firstElementChild, type: -1, key: '' });
-  }
+    $('skills').insertBefore(button, skyClock); // the Sky Clock comes last, so it moves nobody when it appears
+    return { button, face: button.firstElementChild, type: -1, key: '' };
+  });
   function showSkills() {
-    const units = crew();
-    while (skills.length < units.length) addSkill();
+    seatUnits();
+    const last = seats.reduce((most, tile, i) => (tile ? i : most), -1);
     skills.forEach((skill, i) => {
-      const unit = units[i], full = !!unit && unit.charge >= 1, percent = unit ? Math.floor(unit.charge * 100) : 0;
-      const key = unit ? unit.type + ',' + percent : '';
-      if (key === skill.key && skill.button.hidden === !unit) return;
+      const unit = seated(i), full = !!unit && unit.charge >= 1, percent = unit ? Math.floor(unit.charge * 100) : 0;
+      const key = unit ? unit.type + ',' + percent : i < last ? 'empty' : '';
+      if (key === skill.key) return;
       skill.key = key;
-      skill.button.hidden = !unit;
-      if (!unit) return;
+      skill.button.hidden = !key;
+      skill.button.disabled = !unit;
+      skill.button.classList.toggle('gone', !unit);
+      if (!unit) {
+        skill.type = -1;
+        skill.face.replaceChildren();
+        skill.button.classList.remove('ready');
+        skill.button.title = 'Empty. The next unit you place goes here.';
+        skill.button.setAttribute('aria-label', 'Empty place for an Overdrive');
+        return;
+      }
       const { name, drive } = UNITS[unit.type];
       if (skill.type !== unit.type) { skill.type = unit.type; skill.face.innerHTML = picture(PICTURES[unit.type], 26); skill.button.title = name + ': ' + drive; }
       skill.button.classList.toggle('ready', full);
@@ -533,11 +586,12 @@
   // ---- placing a unit from the dock ------------------------------------------
   // Drag one over a tile and hold it there for a moment, or let go of it there: the wheel opens on that
   // tile. Then drag towards one of its four corners and let go to put the unit down facing that way.
-  // Tapping a unit and then a tile works too, and a quick tap on the tile aims by itself. Until the unit
-  // is down the battle nearly stands still (see tempo).
-  // carry: { type, dir, auto, tile, since, spot, pinned, pointer, fromX, fromY, moved }; auto is the way it
-  // would face by itself, since is when it got to this tile, pinned means the wheel is open, and pointer
-  // is null while nothing is pressed.
+  // Tapping a unit and then a tile works too, and a quick tap on the tile aims by itself. Letting go
+  // anywhere it does not fit puts it back. Until the unit is down the battle nearly stands still (see
+  // tempo), and a finger or the left button never moves the view.
+  // carry: { type, dir, auto, tile, since, spot, pinned, near, pointer, fromX, fromY, moved }; auto is the
+  // way it would face by itself, since is when it got to this tile, pinned means the wheel is open, near
+  // that the pointer has been close to it since it was pressed, and pointer is null while nothing is pressed.
   let carry = null;
   const DWELL = 0.3, LET_GO = 2.3; // seconds over a tile until the wheel opens; tiles away until it closes again
   const freeFor = (type, tile) => TD.fits(type, tile) && !session.unitAt(tile);
@@ -592,9 +646,10 @@
     if (atHome || !renderer) return;
     const why = whyNot(type);
     if (why) { TD.sound.no(); toast(why); return; }
-    carry = { type, dir: 0, auto: 0, tile: null, since: 0, spot: null, pinned: false, pointer, fromX: x, fromY: y, moved: false };
+    carry = { type, dir: 0, auto: 0, tile: null, since: 0, spot: null, pinned: false, near: false, pointer, fromX: x, fromY: y, moved: false };
     hover = null;
     popUp(null);
+    if (!$('look').hidden) showLook(false, true);
     TD.sound.lift();
   }
   function carryOver(tile) {
@@ -644,6 +699,33 @@
     if (myTile()) choose(null);
     TD.sound.place();
   }
+  // The pointer that holds the unit moves: aims while the wheel is open, or takes the unit along. Dragging
+  // well away from the wheel closes it, to pick another tile.
+  function dragCarry(x, y) {
+    carry.moved = true;
+    if (carry.pinned) {
+      if (aimAt(x, y) < LET_GO) { carry.near = true; return; }
+      if (!carry.near) return; // pressed far from an open wheel: only pointing the way
+      carry.pinned = carry.near = false;
+      carry.tile = null;
+    }
+    carryTo(x, y);
+  }
+  // ... and lets go: down it goes, or the wheel opens, or it is put back.
+  function dropCarry() {
+    carry.pointer = null;
+    if (carry.pinned) {
+      deploy();
+      if (carry) putAway();
+    } else if (freeFor(carry.type, carry.tile)) {
+      carry.pinned = true;
+      TD.sound.turn();
+      tip('aim', touchQuery.matches ? 'Now drag the way it should face, or just tap.' : 'Now point the way it should face and click. Click the tile itself to let it choose.');
+    } else {
+      if (carry.tile) missed();
+      putAway();
+    }
+  }
   // Picked up without dragging: with the keyboard, or by a tap.
   function pickUpByKey(type) {
     if (carry && carry.type === type) { putAway(); return; }
@@ -674,24 +756,15 @@
       if (!carry || carry.pointer !== event.pointerId) return;
       const x = event.clientX, y = above(event);
       if (!carry.moved && Math.hypot(x - carry.fromX, event.clientY - carry.fromY) < 10) return;
-      carry.moved = true;
-      if (carry.pinned) {
-        if (aimAt(x, y) < LET_GO) return;
-        carry.pinned = false; // dragged well away from the wheel: they want another tile
-        carry.tile = null;
-      }
-      carryTo(x, y);
+      dragCarry(x, y);
     });
     button.addEventListener('pointerup', (event) => {
       if (!carry || carry.pointer !== event.pointerId) return;
-      carry.pointer = null;
-      if (!carry.moved) tip('press', 'Press a lit tile, drag to aim, and let go. A quick tap aims for you.');
-      else if (carry.pinned) deploy();
-      else if (freeFor(type, carry.tile)) {
-        carry.pinned = true;
-        TD.sound.turn();
-        tip('aim', touchQuery.matches ? 'Now drag the way it should face, or just tap.' : 'Now point the way it should face and click. Click the tile itself to let it choose.');
-      } else { if (carry.tile) missed(); putAway(); }
+      if (carry.moved) dropCarry();
+      else {
+        carry.pointer = null; // only tapped: it waits for a tile
+        tip('press', 'Press a lit tile, drag to aim, and let go. A quick tap aims for you.');
+      }
       toBoard();
     });
     button.addEventListener('pointercancel', (event) => { if (carry && carry.pointer === event.pointerId) putAway(); });
@@ -743,11 +816,11 @@
       if (carry && carry.tile) {
         tile = carry.tile;
         if (freeFor(type, tile)) at = rig.project([tile.c + 0.5, tile.height + 1.45, tile.r + 0.5]);
-      } else {
+      } else if (carry || !document.body.classList.contains('panelled')) {
         const box = dock[type].button.getBoundingClientRect();
         tile = homeOf[type];
         lead = 'Bonus: ';
-        if (box.height && tile) at = [box.left + box.width / 2, box.top - 40];
+        if (box.height && tile) at = [box.left + box.width / 2, innerHeight - floorUp - 4];
       }
     }
     const key = at ? [type, tile.zone, tile.kind, lead].join() : '';
@@ -764,7 +837,14 @@
       }
     }
     if (!at) return;
-    const x = Math.max(pillHalf + 6, Math.min(innerWidth - pillHalf - 6, at[0])), y = Math.max(44, at[1]);
+    const x = Math.max(pillHalf + 6, Math.min(innerWidth - pillHalf - 6, at[0]));
+    let y = Math.max(barDown + 32, at[1]);
+    // Never over words: it goes under an announcement and above a toast. It is about 24 pixels tall.
+    for (const [el, under] of [[news.el, true], [$('toast'), false]]) {
+      if (!el.classList.contains('show')) continue;
+      const box = el.getBoundingClientRect();
+      if (x + pillHalf > box.left - 4 && x - pillHalf < box.right + 4 && y > box.top - 4 && y - 24 < box.bottom + 4) y = under ? box.bottom + 32 : box.top - 6;
+    }
     pill.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)';
   }
 
@@ -874,33 +954,52 @@
   // moved under it. On an upright phone it is a sheet: along the bottom, or along the top for low tiles.
   let placedFor = null, placeAgain = 0;
   function placeDrawer(now) {
-    if (drawer.hidden) { placedFor = null; return; }
+    if (drawer.hidden) {
+      placedFor = null;
+      if (sheeted) measure(); // what stepped aside for the sheet comes back
+      return;
+    }
     const tile = myTile(), fresh = tile !== placedFor;
     if (!tile || (!fresh && now < placeAgain)) return;
     placedFor = tile;
     placeAgain = now + 0.2;
     const at = rig.project([tile.c + 0.5, tile.height + 0.3, tile.r + 0.5]) || [0, 0], box = drawer.getBoundingClientRect(), sheet = innerWidth <= 640;
-    const low = at[1] < innerHeight - box.height - 60;
+    // Going back down takes some more room, or a tall sheet, which is cut shorter at the top, would flip for ever.
+    const low = at[1] < innerHeight - box.height - (!fresh && drawer.classList.contains('high') ? 180 : 60);
     let left = drawer.classList.contains('left');
     if (fresh) left = at[0] > innerWidth / 2;
     else if (left && at[0] < box.right + 24) left = false;
     else if (!left && at[0] > box.left - 24) left = true;
     for (const [side, on] of [['left', !sheet && left], ['right', !sheet && !left], ['low', sheet && low], ['high', sheet && !low]]) drawer.classList.toggle(side, on);
+    if (sheet || sheeted) measure();
   }
 
-  // How much of the screen the bars take, for the panels and for the camera: the board goes in between.
+  // How much of the screen the bars take, for the panels, the words and the camera: the board goes in
+  // between. Everything that must not cover something else is kept apart by these sizes (see style.css).
+  let floorUp = 150, barDown = 52; // from the bottom to the top of what stands there; from the top to the end of the bar
+  let sheeted = false;             // whether the drawer lies over the units, as on an upright phone
+  const sizes = {};
   function measure() {
     const up = (el) => { const box = el.getBoundingClientRect(); return box.height ? Math.max(0, Math.round(innerHeight - box.top)) : 0; };
-    const bar = Math.round($('top').getBoundingClientRect().bottom), squad = up($('squad')), set = document.body.style;
+    const tell = (name, pixels) => { if (sizes[name] !== pixels) { sizes[name] = pixels; document.body.style.setProperty(name, pixels + 'px'); } };
+    const bar = Math.round($('top').getBoundingClientRect().bottom), squad = up($('squad'));
+    const low = drawer.classList.contains('low');
+    sheeted = innerWidth <= 640 && !drawer.hidden;
+    document.body.classList.toggle('sheet-low', sheeted && low);
+    document.body.classList.toggle('sheet-high', sheeted && !low);
     if (bar) {
-      set.setProperty('--bar', bar + 'px');
-      set.setProperty('--squad', squad + 'px');
-      set.setProperty('--skills', Math.max(12, innerWidth > 640 ? up($('skills')) : 0) + 'px');
+      barDown = bar;
+      tell('--bar', bar);
+      tell('--squad', squad);
+      const skills = Math.max(12, up($('skills'))); // after --squad, which they may stand on
+      tell('--skills', skills);
+      floorUp = sheeted && low ? up(drawer) : Math.max(squad, skills);
+      tell('--floor', floorUp);
     }
     // On a wide screen the units sit in the empty corner beside the board, so only a sliver is kept free,
     // and a bit more on a squarer one, where the board's front corner would reach under them.
     const tall = innerHeight > innerWidth, top = atHome ? 0 : bar;
-    const bottom = atHome ? 0 : tall ? squad + (innerWidth <= 640 ? 64 : 0) : innerWidth < innerHeight * 1.7 ? 60 : 14;
+    const bottom = atHome ? 0 : tall ? squad + (innerWidth <= 900 ? 64 : 0) : innerWidth < innerHeight * 1.7 ? 60 : 14;
     if (rig.pad.top === top && rig.pad.bottom === bottom) return;
     rig.pad = { top, bottom };
     rig.resize(rig.w, rig.h);
@@ -909,7 +1008,28 @@
   if (window.ResizeObserver) { const watch = new ResizeObserver(measure); for (const id of ['top', 'squad', 'skills']) watch.observe($(id)); }
 
   // ---- screens -------------------------------------------------------------
-  let toastTimer = 0, bannerTimer = 0;
+  // Three places for words: announce() at the top for waves and what is new in them, banner() in the
+  // middle for the big moments, toast() small and low down for errors, hints and everything that passes.
+  let toastTimer = 0;
+  const news = { el: $('news'), left: 0 }, big = { el: $('banner'), left: 0 }; // left: seconds still to show
+  function announce(text) {
+    news.el.textContent = text;
+    news.left = 3 + text.length * 0.03;
+  }
+  function banner(title, text) {
+    big.el.firstElementChild.textContent = title;
+    big.el.lastElementChild.textContent = text;
+    big.left = 4.2;
+  }
+  // Announcements wait, instead of running out, while a window or (on an upright phone) a panel is over them.
+  function ageWords(seconds) {
+    const covered = dialog.open || book.open || (innerWidth <= 640 && document.body.classList.contains('panelled'));
+    for (const words of [news, big]) {
+      if (atHome) words.left = 0;
+      if (words.left > 0 && !covered) words.left -= seconds;
+      words.el.classList.toggle('show', words.left > 0 && !covered);
+    }
+  }
   function toast(text) {
     const el = $('toast');
     el.textContent = text;
@@ -917,22 +1037,16 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), 2600 + text.length * 28);
   }
-  function banner(title, text) {
-    const el = $('banner');
-    el.firstElementChild.textContent = title;
-    el.lastElementChild.textContent = text;
-    el.classList.add('show');
-    clearTimeout(bannerTimer);
-    bannerTimer = setTimeout(() => el.classList.remove('show'), 4200);
-  }
 
   // The menu and the legend: one at a time, or null for neither. Opening one closes the Look panel
   // and the drawer too, and opening those closes these (see showLook).
   let restartAsked = false;
+  const markPanels = () => document.body.classList.toggle('panelled', popOpen() || !$('look').hidden);
   function popUp(id) {
     if (id) { showLook(false, true); if (myTile()) choose(null); }
     $('menuPop').hidden = id !== 'menuPop';
     $('legend').hidden = id !== 'legend';
+    markPanels();
     $('menu').setAttribute('aria-expanded', String(id === 'menuPop'));
     restartAsked = false;
     $('restart').textContent = 'Restart';
@@ -959,8 +1073,8 @@
     rig.now.sy = rig.goal.sy;
     requestAnimationFrame(resize);
     toBoard();
-    if (renderer.software && !told.has('slow')) tip('slow', 'Your browser is drawing this without your graphics card, so it will be slow. Turn on "hardware acceleration" in its settings and restart it.');
-    else if (!session.units.size && alone()) tip('start', 'Drag a Lamplighter onto the lane to hold them up, and a Lookout onto high ground to shoot.');
+    if (renderer.software && !told.has('slow')) tip('slow', 'Your browser is drawing this without your graphics card, so it will be slow. Turn on "hardware acceleration" in its settings and restart it.', announce);
+    else if (!session.units.size && alone()) tip('start', 'Drag a Lamplighter onto the lane to hold them up, and a Lookout onto high ground to shoot.', announce);
   }
 
   function goHome() {
@@ -1045,7 +1159,7 @@
     paused = false; dirty = true;
     popUp(null);
     choose(null);
-    toast('A clean board. Hold for ' + FINAL + ' waves!');
+    announce('A clean board. Hold for ' + FINAL + ' waves!');
     toBoard();
   });
   $('toTitle').addEventListener('click', goHome);
@@ -1063,7 +1177,7 @@
   function showLook(open, stay) {
     if (open) { popUp(null); if (myTile()) choose(null); }
     $('look').hidden = !open;
-    document.body.classList.toggle('looking', open);
+    markPanels();
     $('lookToggle').setAttribute('aria-expanded', String(open));
     if (!open && !stay) toBoard();
   }
@@ -1174,15 +1288,25 @@
     toBoard();
     popUp(null);
     try { canvas.setPointerCapture(event.pointerId); } catch (e) { /* pointer already gone */ }
-    if (carry && carry.pinned && pointers.size) { carry.pinned = false; carry.pointer = null; } // a second finger: they want to zoom
-    else if (carry && carry.pointer === null && !pointers.size && event.button === 0) {
-      if (!carry.pinned) {
-        carryTo(event.clientX, event.clientY);
-        carry.pinned = freeFor(carry.type, carry.tile);
+    const x = event.clientX, y = event.clientY;
+    // spent: pressed with a unit in hand, so whatever becomes of that unit, this finger never moves the view.
+    const spent = !!carry && event.button === 0;
+    if (carry && pointers.size) {
+      // A second finger: they want to zoom. The unit waits.
+      if (carry.pointer === null || pointers.has(carry.pointer)) { carry.pinned = false; carry.pointer = null; }
+    } else if (carry && carry.pointer === null && event.button === 0) {
+      if (carry.pinned) {
+        const { origin, dir } = rig.ray(x, y);
+        carry.near = aimAt(x, y) < LET_GO;
+        if (!carry.near && !board.raycast(origin, dir)) putAway(); // well beside the board
+      } else {
+        carryTo(x, y);
+        carry.pinned = carry.near = freeFor(carry.type, carry.tile);
+        if (carry.pinned) aimAt(x, y);
       }
-      if (carry.pinned) { carry.pointer = event.pointerId; aimAt(event.clientX, event.clientY); }
+      if (carry) { carry.pointer = event.pointerId; carry.moved = false; }
     }
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, sx: event.clientX, sy: event.clientY, button: event.button, moved: false });
+    pointers.set(event.pointerId, { x, y, sx: x, sy: y, button: event.button, moved: false, spent });
     if (pointers.size === 2) {
       for (const p of pointers.values()) p.moved = true;
       Object.assign(pinch, readPinch(), { twist: 0 });
@@ -1200,9 +1324,9 @@
       else if (carry.pointer === null) { if (carry.pinned) aimAt(event.clientX, event.clientY); else carryTo(event.clientX, event.clientY); }
       return;
     }
-    if (carry && carry.pinned && carry.pointer === event.pointerId) {
+    if (carry && carry.pointer === event.pointerId) {
       p.x = event.clientX; p.y = event.clientY;
-      aimAt(p.x, p.y);
+      dragCarry(p.x, p.y);
       return;
     }
     const dx = event.clientX - p.x, dy = event.clientY - p.y;
@@ -1219,6 +1343,8 @@
       Object.assign(pinch, next);
       return;
     }
+    // With a unit in hand only the other buttons, or two fingers, move the view.
+    if (p.spent || (carry && p.button === 0)) { p.x = event.clientX; p.y = event.clientY; return; }
     if (!p.moved && Math.hypot(event.clientX - p.sx, event.clientY - p.sy) < 8) return;
     p.moved = true;
     hover = null;
@@ -1231,17 +1357,12 @@
     pointers.delete(event.pointerId);
     if (pointers.size === 2) Object.assign(pinch, readPinch(), { twist: 0 });
     if (!pointers.size) canvas.classList.remove('dragging');
-    if (carry && carry.pinned && carry.pointer === event.pointerId) {
-      carry.pointer = null;
-      if (tapped) deploy(); else carry.pinned = false;
+    if (carry && carry.pointer === event.pointerId) {
+      if (tapped) dropCarry(); else { carry.pointer = null; carry.pinned = false; }
       return;
     }
-    if (!p || !tapped || p.moved || atHome) return;
-    if (carry) {
-      // Tapped where it does not fit. Beside the board, or with the other button, puts it back.
-      if (p.button !== 0 || !carry.tile) putAway(); else missed();
-      return;
-    }
+    if (!p || !tapped || p.moved || p.spent || atHome) return;
+    if (carry) { putAway(); return; } // a click with the other button puts it back
     if (p.button !== 0) return;
     const ready = boltUnder(event);
     if (ready) { canvas.classList.remove('pointing'); overdrive(ready); return; }
@@ -1277,7 +1398,7 @@
     KeyX: () => { if (carry) putAway(); else takeBack(); }, Delete: () => takeBack(),
   };
   UNITS.forEach((unit, type) => { ONCE['Digit' + (type + 1)] = () => pickUpByKey(type); });
-  SKILL_KEYS.forEach((code, i) => { ONCE[code] = () => overdrive(crew()[i]); });
+  SKILL_KEYS.forEach((code, i) => { ONCE[code] = () => overdrive(seated(i)); });
   addEventListener('keydown', (event) => {
     if (atHome || dialog.open || book.open || event.ctrlKey || event.metaKey || event.altKey) return;
     const from = event.target instanceof Element ? event.target : null;
@@ -1380,13 +1501,17 @@
     if (ms > 1000) return; // the tab was away
     frames++; spent += ms;
     if (frames < 45) return;
-    const crowd = session.sim.enemies.size;
-    const count = Math.round(1000 * frames / spent) + ' frames a second, ' + (renderer ? renderer.drawCalls : 0) + ' draw calls, '
+    const crowd = session.sim.enemies.size, rate = Math.round(1000 * frames / spent);
+    const count = rate + ' frames a second, ' + (renderer ? renderer.drawCalls : 0) + ' draw calls, '
       + crowd + (crowd === 1 ? ' enemy' : ' enemies') + (steady.grade ? ', fewer extras' + (steady.now.scale < 1 ? ', picture at ' + Math.round(steady.now.scale * 100) + '%' : '') : '');
     if (!$('look').hidden) $('speed').textContent = count;
-    // The corner counter: when switched on, and always while the parade is out.
-    $('counter').hidden = !(TD.look.counter || (session.sim.show && session.sim.phase === 'wave'));
-    $('counter').textContent = count;
+    // The small counter: when switched on, and always while the parade is out. It is in the top bar and over
+    // the units; style.css shows whichever there is room for.
+    const brief = rate + ' fps · ' + (renderer ? renderer.drawCalls : 0) + ' draws · ' + crowd + (crowd === 1 ? ' enemy' : ' enemies') + (steady.grade ? ' · lite' : '');
+    for (const el of document.querySelectorAll('.counter')) {
+      el.hidden = !(TD.look.counter || (session.sim.show && session.sim.phase === 'wave'));
+      el.textContent = brief;
+    }
     frames = 0; spent = 0;
   }
 
@@ -1426,17 +1551,19 @@
     if (alone()) session.sim.shots = ''; // nobody to tell
     hear(events);
     watchRings();
+    watchHealth();
     if (carry && !freeFor(carry.type, carry.tile)) {
       // Somebody else may have taken the tile a unit was meant for.
       if (carry.pinned) { carry.pinned = false; carry.pointer = null; }
     } else if (carry && !carry.pinned && carry.pointer !== null && carry.moved && now - carry.since > DWELL) {
-      carry.pinned = true; // held still over a tile: the wheel opens under the pointer
+      carry.pinned = carry.near = true; // held still over a tile: the wheel opens under the pointer
       TD.sound.turn();
       tip('wheel', 'Drag towards a corner of the wheel and let go. Drag further away to pick another tile.');
     }
     if (!atHome) { showWar(); showDock(); showSkills(); }
     showDrawer();
     placeDrawer(now);
+    ageWords(Math.min(ms, 250) / 1000);
     showPill();
     drawWheel();
     const myLight = COLOURS[mySlot()].light;

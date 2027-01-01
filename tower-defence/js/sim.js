@@ -412,6 +412,18 @@
       return walls;
     }
 
+    // How many places are taken on each lane unit, for the picture: tile -> places. Read off the enemies'
+    // flags and where they stand, so it is right as well for whoever only follows along.
+    holding() {
+      const out = new Map();
+      for (const e of this.enemies.values()) {
+        if (!(e.flags & HELD)) continue;
+        const tile = this.board.at(Math.floor(e.x), Math.floor(e.z));
+        if (tile) out.set(tile, (out.get(tile) || 0) + KINDS[e.kind].weight);
+      }
+      return out;
+    }
+
     // How far along a route the middle of a tile is.
     lineAt(route, at) {
       const key = route * 1000 + at;

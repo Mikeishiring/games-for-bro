@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1016">
 <title>Tower Defence</title>
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body class="at-home">
 <canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom. 1 to 5 pick up a unit, R turns it, F puts it down. On a chosen unit R turns it, T changes its target, U and I upgrade it, E lets its Overdrive go, X retreats it. 6 to 0 let go of any unit's Overdrive. G starts the next wave, N switches Auto-start, Space pauses, V changes the speed, B opens the story, L opens the look panel."></canvas>
@@ -27,6 +27,7 @@
     <div class="stats">
       <span class="lives" title="The star's health"><svg viewBox="0 0 24 24" width="20" height="20" role="img" aria-label="Star health"><path d="M12 21L3 12a5.5 5.5 0 0 1 9-7a5.5 5.5 0 0 1 9 7z" fill="currentColor"/></svg><b id="warLives"></b></span>
       <span class="purse" title="Gold: 1 for every layer popped. It buys upgrades"><svg viewBox="0 0 24 24" width="20" height="20" role="img" aria-label="Gold"><path d="M12 2l9 5v10l-9 5-9-5V7zM11 7v10h2V7z" fill="currentColor" fill-rule="evenodd"/></svg><b id="warCoins"></b></span>
+      <span class="counter" aria-hidden="true" hidden></span>
     </div>
     <div id="mid">
       <strong id="warWave"></strong>
@@ -117,13 +118,13 @@
   <div id="skills" role="group" aria-label="Overdrives"></div>
 
   <section id="squad" aria-label="Units">
-    <div id="dpLine"><span id="warUnits"></span><strong title="DP: fills up by itself and places units"><small>DP</small> <b id="dp"></b></strong></div>
+    <div id="dpLine"><span class="counter" aria-hidden="true" hidden></span><span id="warUnits"></span><strong title="DP: fills up by itself and places units"><small>DP</small> <b id="dp"></b></strong></div>
     <div id="dpTick"><i></i></div>
     <div id="dock" role="group" aria-label="Units. Drag one onto the board"></div>
   </section>
 
   <p id="perk" aria-hidden="true" hidden><b></b><span></span></p>
-  <p id="counter" aria-hidden="true" hidden></p>
+  <p id="news" role="status" aria-live="polite"></p>
   <div id="banner" role="status" aria-live="polite"><strong></strong><span></span></div>
 
   <section id="look" class="cut" aria-labelledby="lookTitle" hidden>
@@ -188,32 +189,34 @@
 
 <dialog id="storyBook" class="cut" aria-labelledby="storyTitle">
   <h2 id="storyTitle">The nine-year sunset</h2>
-  <p id="storyNote"></p>
-  <ol id="pages"></ol>
-  <h2>Around town</h2>
-  <ul id="talk"></ul>
+  <div id="reading" tabindex="0" role="group" aria-label="The pages">
+    <p id="storyNote"></p>
+    <ol id="pages"></ol>
+    <h2>Around town</h2>
+    <ul id="talk"></ul>
+  </div>
   <button id="closeStory" class="cut wide" type="button">Back to the board</button>
 </dialog>
 
 <noscript><p>This game needs JavaScript turned on.</p></noscript>
 
 <script src="js/board.js?v=8"></script>
-<script src="js/units.js?v=8"></script>
+<script src="js/units.js?v=10"></script>
 <script src="js/story.js?v=6"></script>
-<script src="js/sim.js?v=9"></script>
-<script src="js/session.js?v=8"></script>
+<script src="js/sim.js?v=10"></script>
+<script src="js/session.js?v=10"></script>
 <script src="js/camera.js?v=8"></script>
 <script src="js/textures.js?v=3"></script>
-<script src="js/shaders.js?v=7"></script>
+<script src="js/shaders.js?v=10"></script>
 <script src="js/creatures.js?v=8"></script>
-<script src="js/swarm.js?v=9"></script>
-<script src="js/post.js?v=7"></script>
-<script src="js/look.js?v=6"></script>
+<script src="js/swarm.js?v=10"></script>
+<script src="js/post.js?v=10"></script>
+<script src="js/look.js?v=10"></script>
 <script src="js/assets.js?v=5"></script>
-<script src="js/renderer.js?v=9"></script>
+<script src="js/renderer.js?v=10"></script>
 <script src="js/steady.js?v=2"></script>
-<script src="js/sound.js?v=8"></script>
+<script src="js/sound.js?v=10"></script>
 <script src="js/net.js?v=1"></script>
-<script src="js/main.js?v=9"></script>
+<script src="js/main.js?v=10"></script>
 </body>
 </html>

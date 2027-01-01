@@ -69,6 +69,8 @@
     // The Lamplighter's pole, a unit being hit, one going down, one being healed, and DP out of a lantern.
     jab() { if (often('jab', 120)) tone(520, 240, 0.07, 'triangle', 0.26); },
     wound() { if (often('wound', 160)) { tone(170, 90, 0.1, 'square', 0.1); tone(120, 60, 0.12, 'triangle', 0.35); } },
+    // Somebody is nearly down: two soft notes, falling.
+    alert() { if (often('alert', 600)) { tone(932, 930, 0.16, 'sine', 0.34); tone(698, 696, 0.26, 'sine', 0.3, 0.13); } },
     fall() { if (often('fall', 200)) { tone(500, 90, 0.5, 'triangle', 0.6); tone(250, 45, 0.6, 'sawtooth', 0.14, 0.05); } },
     heal() { if (often('heal', 320)) { tone(784, 790, 0.16, 'sine', 0.22); tone(1175, 1182, 0.22, 'sine', 0.18, 0.07); } },
     dew() { if (often('dew', 260)) { tone(880, 1320, 0.08, 'sine', 0.2); tone(1760, 1770, 0.12, 'sine', 0.1, 0.06); } },

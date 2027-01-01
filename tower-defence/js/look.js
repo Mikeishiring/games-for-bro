@@ -17,12 +17,12 @@
   const SWITCHES = [
     ['numbers', 'Pop numbers', true],
     ['hitstop', 'Tiny freeze when a Bailiff breaks', true],
-    ['counter', 'Speed counter in the corner', false],
+    ['counter', 'Speed counter', false],
   ];
   // name -> the value of each choice and what it is called, the normal one first. Each has a <select>
   // with that id in index.html.
   const CHOICES = {
-    graphics: { balanced: 'Balanced, for a steady 60', high: 'High, with the smoothest edges' },
+    graphics: { balanced: 'Balanced, for a steady 60', fast: 'Fast, for older computers', high: 'High, with the smoothest edges' },
     weather: { auto: 'Changing', dust: 'Dry and dusty', rain: 'Rain' },
   };
 

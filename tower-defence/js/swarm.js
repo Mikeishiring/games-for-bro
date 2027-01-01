@@ -13,7 +13,7 @@
   const FLASH = 0.06; // seconds a popped enemy is white
   const CHUNK = 96, SHEET = 1024, CROWD = 6400; // corners in a chunk, texture width, most chunks at once
   const NUMBERS = 90, NUMBER_LIFE = 0.8;
-  const SIGNS = 320;                           // letters kept free for gold bolts, health bars and Regrow leaves
+  const SIGNS = 560;                           // letters kept free for gold bolts, health bars, Block pips and Regrow leaves
   const LEAVES = 90;                           // most Regrow leaves in one picture
   const BEAM_HALF = 1;                         // no beam is drawn wider than this, from its middle
   // Light may cover the screen this many times over in all, on a fast and on a slow device. Past that
@@ -249,7 +249,8 @@ out vec4 outColour;
 ` + FINISH + 'void main() { outColour = vec4(finish(vCol), 0.0); }';
 
   // Numbers that float up. One instance is one letter, cut out of a sheet drawn once.
-  // iBox: sideways from the middle, half as wide as it is (both in letter heights), strength, spare.
+  // iBox: sideways from the middle, half as wide as it is (both in letter heights), strength, and 1 to be
+  // drawn at exactly its size, however small.
   const NUMBER_VS = HEAD + `
 layout(location = 0) in vec4 iSpot;
 layout(location = 1) in vec4 iBox;
@@ -265,7 +266,7 @@ void main() {
   vec2 q = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vUv = mix(iCell.xy, iCell.zw, vec2(q.x, 1.0 - q.y));
   vCol = vec4(iCol, iBox.z);
-  float tall = max(iSpot.w, uPixel * 19.0); // still readable with the whole board in view
+  float tall = iBox.w > 0.5 ? iSpot.w : max(iSpot.w, uPixel * 19.0); // still readable with the whole board in view
   vec3 o = uRight * (iBox.x + (q.x * 2.0 - 1.0) * iBox.y) + uUp * (q.y - 0.5);
   gl_Position = uViewProj * vec4(iSpot.xyz + o * tall, 1.0);
 }`;
@@ -318,6 +319,30 @@ void main() {
     },
     // A plain white strip, stretched and coloured into health and charge bars.
     BAR(g) { g.fillStyle = '#fff'; g.fillRect(-64, -14, 128, 28); },
+    // One place on a unit that holds enemies: taken, and free.
+    PIP(g) {
+      g.fillStyle = '#0b0814'; g.fillRect(-58, -58, 116, 116);
+      g.fillStyle = '#fff'; g.fillRect(-42, -42, 84, 84);
+    },
+    FREE(g) {
+      g.fillStyle = 'rgba(11, 8, 20, 0.85)'; g.fillRect(-58, -58, 116, 116);
+      g.strokeStyle = '#c3d0dc'; g.lineWidth = 15; g.strokeRect(-36, -36, 72, 72);
+    },
+    // The ring round a unit that is nearly down.
+    ALARM(g) {
+      g.strokeStyle = 'rgba(255, 50, 40, 0.35)'; g.lineWidth = 15;
+      g.beginPath(); g.arc(0, 0, 50, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = '#ff5a4a'; g.lineWidth = 6;
+      g.beginPath(); g.arc(0, 0, 50, 0, Math.PI * 2); g.stroke();
+    },
+    // Over a landmark while a unit is carried: nothing can stand here.
+    CROSS(g) {
+      g.lineCap = 'round';
+      for (const [colour, wide] of [['#1a0d12', 36], ['#ff9b90', 19]]) {
+        g.strokeStyle = colour; g.lineWidth = wide;
+        g.beginPath(); g.moveTo(-34, -34); g.lineTo(34, 34); g.moveTo(34, -34); g.lineTo(-34, 34); g.stroke();
+      }
+    },
   };
 
   // The sheet of letters: white with a dark rim. where: letter -> its cut-out, its half width
@@ -337,6 +362,7 @@ void main() {
       where[text] = { cell: [x / wide, y / tall, (x + box) / wide, (y + line) / tall], half: box / line / 2, step: (run + 2) / line };
       x += box;
     }
+    x = Math.ceil(x / line) * line; // in step with the smaller copies of the sheet, so small signs stay crisp
     for (const [name, paint] of Object.entries(SIGN_ART)) {
       if (x + line > wide) { x = 0; y += line; }
       g.save();
@@ -356,6 +382,7 @@ void main() {
   const HEAL = [0.55, 1, 0.62], DEW = [1, 0.93, 0.66], WHITE = [1, 1, 1];
   // The bars under a unit: health, charge, and what lies behind them.
   const BAR_HP = [0.36, 0.95, 0.42], BAR_LOW = [1, 0.4, 0.3], BAR_SP = [1, 0.76, 0.2], BAR_BACK = [0.03, 0.035, 0.055];
+  const PIP_HELD = [0.82, 0.93, 1], PIP_FULL = [1, 0.66, 0.22]; // places taken, and all of them taken
 
   class Swarm {
     constructor(gl, build, board) {
@@ -398,6 +425,7 @@ void main() {
       this.spot = {}; this.p = [0, 0, 0]; this.q = [0, 0, 0];
       const goal = board.ofKind('goal')[0];
       this.goal = [goal.c + 0.5, goal.r + 0.5];
+      this.landmarks = board.ofKind('blocked');
     }
 
     // Lays every model in one texture, two texels to a corner. A model becomes { from, count, wings }:
@@ -741,6 +769,7 @@ void main() {
         if (left > 0) this.pose(v, dt, left); else this.views.delete(v.id);
       }
       for (const { tile } of scene.units) this.blob(tile.c + 0.5, tile.height + 0.02, tile.r + 0.5, 0.6, 0.6);
+      if (scene.carry) for (const tile of this.landmarks) this.blob(tile.c + 0.5, tile.height + 0.02, tile.r + 0.5, 0.64, 0.7);
       this.shoot();
 
       // Coals left by an Ember Pool.
@@ -792,13 +821,13 @@ void main() {
     badgeSpot(tile) { return [tile.c + 0.5, tile.height + 1.22 + this.badge / 2, tile.r + 0.5]; }
 
     // One sign from the sheet, in its own colours, or tinted. shift and half: how far sideways and how
-    // wide, in its own heights, for bars.
-    sign(name, [x, y, z], size, strength, colour, shift, half) {
+    // wide, in its own heights, for bars and pips. exact: may be smaller than a letter.
+    sign(name, [x, y, z], size, strength, colour, shift, half, exact) {
       const list = this.letters, d = list.data;
       if (list.count >= list.capacity) return;
       const { cell, half: own } = this.where[name], tint = colour || WHITE, i = list.count++ * 15;
       d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = size;
-      d[i + 4] = shift || 0; d[i + 5] = half === undefined ? own : half; d[i + 6] = strength; d[i + 7] = 0;
+      d[i + 4] = shift || 0; d[i + 5] = half === undefined ? own : half; d[i + 6] = strength; d[i + 7] = exact ? 1 : 0;
       for (let k = 0; k < 4; k++) d[i + 8 + k] = cell[k];
       for (let k = 0; k < 3; k++) d[i + 12 + k] = tint[k];
     }
@@ -811,10 +840,24 @@ void main() {
       if (share > 0) this.sign('BAR', spot, size, 1, colour, half * (share - 1), half * share);
     }
 
-    // Leaves over Regrow enemies, bars under units, and a gold bolt over every unit with a full ring,
+    // Block pips beside the bars: one square for every place, filled when it is taken, amber when they all
+    // are and the next one will slip past. More than 3 go in two rows.
+    pips(tile, most, taken) {
+      const size = Math.max(0.42, this.pixel * 19), one = Math.max(0.15, this.pixel * 8), rows = most > 3 ? 2 : 1, cols = Math.ceil(most / rows);
+      const colour = taken >= most ? PIP_FULL : PIP_HELD, from = (0.4 + 0.06 * size) / one + 0.5, up = this.rig.up;
+      for (let i = 0; i < most; i++) {
+        const down = 0.36 + size * 0.135 + (Math.floor(i / cols) - (rows - 1) / 2) * one;
+        const spot = [tile.c + 0.5 - up[0] * down, tile.height - up[1] * down, tile.r + 0.5 - up[2] * down];
+        this.sign(i < taken ? 'PIP' : 'FREE', spot, one, 1, i < taken ? colour : WHITE, from + i % cols, undefined, true);
+      }
+    }
+
+    // Crosses on the landmarks while a unit is carried, leaves over Regrow enemies, bars and pips under
+    // units, a red ring round whoever is nearly down, and a gold bolt over every unit with a full ring,
     // beating, with a halo spreading out of it. Quieter between waves, when it cannot be used yet.
-    signs({ units, time, sim, plan }) {
-      const fight = sim.phase === 'wave';
+    signs({ units, time, sim, plan, carry }) {
+      const fight = sim.phase === 'wave', held = sim.holding();
+      if (carry) for (const tile of this.landmarks) this.sign('CROSS', [tile.c + 0.5, tile.height + 0.35, tile.r + 0.5], 0.5, carry.pinned ? 0.35 : 0.8);
       let leaves = 0;
       for (const v of this.views.values()) {
         if (!(v.flags & REGROW) || v.gone >= 0 || leaves++ >= LEAVES) continue;
@@ -822,10 +865,15 @@ void main() {
       }
       // Health and charge, for whoever stands on a lane, whoever is hurt, and the chosen one.
       for (const { tile, hp, charge, stats } of units) {
-        const share = Math.max(0, Math.min(1, hp / stats.hp));
+        const share = Math.max(0, Math.min(1, hp / stats.hp)), low = share < TD.LOW_HP;
+        if (fight && low) {
+          const beat = this.calm ? 0.6 : 0.5 + 0.5 * Math.sin(time * 7);
+          this.sign('ALARM', [tile.c + 0.5, tile.height + 0.48, tile.r + 0.5], 1.15 + 0.2 * beat, 0.45 + 0.55 * beat);
+        }
         if (!stats.block && share >= 1 && !(plan && plan.tile === tile)) continue;
-        this.bar(tile, 0, share, share < 0.35 ? BAR_LOW : BAR_HP);
+        this.bar(tile, 0, share, low ? BAR_LOW : BAR_HP);
         this.bar(tile, 1, charge, BAR_SP);
+        if (stats.block) this.pips(tile, stats.block, held.get(tile) || 0);
       }
       for (const { tile, charge } of units) {
         if (charge < 1) continue;

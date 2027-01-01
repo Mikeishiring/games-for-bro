@@ -549,7 +549,7 @@ void main() {
 
   // Light in the air and light thrown on the ground. Shapes: 0 soft dot, 1 spreading ring,
   // 2 beam, 3 gate field, 4 pool of light, 5 one tile of a unit's range, 6 chevron,
-  // 7 corner brackets. For 5: gSize.z marks the outer sides (same bits as board edges),
+  // 7 corner brackets, 8 a whole tile softly lit: free for the unit in hand. For 5: gSize.z marks the outer sides (same bits as board edges),
   // gSize.w is the reach, gMore is the unit's spot and facing. For 6 gMore.zw is the heading.
   const GLOW_VS = HEAD + `
 layout(location = 0) in vec2 aQuad;
@@ -634,6 +634,12 @@ void main() {
     float tail = (1.0 - smoothstep(0.05, 0.12, abs(vQ.y))) * step(vQ.x, 0.2) * (1.0 + vQ.x);
     a = cut * (line(vee - 0.45, 0.13, veeAa) + 0.45 * line(vee + 0.05, 0.07, veeAa)) + 0.5 * max(tail, 0.0);
     shine = a * 0.4;
+  } else if (vType.x > 7.5) {
+    // Lit from edge to edge, brighter towards the rim, so it reads at once with the whole board in view.
+    float e = 0.485 * (1.0 - max(abs(vQ.x), abs(vQ.y)));
+    float rim = 1.0 - smoothstep(0.022, 0.022 + aa, e);
+    a = 0.24 + 0.34 * exp(-e * 15.0) + 0.7 * rim;
+    shine = 0.2 * rim;
   } else {
     // Corner brackets that snap in, then breathe. vType.y is their age.
     vec2 p = abs(vQ) * vType.w;

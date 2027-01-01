@@ -39,6 +39,15 @@
     clear() { this.players.clear(); this.pings = []; this.pingSeq = 0; }
     wipe() { this.units.clear(); this.cool.clear(); }
     restart() { this.wipe(); this.rest = 0; this.sim.reset(); }
+    // After losing the star: a fresh run from an empty board (the sandbox keeps its units). The doors stay
+    // shut, and Auto-start with them, until somebody opens wave 1.
+    again() {
+      if (this.sim.phase !== 'lost') return false;
+      if (!this.sandbox) this.wipe();
+      this.rest = 0;
+      this.sim.reset();
+      return true;
+    }
 
     unitAt(tile) { return (tile && this.units.get(tile)) || null; }
     get cap() { return this.sandbox ? Infinity : MOST_UNITS + Math.max(0, this.players.size - 1); }
@@ -65,12 +74,13 @@
 
     // row is [what, column, row, value, type]. what is place (value: facing), turn (facing), take,
     // up (value: path * 4 + the tier to buy), aim (who to go for) or drive (let its charge go).
-    // Or ['go'] for the next wave, ['show'] for the parade, ['clock'] for the Sky Clock, ['fast', 0 or 1],
-    // ['auto', 0 or 1]. Returns true when it changed something.
+    // Or ['go'] for the next wave, ['again'] for a fresh run after a loss, ['show'] for the parade, ['clock']
+    // for the Sky Clock, ['fast', 0 or 1], ['auto', 0 or 1]. Returns true when it changed something.
     order(id, row) {
       const player = this.players.get(id);
       if (!player || !Array.isArray(row)) return false;
       const [what, c, r, value, type] = row, sim = this.sim;
+      if (what === 'again' || (what === 'go' && sim.phase === 'lost')) return this.again();
       if (what === 'go' || what === 'show') {
         if (sim.phase === 'lost' && !this.sandbox) this.wipe(); // a new run starts from an empty board
         this.rest = 0;

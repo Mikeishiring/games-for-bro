@@ -12,8 +12,12 @@
   const M = TD.M, LAYER = TD.LAYER;
   const SHADOW_SIZE = 2048, CAST_SHADOW = 1024; // the town's, and the one for what moves (half as fine: see keyShadow)
   // What the Graphics choice in the Look panel means: looks per dot along edges, texture sharpness at a
-  // slant, and raindrops.
-  const GRAPHICS = { balanced: { samples: 2, slant: 4, rain: 240 }, high: { samples: 4, slant: 8, rain: 420 } };
+  // slant, and raindrops. lean: without the small extras, as on a device that turned out to be slow.
+  const GRAPHICS = {
+    fast: { samples: 0, slant: 2, rain: 120, lean: true },
+    balanced: { samples: 2, slant: 4, rain: 240 },
+    high: { samples: 4, slant: 8, rain: 420 },
+  };
   const MAX_GLOWS = 640, GLOW_SIZE = 16;
   const UNIT_LAMPS = 8;               // units whose cores light up the ground round them
   const CHARGE_BITS = 12;             // pieces in the charge ring round a unit
@@ -413,6 +417,7 @@ void main() {
       this.lastTime = 0;
       this.busy = 0;             // eases to 1 while a wave is on
       this.frugal = false;        // set on slow devices: fewer looks at each texture, less light in the air, less rain
+      this.lean = false;          // frugal, or the Graphics choice asks for the same
       this.smooth = true;         // whether edges are smoothed at all
       this.baked = false;         // whether the town's shadows are up to date
       // A browser without the graphics card does all of this on the processor, which is slow whatever we leave out.
@@ -1053,6 +1058,11 @@ void main() {
         this.addUnit(type, tile.seed, x, tile.height + (1 - t * t) * 2.2, z, v, colour, calm ? 0 : time);
         if (age < 0.6 && !calm) this.glow(x, tile.height, z, 2, 0.34, 2.4, 0, ...colour, 1.1 * (1 - age / 0.6));
         if (t === 1) this.drawCharge(x, tile.height, z, unit.charge, time, calm);
+        // Nearly down: the floor under it beats red. swarm.js draws the ring round it.
+        if (sim.phase === 'wave' && unit.hp < stats.hp * TD.LOW_HP) {
+          this.glow(x, tile.height + 0.03, z, 4, 0.8, 0.8, 0, ...RED, calm ? 0.7 : 0.6 + 0.4 * Math.sin(time * 7));
+          this.glow(x, tile.height + 0.06, z, 1, 0.62, 0.62, calm ? 0.5 : (time * 1.1) % 1, ...RED, 1.6);
+        }
         if (age > 0.22 && age < 0.9) this.glow(x, tile.height + 0.04, z, 1, 1.1, 1.1, (age - 0.22) / 0.68, ...colour, 0.9);
         if (this.unitLamps.length < UNIT_LAMPS) this.unitLamps.push({ at: [x, tile.height + 0.95, z], colour: colour.map((c) => c * (0.32 + 0.5 * v.wind + 0.6 * Math.min(1, v.kick))) });
       }
@@ -1064,14 +1074,12 @@ void main() {
       this.addUnit(type, tile.seed, tile.c + 0.5, tile.height + 0.015, tile.r + 0.5, resting(dir), colour.map((v) => v * strength), calm ? 0 : time, beam);
     }
 
-    // A unit on its way from the dock: every tile it could stand on lights up, and it hangs under
-    // the pointer until it is over one of them. Once it is pinned to a tile, main.js lays the wheel
-    // with the four ways it can face over it.
+    // A unit on its way from the dock: every tile it could stand on lights up, all over the board, and it
+    // hangs under the pointer until it is over one of them. (swarm.js dims and crosses out the landmarks.)
+    // Once it is pinned to a tile, main.js lays the wheel with the four ways it can face over it.
     drawCarry({ type, tile, dir, spot, ok, pinned, colour, tiles, stats }, time, calm) {
-      const beat = calm ? 0.6 : 0.6 + 0.18 * Math.sin(time * 4);
-      for (const free of tiles) {
-        this.glow(free.c + 0.5, free.height + 0.016, free.r + 0.5, 5, 0.485, 0.485, 15, ...colour, pinned ? 0.25 : beat, [-99, -99, 1, 0], 0);
-      }
+      const beat = pinned ? 0.3 : calm ? 0.8 : 0.8 + 0.12 * Math.sin(time * 4);
+      for (const free of tiles) this.glow(free.c + 0.5, free.height + 0.016, free.r + 0.5, 8, 0.485, 0.485, 0, ...colour, beat);
       if (ok) {
         this.drawRange(tile, dir, colour, 0.9, stats);
         this.drawGhost(type, tile, dir, colour, 1.2, this.ageOf('carry', tile, time) + 0.25, calm, time);
@@ -1199,7 +1207,7 @@ void main() {
       if (!wave) { this.drawFlow(time, calm); this.drawDoors(scene.doors, time, calm); }
       else if (sim.time < TD.Sim.BREATH) this.drawBreath(sim.time / TD.Sim.BREATH);
       this.drawUnits(scene, dt);
-      this.swarm.update(scene, scene.step, this.rig, this.frugal);
+      this.swarm.update(scene, scene.step, this.rig, this.lean);
       if (carry) this.drawCarry(carry, time, calm);
       else this.since.carry = null;
 
@@ -1307,6 +1315,7 @@ void main() {
       if (gl.isContextLost()) return;
       const look = scene.look, w = this.canvas.width, h = this.canvas.height, grade = GRAPHICS[look.graphics] || GRAPHICS.balanced;
       this.slantTo(grade.slant);
+      this.lean = this.frugal || !!grade.lean;
       if (this.post) {
         try { this.post.fit(w, h, this.smooth ? grade.samples : 0); } catch (error) { this.post = null; console.warn('Glow is off on this device.', error); }
       }
@@ -1351,7 +1360,7 @@ void main() {
       gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.quickShadow.map);
       gl.uniform1i(at.uColour, 0); gl.uniform1i(at.uDetail, 1);
       gl.uniform1i(at.uShadow, 2); gl.uniform1i(at.uHeights, 3); gl.uniform1i(at.uCast, 6);
-      gl.uniform1f(at.uRich, this.frugal ? 0 : 1);
+      gl.uniform1f(at.uRich, this.lean ? 0 : 1);
       gl.uniformMatrix4fv(at.uViewProj, false, rig.viewProj);
       gl.uniformMatrix4fv(at.uLight, false, this.lightMatrix);
       gl.uniform2f(at.uRes, w, h);
@@ -1410,7 +1419,7 @@ void main() {
       gl.uniform1f(speck.at.uAmount, scene.rain);
       gl.uniform4fv(speck.at.uSpots, this.sparkSpots.flatMap((spot) => spot.at));
       gl.uniform3fv(speck.at.uTints, this.sparkSpots.flatMap((spot) => spot.colour));
-      const drops = scene.rain > 0.01 ? (this.frugal ? FEW_DROPS : grade.rain) : 0;
+      const drops = scene.rain > 0.01 ? (this.lean ? FEW_DROPS : grade.rain) : 0;
       gl.uniform2f(speck.at.uCounts, DUST, drops);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, DUST + drops + SPARKS * this.sparkSpots.length);
       this.swarm.drawLight(rig);

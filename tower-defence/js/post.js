@@ -202,7 +202,7 @@ void main() {
       gl.disable(gl.BLEND);
       this.pass('grow', near, { uImage: mid.texture }, { uStep: stepOf(mid), uGain: GAIN });
 
-      this.pass('last', null, { uImage: this.image, uBloom: near.texture }, { uStrength: look.strength, uSharp: 0.65, uSlow: slow });
+      this.pass('last', null, { uImage: this.image, uBloom: near.texture }, { uStrength: look.strength, uSharp: this.samples ? 0.65 : 0.3, uSlow: slow }); // gentler on unsmoothed edges, or they turn to stairs
       gl.bindVertexArray(null);
     }
   }
