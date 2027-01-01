@@ -112,8 +112,10 @@ uniform vec3 uForward;
 uniform float uFocus;
 uniform float uTime;
 uniform vec3 uKey;
+uniform vec2 uBoard;  // columns and rows
 uniform vec3 uLampPos[LAMPS];
 uniform vec3 uLampCol[LAMPS];
+uniform int uLampCount;
 uniform float uTexel;
 uniform float uFog;
 uniform float uWet;
@@ -135,7 +137,7 @@ float stroke(float x, float c, float w, float aa) { return 1.0 - smoothstep(w, w
 float hasBit(float m, float b) { return step(0.5, fract(floor(m / b) * 0.5)); }
 
 float tileTop(ivec2 cell) {
-  return texelFetch(uHeights, clamp(cell + 1, ivec2(0), ivec2(13, 9)), 0).r;
+  return texelFetch(uHeights, clamp(cell + 1, ivec2(0), ivec2(uBoard + 1.5)), 0).r;
 }
 
 // Darkness where a tile meets a taller neighbour, and down in the gaps: a wide soft part, and a
@@ -202,7 +204,7 @@ void main() {
   float layer = vMat.x, kind = vMat.y, seed = vMat.z, edges = vMat.w;
   if (kind > 6.5) {
     // Under the slab: nothing but the void, darkest right against its edge, so the slab floats.
-    float d = length(max(abs(vWorld.xz - vec2(6.0, 4.0)) - vec2(6.25, 4.25), 0.0));
+    float d = length(max(abs(vWorld.xz - uBoard * 0.5) - uBoard * 0.5 - 0.25, 0.0));
     vec3 c = backdrop() * (1.0 - 0.82 * exp(-d * 1.1)) * mix(0.75, 1.0, keyShadow());
     outColour = vec4(finish(c), 0.0);
     return;
@@ -231,13 +233,15 @@ void main() {
   // How fast this runs over the screen: worked out here, because further down not every dot gets there.
   vec2 uvX = dFdx(uv), uvY = dFdy(uv);
   vec2 q = vLocal.xz, aq = abs(q);
-  float aa = max(length(fwidth(q)), 0.002);
+  float aa = max(length(fwidth(q)), 0.002), ay = max(fwidth(vWorld.y), 0.002);
   float edge = 0.485 - max(aq.x, aq.y);
   vec2 outward = aq.x > aq.y ? vec2(sign(q.x), 0.0) : vec2(0.0, sign(q.y));
   float inlay = 0.0, layerB = 4.0, groove = 0.0, mark = 0.0;
   vec2 uvB = uv * 0.5;
   vec2 tilt = vec2(0.0);
   vec3 markTone = vec3(0.0), emit = vec3(0.0);
+  float glass = 0.0, bars = 0.0, clad = 0.0; // on the house fronts: panes, their frames, and what the wall is clad with
+  vec3 barTone = vec3(0.022, 0.018, 0.024), cladTone = vec3(0.0);
 
   if (isTile && onTop) {
     if (kind < 1.5) {
@@ -329,6 +333,63 @@ void main() {
     float drop = vSize.y - vLocal.y;
     inlay = stroke(drop, 0.098, 0.022, aa);
     groove = max(stroke(drop, 0.07, 0.004, aa), stroke(drop, 0.126, 0.004, aa));
+    // Under the belt it is the front of a house, from the street up. The roofs stay calm: units stand there.
+    float street = max(tileTop(ivec2(floor(vWorld.xz + vFace.xz * 0.3))), -0.34);
+    float u = af.x > af.z ? q.y : q.x, y = vWorld.y - street, tall = vWorld.y + drop - 0.135 - street;
+    if (tall > 0.14 && y > 0.0 && y < tall && zone > 0) {
+      float floors = tall > 0.5 ? 2.0 : 1.0, storey = tall / floors, level = min(floor(y / storey), floors - 1.0);
+      float many = zone == 3 ? 1.0 : zone == 4 ? 4.0 : 2.0, place = (u + 0.485) / 0.97 * many, slot = clamp(floor(place), 0.0, many - 1.0);
+      float lot = fract(sin(slot * 12.9898 + level * 78.233 + seed * 437.1 + af.x * 5.7) * 4375.5453);
+      // Half as wide as the window, how high it starts, and how tall it is.
+      float wide = zone == 1 ? 0.085 : zone == 2 ? 0.175 : zone == 3 ? 0.35 : 0.055;
+      float sill = storey * (zone == 1 ? 0.2 : zone == 2 ? 0.1 : zone == 3 ? 0.34 : 0.12);
+      float high = storey * (zone == 1 ? 0.62 : zone == 2 ? 0.78 : zone == 3 ? 0.48 : 0.76), px = max(aa, ay);
+      vec2 w = vec2((place - slot - 0.5) * 0.97 / many, y - level * storey - sill);
+      float d = zone == 3 || w.y < high - wide ? max(abs(w.x) - wide, abs(w.y - high * 0.5) - high * 0.5) : length(vec2(w.x, w.y - high + wide)) - wide;
+      glass = 1.0 - smoothstep(0.0, px, d);
+      bars = stroke(d, 0.012, 0.009, px);
+      vec3 tint = vec3(1.0, 0.46, 0.15);
+      if (zone == 1) {
+        // The Kilns: small arched windows under an iron lintel.
+        bars = max(bars, glass * max(stroke(w.x, 0.0, 0.004, px), stroke(w.y, high * 0.5, 0.004, px)));
+        bars = max(bars, stroke(w.y, high + 0.026, 0.012, px) * (1.0 - smoothstep(wide + 0.025, wide + 0.025 + px, abs(w.x))));
+      } else if (zone == 2) {
+        // The Orchard: glass bays between mossy terraces.
+        bars = max(bars, glass * max(stroke(abs(w.x), wide * 0.36, 0.004, px), stroke(w.y, high * 0.55, 0.004, px)));
+        float shelf = fract(y / 0.105);
+        groove = max(groove, stroke(shelf, 0.06, 0.05, px * 9.0) * 0.8);
+        clad = smoothstep(0.35, 1.0, shelf) * 0.7 * (1.0 - glass);
+        cladTone = vec3(0.060, 0.115, 0.045);
+        barTone = vec3(0.10, 0.17, 0.13);
+        tint = vec3(0.92, 0.80, 0.34);
+      } else if (zone == 3) {
+        // The Market: one wide shop window over glazed tiles.
+        bars = max(bars, glass * stroke(abs(w.x), wide * 0.34, 0.006, px));
+        vec2 t = vec2(u / 0.0746, y / 0.05);
+        if (w.y < -0.02) {
+          clad = 1.0;
+          cladTone = mod(floor(t.x) + floor(t.y), 2.0) > 0.5 ? vec3(0.055, 0.20, 0.22) : vec3(0.42, 0.36, 0.29);
+          vec2 joint = abs(fract(t) - 0.5);
+          groove = max(groove, 0.5 * smoothstep(0.42, 0.5, max(joint.x, joint.y)) * (1.0 - smoothstep(0.008, 0.03, px)));
+        }
+        barTone = vec3(0.30, 0.17, 0.06);
+        tint = vec3(1.0, 0.68, 0.32);
+      } else {
+        // Stargazers' Row: tall windows, amber or indigo, with brass between them.
+        bars = max(bars, glass * max(stroke(w.x, 0.0, 0.003, px), stroke(fract(w.y / 0.062) * 0.062, 0.031, 0.003, px)));
+        barTone = vec3(0.36, 0.22, 0.07);
+        tint = lot > 0.66 ? vec3(0.42, 0.42, 1.0) : vec3(1.0, 0.60, 0.24);
+      }
+      // Two in three are lit, and somebody paces about behind some of those.
+      float on = lot > 0.33 ? 1.0 : 0.06;
+      if (lot > 0.5) {
+        vec2 man = w - vec2(sin(uTime * (0.10 + 0.16 * lot) + lot * 47.0) * (wide + 0.05), 0.0);
+        float body = max(1.0 - smoothstep(0.0, px, length(man - vec2(0.0, high * 0.56)) - 0.024),
+          1.0 - smoothstep(0.0, px, max(abs(man.x) - 0.033, man.y - high * 0.46)));
+        on *= 1.0 - 0.82 * body;
+      }
+      emit = tint * glass * (1.0 - bars) * on * (0.46 - 0.16 * clamp(w.y / high, 0.0, 1.0)); // too faint to bloom
+    }
   }
 
   vec2 uvA = uv * 0.5;
@@ -393,6 +454,14 @@ void main() {
   base = mix(base, markTone, painted);
   metal *= 1.0 - painted;
   if (deploy) base = mix(vec3(dot(base, vec3(0.30, 0.50, 0.20))), base, 0.7);
+  if (glass + bars + clad > 0.001) {
+    base = mix(base, cladTone * (0.7 + 0.6 * colour.g), clad);
+    base = mix(base, vec3(0.010, 0.014, 0.024), glass);
+    base = mix(base, barTone, bars);
+    metal *= 1.0 - max(clad, max(glass, bars));
+    rough = mix(rough, 0.3, glass * (1.0 - bars));
+    selfLit *= 1.0 - max(clad, max(glass, bars));
+  }
   base *= 1.0 - 0.8 * groove;
   cavity *= 1.0 - 0.6 * groove;
 
@@ -486,6 +555,7 @@ void main() {
   // glints in the wet: a sharp spark inside a softer one.
   vec3 mirror = reflect(-V, N);
   for (int i = 0; i < LAMPS; i++) {
+    if (i >= uLampCount) break;
     vec3 to = uLampPos[i] - vWorld;
     float d2 = dot(to, to);
     if (d2 >= 7.8) continue;
@@ -549,8 +619,10 @@ void main() {
 
   // Light in the air and light thrown on the ground. Shapes: 0 soft dot, 1 spreading ring,
   // 2 beam, 3 gate field, 4 pool of light, 5 one tile of a unit's range, 6 chevron,
-  // 7 corner brackets, 8 a whole tile softly lit: free for the unit in hand. For 5: gSize.z marks the outer sides (same bits as board edges),
-  // gSize.w is the reach, gMore is the unit's spot and facing. For 6 gMore.zw is the heading.
+  // 7 corner brackets, 8 a whole tile softly lit: free for the unit in hand, 9 a lighthouse beam lying flat,
+  // 10 a piece of a route with a pulse running along it. For 3 gSize.z is 1 to stand across the other way.
+  // For 5: gSize.z marks the outer sides (same bits as board edges), gSize.w is the reach, gMore is the
+  // unit's spot and facing. For 6, 9 and 10 gMore.zw is the heading, and for 10 gSize.z is how far along it is.
   const GLOW_VS = HEAD + `
 layout(location = 0) in vec2 aQuad;
 layout(location = 1) in vec4 gPos;
@@ -569,10 +641,10 @@ void main() {
   vec2 s = aQuad * gSize.xy;
   vec3 o;
   if (gPos.w < 0.5) o = uRight * s.x + uUp * s.y;
-  else if (gPos.w > 5.5 && gPos.w < 6.5) o = vec3(s.x * gMore.z - s.y * gMore.w, 0.0, s.x * gMore.w + s.y * gMore.z);
+  else if (gPos.w > 8.5 || (gPos.w > 5.5 && gPos.w < 6.5)) o = vec3(s.x * gMore.z - s.y * gMore.w, 0.0, s.x * gMore.w + s.y * gMore.z);
   else if (gPos.w < 1.5 || gPos.w > 3.5) o = vec3(s.x, 0.0, s.y);
   else if (gPos.w < 2.5) o = uRight * s.x + vec3(0.0, s.y + gSize.y, 0.0);
-  else o = vec3(0.0, s.y, s.x);
+  else o = gSize.z > 0.5 ? vec3(s.x, s.y, 0.0) : vec3(0.0, s.y, s.x);
   vQ = aQuad;
   vRel = gPos.xz + o.xz - gMore.xy;
   vDir = gMore.zw;
@@ -634,6 +706,14 @@ void main() {
     float tail = (1.0 - smoothstep(0.05, 0.12, abs(vQ.y))) * step(vQ.x, 0.2) * (1.0 + vQ.x);
     a = cut * (line(vee - 0.45, 0.13, veeAa) + 0.45 * line(vee + 0.05, 0.07, veeAa)) + 0.5 * max(tail, 0.0);
     shine = a * 0.4;
+  } else if (vType.x > 9.5) {
+    float side = 1.0 - abs(vQ.y), behind = fract(vType.y + vQ.x * vType.w / 7.0 - uTime * 0.34);
+    a = side * (0.14 + 0.95 * pow(behind, 5.0));
+    shine = a * 0.3;
+  } else if (vType.x > 8.5) {
+    float along = 0.5 + 0.5 * vQ.x, off = abs(vQ.y) / max(along, 0.02);
+    a = (1.0 - smoothstep(0.55, 1.0, off)) * (1.0 - along * 0.75) * smoothstep(0.0, 0.03, along) * (0.8 + 0.2 * (1.0 - min(off, 1.0)));
+    shine = a * 0.12;
   } else if (vType.x > 7.5) {
     // Lit from edge to edge, brighter towards the rim, so it reads at once with the whole board in view.
     float e = 0.485 * (1.0 - max(abs(vQ.x), abs(vQ.y)));
@@ -662,6 +742,8 @@ uniform float uTime;
 uniform float uPixel;
 uniform float uAmount;
 uniform vec2 uCounts;
+uniform vec2 uBoard;
+uniform int uSpotCount;
 uniform sampler2D uHeights;
 uniform vec4 uSpots[SPOTS];
 uniform vec3 uTints[SPOTS];
@@ -680,7 +762,7 @@ void main() {
   vQ = c;
   vShape = 0.0;
   if (mode == 0) {
-    vec3 box = vec3(15.0, 3.2, 11.0);
+    vec3 box = vec3(uBoard.x + 3.0, 3.2, uBoard.y + 3.0);
     vec3 at = mod(vec3(h1, h2, h3) * box + uTime * vec3(0.10, 0.03, 0.05) * (0.4 + h4), box);
     vec3 part = at / box;
     p = at - vec3(1.5, 0.0, 1.5) + 0.22 * vec3(sin(uTime * 0.31 + h4 * 40.0), 0.0, cos(uTime * 0.27 + h1 * 40.0));
@@ -690,8 +772,8 @@ void main() {
     vCol = vec4(vec3(1.0, 0.78, 0.50) * 0.55 * fade * (0.6 + 0.4 * sin(uTime * 0.9 + h2 * 50.0)) * (1.0 - 0.7 * uAmount), 0.0);
   } else if (mode == 1) {
     float ph = uTime / (0.75 + 0.35 * h1) + h2, turn = mod(floor(ph), 512.0), k = fract(ph);
-    vec2 xz = vec2(hash(id * 3.1 + turn * 1.7), hash(id * 1.9 + turn * 2.3 + 5.0)) * vec2(15.0, 11.0) - 1.5;
-    ivec2 cell = clamp(ivec2(floor(xz)) + 1, ivec2(0), ivec2(13, 9));
+    vec2 xz = vec2(hash(id * 3.1 + turn * 1.7), hash(id * 1.9 + turn * 2.3 + 5.0)) * (uBoard + 3.0) - 1.5;
+    ivec2 cell = clamp(ivec2(floor(xz)) + 1, ivec2(0), ivec2(uBoard + 1.5));
     float ground = max(texelFetch(uHeights, cell, 0).r, -1.28);
     if (k < 0.7) {
       float y = mix(5.2, ground, k / 0.7);
@@ -709,7 +791,7 @@ void main() {
       vCol = vec4(vec3(0.55, 0.72, 0.90) * 0.40 * uAmount * (1.0 - e), 0.0);
     }
   } else {
-    int s = n % SPOTS;
+    int s = n % max(uSpotCount, 1);
     vec4 spot = uSpots[s];
     float k = fract(uTime / (1.3 + 1.5 * h1) + h2);
     vec3 off = vec3((h1 - 0.5) * 0.16, h4 * 0.6, (h3 - 0.5) * 0.7);

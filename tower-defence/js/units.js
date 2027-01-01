@@ -1,10 +1,24 @@
-// The five units: what they cost, where they stand, what they do and how they grow. Only numbers
+// The six units: what they cost, where they stand, what they do and how they grow. Only numbers
 // and words, no drawing. A unit's level is one number for both of its upgrade paths: tiers bought on
 // path A times 4, plus tiers bought on path B. Each path has 3 tiers, and only one may be finished
 // while the other stops at 2.
 (function (root) {
   const TD = root.TD = root.TD || {};
-  const TYPE = { lamplighter: 0, bulwark: 1, lookout: 2, mortar: 3, stargazer: 4 };
+  const TYPE = { lamplighter: 0, bulwark: 1, lookout: 2, mortar: 3, stargazer: 4, tide: 5 };
+  // The four elements. Two different ones on the same enemy can react (see touch() in sim.js).
+  const EL = { ember: 0, glass: 1, brine: 2, star: 3 };
+  const ELEMENTS = [{ name: 'Ember', css: '#ff8a3c' }, { name: 'Glass', css: '#62e0bd' }, { name: 'Brine', css: '#62baff' }, { name: 'Starlight', css: '#bd9dff' }];
+  const OF_TYPE = [EL.star, EL.brine, EL.glass, EL.ember, EL.star, EL.brine]; // a Lamplighter with Open Flame is Ember instead
+
+  // Who they are: a name, a pitch for their voice, and what they say when deployed and on Overdrive.
+  const PEOPLE = [
+    { who: 'Vesper', pitch: 560, deploy: ['Lamps up!', 'Evening. Again.'], drive: ['Everybody look up!', 'Let there be supper!'] },
+    { who: 'Bram', pitch: 210, deploy: ['Nobody gets by.', 'Feet planted.'], drive: ['Back to your door!', 'Mind the wall!'] },
+    { who: 'Mirri', pitch: 740, deploy: ['I can hear them.', 'Eyes on the lane!'], drive: ['One line, all of you!', 'Hold still, please!'] },
+    { who: 'Cinder', pitch: 330, deploy: ['Kiln is hot!', 'Who ordered pots?'], drive: ['Everything in the oven!', 'Fire sale!'] },
+    { who: 'Lina', pitch: 880, deploy: ['Pears for everyone.', 'Tell me where it hurts.'], drive: ['Shh. Good night.', 'Sleep, little ones.'] },
+    { who: 'Gale', pitch: 450, deploy: ['Tide is coming in!', 'Brought my own wind.'], drive: ['Out with the tide!', 'Whoosh!'] },
+  ];
 
   // cost: DP to place it. redeploy: seconds until that kind is ready again after leaving the board.
   // near, deep, wide: rows it covers ahead, and tiles to each side. climb: highest tile it reaches.
@@ -109,7 +123,31 @@
         ] },
       ],
     },
+    {
+      id: 'tide', name: 'Tide Pusher', role: 'Specialist', cost: 12, redeploy: 14, stands: ['lane', 'high'], badge: 'Lane/High', home: 3,
+      needs: 'a lane tile or high ground',
+      say: 'Shoves everyone ahead back down the lane, and into a pit if there is one behind them. Holds 1 on the lane.',
+      drive: 'a tidal sweep that washes a whole stretch of lane back',
+      // push: tiles they go back. heavy: moves doors and heavy coats too. stun: seconds they stand still after it.
+      base: { near: 1, deep: 2, wide: 0, climb: 9, wait: 2.7, aim: 0.22, air: false, full: 20, hp: 60, hit: 1, block: 1, push: 0.8, heavy: false, stun: 0, numb: 0 },
+      paths: [
+        { name: 'Surge', up: [
+          { name: 'Spring Tide', cost: 30, say: 'Shoves half a tile further', plus: { push: 0.5 } },
+          { name: 'Long Swell', cost: 65, say: 'Reaches a tile further, hits for 1 more', plus: { deep: 1, hit: 1 } },
+          { name: 'Heavy Surge', cost: 160, say: 'Shoves Doormen and Bailiffs too, and stuns', set: { heavy: true, stun: 0.6 } },
+        ] },
+        { name: 'Gust', up: [
+          { name: 'Quick Fins', cost: 30, say: 'Shoves a quarter faster', times: { wait: 0.75 } },
+          { name: 'Cold Spray', cost: 70, say: 'Whoever is shoved walks slower for a while', set: { numb: 1.5 } },
+          { name: 'Quick Gust', cost: 160, say: 'Shoves in quick bursts, and slows for longer', set: { numb: 2.5 }, times: { wait: 0.7 } },
+        ] },
+      ],
+    },
   ];
+  UNITS.forEach((unit, type) => {
+    const { who, pitch, deploy, drive } = PEOPLE[type];
+    Object.assign(unit, { who, pitch, greets: deploy, shouts: drive });
+  });
   const PRIORITY = ['First', 'Strong', 'Close', 'Last'];
 
   // ---- the two paths ---------------------------------------------------------
@@ -140,6 +178,8 @@
     if (zone === 1 && s.blast) s.blast *= 1.15;       // The Kilns
     if (zone === 2 && high) { s.deep++; if (s.beamReach) s.beamReach++; } // The Glass Orchard
     if (zone === 4) s.gain = 1.25;                    // Stargazers' Row
+    if (high && s.block) s.block = 0;                 // nobody walks over a roof, so there is nobody to hold
+    s.element = type === TYPE.lamplighter && !s.sharp ? EL.ember : OF_TYPE[type];
     s.reach = s.deep + 0.45;                          // how far the cone on the ground is drawn
     known.set(key, s);
     return s;
@@ -176,6 +216,12 @@
         note: 'Breaks iron, misses Kites',
       };
     }
+    if (type === TYPE.tide) {
+      return {
+        stats: [['Shoves', round(s.push) + ' tiles', 'How far back they go'], every, range, ...(s.block ? [holds] : [])],
+        note: s.heavy ? 'Moves heavy ones too' : 'Doors and Bailiffs barely move',
+      };
+    }
     return {
       stats: [['Heals', s.heal + (s.healAll ? ' each' : ''), 'Health it gives back every ' + s.wait + ' seconds'], ['Slows', Math.round(s.slow * 100) + '%', 'Everyone in its cone'], range],
       note: 'Shows Camo',
@@ -202,6 +248,8 @@
   TD.statsOf = statsOf;
   TD.badgesOf = badgesOf;
   TD.perkOf = perkOf;
-  TD.fits = (type, tile) => !!tile && UNITS[type].stands.includes(tile.kind);
+  TD.EL = EL;
+  TD.ELEMENTS = ELEMENTS;
+  TD.fits = (type, tile) => !!tile && tile.sluice < 0 && UNITS[type].stands.includes(tile.kind); // a sluice needs its tile
   TD.fitting = (tile) => UNITS.filter((unit, type) => TD.fits(type, tile));
 })(window);

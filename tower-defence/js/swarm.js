@@ -13,7 +13,8 @@
   const FLASH = 0.06; // seconds a popped enemy is white
   const CHUNK = 96, SHEET = 1024, CROWD = 6400; // corners in a chunk, texture width, most chunks at once
   const NUMBERS = 90, NUMBER_LIFE = 0.8;
-  const SIGNS = 560;                           // letters kept free for gold bolts, health bars, Block pips and Regrow leaves
+  const SIGNS = 900;                           // letters kept free for gold bolts, health bars, pips, crests, crowns and pings
+  const ARCS = 24, HOP = 0.12;                 // Ember Slingers' red arcs at once; seconds the small ones take to hop out of a broken shell
   const LEAVES = 90;                           // most Regrow leaves in one picture
   const BEAM_HALF = 1;                         // no beam is drawn wider than this, from its middle
   // Light may cover the screen this many times over in all, on a fast and on a slow device. Past that
@@ -21,19 +22,24 @@
   const MOST_LIGHT = 1.2, LESS_LIGHT = 0.7, GRAND = 3; // GRAND: rings this big are rare and always drawn
   const MUZZLE = 0.68, MUZZLE_UP = 0.63;        // the end of a Lookout's barrel, from its middle
 
-  // By kind: Scamp, Doorman, Kite, Bailiff, the Landlord's airship.
-  const SIZE = [1.3, 1.05, 1.25, 1.05, 1.5];
-  const MIDDLE = [0.24, 0.38, 0, 0.55, 0.2]; // where shots hit, above its feet
-  const SOFT = [1, 0.5, 1, 0.28, 0.12];      // how much a hit squashes it
-  const LEAN = [0.17, 0.05, 0.24, 0.03, 0.08]; // how far it banks into a corner
-  const STRIDE = [13, 9, 0, 6.5, 0];
-  const SHADE = [0.25, 0.4, 0.3, 0.56, 0.85]; // blob shadow size
-  const BITS = [8, 14, 9, 26, 34];           // shards per layer
+  // By kind: Scamp, Doorman, Kite, Bailiff, the Landlord's airship, Ember Slinger.
+  const SIZE = [1.3, 1.05, 1.25, 1.05, 1.5, 1.2];
+  const MIDDLE = [0.24, 0.38, 0, 0.55, 0.2, 0.3]; // where shots hit, above its feet
+  const SOFT = [1, 0.5, 1, 0.28, 0.12, 0.8];      // how much a hit squashes it
+  const LEAN = [0.17, 0.05, 0.24, 0.03, 0.08, 0.1]; // how far it banks into a corner
+  const STRIDE = [13, 9, 0, 6.5, 0, 11];
+  const SHADE = [0.25, 0.4, 0.3, 0.56, 0.85, 0.28]; // blob shadow size
+  const BITS = [8, 14, 9, 26, 34, 12];           // shards per layer
+  const isHuge = TD.Sim.isHuge;
   const KITE = 2, KITE_HEIGHT = 1.12, SHIP = 4, SHIP_HEIGHT = 1.15; // a ship clears the heads of units on the lane
   const T = TD.TYPE;
   const BLUE = [0.12, 0.5, 1], RED = [1, 0.10, 0.06], EMBER = [1, 0.36, 0.06], FROST = [0.35, 0.75, 1], WARM = [1, 0.8, 0.5], GOLD = [1, 0.62, 0.12];
-  const LEAF = [0.25, 1, 0.45];
-  const { FAST, COLD, ICE, HELD, CAMO, IRON, REGROW, SEEN } = TD.Sim.FLAGS;
+  const LEAF = [0.25, 1, 0.45], SEA = [0.14, 0.55, 1], NIGHT = [0.5, 0.3, 1], STEAM = [0.8, 0.86, 0.95];
+  const { FAST, COLD, ICE, HELD, CAMO, IRON, REGROW, SEEN, CROWN } = TD.Sim.FLAGS;
+  // What a ping says, by its number (see PING in session.js). Emotes are signs of their own.
+  const PINGS = ['BUILD HERE!', 'HEAL!', 'FOCUS!', 'SOS', 'FIRE', 'CLAP', 'SKULL', 'LOOK!'];
+  const WORDS = ['BREAK!', 'CLINK', 'SLIPPED!', 'OVERDRIVE', 'DOWN!', 'DP', 'STEAM BURST!', 'SHATTER!', 'DEEP FREEZE!', 'ASSIST', 'SAVED!',
+    'STAR FLARE!', 'LINKED!', 'SPLASH!', 'BUILD HERE!', 'HEAL!', 'FOCUS!', 'LOOK!'];
 
   // ---- programs ------------------------------------------------------------
   // iChunk: which chunk of the models to draw, and 1 if its limbs are wings, plus 2 for Camo, 4 for iron
@@ -343,18 +349,78 @@ void main() {
         g.beginPath(); g.moveTo(-34, -34); g.lineTo(34, 34); g.moveTo(34, -34); g.lineTo(-34, 34); g.stroke();
       }
     },
+    // Over a Crowned Elite.
+    CROWN(g) {
+      const haze = g.createRadialGradient(0, 0, 10, 0, 0, 62);
+      haze.addColorStop(0, 'rgba(255, 200, 60, 0.7)'); haze.addColorStop(1, 'rgba(255, 180, 30, 0)');
+      g.fillStyle = haze; g.fillRect(-62, -62, 124, 124);
+      outlined(g, 'M-38 28L-44 -20L-20 2L0 -36L20 2L44 -20L38 28Z', '#ffd24a', '#3a2204');
+      g.fillStyle = '#ff5a7c'; for (const x of [-18, 0, 18]) { g.beginPath(); g.arc(x, 16, 5, 0, 7); g.fill(); }
+    },
+    // Over a sluice that can be thrown: a wheel with two arrows through it.
+    VALVE(g) {
+      g.fillStyle = '#06222e'; g.strokeStyle = '#5fdcff'; g.lineWidth = 9;
+      g.beginPath(); g.arc(0, 0, 47, 0, 7); g.fill(); g.stroke();
+      outlined(g, 'M-34 -4L-34 -20L10 -20L10 -32L34 -12L10 8L10 -4Z', '#d8f6ff', '#06222e');
+      outlined(g, 'M34 20L34 36L-10 36L-10 46L-32 26L-10 8L-10 20Z', '#5fdcff', '#06222e');
+    },
+    // A coin over a landmark that still wants paying for.
+    COIN(g) {
+      g.fillStyle = '#ffc23a'; g.strokeStyle = '#3a2204'; g.lineWidth = 8;
+      g.beginPath(); g.arc(0, 0, 42, 0, 7); g.fill(); g.stroke();
+      outlined(g, 'M-7 -24L7 -24L7 -7L24 -7L24 7L7 7L7 24L-7 24L-7 7L-24 7L-24 -7L-7 -7Z', '#7a4a06', '#ffe08a');
+    },
+    SOS(g) {
+      g.fillStyle = '#e8374a'; g.strokeStyle = '#fff'; g.lineWidth = 8;
+      g.beginPath(); g.rect(-54, -34, 108, 68); g.fill(); g.stroke();
+      g.fillStyle = '#fff'; g.font = '800 52px Bahnschrift, "DIN Alternate", system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('SOS', 0, 4);
+    },
+    FIRE(g) {
+      outlined(g, 'M0 -54C6 -28 40 -12 40 18C40 42 22 54 0 54C-22 54 -40 42 -40 18C-40 2 -30 -10 -20 -18C-20 -6 -16 0 -10 2C-14 -18 -8 -38 0 -54Z', '#ff7a2a', '#3a1204');
+      outlined(g, 'M2 -6C6 10 20 16 20 30C20 42 12 48 0 48C-12 48 -20 42 -20 30C-20 20 -6 12 2 -6Z', '#ffe07a', '#ff7a2a');
+    },
+    CLAP(g) {
+      for (const s of [-1, 1]) {
+        g.save(); g.scale(s, 1); g.rotate(0.35);
+        outlined(g, 'M6 44L4 -10L10 -44L19 -42L19 -14L25 -46L34 -43L31 -12L38 -34L46 -30L40 8L40 30L28 48Z', '#ffd29a', '#3a2010');
+        g.restore();
+      }
+      g.strokeStyle = '#ffe08a'; g.lineWidth = 7; g.lineCap = 'round';
+      for (const x of [-20, 0, 20]) { g.beginPath(); g.moveTo(x, -46); g.lineTo(x * 1.35, -58); g.stroke(); }
+    },
+    SKULL(g) {
+      outlined(g, 'M0 -50C32 -50 46 -28 46 -6C46 10 38 20 28 26L28 46L-28 46L-28 26C-38 20 -46 10 -46 -6C-46 -28 -32 -50 0 -50Z', '#f2ecdf', '#1b1524');
+      g.fillStyle = '#1b1524';
+      for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 19, -4, 12, 14, 0, 0, 7); g.fill(); }
+      g.beginPath(); g.moveTo(0, 10); g.lineTo(7, 23); g.lineTo(-7, 23); g.fill();
+      for (const x of [-12, 0, 12]) g.fillRect(x - 2, 32, 4, 14);
+    },
   };
+  function outlined(g, path, fill, rim) {
+    const shape = new Path2D(path);
+    g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = rim; g.stroke(shape);
+    g.fillStyle = fill; g.fill(shape);
+  }
+  // The crests are white, so that they can take their owner's colour.
+  TD.CRESTS.forEach(({ path }, i) => {
+    SIGN_ART['CREST' + i] = (g) => {
+      g.scale(4.4, 4.4); g.translate(-12, -12);
+      const shape = new Path2D(path);
+      g.lineJoin = 'round'; g.lineWidth = 3.600; g.strokeStyle = '#0b0814'; g.stroke(shape);
+      g.fillStyle = '#fff'; g.fill(shape, 'evenodd');
+    };
+  });
 
   // The sheet of letters: white with a dark rim. where: letter -> its cut-out, its half width
   // and how far to step on to the next one, in letter heights.
   function letterSheet() {
-    const canvas = document.createElement('canvas'), wide = 1024, tall = 1024, line = 128;
+    const canvas = document.createElement('canvas'), wide = 2048, tall = 1024, line = 128;
     canvas.width = wide; canvas.height = tall;
     const g = canvas.getContext('2d'), where = {};
     g.font = '800 92px Bahnschrift, "DIN Alternate", "Avenir Next", "Roboto Condensed", system-ui, sans-serif';
     g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 18; g.strokeStyle = '#0b0814'; g.fillStyle = '#fff';
     let x = 0, y = 0;
-    for (const text of ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '+', 'BREAK!', 'CLINK', 'SLIPPED!', 'OVERDRIVE', 'DOWN!', 'DP']) {
+    for (const text of ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '+', ...WORDS]) {
       const run = g.measureText(text).width, box = Math.ceil(run) + 24;
       if (x + box > wide) { x = 0; y += line; }
       g.strokeText(text, x + 12, y + line / 2 + 4);
@@ -412,6 +478,7 @@ void main() {
       this.shells = pool(SHELLS, () => ({ at: -100, a: [0, 0, 0], b: [0, 0, 0] }));
       this.pools = pool(POOLS, () => ({ at: -100, x: 0, z: 0, size: 1 }));
       this.rings = pool(RINGS, () => ({ at: -100, life: 0.1, x: 0, y: 0, z: 0, size: 1, colour: BLUE, style: 0, power: 1 }));
+      this.arcs = pool(ARCS, () => ({ at: -100, id: 0, tile: null }));
       this.numbers = pool(NUMBERS, () => ({ at: -100, x: 0, y: 0, z: 0, value: 0, sign: '', word: '', size: 1, colour: CHIP }));
       this.shardAt = 0; this.shardTop = 0; // top: how many have been used since the last quiet moment; only those are drawn
       this.shardLo = SHARDS; this.shardHi = 0; this.lastShard = -100;
@@ -423,9 +490,17 @@ void main() {
       this.pixel = 0.02;      // how big one pixel is on the board, in tiles
       this.badge = 0.6;       // how big the gold bolts are, in tiles
       this.spot = {}; this.p = [0, 0, 0]; this.q = [0, 0, 0];
+      this.setBoard(board);
+    }
+
+    // Another map: whoever was walking about on the last one is gone.
+    setBoard(board) {
       const goal = board.ofKind('goal')[0];
+      this.board = board;
       this.goal = [goal.c + 0.5, goal.r + 0.5];
       this.landmarks = board.ofKind('blocked');
+      this.views.clear();
+      for (const pool of [this.bolts, this.beams, this.shells, this.pools, this.rings, this.arcs, this.numbers]) for (const one of pool) one.at = -100;
     }
 
     // Lays every model in one texture, two texels to a corner. A model becomes { from, count, wings }:
@@ -592,7 +667,13 @@ void main() {
           this.shatter(x + dx * i, 0.15, z + dz * i, 0, 14, 1.4, i % 2 ? colour : WARM);
         }
       } else if (type === T.mortar) this.ring(x, y + 0.9, z, 0.7, 0.4, EMBER, 2, 2);
-      else {
+      else if (type === T.tide) {
+        // A wall of water, three tiles wide, rolling down the lane.
+        for (let i = 0; i <= unit.stats.deep + 2; i++) {
+          for (const side of [-0.8, 0, 0.8]) this.ring(x + dx * i - dz * side, 0.24, z + dz * i + dx * side, 1.1, 0.55, i % 2 ? SEA : FROST, 0, 1.5, i * 0.07);
+          this.shatter(x + dx * i, 0.3, z + dz * i, 0, 10, 1.6, i % 2 ? SEA : [0.7, 0.92, 1]);
+        }
+      } else {
         for (let i = 1; i <= unit.stats.deep + 1; i++) this.ring(x + dx * i, 0.24, z + dz * i, 1.7, 0.7, FROST, 0, 1.7, i * 0.06);
         this.shatter(x + dx * 1.5, 0.6, z + dz * 1.5, 0, 26, 1.8, [0.6, 0.9, 1]);
       }
@@ -608,6 +689,48 @@ void main() {
         this.shatter(x, y + 0.12, z, y, big ? 14 : 6, 1.5, EMBER);
       } else if (event.type === 'ember') {
         Object.assign(this.take(this.pools), { at: now, x: event.x, z: event.z, size: event.size });
+      } else if (event.type === 'steam') {
+        const { x, z, size } = event, y = this.floorAt(x, z);
+        this.number(x, y + 1, z, 0, [0.9, 0.95, 1], 0.36, '', 'STEAM BURST!');
+        this.ring(x, y + 0.06, z, size * 1.2, 0.5, STEAM, 0, 1.5);
+        for (let i = 0; i < 3; i++) this.ring(x + (i - 1) * 0.25, y + 0.35 + i * 0.2, z + (1 - i) * 0.2, size * 0.7, 0.4, STEAM, 2, 1, i * 0.06);
+        this.shatter(x, y + 0.2, z, y, 10, 1.2, EMBER);
+      } else if (event.type === 'splash') {
+        const { x, z } = event;
+        this.number(x, 0.7, z, 0, GAIN, 0.42, '', 'SPLASH!');
+        for (let i = 0; i < 3; i++) this.ring(x, -0.5, z, 0.9 + i * 0.3, 0.5, SEA, 0, 1.6, i * 0.1);
+        this.shatter(x, -0.2, z, -0.6, 22, 0.9, [0.5, 0.85, 1]);
+      } else if (event.type === 'shatter' || event.type === 'freeze') {
+        if (!v) return;
+        const ice = event.type === 'freeze';
+        this.number(v.x, v.mid + 0.7, v.z, 0, ice ? GAIN : [0.85, 0.75, 1], 0.36, '', ice ? 'DEEP FREEZE!' : 'SHATTER!');
+        this.ring(v.x, v.mid, v.z, ice ? 0.9 : 0.75, 0.35, ice ? FROST : NIGHT, 1, 1.5);
+        this.shatter(v.x, v.mid, v.z, v.ground, 14, ice ? 0.8 : 1.6, ice ? [0.65, 0.92, 1] : [0.55, 1, 0.85]);
+      } else if (event.type === 'aim') {
+        Object.assign(this.take(this.arcs), { at: now, id: event.id, tile: event.tile });
+      } else if (event.type === 'crown') {
+        if (v) this.ring(v.x, v.mid, v.z, 1.4, 0.7, GOLD, 1, 1.6);
+      } else if (event.type === 'assist' || event.type === 'save' || event.type === 'link') {
+        const { tile } = event, x = tile.c + 0.5, z = tile.r + 0.5, y = tile.height;
+        this.number(x, y + (event.type === 'link' ? 1.85 : 1.35), z, 0, event.type === 'save' ? HEAL : SHOUT, event.type === 'assist' ? 0.26 : 0.4, '',
+          event.type === 'assist' ? 'ASSIST' : event.type === 'save' ? 'SAVED!' : 'LINKED!');
+        this.ring(x, y + 0.06, z, event.type === 'assist' ? 0.8 : 1.6, 0.5, event.type === 'save' ? LEAF : GOLD, 0, 1.4);
+        if (event.type === 'link') for (const { tile: other, colour } of this.units) { // a ring runs to everyone who is part of it
+          if (other !== tile) this.ring(other.c + 0.5, other.height + 0.06, other.r + 0.5, 1, 0.5, colour, 0, 1.2, 0.08);
+        }
+      } else if (event.type === 'starflare') {
+        const [x, z] = this.goal;
+        this.number(x, 1.7, z, 0, GAIN, 0.7, '', 'STAR FLARE!');
+        for (let i = 0; i < 4; i++) this.ring(x, 0.3, z, 2 + i * 1.4, 0.8, i % 2 ? BLUE : WARM, 0, 2, i * 0.09);
+        this.ring(x, 0.7, z, 2.2, 0.4, BLUE, 2, 2.4);
+        this.shatter(x, 0.7, z, 0, 50, 2.6, [0.4, 0.8, 1]);
+      } else if (event.type === 'bell') {
+        const { tile } = event;
+        for (let i = 0; i < 5; i++) this.ring(tile.c + 0.5, 0.5, tile.r + 0.5, 3 + i * 2.4, 1.2, i % 2 ? SEA : FROST, 0, 1.4, i * 0.12);
+      } else if (event.type === 'sluice' || event.type === 'built') {
+        const { tile } = event, x = tile.c + 0.5, z = tile.r + 0.5, y = tile.height, done = event.type === 'built' && event.id % 2;
+        this.ring(x, y + 0.08, z, done ? 3.4 : 1.2, done ? 0.9 : 0.45, event.type === 'sluice' ? SEA : GOLD, 0, 1.7);
+        this.shatter(x, y + 0.5, z, y, done ? 40 : 10, 1.4, event.type === 'sluice' ? [0.6, 0.9, 1] : GOLD);
       } else if (event.type === 'clock') {
         for (let i = 0; i < 4; i++) this.ring(this.board.cols / 2, 0.5, this.board.rows / 2, 5 + i * 1.6, 1.3, i % 2 ? GOLD : FROST, 0, 1.3, i * 0.12);
       } else if (event.type === 'wound' || event.type === 'heal' || event.type === 'dew' || event.type === 'fall') {
@@ -638,7 +761,7 @@ void main() {
         this.ring(v.x, v.mid + 0.1, v.z, 0.26, 0.14, slip ? RED : WARM, slip ? 1 : 2, 1.2);
       } else if (event.type === 'pop') {
         if (!v) return;
-        const colour = TD.CREATURES.tiers[event.tier], kind = event.kind, big = kind >= 3;
+        const colour = TD.CREATURES.tiers[event.tier], kind = event.kind, big = isHuge(kind);
         this.shatter(v.x, v.mid, v.z, v.ground, BITS[kind], big ? 1.7 : 1, colour);
         this.ring(v.x, v.mid, v.z, big ? 1.3 : 0.34 + 0.07 * event.tier, big ? 0.45 : 0.26, colour, 1, 1.1);
         if (kind === 1 && event.tier === 3) {
@@ -664,11 +787,16 @@ void main() {
         if (!v || now - v.flashAt < 0.14) return;
         v.flashAt = now; v.flash = 0.55;
         if (now - v.hitAt > 0.2) v.hitAt = now - 0.08;
-      } else if (['bolt', 'rail', 'slam', 'jab', 'pulse', 'lob', 'drive'].includes(event.type)) {
+      } else if (['bolt', 'rail', 'slam', 'jab', 'pulse', 'lob', 'drive', 'gust'].includes(event.type)) {
         const unit = this.units.find((u) => u.tile === event.tile);
         if (!unit) return;
         const [dx, dz] = TD.DIRS[unit.dir], tile = event.tile;
         if (event.type === 'drive') { this.burstOut(unit); return; }
+        if (event.type === 'gust') {
+          for (let i = 1; i <= unit.stats.deep; i++) this.ring(tile.c + 0.5 + dx * i, 0.22, tile.r + 0.5 + dz * i, 0.85, 0.3, SEA, 0, 1.2, (i - 1) * 0.06);
+          this.ring(tile.c + 0.5 + dx * 0.45, tile.height + 0.5, tile.r + 0.5 + dz * 0.45, 0.45, 0.16, FROST, 2, 1.2);
+          return;
+        }
         if (event.type === 'lob') {
           const s = this.take(this.shells);
           s.at = now;
@@ -753,9 +881,10 @@ void main() {
         const goal = e.d + sim.speedOf(e) * sim.debt; // between two steps of the simulation
         let v = this.views.get(e.id);
         if (!v || v.kind !== e.kind) {
-          v = { id: e.id, kind: e.kind, route: sim.routeOf(e), off: sim.offsetOf(e), d: goal, bank: 0, hitAt: -100, flashAt: -100, flash: 0, gone: -1, x: 0, z: 0, mid: 0, ground: 0 };
+          v = { id: e.id, kind: e.kind, route: sim.routeOf(e), off: sim.offsetOf(e), d: goal, bank: 0, hitAt: -100, flashAt: -100, flash: 0, gone: -1, x: 0, z: 0, mid: 0, ground: 0, hopAt: e.flags & FAST ? now : -100 };
           this.views.set(e.id, v);
         }
+        v.route = sim.routeOf(e); // a sluice may have sent it another way
         if (e.tier > v.tier) this.ring(v.x, v.mid, v.z, 0.6, 0.35, LEAF, 1, 1.3); // a layer grew back
         v.tier = e.tier; v.flags = e.flags; v.turn = this.turn; v.gone = -1;
         v.d += Math.abs(goal - v.d) > 1.2 ? goal - v.d : (goal - v.d) * chase;
@@ -855,8 +984,19 @@ void main() {
     // Crosses on the landmarks while a unit is carried, leaves over Regrow enemies, bars and pips under
     // units, a red ring round whoever is nearly down, and a gold bolt over every unit with a full ring,
     // beating, with a halo spreading out of it. Quieter between waves, when it cannot be used yet.
-    signs({ units, time, sim, plan, carry }) {
+    signs({ units, time, sim, plan, carry, pings, together }) {
       const fight = sim.phase === 'wave', held = sim.holding();
+      for (const s of this.board.sluices) {
+        const bob = this.calm ? 0 : Math.sin(time * 2 + s.k) * 0.04;
+        this.sign('VALVE', [s.tile.c + 0.5, 1.05 + bob, s.tile.r + 0.5], Math.max(0.5, this.pixel * 30), sim.sluiceWait > 0 ? 0.35 : 1);
+      }
+      for (const w of this.board.works) {
+        if (sim.works[w.k] < w.cost) this.sign('COIN', [w.tile.c + 0.5, w.tile.height + TD.clearOf(w.tile) + 0.3, w.tile.r + 0.5], Math.max(0.36, this.pixel * 22), 0.95);
+      }
+      for (const v of this.views.values()) {
+        if (!(v.flags & CROWN) || v.gone >= 0) continue;
+        this.sign('CROWN', [v.x, v.mid + (isHuge(v.kind) ? 1.05 : 0.68) + (this.calm ? 0 : Math.sin(time * 3) * 0.03), v.z], Math.max(0.5, this.pixel * 30), 1);
+      }
       if (carry) for (const tile of this.landmarks) this.sign('CROSS', [tile.c + 0.5, tile.height + 0.35, tile.r + 0.5], 0.5, carry.pinned ? 0.35 : 0.8);
       let leaves = 0;
       for (const v of this.views.values()) {
@@ -864,7 +1004,12 @@ void main() {
         this.sign('LEAF', [v.x, v.mid + 0.42, v.z], 0.24, 0.95);
       }
       // Health and charge, for whoever stands on a lane, whoever is hurt, and the chosen one.
-      for (const { tile, hp, charge, stats } of units) {
+      for (const { tile, hp, charge, stats, crest, colour } of units) {
+        // Whose it is, at the left end of where its bars are.
+        if (together || (plan && plan.tile === tile)) {
+          const size = Math.max(0.42, this.pixel * 19), one = Math.max(0.24, this.pixel * 13), down = 0.36 + size * 0.135, up = this.rig.up;
+          this.sign('CREST' + crest, [tile.c + 0.5 - up[0] * down, tile.height - up[1] * down, tile.r + 0.5 - up[2] * down], one, 1, onLetters(colour), -(0.4 + 0.06 * size) / one - 0.5, undefined, true);
+        }
         const share = Math.max(0, Math.min(1, hp / stats.hp)), low = share < TD.LOW_HP;
         if (fight && low) {
           const beat = this.calm ? 0.6 : 0.5 + 0.5 * Math.sin(time * 7);
@@ -881,6 +1026,16 @@ void main() {
         if (!this.calm) this.sign('HALO', spot, this.badge * (0.9 + 0.9 * t), (1 - t) * (fight ? 1 : 0.6));
         const beat = this.calm ? 0 : 0.5 + 0.5 * Math.sin((time * 1.1 + tile.seed) * Math.PI * 2);
         this.sign('READY', spot, this.badge * (1 + (fight ? 0.16 : 0.06) * beat), fight ? 1 : 0.8);
+      }
+      // What pings say, and emotes, which jump up, wag about and fade.
+      for (const { tile, at, kind, colour, crest } of pings) {
+        const emote = kind >= 3 && kind < 7, life = emote ? TD.Session.EMOTE_LIFE : TD.Session.PING_LIFE, age = time - at, t = age / life;
+        if (t < 0 || t >= 1) continue;
+        const jump = this.calm ? 1 : Math.min(1, age / 0.16), pop = jump * (1 + 0.5 * Math.sin(Math.min(1, age / 0.34) * Math.PI)), fade = Math.min(1, (1 - t) * 4);
+        const up = tile.height + TD.clearOf(tile) + 0.75 + (emote && !this.calm ? Math.abs(Math.sin(age * 7)) * 0.16 * (1 - t) : 0);
+        const spot = [tile.c + 0.5, up, tile.r + 0.5], size = Math.max(emote ? 0.85 : 0.42, this.pixel * (emote ? 52 : 24)) * pop;
+        this.sign(PINGS[kind], spot, size, fade, emote ? WHITE : onLetters(colour));
+        if (emote) this.sign('CREST' + crest, spot, size * 0.45, fade, onLetters(colour), 1.6, undefined, true); // whose it is
       }
     }
 
@@ -910,7 +1065,9 @@ void main() {
       const { kind, route } = v, s = this.spot, now = this.now, age = now - v.hitAt;
       const jelly = this.calm ? 0 : Math.exp(-age * 9) * SOFT[kind];
       route.at(v.d - 0.2 * jelly, s); // knocked back a little
-      v.x = s.x - s.dz * v.off; v.z = s.z + s.dx * v.off;
+      // Whatever falls out of a broken shell hops outwards from its middle.
+      const hop = this.calm ? 1 : Math.max(0, Math.min(1, (now - v.hopAt) / HOP)), off = v.off * hop * (1 + 1.2 * (1 - hop));
+      v.x = s.x - s.dz * off; v.z = s.z + s.dx * off;
       const flags = v.flags || 0, held = flags & HELD, ice = flags & ICE;
       const size = SIZE[kind] * Math.min(1, 0.2 + v.d * 1.8) * left * (flags & FAST ? 0.88 : 1);
       const stretch = 1 - 0.45 * jelly * Math.cos(age * 30);
@@ -931,6 +1088,7 @@ void main() {
         if (kind === 0) y = Math.abs(Math.sin(step * 0.5)) * 0.07;
         else bank += Math.sin(step) * (kind === 1 ? 0.07 : 0.045); // the big ones waddle
       }
+      if (hop < 1) y += Math.sin(hop * Math.PI) * 0.3;
       const traits = (flags & CAMO ? 1 : 0) + (flags & IRON ? 2 : 0) + (flags & CAMO && flags & SEEN ? 4 : 0);
       // Held by a unit: it runs on the spot and shoves. Frozen: pale, with a cold ring underneath.
       if (held && !ice && !this.calm) { step += now * 14; bank += Math.sin(now * 22 + v.id) * 0.06; }
@@ -1007,6 +1165,23 @@ void main() {
           if (from <= to) break;
           this.strip(arc(s, from, p), arc(s, to, q), 0.07 * a, 0.06 * a, EMBER, a * 0.9, a * 0.7, 0);
         }
+      }
+      // An Ember Slinger's crisp red arc, from it to whom it means, and the ember that runs along it at the end.
+      const shot = { a: [0, 0, 0], b: [0, 0, 0] }, FUSE = TD.Sim.FUSE, PARTS = 12;
+      for (const one of this.arcs) {
+        const age = now - one.at, v = this.views.get(one.id);
+        if (age < 0 || age >= FUSE || !v || !one.tile) continue;
+        shot.a[0] = v.x; shot.a[1] = v.mid + 0.25; shot.a[2] = v.z;
+        shot.b[0] = one.tile.c + 0.5; shot.b[1] = one.tile.height + 0.35; shot.b[2] = one.tile.r + 0.5;
+        const bend = (t, out) => { for (let k = 0; k < 3; k++) out[k] = shot.a[k] + (shot.b[k] - shot.a[k]) * t; out[1] += 4 * t * (1 - t) * 0.75; return out; };
+        const drawn = Math.min(1, age / 0.18), power = this.calm ? 1.1 : 1.1 + 0.5 * Math.sin(age * 40);
+        for (let n = 0; n < PARTS; n++) {
+          if ((n + 1) / PARTS > drawn) break;
+          this.strip(bend(n / PARTS, p), bend((n + 1) / PARTS, q), 0.035, 0.035, RED, power, power, 0);
+        }
+        this.lay(shot.b[0], one.tile.height + 0.05, shot.b[2], 0.62, RED, 0.35, 0, 1.3);
+        const run = (age - FUSE + 0.2) / 0.2;
+        if (run > 0) { bend(run, p); this.creature(this.shellModel, p[0], p[1], p[2], age * 9, 0.8, 1, age * 7, 0, EMBER, 0); }
       }
     }
 

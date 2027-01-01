@@ -3,33 +3,11 @@
 (function (root) {
   const TD = root.TD = root.TD || {};
 
-  // H high ground, G low ground, . lane, S enemy gate, B goal, X machinery
-  const MAP = [
-    'XHHGGHHHGGHX',
-    'S...HGG....H',
-    'HHG.HXH.HH.G',
-    'GGX.....HG.G',
-    'HGHGHGGHHG.B',
-    'S....HGHH..G',
-    'XHGH......GX',
-    'HHHGGGGGGHHH',
-  ];
-  // Which district each tile belongs to: K kilns, O orchard, M market, S stargazers.
-  const DISTRICTS = [
-    'KKKOOOOOSSSS',
-    'KKKOOOOOSSSS',
-    'KKKOOOOOSSSS',
-    'KKKOOOOOSSSS',
-    'KKKMMMMSSSSS',
-    'KKKMMMMMSSSS',
-    'KKKMMMMMMMMM',
-    'KKKMMMMMMMMM',
-  ];
+  // The maps themselves, and what their letters mean, are in maps.js.
   const ZONE = { K: 1, O: 2, M: 3, S: 4 };
-  // What stands on each blocked tile, by column and row.
-  const LANDMARKS = { '0,0': 'kiln', '2,3': 'ear', '5,2': 'tree', '11,0': 'clock', '0,6': 'lamp', '11,6': 'boat' };
-  const KIND = { H: 'high', G: 'ground', '.': 'lane', S: 'gate', B: 'goal', X: 'blocked' };
-  const HEIGHT = { high: 0.46, blocked: 0.46, ground: 0.2, lane: 0, gate: 0, goal: 0 };
+  const ARROW = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], v: [0, 1] };
+  const KIND = { H: 'high', C: 'high', G: 'ground', '.': 'lane', '>': 'lane', '<': 'lane', '^': 'lane', v: 'lane', S: 'gate', B: 'goal', X: 'blocked', T: 'blocked', P: 'pit' };
+  const HEIGHT = { H: 0.46, X: 0.46, C: 0.62, T: 0.62, G: 0.2, P: -0.6 }; // everything else lies at 0
   const SIDES = [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]; // dc, dr, bit
   const FLOOR = -1;
 
@@ -37,7 +15,7 @@
   const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
   // How far above a tile things must float to clear what stands on it.
-  const LIFT = { goal: 1.2, gate: 1.45, kiln: 1.2, lamp: 1.3, ear: 1.05, tree: 1.35, clock: 1.0, boat: 1.05 };
+  const LIFT = { goal: 1.2, gate: 1.45, kiln: 1.2, lamp: 1.3, ear: 1.05, tree: 1.35, clock: 1.0, boat: 1.05, lighthouse: 1.6, bell: 1.25 };
   const clearOf = (tile) => LIFT[tile.landmark || tile.kind] || 0.55;
 
   const walkable = (tile) => !!tile && (tile.kind === 'lane' || tile.kind === 'gate' || tile.kind === 'goal');
@@ -47,22 +25,76 @@
   };
 
   class Board {
+    // map: an entry of TD.MAPS.
     constructor(map) {
-      this.rows = map.length;
-      this.cols = map[0].length;
+      this.map = map;
+      this.id = map.id;
+      this.rows = map.rows.length;
+      this.cols = map.rows[0].length;
       this.floor = FLOOR;
+      this.version = 0; // goes up when a sluice sends the lanes another way
       this.tiles = [];
       for (let r = 0; r < this.rows; r++) {
         for (let c = 0; c < this.cols; c++) {
-          const kind = KIND[map[r][c]];
+          const letter = map.rows[r][c], kind = KIND[letter], way = ARROW[letter] || null;
           this.tiles.push({
-            c, r, kind, height: HEIGHT[kind], seed: hash(c, r),
-            zone: ZONE[DISTRICTS[r][c]], landmark: LANDMARKS[c + ',' + r] || null,
-            edges: 0, toGoal: -1, dirX: 1, dirZ: 0,
+            c, r, kind, height: HEIGHT[letter] || 0, seed: hash(c, r),
+            zone: ZONE[map.districts[r][c]], landmark: map.landmarks[c + ',' + r] || null,
+            edges: 0, toGoal: -1, dirX: way ? way[0] : 1, dirZ: way ? way[1] : 0,
+            sluice: -1, work: -1, story: !!map.story,
           });
         }
       }
+      this.arrows = map.rows.some((row) => /[<>^v]/.test(row));
+      // state: which of its two ways is open right now.
+      this.sluices = (map.sluices || []).map((s, k) => {
+        const tile = this.at(s.at[0], s.at[1]);
+        tile.sluice = k;
+        return { k, name: s.name, tile, ways: s.ways, state: 0 };
+      });
+      this.works = (map.works || []).map((w, k) => {
+        const tile = this.at(w.at[0], w.at[1]);
+        tile.work = k;
+        return { k, name: w.name, what: w.what, cost: w.cost, tile };
+      });
       this.solveLanes();
+    }
+
+    // bits: one for each sluice. Returns whether anything changed.
+    setSluices(bits) {
+      let changed = false;
+      for (const s of this.sluices) {
+        const state = (bits >> s.k) & 1;
+        if (state !== s.state) { s.state = state; changed = true; }
+      }
+      if (!changed) return false;
+      this.solveLanes();
+      this.version++;
+      return true;
+    }
+
+    // Every tile an enemy walks from this gate to the star, both included, with the sluices set like this.
+    trail(gate, bits) {
+      const out = [gate];
+      for (let tile = gate; tile.kind !== 'goal' && out.length < 200;) {
+        const way = tile.sluice >= 0 ? this.sluices[tile.sluice].ways[(bits >> tile.sluice) & 1] : [tile.dirX, tile.dirZ];
+        tile = this.at(tile.c + way[0], tile.r + way[1]);
+        if (!tile) break;
+        out.push(tile);
+      }
+      return out;
+    }
+
+    // The way Kites fly from the i-th gate, as [x, z]: as the map says, or a lazy S over the roofs.
+    airOf(i) {
+      if (this.map.air) return this.map.air[i];
+      const gate = this.ofKind('gate')[i], goal = this.ofKind('goal')[0], from = [gate.c + 0.35, gate.r + 0.5], to = [goal.c + 0.5, goal.r + 0.5], out = [from];
+      for (let k = 1; k < 7; k++) {
+        const t = k / 7, z = from[1] + (to[1] - from[1]) * t + Math.sin(t * Math.PI * 2 + i * 2.1) * 1.2 * (1 - t * 0.6);
+        out.push([from[0] + (to[0] - from[0]) * t, Math.max(0.8, Math.min(this.rows - 0.8, z))]);
+      }
+      out.push(to);
+      return out;
     }
 
     at(c, r) {
@@ -73,8 +105,19 @@
     ofKind(kind) { return this.tiles.filter((tile) => tile.kind === kind); }
 
     // Spread out from the goal so every lane tile knows its distance and next step.
+    // On a map drawn with arrows the lanes already know; then it only follows them to count.
     solveLanes() {
-      const queue = this.ofKind('goal');
+      for (const tile of this.tiles) { tile.toGoal = -1; tile.edges = 0; }
+      const queue = this.arrows ? [] : this.ofKind('goal');
+      if (this.arrows) {
+        for (const s of this.sluices) [s.tile.dirX, s.tile.dirZ] = s.ways[s.state];
+        for (const tile of this.tiles) {
+          if (!walkable(tile)) continue;
+          let steps = 0, at = tile;
+          while (at && at.kind !== 'goal' && steps < 200) { at = this.at(at.c + at.dirX, at.r + at.dirZ); steps++; }
+          if (at && at.kind === 'goal') tile.toGoal = steps;
+        }
+      }
       queue.forEach((tile) => { tile.toGoal = 0; });
       for (let i = 0; i < queue.length; i++) {
         const tile = queue[i];
@@ -101,7 +144,7 @@
       for (let f = stats.near; f <= stats.deep; f++) {
         for (let s = -stats.wide; s <= stats.wide; s++) {
           const next = this.at(tile.c + dx * f - dz * s, tile.r + dz * f + dx * s);
-          if (next && next.kind !== 'blocked' && next.height <= stats.climb) out.push(next);
+          if (next && next.kind !== 'blocked' && next.kind !== 'pit' && next.height <= stats.climb) out.push(next);
         }
       }
       return out;
@@ -171,5 +214,6 @@
 
   TD.DIRS = DIRS;
   TD.clearOf = clearOf;
-  TD.createBoard = () => new Board(MAP);
+  TD.createBoard = (i) => new Board(TD.MAPS[i] || TD.MAPS[0]);
+  TD.zoneAt = (map, c, r) => ZONE[map.districts[r][c]];
 })(window);

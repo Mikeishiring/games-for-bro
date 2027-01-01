@@ -13,7 +13,8 @@
   --squad: 150px; /* from the bottom of the screen to the top of the units */
   --skills: 12px; /* the same for the Overdrives */
   --floor: 150px; /* the same for the highest thing along the bottom, whatever it is */
-  --dock: 440px;  /* how wide the row of units is */
+  --side: 0px;    /* on an upright phone: how tall the team and the relics under the strip are */
+  --dock: 469px;  /* how wide the row of units is */
   --gap: 12px;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -70,6 +71,20 @@ kbd {
 #home a, #home button { pointer-events: auto; }
 #home h1 { font-size: clamp(44px, 6.4vw, 84px); line-height: 0.92; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
 #pitch { color: var(--quiet); font-size: 17px; text-shadow: 0 1px 6px var(--slate); }
+#home .maps { width: 100%; pointer-events: none; }
+
+/* Maps to choose from: a tiny picture of the board, its name, and whom it is for. */
+.maps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.map { display: grid; align-content: start; gap: 5px; min-width: 0; min-height: 0; padding: 9px 10px; text-align: left; white-space: normal; line-height: 1.2; background: rgba(29, 41, 53, 0.94); }
+.map svg { display: block; width: 100%; height: 46px; }
+.map .words { display: grid; gap: 2px; }
+.map b { font-size: 15px; }
+.map small { font-size: 13px; font-weight: 400; color: var(--quiet); }
+.map em { justify-self: start; padding: 2px 6px; font-style: normal; font-size: 12px; background: #3b2c10; color: #ffd98c; }
+.map[aria-pressed="true"] { background: #4b3814; box-shadow: inset 0 0 0 2px var(--amber); }
+.map[aria-pressed="true"]:focus-visible { box-shadow: inset 0 0 0 3px #7fd4ff; }
+.map:disabled { opacity: 1; }
+.map:disabled:not([aria-pressed="true"]) { opacity: 0.45; }
 .back { color: var(--ink); padding: 10px 0; text-underline-offset: 4px; }
 .back:focus-visible { outline: 3px solid #7fd4ff; outline-offset: 3px; }
 
@@ -105,6 +120,9 @@ kbd {
 .controls button { min-height: 44px; padding: 0 13px; font-size: 15px; --edge: 7px; }
 .controls button.icon { width: 44px; padding: 0; }
 #go { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+#go small { font-size: 12px; font-weight: 600; opacity: 0.85; }
+#go small:empty { display: none; }
+#go.calls { animation: ready 0.6s ease-in-out infinite alternate; } /* this wave is nearly over: the next may be called */
 #auto { color: var(--quiet); display: inline-flex; align-items: center; gap: 8px; }
 #auto::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; }
 #auto[aria-pressed="true"] { color: var(--amber-hot); }
@@ -112,6 +130,58 @@ kbd {
 #auto.waits::before { background: none; } /* on, but holding back until somebody opens wave 1 */
 #rate { min-width: 44px; padding: 0 8px; font-variant-numeric: tabular-nums; }
 #rate[aria-pressed="true"] { color: var(--amber-hot); }
+
+/* ---- top left: the team (in a room), your relics and the emotes. Steps aside for a drawer on that side. ---- */
+#side {
+  position: fixed; left: calc(var(--gap) + var(--safe-l)); top: calc(var(--bar) + 10px); z-index: 2; width: 214px;
+  display: grid; gap: 6px; justify-items: start; pointer-events: none;
+}
+#side button, #side ul { pointer-events: auto; }
+.drawer-left #side { visibility: hidden; }
+#team { width: 100%; background: rgba(13, 20, 28, 0.84); }
+#teamToggle { width: 100%; min-height: 32px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; background: none; font-size: 14px; }
+#teamToggle i { width: 8px; height: 8px; margin-top: -4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+#teamToggle[aria-expanded="true"] i { margin-top: 4px; transform: rotate(225deg); }
+#teamRows { list-style: none; padding: 0; max-height: max(96px, calc(100dvh - var(--bar) - var(--skills) - 140px)); overflow: auto; overscroll-behavior: contain; }
+#teamRows li { display: grid; gap: 1px; padding: 3px 6px 4px 8px; border-left: 4px solid var(--who); border-top: 1px solid rgba(163, 179, 193, 0.12); font-size: 13px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+#teamRows li > div { display: flex; align-items: center; gap: 5px; min-width: 0; }
+#teamRows i { flex: none; line-height: 0; color: var(--who); }
+#teamRows b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#teamRows .tick { color: var(--health); font-weight: 700; }
+#teamRows .hits { margin-left: auto; white-space: nowrap; }
+#teamRows .money { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--quiet); }
+#teamRows button { flex: none; min-height: 22px; padding: 0 5px; font-size: 12px; }
+.bits { display: flex; flex-wrap: wrap; gap: 2px; }
+.bits:empty { display: none; }
+#relics { display: flex; flex-wrap: wrap; gap: 4px; }
+.relic { display: inline-grid; place-items: center; width: 28px; min-height: 28px; padding: 0; font-size: 12px; line-height: 1; font-weight: 700; color: var(--who); background: rgba(13, 20, 28, 0.9); box-shadow: inset 0 0 0 2px var(--who); }
+.bits .relic { width: 18px; min-height: 16px; font-size: 9px; box-shadow: inset 0 0 0 1px var(--who); }
+.relic.full { display: inline-block; width: auto; min-height: 0; padding: 5px 7px; }
+#emotes { display: flex; gap: 4px; }
+#emotes button { width: 36px; min-height: 34px; padding: 0; font-size: 17px; line-height: 1; background: rgba(29, 41, 53, 0.9); }
+#emotes.waiting button { box-shadow: inset 0 0 0 2px var(--amber); }
+@media (pointer: coarse) {
+  #teamRows button { min-height: 30px; padding: 0 7px; }
+  #relics .relic { width: 34px; min-height: 34px; }
+  #emotes button { width: 44px; min-height: 42px; }
+}
+
+/* ---- three relics to pick from. In a room the battle goes on, so there it keeps to the top. ---- */
+#draft {
+  position: fixed; left: 50%; top: 50%; z-index: 4; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 24px)); padding: 14px;
+  display: grid; gap: 10px; background: rgba(13, 20, 28, 0.97);
+}
+#draft.online { top: calc(var(--bar) + var(--side) + 76px); transform: translateX(-50%); }
+#draft .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+#draftTime { color: var(--quiet); font-size: 14px; font-variant-numeric: tabular-nums; }
+#draftCards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.card { display: grid; align-content: start; gap: 4px; min-height: 104px; padding: 10px 12px; text-align: left; white-space: normal; line-height: 1.25; border-top: 4px solid var(--who); }
+.card .sort { color: var(--who); font-size: 13px; }
+.card b { font-size: 17px; }
+.card small { font-size: 14px; font-weight: 400; color: var(--quiet); }
+#draft.online kbd { display: none; } /* there the number keys go on picking up units */
+.drafting #banner { visibility: hidden; }
+@media (min-width: 641px) and (max-width: 1140px) { .drafting #side { visibility: hidden; } }
 
 /* ---- the units, bottom right ---- */
 #squad {
@@ -124,15 +194,15 @@ kbd {
 #dpTick { height: 3px; margin-bottom: 5px; background: rgba(163, 179, 193, 0.3); }
 #dpTick i { display: block; height: 100%; background: #fff; transform-origin: 0 50%; transform: scaleX(0); }
 #dpTick.idle i { background: var(--quiet); }
-#dock { display: grid; grid-template-columns: repeat(5, 84px); gap: 5px; pointer-events: auto; }
+#dock { display: grid; grid-template-columns: repeat(6, 74px); gap: 5px; pointer-events: auto; }
 .unit {
   position: relative; display: grid; justify-items: center; align-content: end; gap: 3px; padding: 26px 3px 8px; min-height: 104px; --edge: 8px;
   background: rgba(24, 35, 46, 0.95); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden;
 }
-.unit .role { position: absolute; left: 9px; top: 7px; color: var(--quiet); line-height: 0; }
-.unit .cost { position: absolute; right: 0; top: 0; min-width: 32px; padding: 3px 6px 3px 7px; background: #e3eaf0; color: #10171f; font-size: 16px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.unit b { font-size: 13px; line-height: 1.1; white-space: normal; }
-.unit kbd { position: absolute; left: 31px; top: 7px; margin: 0; padding: 1px 4px; font-size: 12px; }
+.unit .role { position: absolute; left: 7px; top: 7px; color: var(--quiet); line-height: 0; }
+.unit .cost { position: absolute; right: 0; top: 0; min-width: 28px; padding: 3px 5px 3px 6px; background: #e3eaf0; color: #10171f; font-size: 16px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.unit b { font-size: 12px; line-height: 1.1; white-space: normal; }
+.unit kbd { position: absolute; left: 27px; top: 7px; margin: 0; padding: 1px 3px; font-size: 12px; }
 /* A clock hand sweeps the dark away while the next one is on its way. */
 .unit .cool {
   position: absolute; inset: 0; display: grid; place-items: center; font-size: 25px; font-weight: 700; font-variant-numeric: tabular-nums;
@@ -186,6 +256,7 @@ kbd {
 #placeInfo { display: grid; gap: 6px; }
 #drawer #tileStory { color: var(--ink); font-size: 16px; text-wrap: pretty; }
 #drawer #tilePerk { color: #ffd98c; }
+#work { justify-self: stretch; margin-top: 4px; font-variant-numeric: tabular-nums; }
 #ping { justify-self: start; }
 #unitBar { display: grid; gap: 9px; }
 .counts { display: flex; align-items: center; gap: 14px; color: var(--quiet); font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -281,7 +352,18 @@ kbd {
 .foes i { flex: none; width: 24px; height: 24px; color: var(--amber); }
 .foes span { color: var(--quiet); }
 .foes b { color: var(--ink); }
-#legendClose { position: sticky; bottom: 0; }
+#legendClose, #matchClose { position: sticky; bottom: 0; }
+#match { width: min(350px, calc(100vw - 24px)); }
+#matchRows { display: grid; gap: 6px; }
+#matchRows h3 { margin-top: 6px; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; line-height: 1.2; }
+.seg { flex: none; display: flex; background: #101820; }
+.seg button { min-width: 44px; min-height: 40px; padding: 0 9px; background: none; color: var(--quiet); font-size: 14px; }
+.seg button:hover:not(:disabled) { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--amber); color: #1a1204; }
+.seg button[aria-pressed="true"]:focus-visible { box-shadow: inset 0 0 0 3px #10304a; }
+.seg button:disabled { opacity: 0.35; }
+.seg button[aria-pressed="true"]:disabled { opacity: 0.85; }
 
 #look { position: fixed; z-index: 5; width: 280px; padding: 14px 16px; background: rgba(13, 20, 28, 0.96); display: grid; gap: 10px; font-size: 15px; }
 #look .top {
@@ -328,6 +410,7 @@ select:focus-visible { outline: none; border-color: #7fd4ff; }
   position: absolute; left: 0; top: 0; padding: 1px 7px; font-size: 13px; font-weight: 600; white-space: nowrap;
   background: var(--panel); will-change: transform;
 }
+#tags .says { padding: 4px 9px; font-weight: 400; border-radius: 9px 9px 9px 0; } /* what a unit calls out */
 
 #toast {
   position: fixed; left: 50%; bottom: calc(var(--floor) + 10px); z-index: 3; transform: translate(-50%, 8px); width: max-content; max-width: clamp(240px, calc(100vw - 740px), 420px);
@@ -356,15 +439,60 @@ input:focus-visible { outline: none; border-color: #7fd4ff; }
 #people li::before { content: ""; flex: none; width: 10px; height: 10px; transform: rotate(45deg); background: var(--who); }
 #roomNote { margin: 14px 0; color: var(--quiet); }
 #roomNote:empty { margin: 8px 0; }
+#inside h3 { margin-bottom: 8px; }
+#roomMapNote { margin-top: 6px; color: var(--quiet); font-size: 15px; }
+#roomMapNote:empty { display: none; }
+
+/* Your banner: colour, crest and doctrine. */
+#profileTitle { display: flex; align-items: center; gap: 12px; }
+#profileTitle i { line-height: 0; }
+#profile h3 { margin: 12px 0 6px; }
+#profile > p { margin: 12px 0; color: var(--quiet); font-size: 15px; }
+#hues { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+#crests { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+#doctrines { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.pick { min-width: 0; min-height: 44px; padding: 0; display: grid; place-items: center; }
+#hues .pick { min-height: 38px; background: var(--who); }
+#hues .pick[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #10171f, 0 0 0 3px #fff; }
+#crests .pick[aria-pressed="true"] { background: var(--amber); color: #1a1204; }
+#doctrines .pick { justify-items: start; align-content: start; gap: 2px; padding: 8px 10px; text-align: left; white-space: normal; line-height: 1.25; border-left: 4px solid var(--who); }
+#doctrines small { font-size: 13px; font-weight: 400; color: var(--quiet); }
+#doctrines .pick[aria-pressed="true"] { background: #4b3814; box-shadow: inset 0 0 0 2px var(--amber); }
+#profile .pick:focus-visible { box-shadow: inset 0 0 0 3px #7fd4ff; }
+
+/* The end of a run. */
+#summary { width: min(560px, calc(100vw - 24px)); }
+#summary h2 { margin-bottom: 4px; }
+#summaryNote { color: var(--quiet); }
+#summaryBody { display: grid; gap: 10px; margin: 14px 0; }
+.awards { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.awards li { display: flex; align-items: center; gap: 9px; padding: 8px 10px; background: var(--raised); border-left: 4px solid var(--who); }
+.awards i { font-style: normal; font-size: 22px; line-height: 1; }
+.awards span { display: grid; min-width: 0; line-height: 1.25; }
+.awards small { color: var(--quiet); font-size: 13px; }
+.built { display: grid; gap: 6px; padding: 8px 10px; background: #101820; border-left: 4px solid var(--who); font-size: 15px; }
+.built p { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--quiet); }
+.built p b { color: var(--ink); }
+.built i { line-height: 0; color: var(--who); }
+.built small { color: var(--quiet); }
+.crew { display: flex; flex-wrap: wrap; gap: 5px; }
+.one { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; background: var(--raised); font-size: 14px; font-variant-numeric: tabular-nums; }
+#summaryTools { position: sticky; bottom: -22px; margin: 0 -22px -22px; padding: 12px 22px 22px; display: flex; flex-wrap: wrap; gap: 8px; background: #131c26; }
+#summaryTools button { flex: 1 1 auto; }
 
 @media (orientation: portrait) {
   #home { left: 20px; right: 20px; bottom: calc(24px + var(--safe-b)); gap: 14px; }
   #home h1 { font-size: clamp(44px, 14vw, 84px); }
 }
+@media (max-height: 680px) {
+  #home { bottom: 20px; gap: 12px; }
+  #home h1 { font-size: 46px; }
+}
 @media (max-height: 460px) {
-  #home { bottom: 16px; gap: 10px; max-width: 320px; }
-  #home h1 { font-size: 40px; }
-  #pitch { font-size: 15px; }
+  #home { bottom: 12px; gap: 8px; }
+  #home h1 { font-size: 36px; }
+  #pitch:not(.broken), #home .map small { display: none; }
+  .map svg { height: 34px; }
 }
 .at-home #stage { cursor: default; }
 /* A narrower strip: what is coming gets all the room the two ends leave. */
@@ -375,7 +503,7 @@ input:focus-visible { outline: none; border-color: #7fd4ff; }
 }
 
 /* Too narrow for both rows side by side: the Overdrives go above the units. */
-@media (min-width: 641px) and (max-width: 900px) and (min-height: 461px) {
+@media (min-width: 641px) and (max-width: 980px) and (min-height: 461px) {
   #skills { bottom: calc(var(--squad) + 8px); max-width: calc(100vw - 24px); }
 }
 
@@ -384,7 +512,12 @@ input:focus-visible { outline: none; border-color: #7fd4ff; }
   #drawer.left, #drawer.right { max-height: calc(100dvh - var(--bar) - 18px - var(--safe-b)); }
 }
 @media (max-height: 460px) and (min-width: 641px) {
-  :root { --gap: 8px; --dock: 296px; }
+  :root { --gap: 8px; --dock: 320px; }
+  #side { width: 196px; top: calc(var(--bar) + 6px); gap: 4px; }
+  #emotes button, #relics .relic { width: 32px; min-height: 30px; }
+  #draft { padding: 10px; gap: 6px; }
+  #draft.online { top: calc(var(--bar) + 6px); }
+  .card { min-height: 84px; padding: 6px 10px; }
   /* A phone on its side: the panels get the whole height, and what they would cover steps aside. */
   .pop, #look { max-height: calc(100dvh - var(--bar) - 18px - var(--safe-b)); }
   .panelled #squad, .panelled #skills { visibility: hidden; }
@@ -394,7 +527,8 @@ input:focus-visible { outline: none; border-color: #7fd4ff; }
   .stats b { font-size: 18px; }
   #mid { min-width: 150px; gap: 0; }
   #warWave { font-size: 14px; }
-  #dock { grid-template-columns: repeat(5, 56px); gap: 4px; }
+  #dock { grid-template-columns: repeat(6, 50px); gap: 4px; }
+  .unit kbd { display: none; }
   .unit { min-height: 62px; padding: 22px 2px 5px; }
   .unit b { display: none; }
   .unit > svg { width: 28px; height: 28px; }
@@ -430,11 +564,29 @@ input:focus-visible { outline: none; border-color: #7fd4ff; }
   #mid { grid-area: mid; min-width: 0; }
   #boss i { width: 46vw; }
   #squad { left: calc(var(--gap) + var(--safe-l)); }
-  #dock { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-  .unit { min-height: 92px; padding: 24px 1px 6px; }
-  .unit b { font-size: 12px; }
-  .unit .role { left: 7px; }
-  .unit .cost { min-width: 27px; padding: 2px 5px; font-size: 15px; }
+  .calling #auto { display: none; } /* makes room for "Call Early" */
+  #go { gap: 5px; line-height: 1.1; }
+  .calling #go { display: inline-grid; gap: 1px; justify-items: center; align-content: center; }
+  #go small { font-size: 11px; }
+  /* The team, the relics and the emotes side by side under the bar; words go below them. */
+  #side { width: auto; right: var(--gap); top: calc(var(--bar) + 6px); display: flex; flex-wrap: wrap; align-items: start; }
+  #team { width: auto; }
+  #teamToggle { min-height: 34px; gap: 10px; }
+  .side-open #team { width: min(290px, 100%); }
+  #teamRows { max-height: 36dvh; }
+  #news { top: calc(var(--bar) + var(--side) + 10px); }
+  .side-open #news { top: auto; bottom: calc(var(--floor) + 64px); }
+  .sheet-high #side, .panelled #side, .drafting #side { visibility: hidden; }
+  #draft.online { top: calc(var(--bar) + 84px); }
+  #draftCards { grid-template-columns: 1fr; gap: 6px; }
+  .card { min-height: 0; padding: 7px 12px 8px; gap: 1px; }
+  #dock { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+  .unit { min-height: 92px; padding: 24px 0 6px; --edge: 6px; }
+  .unit b { font-size: 11px; letter-spacing: -0.03em; }
+  .unit kbd { display: none; }
+  .unit .role { left: 6px; }
+  .unit .cost { min-width: 25px; padding: 2px 4px; font-size: 14px; }
+  .awards { grid-template-columns: 1fr; }
   #skills { bottom: calc(var(--squad) + 8px); max-width: calc(100vw - 16px); gap: 5px; }
   .skill { width: 48px; }
   .skill svg { width: 24px; height: 24px; }

@@ -18,17 +18,18 @@
     balanced: { samples: 2, slant: 4, rain: 240 },
     high: { samples: 4, slant: 8, rain: 420 },
   };
-  const MAX_GLOWS = 640, GLOW_SIZE = 16;
+  const MAX_GLOWS = 1400, GLOW_SIZE = 16;
   const UNIT_LAMPS = 8;               // units whose cores light up the ground round them
+  const TOWN_LAMPS = 14, MOST_SPOTS = 10; // most lamps and spark spots any map may have
+  const FOLK = 14;                    // townspeople out for a stroll between waves
   const CHARGE_BITS = 12;             // pieces in the charge ring round a unit
   const DUST = 240, FEW_DROPS = 120, SPARKS = 34; // sparks are per gate and per goal
   const UNIT_SIZE = 1.35;            // units are drawn this much bigger than their recipes say
   const CASTS = 80, CAST_SIZE = 12;  // most swapped-in models of one sort, numbers for each
   const KIND = { prop: 0, ground: 1, high: 2, lane: 3, gate: 4, goal: 5, unit: 6, table: 7 };
   const TILE_LAYER = { lane: LAYER.plate, gate: LAYER.plate, goal: LAYER.metal };
-  // By district: the high and low floors, and the colour of the small lights in the walls.
+  // By district: the high and low floors.
   const FLOORS = [null, [LAYER.brick, LAYER.ash], [LAYER.glaze, LAYER.moss], [LAYER.mosaic, LAYER.salt], [LAYER.chart, LAYER.starglass]];
-  const WALL_LIGHT = [null, [1, 0.42, 0.14], [0.22, 0.9, 0.58], [1, 0.72, 0.32], [0.52, 0.42, 1]];
   const clearOf = TD.clearOf;
   // Paint for props, as numbered in the scene shader.
   const TINT = { brass: 1, verdigris: 2, rose: 3, cream: 4, teal: 5, violet: 6, copper: 7, ink: 8, ivory: 9 };
@@ -37,13 +38,13 @@
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const RED = [1, 0.10, 0.06], BLUE = [0.12, 0.5, 1], AMBER = [1, 0.55, 0.2], CYAN = [0.2, 0.75, 0.9];
   const EMBER = [1, 0.34, 0.08], PAPER = [1, 0.74, 0.44], PEAR = [0.85, 0.85, 0.22];
-  const GOLD = [1, 0.62, 0.12], FROST = [0.42, 0.82, 1];
+  const GOLD = [1, 0.62, 0.12], FROST = [0.42, 0.82, 1], SEA = [0.14, 0.6, 1];
   const DARK = { layer: LAYER.concrete, tint: TINT.ink, seed: 0.5 }, PALE = { layer: LAYER.concrete, tint: TINT.ivory, seed: 0.2 };
   const BRASS = { tint: TINT.brass, seed: 0.4 }, COPPER = { tint: TINT.copper, seed: 0.7 };
   // Which way a unit's shot can be told apart from everything else that happens on its tile.
-  const SHOOTS = new Set(['bolt', 'rail', 'slam', 'jab', 'lob', 'pulse', 'drive']);
+  const SHOOTS = new Set(['bolt', 'rail', 'slam', 'jab', 'lob', 'pulse', 'drive', 'gust']);
   const T = TD.TYPE;
-  const FADE = [9, 8, 13, 7, 5];     // by kind of unit: how fast the kick of a shot dies away
+  const FADE = [9, 8, 13, 7, 5, 6];    // by kind of unit: how fast the kick of a shot dies away
 
   // ---- shapes ------------------------------------------------------------
   // A vertex is: corner direction, bevel direction, normal, and a flag that asks for the
@@ -164,7 +165,10 @@
     for (const t of [-1, 0, 1]) add('block', body - 0.26, 0.45, t * 0.06, 0.02, 0.062, 0.011, COPPER); // cooling fins
     for (const t of [-1, 1]) add('block', 0.1 + long + back, 0.47, t * 0.07, long, 0.034, 0.026, paint(DARK, { bevel: 0.009 }));
     for (const [at, size] of [[0.17, 0.056], [0.1 + long, 0.05], [0.08 + long * 2, 0.06]]) add('block', at + back, 0.47, 0, 0.013, size, size + 0.05, paint(BRASS, { bevel: 0.005 }));
-    add('block', 0.07 + long + back, 0.47, 0, long - 0.05, 0.014, 0.026, { glow: colour, power: 2.2 + 2 * wind });
+    // One shot before the beam the whole barrel turns gold.
+    const armed = shots >= every - 1, hum = armed ? 3.6 + 0.8 * Math.sin(time * 14) : 2.2 + 2 * wind;
+    add('block', 0.07 + long + back, 0.47, 0, long - 0.05, armed ? 0.02 : 0.014, armed ? 0.034 : 0.026, { glow: armed ? GOLD : colour, power: hum });
+    if (armed) for (const at of [0.16, 0.16 + long]) add('block', at + back, 0.47, 0, 0.008, 0.064, 0.108, { glow: GOLD, power: 2.6 });
     if (a === 3) {
       for (const t of [-1, 1]) {
         add('block', 0.21 + back, 0.45, t * 0.17, 0.16, 0.024, 0.024, paint(DARK, { bevel: 0.007, turn: -t * 0.16 }));
@@ -263,8 +267,36 @@
     for (let i = 0; i < 2; i++) { const at = time * (0.9 - i * 1.5) + i * 2; add('gem', -0.06 + Math.cos(at) * 0.12, 0.76 + i * 0.05, Math.sin(at) * 0.12,0.022, 0.022, 0.022, i ? { layer: LAYER.concrete, tint: TINT.rose } : BRASS); }
     add('gem', -0.06, 0.78 + bob, 0, 0.055, 0.085, 0.055, { glow: colour, power: 2.6 + 2 * wind, turn: time });
   });
+  TD.assets.define('tide', 'Tide Pusher', (add, foot, { wind, kick, a = 0, b = 0 }, colour, time, bob) => {
+    // Gale in a yellowed oilskin, behind a brass wind wheel taller than she is, with two tanks of brine.
+    const push = 0.1 * kick - 0.07 * wind, body = -0.1 + push * 0.4, spin = time * (2 + 1.5 * b) + kick * 5, wide = 0.17 + 0.012 * a, hub = 0.17 + push;
+    for (const t of [-1, 1]) {
+      foot('block', -0.06, 0.115, t * 0.08, 0.09, 0.03, 0.04, paint(DARK, { bevel: 0.012 }));
+      add('drum', body - 0.08, 0.3, t * 0.12, 0.055, 0.1, 0.055, { layer: LAYER.glaze, tint: TINT.teal, bevel: 0.02, seed: 0.4 });
+      add('drum', body - 0.08, 0.41, t * 0.12, 0.038, 0.014, 0.038, paint(BRASS, { bevel: 0.005 }));
+      add('block', 0.06 + push * 0.7, 0.33, t * 0.1, 0.1, 0.013, 0.013, paint(COPPER, { bevel: 0.004 })); // the arms of the wheel
+    }
+    add('drum', body, 0.25, 0, 0.115, 0.11, 0.115, { layer: LAYER.concrete, tint: TINT.cream, bevel: 0.03, seed: 0.3 });
+    add('drum', body, 0.365, 0, 0.085, 0.02, 0.085, { layer: LAYER.concrete, tint: TINT.teal, bevel: 0.008 }); // scarf
+    add('drum', body, 0.435, 0, 0.072, 0.05, 0.072, paint(PALE, { bevel: 0.025 }));
+    add('drum', body - 0.01, 0.49, 0, 0.115, 0.014, 0.105, { layer: LAYER.concrete, tint: TINT.cream, bevel: 0.006 }); // sou'wester
+    add('drum', body - 0.005, 0.52, 0, 0.07, 0.028, 0.07, { layer: LAYER.concrete, tint: TINT.cream, bevel: 0.02 });
+    for (let i = 0; i < 10; i++) {
+      const at = i * Math.PI / 5;
+      add('block', hub, 0.34 + Math.sin(at) * wide, Math.cos(at) * wide, 0.018, 0.02, 0.034, paint(i % 2 ? COPPER : BRASS, { bevel: 0.006 }));
+    }
+    const blades = a === 3 ? 6 : 4;
+    for (let i = 0; i < blades; i++) {
+      const at = spin + i * Math.PI * 2 / blades, far = wide * 0.5;
+      add('gem', hub, 0.34 + Math.sin(at) * far, Math.cos(at) * far, 0.014, 0.03 + 0.045 * Math.abs(Math.sin(at)), 0.03 + 0.045 * Math.abs(Math.cos(at)), i % 2 ? { layer: LAYER.glaze, tint: TINT.teal } : paint(PALE, {}));
+    }
+    add('gem', hub + 0.03, 0.34, 0, 0.03, 0.036, 0.036, { glow: SEA, power: 1.8 + 3 * Math.max(wind, Math.min(1, kick)) });
+    if (b >= 2) for (const t of [-1, 1]) add('gem', hub - 0.02, 0.34 + wide + 0.03, t * 0.07, 0.05, 0.07, 0.016, { layer: LAYER.glaze, tint: TINT.verdigris }); // fins
+    add('gem', body, 0.66 + bob, 0, 0.05, 0.08, 0.05, { glow: colour, power: 2.6 + 2 * wind, turn: time });
+  });
   TD.assets.define('gate', 'Red doors', (scene, tile, x, z) => scene.addGate(tile, x, z));
-  for (const [name, label] of [['kiln', 'First Kiln'], ['ear', 'The Ear'], ['tree', 'Glass Pear Tree'], ['clock', 'Sky Clock'], ['lamp', "Lamplighter's Post"], ['boat', 'Salt Boat']]) {
+  for (const [name, label] of [['kiln', 'First Kiln'], ['ear', 'The Ear'], ['tree', 'Glass Pear Tree'], ['clock', 'Sky Clock'], ['lamp', "Lamplighter's Post"], ['boat', 'Salt Boat'],
+    ['lighthouse', 'Harbour Lighthouse'], ['bell', 'Flood Bell']]) {
     TD.assets.define(name, label, (scene, tile, x, z) => scene.addLandmark(tile, x, z));
   }
 
@@ -404,9 +436,9 @@ void main() {
       this.assetsAt = TD.assets.version;
       this.lamps = [];
       this.markers = new Map();
-      this.solid = { block: new Instances(1000), drum: new Instances(260), gem: new Instances(320) };
-      this.moving = { block: new Instances(3000), drum: new Instances(900), gem: new Instances(560) };
-      this.ghost = { block: new Instances(100), drum: new Instances(50), gem: new Instances(40) };
+      this.solid = { block: new Instances(2600), drum: new Instances(600), gem: new Instances(800) };
+      this.moving = { block: new Instances(3600), drum: new Instances(1100), gem: new Instances(700) };
+      this.ghost = { block: new Instances(500), drum: new Instances(260), gem: new Instances(200) };
       this.glows = new Float32Array(MAX_GLOWS * GLOW_SIZE); this.glowCount = 0;
       this.unitLamps = [];
       this.airGlows = [];
@@ -414,6 +446,10 @@ void main() {
       this.unitViews = new Map(); // tile -> how its unit is shown right now
       this.since = {};            // when the hologram and the brackets last changed tile
       this.paths = board.paths();
+      this.laid = board.version;  // which way the sluices stood when the lanes were laid out
+      this.barriers = [];         // by sluice: which way it stands, and since when
+      this.rungAt = -100;         // when the Flood Bell was last rung
+      this.out = 1;               // 1 while the townspeople are out, 0 once they have run inside
       this.lastTime = 0;
       this.busy = 0;             // eases to 1 while a wave is on
       this.frugal = false;        // set on slow devices: fewer looks at each texture, less light in the air, less rain
@@ -435,20 +471,22 @@ void main() {
       // Nearest first, so what they hide behind them is never painted.
       for (const tile of board.tiles.slice().reverse()) {
         const x = tile.c + 0.5, z = tile.r + 0.5;
-        const middle = (tile.height + board.floor) / 2, half = (tile.height - board.floor) / 2;
+        const middle = (tile.height + board.floor) / 2, half = (tile.height - board.floor) / 2, pit = tile.kind === 'pit';
         block.add(x, middle, z, 0.485, half, 0.485, {
           bevel: tile.kind === 'lane' ? 0.028 : 0.045,
-          layer: TILE_LAYER[tile.kind] || FLOORS[tile.zone][tile.kind === 'ground' ? 1 : 0],
-          kind: KIND[tile.kind === 'blocked' ? 'high' : tile.kind],
-          seed: tile.seed, edges: tile.edges, tint: tile.zone,
+          layer: pit ? LAYER.slate : TILE_LAYER[tile.kind] || FLOORS[tile.zone][tile.kind === 'ground' ? 1 : 0],
+          kind: KIND[pit ? 'ground' : tile.kind === 'blocked' ? 'high' : tile.kind],
+          seed: tile.seed, edges: tile.edges, tint: pit ? 0 : tile.zone,
           glow: [tile.dirX, tile.dirZ, tile.toGoal],
         });
         if (tile.kind === 'gate') this.addProp('gate', tile, x, z);
         if (tile.kind === 'goal') this.addGoal(x, z);
         if (tile.landmark) this.addProp(tile.landmark, tile, x, z);
-        if (tile.kind === 'high') this.addSlits(tile, x, z);
-        if (tile.kind === 'high' || tile.kind === 'ground') this.addTrinkets(tile, x, z);
+        if (tile.kind === 'high' || tile.kind === 'blocked') this.addTrims(tile, x, z);
+        if (tile.kind === 'ground') this.addTrinkets(tile, x, z);
+        if (pit) this.addPit(x, z);
       }
+      for (const sluice of board.sluices) this.addSluice(sluice);
 
       // The tray that holds the slab, with bumpers and an underlight.
       block.add(w / 2, -1.13, d / 2, w / 2 + 0.25, 0.2, d / 2 + 0.25, { bevel: 0.05, layer: LAYER.metal, seed: 0.37 });
@@ -483,19 +521,39 @@ void main() {
       this.assetsAt = TD.assets.version;
       this.baked = false;
       const gl = this.gl;
+      this.layAgain();
+      for (const cast of this.casts.values()) {
+        gl.deleteVertexArray(cast.vao); gl.deleteTexture(cast.texture);
+        gl.deleteBuffer(cast.mesh); gl.deleteBuffer(cast.buffer);
+      }
+      this.casts.clear();
+    }
+
+    layAgain() {
+      const gl = this.gl;
       for (const list of Object.values(this.solid)) list.count = 0;
       this.lamps = []; this.airGlows = []; this.sparkSpots = []; this.props = [];
+      this.paths = this.board.paths();
+      this.laid = this.board.version;
       this.layOut();
       for (const batch of this.batches) {
         if (!batch.still) continue;
         gl.bindBuffer(gl.ARRAY_BUFFER, batch.buffer);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.list.data);
       }
-      for (const cast of this.casts.values()) {
-        gl.deleteVertexArray(cast.vao); gl.deleteTexture(cast.texture);
-        gl.deleteBuffer(cast.mesh); gl.deleteBuffer(cast.buffer);
-      }
-      this.casts.clear();
+    }
+
+    // Another map, drawn by the same programs and into the same buffers.
+    setBoard(board) {
+      this.board = board;
+      this.unitViews.clear(); this.markers.clear();
+      this.since = {}; this.barriers = []; this.unitLamps = [];
+      this.clockSpot = this.goalSpot = null;
+      this.rungAt = -100;
+      this.sunAt = ''; this.baked = false; // the sunlight has to fit another slab
+      this.mapHeights();
+      this.layAgain();
+      this.swarm.setBoard(board);
     }
 
     // Puts a swapped-in model or picture on the graphics chip, the first time it is needed.
@@ -625,7 +683,30 @@ void main() {
       this.sparkSpots.push({ at: [x, 0.12, z, 1], colour: [0.25, 0.65, 1] });
     }
 
-    // The six places the story happens in. Each fills one blocked tile.
+    // A hole in the harbour floor, with a striped rim and a little light from far below.
+    addPit(x, z) {
+      for (const s of [-1, 1]) {
+        this.solid.block.add(x, -0.035, z + s * 0.455, 0.485, 0.03, 0.028, { bevel: 0.008, layer: LAYER.hazard, seed: 0.3 });
+        this.solid.block.add(x + s * 0.455, -0.035, z, 0.028, 0.03, 0.43, { bevel: 0.008, layer: LAYER.hazard, seed: 0.7 });
+        for (const t of [-1, 1]) this.solid.block.add(x + s * 0.44, -0.3, z + t * 0.44, 0.03, 0.27, 0.03, { bevel: 0.006, ...DARK });
+      }
+      this.airGlows.push([x, -0.52, z, 4, 0.62, 0.62, 0, ...SEA, 0.5]);
+    }
+
+    // The frame of a sluice: a post beside each of the two ways out, and a track between them.
+    addSluice({ tile, ways }) {
+      const { block, drum } = this.solid, x = tile.c + 0.5, z = tile.r + 0.5;
+      for (const [dx, dz] of ways) {
+        for (const s of [-1, 1]) {
+          const px = x + dx * 0.47 - dz * s * 0.455, pz = z + dz * 0.47 + dx * s * 0.455;
+          block.add(px, 0.2, pz, 0.038, 0.2, 0.038, { bevel: 0.01, tint: TINT.verdigris, seed: 0.4 });
+          drum.add(px, 0.42, pz, 0.045, 0.02, 0.045, { bevel: 0.008, tint: TINT.brass });
+        }
+        block.add(x + dx * 0.47, 0.008, z + dz * 0.47, dx ? 0.02 : 0.42, 0.012, dx ? 0.42 : 0.02, { bevel: 0.004, tint: TINT.brass });
+      }
+    }
+
+    // The places the story happens in, and what a harbour has. Each fills one blocked tile.
     addLandmark(tile, x, z) {
       const { block, drum, gem } = this.solid, y = tile.height, out = Math.SQRT1_2; // out: towards the viewer
       const facing = -Math.PI / 4; // turns a shape's own x towards the viewer
@@ -733,47 +814,95 @@ void main() {
         }
         this.lamps.push({ at: [x - 0.1, y + 0.5, z + 0.32], colour: [0.85, 0.42, 0.14] });
         this.airGlows.push([x - 0.177, y + 0.46, z + 0.177, 0, 0.36, 0.36, 0, ...AMBER, 0.5]);
+      } else if (tile.landmark === 'lighthouse') {
+        // Striped like a stick of rock. Its lamp is dark until it is paid for (see drawWorks).
+        drum.add(x, y + 0.05, z, 0.36, 0.05, 0.36, { bevel: 0.02, layer: LAYER.concrete, seed: 0.4 });
+        for (let i = 0; i < 6; i++) {
+          const wide = 0.25 - i * 0.02;
+          drum.add(x, y + 0.18 + i * 0.16, z, wide, 0.082, wide, { bevel: 0.012, layer: LAYER.concrete, tint: i % 2 ? TINT.cream : TINT.rose, seed: i * 0.15 });
+        }
+        drum.add(x, y + 1.1, z, 0.21, 0.02, 0.21, { bevel: 0.008, tint: TINT.brass });
+        for (let i = 0; i < 8; i++) {
+          const a = i * Math.PI / 4;
+          block.add(x + Math.cos(a) * 0.19, y + 1.16, z - Math.sin(a) * 0.19, 0.007, 0.05, 0.007, { turn: a, ...DARK });
+          if (i % 2) block.add(x + Math.cos(a) * 0.1, y + 1.24, z - Math.sin(a) * 0.1, 0.007, 0.12, 0.007, { turn: a, tint: TINT.brass });
+        }
+        drum.add(x, y + 1.21, z, 0.195, 0.007, 0.195, { bevel: 0.003, tint: TINT.brass });
+        drum.add(x, y + 1.38, z, 0.14, 0.02, 0.14, { bevel: 0.008, tint: TINT.verdigris });
+        gem.add(x, y + 1.4, z, 0.12, 0.12, 0.12, { tint: TINT.verdigris });
+        block.add(x + 0.18 * out, y + 0.18, z + 0.18 * out, 0.06, 0.09, 0.05, { turn: facing, glow: AMBER, power: 1.2 });
+      } else if (tile.landmark === 'bell') {
+        // The Flood Bell, in a frame of old ship's timber.
+        drum.add(x, y + 0.04, z, 0.34, 0.04, 0.34, { bevel: 0.015, layer: LAYER.concrete, seed: 0.6 });
+        for (const s of [-1, 1]) {
+          const px = x + s * 0.25 * out, pz = z - s * 0.25 * out; // across the view
+          block.add(px, y + 0.46, pz, 0.035, 0.42, 0.045, { turn: facing, bevel: 0.01, tint: TINT.copper, seed: 0.3 });
+          gem.add(px, y + 0.93, pz, 0.045, 0.07, 0.045, { tint: TINT.brass });
+        }
+        block.add(x, y + 0.85, z, 0.04, 0.035, 0.3, { turn: facing, bevel: 0.012, tint: TINT.copper });
+        drum.add(x, y + 0.74, z, 0.07, 0.05, 0.07, { bevel: 0.02, tint: TINT.brass });
+        drum.add(x, y + 0.63, z, 0.13, 0.08, 0.13, { bevel: 0.035, tint: TINT.brass, seed: 0.5 });
+        drum.add(x, y + 0.53, z, 0.18, 0.03, 0.18, { bevel: 0.012, tint: TINT.brass, seed: 0.8 });
       }
     }
 
-    // Small lights set into walls that face the viewer over lower tiles.
-    addSlits(tile, x, z) {
-      const lower = (c, r) => { const t = this.board.at(c, r); return !t || t.height < tile.height - 0.1; };
-      const y = tile.height - 0.2, look = { glow: WALL_LIGHT[tile.zone], power: 1.6 };
-      if (tile.seed > 0.5 && lower(tile.c, tile.r + 1)) this.solid.block.add(x, y, z + 0.486, 0.11, 0.013, 0.008, look);
-      if (tile.seed < 0.55 && lower(tile.c + 1, tile.r)) this.solid.block.add(x + 0.486, y, z, 0.008, 0.013, 0.11, look);
+    // What hangs on a house front, or stands along the outer edge of its roof, on the sides the viewer sees.
+    // Never further in than a tenth of a tile: the middle is for units.
+    addTrims(tile, x, z) {
+      const { block, drum, gem } = this.solid, y = tile.height;
+      const dice = (n) => { const v = tile.seed * n; return v - Math.floor(v); };
+      [[1, 0], [0, 1]].forEach(([dx, dz], side) => {
+        const next = this.board.at(tile.c + dx, tile.r + dz), drop = y - Math.max(-0.35, next ? next.height : -0.35);
+        if (drop < 0.24) return;
+        // along: sideways on that face. out: away from the middle.
+        const put = (list, along, up, out, ha, hy, ho, look) =>
+          list.add(x + dx * out + dz * along, up, z + dz * out + dx * along, dx ? ho : ha, hy, dx ? ha : ho, look);
+        if (tile.zone === 3 && drop > 0.4) { // a striped awning over the shop window, in three steps
+          for (let i = 0; i < 7; i++) {
+            const look = { layer: LAYER.concrete, tint: i % 2 ? TINT.cream : dice(7.7) > 0.5 ? TINT.rose : TINT.teal, bevel: 0.006, seed: 0.4 };
+            for (let k = 0; k < 2; k++) put(block, (i - 3) * 0.112, y - 0.155 - k * 0.022, 0.515 + k * 0.045, 0.055, 0.012, 0.026, look);
+          }
+        } else if (tile.zone === 2 && dice(11.3 + side * 5) < 0.75) {
+          if (dice(3.1 + side * 7) < 0.7) { // a clipped hedge in a planter
+            put(block, 0, y + 0.02, 0.44, 0.3, 0.022, 0.034, { layer: LAYER.concrete, tint: TINT.copper, bevel: 0.006 });
+            for (let i = 0; i < 4; i++) put(gem, (i - 1.5) * 0.15, y + 0.07, 0.44, 0.09, 0.055, 0.036, { layer: LAYER.moss, seed: i * 0.2 });
+            put(gem, (dice(5.3) - 0.5) * 0.4, y + 0.115, 0.445, 0.018, 0.02, 0.018, { layer: LAYER.glaze, tint: TINT.rose });
+          } else { // a bench, looking over the street
+            put(block, 0, y + 0.05, 0.44, 0.14, 0.008, 0.03, { layer: LAYER.concrete, tint: TINT.copper, bevel: 0.004 });
+            put(block, 0, y + 0.085, 0.415, 0.14, 0.02, 0.006, { layer: LAYER.concrete, tint: TINT.copper, bevel: 0.003 });
+            for (const s of [-1, 1]) put(block, s * 0.11, y + 0.025, 0.44, 0.008, 0.025, 0.026, DARK);
+          }
+        } else if (tile.zone === 1 && dice(11.3 + side * 5) < 0.7) { // copper pipes up the wall, with a valve
+          const at = dice(3.1 + side * 7) > 0.5 ? 0.44 : -0.44, half = (drop - 0.04) / 2;
+          put(block, at, y - 0.02 - half, 0.505, 0.016, half, 0.016, { tint: TINT.copper, bevel: 0.006 });
+          put(block, at - Math.sign(at) * 0.045, y - 0.02 - half * 0.8, 0.5, 0.01, half * 0.8, 0.01, { tint: TINT.copper, bevel: 0.004, seed: 0.8 });
+          put(block, at, y - 0.06, 0.508, 0.026, 0.012, 0.022, { tint: TINT.brass, bevel: 0.004 });
+          put(gem, at, y - drop * 0.55, 0.53, 0.024, 0.024, 0.012, { layer: LAYER.concrete, tint: TINT.rose });
+        } else if (tile.zone === 4) { // a brass railing round the corner
+          const end = side ? 0.46 : 0.45;
+          for (const along of [end, end - 0.14, end - 0.28]) put(block, along, y + 0.045, 0.46, 0.006, 0.045, 0.006, { tint: TINT.brass });
+          for (const up of [0.045, 0.085]) put(block, end - 0.14, y + up, 0.46, 0.15, 0.005, 0.005, { tint: TINT.brass, bevel: 0.002 });
+          if (side) put(drum, end, y + 0.1, 0.46, 0.014, 0.014, 0.014, { tint: TINT.brass });
+        }
+      });
     }
 
-    // Little things left in a corner, clear of where a unit stands.
+    // Little things left in a corner of the low ground, clear of where a unit stands.
     addTrinkets(tile, x, z) {
-      const { block, drum, gem } = this.solid, y = tile.height, high = tile.kind === 'high';
+      const { block, gem } = this.solid, y = tile.height;
       const dice = (n) => { const v = tile.seed * n; return v - Math.floor(v); };
       if (dice(41.3) > 0.62) return;
       const side = dice(23.9) > 0.5 ? 1 : -1, cx = x + side * 0.4, cz = z - side * 0.4; // left or right corner as seen
-      if (tile.zone === 1) {
-        if (!high) { // cinders swept into a heap
-          gem.add(cx, y, cz, 0.08, 0.07, 0.08, { turn: 0.4, layer: LAYER.ash, seed: 0.3 });
-          return;
-        }
-        drum.add(cx, y + 0.055, cz, 0.05, 0.055, 0.05, { bevel: 0.02, layer: LAYER.concrete, tint: dice(9.1) > 0.5 ? TINT.copper : TINT.teal });
-        drum.add(cx, y + 0.12, cz, 0.03, 0.02, 0.03, { bevel: 0.008, layer: LAYER.concrete, tint: TINT.cream });
-      } else if (tile.zone === 2) {
+      if (tile.zone === 1) gem.add(cx, y, cz, 0.08, 0.07, 0.08, { turn: 0.4, layer: LAYER.ash, seed: 0.3 }); // cinders swept into a heap
+      else if (tile.zone === 2) {
         for (let i = 0; i < 3; i++) {
           const lx = cx + (i - 1) * 0.045, lz = cz + (i % 2) * 0.05, tall = 0.06 + dice(13.1 + i * 7) * 0.05;
           block.add(lx, y + tall, lz, 0.006, tall, 0.006, { layer: LAYER.moss, seed: i * 0.3 });
-          gem.add(lx, y + tall * 2, lz, 0.026, 0.036, 0.026, { turn: i, layer: LAYER.glaze, tint: high ? TINT.teal : TINT.rose });
+          gem.add(lx, y + tall * 2, lz, 0.026, 0.036, 0.026, { turn: i, layer: LAYER.glaze, tint: TINT.rose });
         }
       } else if (tile.zone === 3) {
-        if (high) {
-          block.add(cx, y + 0.045, cz, 0.055, 0.045, 0.055, { turn: 0.35, layer: LAYER.mosaic, seed: dice(5.7) });
-          gem.add(cx, y + 0.1, cz, 0.04, 0.035, 0.04, { layer: LAYER.concrete, tint: TINT.brass });
-        } else {
-          gem.add(cx, y, cz, 0.085, 0.13, 0.085, { turn: 0.3, layer: LAYER.salt, seed: 0.2 });
-          gem.add(cx - side * 0.1, y, cz + 0.02, 0.05, 0.075, 0.05, { turn: 0.9, layer: LAYER.salt, seed: 0.6 });
-        }
-      } else if (high) { // a brass planet on a pin
-        block.add(cx, y + 0.09, cz, 0.006, 0.09, 0.006, { tint: TINT.brass });
-        gem.add(cx, y + 0.2, cz, 0.036, 0.036, 0.036, { tint: dice(5.7) > 0.5 ? TINT.brass : TINT.violet });
+        gem.add(cx, y, cz, 0.085, 0.13, 0.085, { turn: 0.3, layer: LAYER.salt, seed: 0.2 });
+        gem.add(cx - side * 0.1, y, cz + 0.02, 0.05, 0.075, 0.05, { turn: 0.9, layer: LAYER.salt, seed: 0.6 });
       } else {
         gem.add(cx, y + 0.02, cz, 0.04, 0.14, 0.04, { turn: 0.5, layer: LAYER.starglass, tint: TINT.violet });
         gem.add(cx - side * 0.06, y + 0.01, cz + side * 0.02, 0.028, 0.08, 0.028, { turn: 1.2, layer: LAYER.starglass, tint: TINT.teal });
@@ -785,11 +914,11 @@ void main() {
       const gl = this.gl, S = TD.SHADERS;
       this.prog = {
         shadow: build(gl, ...S.shadow),
-        scene: build(gl, ...S.scene(this.lamps.length + UNIT_LAMPS)),
+        scene: build(gl, ...S.scene(TOWN_LAMPS + UNIT_LAMPS)),
         back: build(gl, ...S.back),
         glow: build(gl, ...S.glow),
         holo: build(gl, ...S.holo),
-        speck: build(gl, ...S.speck(this.sparkSpots.length)),
+        speck: build(gl, ...S.speck(MOST_SPOTS)),
         cast: build(gl, CAST_VS, CAST_FS),
         castShadow: build(gl, CAST_VS, CAST_SHADOW_FS),
       };
@@ -876,11 +1005,16 @@ void main() {
         }
       };
 
-      // Tile heights with a one-tile border, for the contact shading.
-      const w = this.board.cols + 2, h = this.board.rows + 2;
+      this.heightMap = gl.createTexture();
+      this.mapHeights();
+    }
+
+    // Tile heights with a one-tile border, for the contact shading and the house fronts.
+    mapHeights() {
+      const gl = this.gl, w = this.board.cols + 2, h = this.board.rows + 2;
       const heights = new Float32Array(w * h).fill(-5);
       for (const tile of this.board.tiles) heights[(tile.r + 1) * w + tile.c + 1] = tile.height;
-      this.heightMap = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, this.heightMap);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, w, h, 0, gl.RED, gl.FLOAT, heights);
       this.plain(gl.NEAREST);
@@ -1058,6 +1192,8 @@ void main() {
         this.addUnit(type, tile.seed, x, tile.height + (1 - t * t) * 2.2, z, v, colour, calm ? 0 : time);
         if (age < 0.6 && !calm) this.glow(x, tile.height, z, 2, 0.34, 2.4, 0, ...colour, 1.1 * (1 - age / 0.6));
         if (t === 1) this.drawCharge(x, tile.height, z, unit.charge, time, calm);
+        // Fresh off the airship, and quicker for it.
+        if (unit.rush > 0) this.glow(x, tile.height, z, 2, 0.3, 0.7, 0, ...GOLD, calm ? 0.5 : 0.5 + 0.25 * Math.sin(time * 18));
         // Nearly down: the floor under it beats red. swarm.js draws the ring round it.
         if (sim.phase === 'wave' && unit.hp < stats.hp * TD.LOW_HP) {
           this.glow(x, tile.height + 0.03, z, 4, 0.8, 0.8, 0, ...RED, calm ? 0.7 : 0.6 + 0.4 * Math.sin(time * 7));
@@ -1079,7 +1215,12 @@ void main() {
     // Once it is pinned to a tile, main.js lays the wheel with the four ways it can face over it.
     drawCarry({ type, tile, dir, spot, ok, pinned, colour, tiles, stats }, time, calm) {
       const beat = pinned ? 0.3 : calm ? 0.8 : 0.8 + 0.12 * Math.sin(time * 4);
-      for (const free of tiles) this.glow(free.c + 0.5, free.height + 0.016, free.r + 0.5, 8, 0.485, 0.485, 0, ...colour, beat);
+      // The lanes are dark and busy, so there it is brighter, with a frame of light round every tile.
+      for (const free of tiles) {
+        const lane = free.kind === 'lane';
+        this.glow(free.c + 0.5, free.height + 0.016, free.r + 0.5, 8, 0.485, 0.485, 0, ...colour, beat * (lane ? 2.2 : 1));
+        if (lane && !pinned) this.frame(free, colour, 1.3 * beat);
+      }
       if (ok) {
         this.drawRange(tile, dir, colour, 0.9, stats);
         this.drawGhost(type, tile, dir, colour, 1.2, this.ageOf('carry', tile, time) + 0.25, calm, time);
@@ -1103,6 +1244,111 @@ void main() {
           strength * (t.kind === 'lane' ? 1.2 : 0.8), [x, z, dx, dz], reach);
       }
       this.glow(x + dx * 0.39, tile.height + 0.03, z + dz * 0.39, 6, 0.1, 0.13, 0, ...colour, strength, [0, 0, dx, dz]);
+    }
+
+    // What the chosen unit would reach with the upgrade that is pointed at: the new cone in gold, and for a
+    // Mortar how wide its burst would be, out where its shells land.
+    drawUpgrade({ tile, dir }, stats, time, calm) {
+      this.drawRange(tile, dir, GOLD, 1, stats);
+      if (!stats.blast) return;
+      const lanes = this.board.reach(tile, dir, stats).filter((t) => t.kind === 'lane');
+      const at = lanes.length ? lanes[Math.floor(lanes.length / 2)] : this.board.ahead(tile, dir) || tile, wide = stats.blast / 0.705; // a ring half spread has its light there
+      for (const grow of calm ? [0.5] : [0.5, 0.5 + 0.06 * Math.sin(time * 5)]) this.glow(at.c + 0.5, at.height + 0.06, at.r + 0.5, 1, wide, wide, grow, ...EMBER, 2.6);
+      this.glow(at.c + 0.5, at.height + 0.05, at.r + 0.5, 4, stats.blast, stats.blast, 0, ...EMBER, 0.5);
+    }
+
+    // The way each of the next wave's doors leads, as a ribbon with a pulse running along it: red over the
+    // ground, and blue through the air when there are Kites among them.
+    drawRibbons({ doors, kites, sim, calm }) {
+      const gates = this.board.ofKind('gate'), spot = {}, PIECE = 0.6;
+      const taken = new Map(); // lane tile -> the first ribbon over it, so that where lanes join it does not get three times as bright
+      const run = (route, up, colour, power) => {
+        for (let d = 0.5; d < route.length - 0.5; d += PIECE) {
+          route.at(d, spot);
+          if (up < 1) {
+            const key = Math.floor(spot.z) * 100 + Math.floor(spot.x);
+            if (!taken.has(key)) taken.set(key, route);
+            if (taken.get(key) !== route) continue;
+          }
+          const fade = Math.min(1, d * 0.8, (route.length - d) * 0.8);
+          this.glow(spot.x, up, spot.z, 10, PIECE / 2, 0.075, calm ? 0.9 : d / 7, ...colour, power * fade, [0, 0, spot.dx, spot.dz]);
+        }
+      };
+      for (const gate of doors) {
+        const g = gates.indexOf(gate);
+        if (g < 0) continue;
+        run(sim.ground[g * 4 + sim.sluice], 0.075, [1, 0.2, 0.09], 1.5);
+        if (kites) run(sim.air[g], 1.12, [0.25, 0.7, 1], 1.1);
+      }
+    }
+
+    // A sluice's barrier: bars that rise across the way that is shut, with a curtain of light between them.
+    drawSluices(sim, time, calm) {
+      for (const { k, tile, ways, state } of this.board.sluices) {
+        let b = this.barriers[k];
+        if (!b || b.state !== state) b = this.barriers[k] = { state, at: b ? time : -100 };
+        const up = calm ? 1 : Math.min(1, (time - b.at) / 0.45), ease = up * up * (3 - 2 * up), x = tile.c + 0.5, z = tile.r + 0.5;
+        ways.forEach(([dx, dz], i) => {
+          const shut = i !== state, rise = shut ? ease : 1 - ease, px = x + dx * 0.47, pz = z + dz * 0.47;
+          if (rise < 0.02) return;
+          const ready = sim.sluiceWait <= 0, beat = calm ? 0.7 : 0.7 + 0.3 * Math.sin(time * 3 + k * 2);
+          for (const h of [0.1, 0.24]) this.moving.block.add(px, h * rise, pz, dx ? 0.018 : 0.43, 0.018, dx ? 0.43 : 0.018, { bevel: 0.005, glow: SEA, power: 1.6 + beat });
+          for (const s of [-0.3, 0, 0.3]) this.moving.block.add(px - dz * s, 0.17 * rise, pz + dx * s, 0.02, 0.17 * rise, 0.02, { bevel: 0.005, tint: TINT.verdigris });
+          this.glow(px, 0.3 * rise, pz, 3, 0.43, 0.3 * rise, dz ? 1 : 0, ...SEA, (ready ? 0.7 : 0.4) * beat + 0.15);
+          this.glow(px, 0.03, pz, 4, 0.6, 0.6, 0, ...SEA, 0.4);
+        });
+      }
+    }
+
+    // The team's landmarks: a ring that fills with gold as they are paid for, and then what they do.
+    drawWorks(sim, time, calm) {
+      for (const { k, what, cost, tile } of this.board.works) {
+        const x = tile.c + 0.5, z = tile.r + 0.5, y = tile.height, share = sim.works[k] / cost, done = share >= 1;
+        const bits = 20;
+        for (let i = 0; i < bits && !done; i++) {
+          const a = i / bits * Math.PI * 2 + Math.PI / 4, lit = i < Math.round(share * bits);
+          this.moving.block.add(x + Math.cos(a) * 0.44, y + 0.02, z - Math.sin(a) * 0.44, 0.014, 0.02, 0.05, lit ? { turn: a, glow: GOLD, power: 2.2 } : { turn: a, ...DARK });
+        }
+        if (what === 'lighthouse') {
+          const top = y + 1.25;
+          this.moving.gem.add(x, top, z, 0.075, 0.1, 0.075, done ? { glow: [1, 0.86, 0.5], power: 4, turn: time } : { layer: LAYER.glaze, tint: TINT.teal });
+          const lamp = done && sim.lamp;
+          if (!lamp) continue;
+          const dx = Math.cos(lamp.angle), dz = Math.sin(lamp.angle), half = Math.hypot(this.board.cols, this.board.rows) * 0.42;
+          // The beam itself up in the air, and the light it throws on the town.
+          this.glow(x + dx * half, top - 0.2, z + dz * half, 9, half, half * 2 * Math.tan(TD.Sim.BEAM_HALF), 0, 1, 0.82, 0.42, 0.34, [0, 0, dx, dz]);
+          this.glow(x + dx * half, 0.06, z + dz * half, 9, half, half * 2 * Math.tan(TD.Sim.BEAM_HALF), 0, 1, 0.74, 0.36, 0.5, [0, 0, dx, dz]);
+          this.glow(x, top, z, 0, 0.9, 0.9, 0, 1, 0.8, 0.4, 0.9);
+        } else {
+          const age = time - this.rungAt, swing = calm ? 0 : Math.exp(-age * 1.1) * Math.sin(age * 11) * 0.09;
+          this.moving.gem.add(x + swing, y + 0.47, z + swing, 0.04, 0.055, 0.04, done ? { glow: SEA, power: sim.bellReady ? 3 : 0.8 } : DARK);
+          if (sim.bellReady) this.glow(x, y + 0.6, z, 0, 0.6, 0.6, 0, ...SEA, calm ? 0.5 : 0.45 + 0.2 * Math.sin(time * 4));
+        }
+      }
+    }
+
+    // Tiny townspeople stroll along the kerbs between waves. When the doors breathe in they run for the
+    // nearest doorway, and nobody is about while there is fighting.
+    drawFolk({ sim, calm }, dt, time) {
+      const inside = sim.phase === 'wave', was = this.out;
+      this.out = Math.max(0, Math.min(1, this.out + (inside ? -dt / 1.1 : dt / 1.6)));
+      if (this.out <= 0) return;
+      const spot = {}, { block, drum, gem } = this.moving, hurry = inside && !calm;
+      for (let i = 0; i < FOLK; i++) {
+        const lot = (n) => { const v = Math.sin((i + 1) * n) * 43758.5; return v - Math.floor(v); };
+        const route = sim.ground[i % this.board.ofKind('gate').length * 4 + sim.sluice], room = route.length - 3.4;
+        // Each has a stretch of kerb of their own, and walks up and down it.
+        const stretch = Math.min(room, 2.5 + lot(7.7) * 3), from = 1.4 + lot(12.9) * (room - stretch);
+        const walk = ((calm ? 0 : time * (0.16 + 0.1 * lot(3.3))) + lot(5.1) * stretch * 2) % (stretch * 2), back = walk > stretch;
+        route.at(from + (back ? stretch * 2 - walk : walk), spot);
+        const side = lot(9.4) > 0.5 ? 1 : -1, home = 1 - this.out, off = side * (0.34 + 0.2 * home), size = was < 1 || inside ? Math.min(1, this.out * 3) : 1;
+        const x = spot.x - spot.dz * off, z = spot.z + spot.dx * off, step = calm ? 0 : Math.abs(Math.sin(time * (hurry ? 22 : 7) + i)) * 0.012;
+        const turn = hurry ? Math.atan2(-spot.dx * side, -spot.dz * side) : Math.atan2(-spot.dz, spot.dx) + (back ? Math.PI : 0);
+        const coat = [TINT.rose, TINT.teal, TINT.cream, TINT.violet, TINT.copper][i % 5];
+        drum.add(x, 0.042 * size + step, z, 0.02 * size, 0.036 * size, 0.02 * size, { layer: LAYER.concrete, tint: coat, bevel: 0.006 }, turn);
+        gem.add(x, 0.094 * size + step, z, 0.02 * size, 0.022 * size, 0.02 * size, { layer: LAYER.concrete, tint: TINT.ivory }, turn);
+        block.add(x, 0.116 * size + step, z, (i % 3 ? 0.02 : 0.026) * size, 0.008 * size, 0.02 * size, { layer: LAYER.concrete, tint: i % 3 ? TINT.ink : TINT.rose, bevel: 0.002 }, turn);
+      }
     }
 
     // Chevrons of light that run from each gate to the goal while nothing is attacking.
@@ -1204,20 +1450,40 @@ void main() {
       }
       const sim = scene.sim, wave = sim.phase === 'wave';
       this.busy += ((wave ? 1 : 0) - this.busy) * (1 - Math.exp(-dt * 3));
-      if (!wave) { this.drawFlow(time, calm); this.drawDoors(scene.doors, time, calm); }
+      for (const event of scene.events) if (event.type === 'bell') this.rungAt = time;
+      if (!wave) { this.drawFlow(time, calm); this.drawDoors(scene.doors, time, calm); this.drawRibbons(scene); }
       else if (sim.time < TD.Sim.BREATH) this.drawBreath(sim.time / TD.Sim.BREATH);
+      this.drawSluices(sim, time, calm);
+      this.drawWorks(sim, time, calm);
+      this.drawFolk(scene, dt, time);
       this.drawUnits(scene, dt);
       this.swarm.update(scene, scene.step, this.rig, this.lean);
       if (carry) this.drawCarry(carry, time, calm);
       else this.since.carry = null;
 
-      // The chosen unit's cone.
-      if (plan) this.drawRange(plan.tile, plan.dir, plan.colour, 0.8, plan.stats);
+      // What friends are holding, as holograms in their own colours.
+      for (const { type, tile, dir, colour, stats } of scene.ghosts) {
+        this.drawGhost(type, tile, dir, colour, 0.75, 9, calm, time);
+        this.drawRange(tile, dir, colour, 0.35, stats);
+      }
+
+      // The chosen unit's cone, or what an upgrade would make of it.
+      if (plan && scene.preview) this.drawUpgrade(plan, scene.preview, time, calm);
+      if (plan) this.drawRange(plan.tile, plan.dir, plan.colour, scene.preview ? 0.35 : 0.8, plan.stats);
 
       // The star at the goal. It dims as it is hurt, and loses the three shards circling it.
       if (this.goalSpot) {
-        const [x, z] = this.goalSpot, bob = Math.sin(time * 1.5) * 0.035, health = sim.lives / TD.Sim.LIVES;
-        gems.add(x, 0.66 + bob, z, 0.17, 0.3, 0.17, { glow: BLUE, power: 0.5 + 1.9 * health, turn: time * 0.6 });
+        const [x, z] = this.goalSpot, bob = Math.sin(time * 1.5) * 0.035, health = sim.lives / sim.mostLives;
+        // From 10 down it flickers and a crack opens; from 5 down it is full of them, and they glow red.
+        const hurt = sim.lives > 10 || health >= 1 ? 0 : sim.lives > 5 ? 1 : 2, noise = Math.sin(time * 31) * Math.sin(time * 17.3) * Math.sin(time * 7.1);
+        const flicker = calm || !hurt ? 1 : 1 - (hurt === 2 ? 0.55 : 0.3) * Math.max(0, noise + 0.25);
+        gems.add(x, 0.66 + bob, z, 0.17, 0.3, 0.17, { glow: BLUE, power: (0.5 + 1.9 * health) * flicker, turn: time * 0.6 });
+        for (let i = 0; i < [0, 4, 11][hurt]; i++) { // cracks: dark splinters just proud of its faces
+          const a = time * 0.6 + Math.PI / 4 + Math.floor(i / 3) * Math.PI / 2, up = (i % 3 - 1) * 0.085, out = 0.124 * (1 - Math.abs(up) / 0.3);
+          this.moving.block.add(x + Math.cos(a + (i % 2 ? 0.3 : -0.25)) * out, 0.66 + bob + up, z - Math.sin(a + (i % 2 ? 0.3 : -0.25)) * out, 0.012, 0.05, 0.008,
+            { turn: a + (i % 2 ? 0.7 : -0.6), bevel: 0.002, ...(hurt === 2 ? { glow: RED, power: 3 } : DARK) });
+        }
+        if (hurt === 2) this.glow(x, 0.66, z, 0, 0.9, 0.9, 0, ...RED, 0.55 * flicker);
         for (let i = 0; i < Math.ceil(health * 3); i++) {
           const a = -time * 0.9 + i * Math.PI * 2 / 3;
           gems.add(x + Math.cos(a) * 0.32, 0.6 + Math.sin(time * 1.3 + i * 2) * 0.09, z + Math.sin(a) * 0.32,
@@ -1322,6 +1588,7 @@ void main() {
       this.tally.calls = 0;
       this.rig = rig;
       this.takeAssets();
+      if (this.laid !== this.board.version) this.layAgain(); // a sluice was thrown: the arrows point another way, the shadows stay
       this.aimSun(look.sun, look.height);
       this.animate(scene);
 
@@ -1373,8 +1640,9 @@ void main() {
       gl.uniform1f(at.uFog, look.fog);
       gl.uniform1f(at.uWet, scene.rain);
       gl.uniform1f(at.uTexel, 1 / SHADOW_SIZE);
-      const lamps = [...this.lamps, ...this.unitLamps];
-      while (lamps.length < this.lamps.length + UNIT_LAMPS) lamps.push({ at: [0, -99, 0], colour: [0, 0, 0] }); // out of reach
+      const lamps = [...this.lamps.slice(0, TOWN_LAMPS), ...this.unitLamps], { cols, rows } = this.board;
+      gl.uniform2f(at.uBoard, cols, rows);
+      gl.uniform1i(at.uLampCount, lamps.length);
       gl.uniform3fv(at.uLampPos, lamps.flatMap((lamp) => lamp.at));
       gl.uniform3fv(at.uLampCol, lamps.flatMap((lamp) => lamp.colour));
       gl.uniform1f(at.uBusy, this.busy);
@@ -1417,11 +1685,14 @@ void main() {
       gl.uniform1i(speck.at.uHeights, 3);
       gl.uniform1f(speck.at.uPixel, 2 * rig.dist * rig.lens / h);
       gl.uniform1f(speck.at.uAmount, scene.rain);
-      gl.uniform4fv(speck.at.uSpots, this.sparkSpots.flatMap((spot) => spot.at));
-      gl.uniform3fv(speck.at.uTints, this.sparkSpots.flatMap((spot) => spot.colour));
+      const spots = this.sparkSpots.slice(0, MOST_SPOTS);
+      gl.uniform2f(speck.at.uBoard, cols, rows);
+      gl.uniform1i(speck.at.uSpotCount, spots.length);
+      gl.uniform4fv(speck.at.uSpots, spots.flatMap((spot) => spot.at));
+      gl.uniform3fv(speck.at.uTints, spots.flatMap((spot) => spot.colour));
       const drops = scene.rain > 0.01 ? (this.lean ? FEW_DROPS : grade.rain) : 0;
       gl.uniform2f(speck.at.uCounts, DUST, drops);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, DUST + drops + SPARKS * this.sparkSpots.length);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, DUST + drops + SPARKS * spots.length);
       this.swarm.drawLight(rig);
       gl.depthMask(true);
       gl.disable(gl.BLEND);

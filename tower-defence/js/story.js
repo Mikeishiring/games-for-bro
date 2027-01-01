@@ -60,7 +60,8 @@
     if (Array.isArray(kept)) for (const page of PAGES) if (kept.includes(page.id)) found.set(page.id, -100);
   } catch (e) { /* private browsing, or nothing kept */ }
 
-  const pageAt = (tile) => (tile && PAGES.find((page) => page.at[0] === tile.c && page.at[1] === tile.r)) || null;
+  // The pages lie in Tidewick itself; other maps have none (see `story` in maps.js).
+  const pageAt = (tile) => (tile && tile.story && PAGES.find((page) => page.at[0] === tile.c && page.at[1] === tile.r)) || null;
 
   TD.story = {
     total: PAGES.length,
@@ -81,6 +82,7 @@
     // What to draw: pages still lying about (age -1), and ones just picked up (seconds ago).
     loose(board, now) {
       const out = [];
+      if (!board.map.story) return out;
       for (const page of PAGES) {
         const age = found.has(page.id) ? now - found.get(page.id) : -1;
         if (age < 1) out.push({ tile: board.at(page.at[0], page.at[1]), age });
@@ -89,7 +91,7 @@
     },
 
     // Fills the story book: the pages, then what people say about each district.
-    fill(list, note, board, talk) {
+    fill(list, note, talk) {
       talk.replaceChildren(...DISTRICTS.slice(1).map((place) => {
         const li = document.createElement('li'), name = document.createElement('h3'), text = document.createElement('p');
         li.style.setProperty('--place', place.css);
@@ -100,10 +102,10 @@
       }));
       note.textContent = found.size === PAGES.length
         ? "That is all nine. The sky clock's empty arm isn't empty any more, and once a run you can ask it to stop everyone for 2 seconds."
-        : found.size + ' of ' + PAGES.length + ' pages found. The rest float over the board, glowing. Choose one to read it. All nine wake the sky clock.';
+        : found.size + ' of ' + PAGES.length + ' pages found. The rest float over the board in Tidewick, glowing. Choose one to read it. All nine wake the sky clock.';
       list.replaceChildren(...PAGES.map((page, i) => {
         const li = document.createElement('li'), title = document.createElement('h3'), text = document.createElement('p');
-        const place = DISTRICTS[board.at(page.at[0], page.at[1]).zone], got = found.has(page.id);
+        const place = DISTRICTS[TD.zoneAt(TD.MAPS[0], page.at[0], page.at[1])], got = found.has(page.id);
         li.style.setProperty('--place', place.css);
         li.classList.toggle('missing', !got);
         title.textContent = (i + 1) + '. ' + (got ? page.title : 'Not found yet');

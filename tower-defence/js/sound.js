@@ -2,7 +2,9 @@
 (function (root) {
   const TD = root.TD = root.TD || {};
   const KEY = 'tower-defence.sound';
-  let ctx = null, out = null;
+  const OPEN = 19000, MUFFLED = 520; // the highest pitch that gets through, normally and in slow motion
+  let ctx = null, out = null, veil = null, hiss = null; // veil: what muffles everything in slow motion; hiss: a second of noise
+  let hushed = 0;
   let on = true;
   try { on = localStorage.getItem(KEY) !== 'off'; } catch (e) { /* private browsing */ }
 
@@ -15,7 +17,14 @@
         ctx = new Audio();
         out = ctx.createGain();
         out.gain.value = 0.22;
-        out.connect(ctx.destination);
+        veil = ctx.createBiquadFilter();
+        veil.type = 'lowpass';
+        veil.frequency.value = OPEN;
+        veil.Q.value = 0.5;
+        out.connect(veil); veil.connect(ctx.destination);
+        hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const data = hiss.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
       }
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       return true;
@@ -33,6 +42,21 @@
     gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
     osc.connect(gain); gain.connect(out);
     osc.start(t); osc.stop(t + length + 0.02);
+  }
+
+  // A burst of noise round one pitch that slides: cracks, thuds, steam and water.
+  function rush(from, to, length, narrow, level, delay) {
+    const t = ctx.currentTime + (delay || 0);
+    const source = ctx.createBufferSource(), band = ctx.createBiquadFilter(), gain = ctx.createGain();
+    source.buffer = hiss; source.loop = true;
+    band.type = 'bandpass'; band.Q.value = narrow;
+    band.frequency.setValueAtTime(from, t);
+    band.frequency.exponentialRampToValueAtTime(to, t + length);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(level, t + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    source.connect(band); band.connect(gain); gain.connect(out);
+    source.start(t, Math.random() * 0.5); source.stop(t + length + 0.02);
   }
 
   // In a fight the same thing happens many times a second: let only so many be heard.
@@ -77,10 +101,12 @@
     // The Landlord's airship: two long, low horns.
     boss() { if (ready()) for (const at of [0, 0.62]) { tone(98, 92, 0.55, 'sawtooth', 0.34, at); tone(147, 139, 0.55, 'sawtooth', 0.22, at); } },
     won() { if (ready()) [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((note, i) => tone(note, note * 1.003, i === 7 ? 1.2 : 0.3, 'triangle', 0.4, i * 0.12)); },
+    // A Doorman's door cracks like a dropped plate: two dry snaps, then the bits landing.
     burst() {
       if (!often('burst', 80)) return;
-      tone(300, 55, 0.26, 'sawtooth', 0.3);
-      tone(1500, 500, 0.14, 'triangle', 0.3);
+      rush(3800, 1500, 0.07, 1.5, 0.9); rush(2600, 900, 0.1, 2, 0.6, 0.035);
+      tone(300, 55, 0.24, 'triangle', 0.5);
+      [3100, 2350, 3700].forEach((note, i) => tone(note, note * 0.97, 0.05, 'triangle', 0.13, 0.07 + i * 0.045));
     },
     bolt() { if (often('bolt', 75)) tone(1250, 520, 0.05, 'triangle', 0.13); },
     rail() {
@@ -88,12 +114,59 @@
       tone(1900, 210, 0.2, 'sawtooth', 0.13);
       tone(2600, 900, 0.12, 'sine', 0.16);
     },
-    slam() { if (often('slam', 110)) tone(140, 44, 0.17, 'triangle', 0.6); },
-    lob() { if (often('lob', 120)) tone(180, 420, 0.14, 'sine', 0.34); },
-    blast() { if (often('blast', 90)) { tone(230, 42, 0.24, 'triangle', 0.6); tone(900, 180, 0.09, 'sawtooth', 0.1); } },
+    // The heavy ones are felt more than heard: a low thud with some grit in it.
+    slam() { if (often('slam', 110)) { tone(120, 36, 0.26, 'sine', 1); tone(210, 60, 0.09, 'triangle', 0.4); rush(320, 90, 0.14, 0.8, 0.7); } },
+    lob() { if (often('lob', 120)) { tone(180, 420, 0.14, 'sine', 0.34); rush(260, 700, 0.1, 1, 0.3); } },
+    blast() { if (often('blast', 90)) { tone(150, 32, 0.34, 'sine', 1); rush(900, 120, 0.22, 0.7, 0.9); tone(900, 180, 0.09, 'sawtooth', 0.08); } },
     pulse() { if (often('pulse', 200)) tone(1480, 1180, 0.22, 'sine', 0.12); },
-    // A bolt off a Doorman's door.
+    // A bolt off a Doorman's door, and off iron: notes that do not fit together, ringing on.
     clink() { if (often('clink', 90)) tone(2300, 1900, 0.06, 'square', 0.05); },
+    iron() { if (often('clink', 90)) { [1870, 2793, 4217, 5340].forEach((note, i) => tone(note, note * 0.995, 0.26 - i * 0.045, 'sine', 0.2 - i * 0.035)); rush(5200, 4200, 0.02, 3, 0.4); } },
+    // The wheel opens on a tile: a latch, and a small chime.
+    lock() { if (ready()) { tone(1900, 1500, 0.02, 'square', 0.14); tone(1319, 1321, 0.28, 'sine', 0.3, 0.02); tone(1976, 1979, 0.34, 'sine', 0.2, 0.07); } },
+    gust() { if (often('gust', 160)) { rush(420, 1300, 0.22, 0.9, 0.6); tone(260, 520, 0.14, 'sine', 0.14); } },
+    splash() { if (often('splash', 160)) { rush(1600, 320, 0.4, 0.8, 0.8); tone(420, 90, 0.24, 'sine', 0.5); [700, 980, 860].forEach((note, i) => tone(note, note * 1.5, 0.05, 'sine', 0.16, 0.16 + i * 0.07)); } },
+    // An Ember Slinger takes aim: a fuse, hissing upwards.
+    aim() { if (often('aim', 260)) { rush(1800, 5200, 0.5, 3, 0.24); tone(620, 1240, 0.5, 'sawtooth', 0.05); } },
+    // Two elements meeting on one enemy.
+    steam() { if (often('steam', 180)) { rush(2400, 5600, 0.42, 0.8, 0.5); tone(160, 60, 0.2, 'sine', 0.6); } },
+    shatter() { if (often('shatter', 180)) [2637, 3520, 4186, 3136].forEach((note, i) => tone(note, note * 0.98, 0.14, 'triangle', 0.16, i * 0.028)); },
+    freeze() { if (often('freeze', 220)) { tone(2093, 1046, 0.3, 'sine', 0.22); tone(3136, 3130, 0.5, 'sine', 0.1, 0.05); rush(6000, 3000, 0.16, 2, 0.24); } },
+    // Two players did something together; then the same, but all at once and with everything in it.
+    assist() { if (often('assist', 260)) { tone(1047, 1049, 0.09, 'triangle', 0.2); tone(1568, 1571, 0.16, 'triangle', 0.2, 0.06); } },
+    link(many) {
+      if (!ready()) return;
+      const notes = [220, 277, 330, 440, 554, 659].slice(0, 3 + Math.min(3, many));
+      notes.forEach((note, i) => { tone(note, note * 1.002, 1.1, 'sawtooth', 0.13, i * 0.035); tone(note * 2, note * 2.004, 0.9, 'triangle', 0.16, i * 0.035); });
+      tone(70, 34, 0.7, 'sine', 1);
+    },
+    save() { if (often('save', 300)) [784, 988, 1319].forEach((note, i) => tone(note, note * 1.002, 0.24, 'sine', 0.3, i * 0.06)); },
+    // The Flood Bell, a sluice going over, something paid for, and the star's own last stand.
+    bell() { if (ready()) { [147, 294, 371, 523, 698].forEach((note, i) => tone(note, note * 0.996, 2.4 - i * 0.32, 'sine', 0.55 - i * 0.09)); rush(900, 300, 0.05, 1, 0.5); } },
+    sluice() { if (ready()) { for (let i = 0; i < 4; i++) tone(190 - i * 14, 120, 0.05, 'square', 0.14, i * 0.07); rush(300, 1100, 0.7, 0.7, 0.5, 0.18); } },
+    coin() { if (often('coin', 60)) { tone(1568, 1571, 0.06, 'square', 0.07); tone(2093, 2097, 0.18, 'triangle', 0.24, 0.05); } },
+    flare() { if (ready()) { tone(110, 1760, 0.5, 'sawtooth', 0.22); [1047, 1319, 1568, 2093].forEach((note, i) => tone(note, note * 1.004, 0.9, 'sine', 0.26, 0.3 + i * 0.04)); rush(300, 4000, 0.6, 0.6, 0.5); } },
+    // Three cards are dealt, and one of them is taken.
+    deal() { if (ready()) for (let i = 0; i < 3; i++) { rush(2200, 900, 0.07, 1, 0.5, i * 0.11); tone(523 * [1, 1.26, 1.5][i], 523 * [1, 1.26, 1.5][i], 0.3, 'sine', 0.2, i * 0.11); } },
+    relic() { if (ready()) [392, 587, 784, 1175].forEach((note, i) => tone(note, note * 1.003, 0.5, 'triangle', 0.3, i * 0.07)); },
+    early() { if (ready()) for (const at of [0, 0.16]) { tone(392, 396, 0.13, 'sawtooth', 0.16, at); tone(587, 592, 0.13, 'triangle', 0.3, at); } },
+    emote() { if (often('emote', 120)) { tone(660, 990, 0.08, 'triangle', 0.3); tone(990, 1320, 0.1, 'triangle', 0.24, 0.07); } },
+    // Somebody says something short. Not words: a few little vowels at their own pitch.
+    voice(pitch, parts) {
+      if (!often('voice', 500)) return;
+      for (let i = 0; i < parts; i++) {
+        const note = pitch * (1 + 0.16 * Math.sin(i * 2.3 + pitch)) * (i === parts - 1 ? 1.14 : 1);
+        tone(note, note * (i % 2 ? 0.9 : 1.1), 0.075, 'sawtooth', 0.07, i * 0.085);
+        tone(note * 2, note * (i % 2 ? 2.3 : 1.8), 0.07, 'triangle', 0.15, i * 0.085);
+      }
+    },
+    // Everything sounds as if under water while time crawls. much: 0 to 1.
+    hush(much) {
+      const want = Math.round(much * 20) / 20;
+      if (!ctx || want === hushed) return;
+      hushed = want;
+      veil.frequency.setTargetAtTime(OPEN * Math.pow(MUFFLED / OPEN, want), ctx.currentTime, 0.05);
+    },
     slip() { if (often('slip', 260)) tone(420, 880, 0.12, 'triangle', 0.3); },
     // A charge ring fills up; then it is let go.
     full() { if (often('full', 200)) { tone(660, 664, 0.12, 'triangle', 0.3); tone(990, 996, 0.2, 'triangle', 0.3, 0.08); } },

@@ -62,6 +62,8 @@ uniform vec2 uSize;
 uniform float uStrength;
 uniform float uSharp;
 uniform float uSlow; // 1 while a unit is being carried and the battle holds its breath
+uniform float uTilt; // how soft the very top and bottom get, like a photo of a model town
+const vec2 ROUND[8] = vec2[8](vec2(1.0, 0.0), vec2(0.707, 0.707), vec2(0.0, 1.0), vec2(-0.707, 0.707), vec2(-1.0, 0.0), vec2(-0.707, -0.707), vec2(0.0, -1.0), vec2(0.707, -0.707));
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy), top = textureSize(uImage, 0) - 1;
   vec4 seen = texelFetch(uImage, min(at, top), 0);
@@ -74,6 +76,14 @@ void main() {
   vec3 colour = clamp(((n + s + r + l) * w + e) / (1.0 + 4.0 * w), 0.0, 1.0);
 
   vec2 uv = gl_FragCoord.xy / uSize;
+  // Only in the outer 15% at either end. The 70% between, where the fighting is, stays as sharp as it was.
+  float rim = max(smoothstep(0.85, 1.0, uv.y), 1.0 - smoothstep(0.0, 0.15, uv.y)) * uTilt;
+  if (rim > 0.001) {
+    vec2 reach = rim * uSize.y * 0.0075 / uSize;
+    vec3 soft = e * 2.0;
+    for (int i = 0; i < 8; i++) soft += textureLod(uImage, uv + ROUND[i] * reach * (i % 2 == 0 ? 1.0 : 0.55), 0.0).rgb;
+    colour = mix(colour, soft * 0.1, min(rim * 4.0, 1.0));
+  }
   vec3 bloom = 1.0 - exp(-texture(uBloom, uv).rgb * uStrength);
   // The glow belongs round a light, not on it: piled onto the core it would bleach the colour.
   colour += bloom * (1.0 - 0.6 * colour) * (1.0 - 0.65 * min(seen.a * 4.0, 1.0));
@@ -202,7 +212,7 @@ void main() {
       gl.disable(gl.BLEND);
       this.pass('grow', near, { uImage: mid.texture }, { uStep: stepOf(mid), uGain: GAIN });
 
-      this.pass('last', null, { uImage: this.image, uBloom: near.texture }, { uStrength: look.strength, uSharp: this.samples ? 0.65 : 0.3, uSlow: slow }); // gentler on unsmoothed edges, or they turn to stairs
+      this.pass('last', null, { uImage: this.image, uBloom: near.texture }, { uStrength: look.strength, uSharp: this.samples ? 0.65 : 0.3, uSlow: slow, uTilt: look.tilt }); // gentler on unsmoothed edges, or they turn to stairs
       gl.bindVertexArray(null);
     }
   }

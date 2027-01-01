@@ -172,6 +172,21 @@
       }),
     ],
     [1, 2, 3, 4].map(airship),
+    // Ember Slingers: a hood, a sling, and a pot of somebody else's fire. Then a coat, then a brazier on the back.
+    [1, 2, 3].map((layers) => make((m) => {
+      const r = 0.1 + layers * 0.018, top = 0.24 + layers * 0.035;
+      m.tube([0, 0.06, 0], r * 1.25, [0, top, 0], r * 0.8, 8, layers > 1 ? BODY : PALE).feet(0.02, 0.06, 0.06)
+        .ball([0.01, top + 0.06, 0], [0.095, 0.095, 0.095], INK).tube([-0.02, top + 0.06, 0], 0.115, [-0.11, top + 0.24, 0], 0, 7, BODY)
+        .eyes(0.095, top + 0.06, 0.04, 0.022)
+        // the forked sling in its right hand, and the ember in it
+        .tube([0.06, 0.18, 0.14], 0.016, [0.1, 0.38, 0.17], 0.016, 5, INK, 1).tube([0.1, 0.38, 0.17], 0.014, [0.1, 0.5, 0.11], 0.01, 4, INK)
+        .tube([0.1, 0.38, 0.17], 0.014, [0.1, 0.5, 0.23], 0.01, 4, INK).gem([0.1, 0.49, 0.17], [0.045, 0.055, 0.045], BOLT);
+      if (layers > 1) m.box([0, 0.2, 0], [r * 1.2, 0.022, r * 1.2], PALE);
+      if (layers > 2) {
+        m.tube([-0.17, 0.14, 0], 0.085, [-0.19, 0.36, 0], 0.11, 8, INK).tube([-0.19, 0.36, 0], 0.09, [-0.19, 0.385, 0], 0.09, 8, BOLT)
+          .gem([-0.19, 0.45, 0], [0.04, 0.08, 0.04], BOLT);
+      }
+    })),
   ];
 
   TD.CREATURES = {

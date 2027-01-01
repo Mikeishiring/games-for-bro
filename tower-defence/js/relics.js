@@ -1,0 +1,96 @@
+// What makes one run, and one player, different from the next: relics, starting doctrines, and the
+// numbers of a unit with its owner's relics in them. Only data and sums, no drawing.
+// Relics and doctrines go over the network as their place in these lists: add new ones at the end.
+(function (root) {
+  const TD = root.TD = root.TD || {};
+  const T = TD.TYPE, EL = TD.EL;
+  const HELI = 4, RISK = 5; // two more sorts, after the four elements
+  const SORTS = [...TD.ELEMENTS, { name: 'Helidrop', css: '#ffd34d' }, { name: 'Contract', css: '#ff6f7f' }];
+
+  // tune(s, type) changes the numbers of every unit its owner has; s is a fresh copy. What cannot be said
+  // that way is looked up by id in sim.js and session.js.
+  const RELICS = [
+    { id: 'coals', sort: EL.ember, name: 'Banked Coals', say: 'Mortar bursts are 20% wider', tune(s, type) { if (type === T.mortar) s.blast *= 1.2; } },
+    { id: 'steam', sort: EL.ember, name: 'Cinder Heart', say: 'Steam Bursts reach further and hit for 2 more' },
+    { id: 'hearth', sort: EL.ember, name: 'Hearthstone', say: 'Every Mortar shell leaves burning coals', tune(s, type) { if (type === T.mortar) s.embers = Math.max(s.embers || 0, 2); } },
+    { id: 'wick', sort: EL.ember, name: 'Everburning Wick', say: 'Lamplighters burn iron, and hit for 1 more', tune(s, type) { if (type === T.lamplighter) { s.sharp = false; s.hit++; s.element = EL.ember; } } },
+    { id: 'lens', sort: EL.glass, name: 'Facet Lens', say: 'Lookout beams hit for 3 more', tune(s, type) { if (type === T.lookout) s.beam += 3; } },
+    { id: 'edge', sort: EL.glass, name: 'Glass Edge', say: 'Shatters hit twice as hard' },
+    { id: 'glazing', sort: EL.glass, name: 'Double Glazing', say: 'Lookouts shoot 15% faster', tune(s, type) { if (type === T.lookout) s.wait *= 0.87; } },
+    { id: 'orchard', sort: EL.glass, name: 'Long Orchard', say: 'Lookouts see a tile further', tune(s, type) { if (type === T.lookout) { s.deep++; s.beamReach++; } } },
+    { id: 'salt', sort: EL.brine, name: 'Salt Line', say: 'Lane units have 30% more health', tune(s) { if (s.block) s.hp *= 1.3; } },
+    { id: 'undertow', sort: EL.brine, name: 'Undertow', say: 'Tide Pushers shove half a tile further', tune(s, type) { if (type === T.tide) s.push += 0.5; } },
+    { id: 'anchor', sort: EL.brine, name: 'Deep Anchor', say: 'Bulwarks hold 1 more', tune(s, type) { if (type === T.bulwark) s.block++; } },
+    { id: 'snap', sort: EL.brine, name: 'Cold Snap', say: 'Deep Freezes last 0.8 seconds longer' },
+    { id: 'reader', sort: EL.star, name: 'Night Reader', say: 'Overdrives charge 25% faster', tune(s) { s.gain *= 1.25; } },
+    { id: 'pears', sort: EL.star, name: 'Spare Pears', say: 'Stargazers heal 5 more', tune(s, type) { if (type === T.stargazer) s.heal += 5; } },
+    { id: 'eyes', sort: EL.star, name: 'Borrowed Night', say: 'All your units see Camo', tune(s) { s.camo = true; } },
+    { id: 'falling', sort: EL.star, name: 'Falling Star', say: 'Your DP fills 25% faster' },
+    { id: 'helidrop', sort: HELI, name: 'Helidrop', say: 'Fresh units work 60% faster for 4 seconds' },
+    { id: 'landing', sort: HELI, name: 'Soft Landing', say: 'Units are ready again 35% sooner' },
+    { id: 'glassdeal', sort: RISK, name: 'Glass Contract', say: '40% more damage, 30% less health. Bring a medic', tune(s) { s.power *= 1.4; s.hp *= 0.7; } },
+    { id: 'toll', sort: RISK, name: "Landlord's Toll", say: 'Pops pay 50% more, but units cost 2 DP more' },
+  ];
+
+  const DOCTRINES = [
+    { name: 'Ember', sort: EL.ember, say: 'Mortar bursts are 10% wider', tune(s, type) { if (type === T.mortar) s.blast *= 1.1; } },
+    { name: 'Glass', sort: EL.glass, say: 'Lookouts shoot 10% faster', tune(s, type) { if (type === T.lookout) s.wait *= 0.9; } },
+    { name: 'Brine', sort: EL.brine, say: 'Lane units have 20% more health', tune(s) { if (s.block) s.hp *= 1.2; } },
+    { name: 'Starlight', sort: EL.star, say: 'Overdrives charge 12% faster', tune(s) { s.gain *= 1.12; } },
+    { name: 'Helidrop Tactician', sort: HELI, say: 'Fresh units work 60% faster for 2 seconds' },
+  ];
+
+  // Crests a player can wear on their units and beside their name, each 24 by 24. New ones at the end.
+  const CRESTS = [
+    { name: 'Star', path: 'M12 1l3.2 7.400 8 .7-6.100 5.300 1.900 7.900L12 18l-7 4.300 1.900-7.900L.8 9.100l8-.7z' },
+    { name: 'Pear', path: 'M13 1h3l-1.500 4.500c2.500 1 2.500 4 3 6 2.500 1.500 3.500 3.500 3.500 5.500 0 4-4 6-9 6s-9-2-9-6c0-2 1-4 3.500-5.500.5-2 .5-5 4-6z' },
+    { name: 'Anchor', path: 'M12 1a3.500 3.500 0 0 1 1.500 6.600V10H18v3h-4.500v6.500c3-.5 5-2.500 5.500-5l-2 .5 3-5 3 5-1.500-.2C21 20 16.500 23 12 23S3 20 2.500 14.800L1 15l3-5 3 5-2-.5c.5 2.500 2.500 4.500 5.500 5V13H6v-3h4.500V7.600A3.500 3.500 0 0 1 12 1z' },
+    { name: 'Flame', path: 'M12 1c1 4 7 7 7 13.500C19 20 16 23 12 23s-7-3-7-8.500c0-3 1.500-5 3-6.500 0 2 .5 3 1.500 3.500C9 8 10 4 12 1z' },
+    { name: 'Key', path: 'M12 1a6 6 0 0 1 1.800 11.700V15H17v3h-3.200v2H17v3h-6.800V12.700A6 6 0 0 1 12 1zM12 4.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 1 0 0-5z' },
+    { name: 'Moon', path: 'M15 1.500A11 11 0 1 0 22.500 15 9 9 0 0 1 15 1.500z' },
+  ];
+
+  const placeOf = new Map(RELICS.map((relic, i) => [relic.id, i]));
+  const has = (bank, id) => bank.relics.includes(placeOf.get(id));
+
+  // A unit's numbers as its owner has them. bank: that player's purse, which holds the relics (see sim.js);
+  // its `sig` says in a few letters which ones, and must be renewed with TD.signBank when they change.
+  const known = new WeakMap();
+  TD.signBank = (bank) => { bank.sig = bank.doctrine + ':' + bank.relics.join(); };
+  TD.tuned = (type, level, tile, bank) => {
+    const base = TD.statsOf(type, level, tile);
+    if (!bank) return base;
+    let all = known.get(base);
+    if (!all) known.set(base, all = new Map());
+    let s = all.get(bank.sig);
+    if (s) return s;
+    s = Object.assign({}, base, { power: 1 });
+    const doctrine = DOCTRINES[bank.doctrine];
+    if (doctrine && doctrine.tune) doctrine.tune(s, type);
+    for (const i of bank.relics) if (RELICS[i].tune) RELICS[i].tune(s, type);
+    s.hp = Math.round(s.hp);
+    s.reach = s.deep + 0.45;
+    all.set(bank.sig, s);
+    return s;
+  };
+
+  // Three different relics this player does not have yet, the first from their own doctrine if there is one.
+  TD.dealRelics = (bank) => {
+    const left = RELICS.map((relic, i) => i).filter((i) => !bank.relics.includes(i)), out = [];
+    const draw = (from) => { const i = from[Math.floor(Math.random() * from.length)]; left.splice(left.indexOf(i), 1); out.push(i); };
+    const own = DOCTRINES[bank.doctrine], mine = own ? left.filter((i) => RELICS[i].sort === own.sort) : [];
+    if (mine.length) draw(mine);
+    while (out.length < 3 && left.length) draw(left);
+    return out;
+  };
+
+  TD.RELICS = RELICS;
+  TD.DOCTRINES = DOCTRINES;
+  TD.SORTS = SORTS;
+  TD.CRESTS = CRESTS;
+  TD.hasRelic = has;
+  // Seconds a fresh unit works 60% faster, and what one more costs or how soon it is back, for its owner.
+  TD.rushOf = (bank) => (has(bank, 'helidrop') ? 4 : 0) + (bank.doctrine === 4 ? 2 : 0);
+  TD.costOf = (type, bank) => TD.UNITS[type].cost + (bank && has(bank, 'toll') ? 2 : 0);
+  TD.restOf = (type, bank) => TD.UNITS[type].redeploy * (bank && has(bank, 'landing') ? 0.65 : 1);
+})(window);

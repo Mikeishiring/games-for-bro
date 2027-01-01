@@ -63,6 +63,16 @@
       this.update(0, 0);
     }
 
+    // Another map: the whole of it in view, at once.
+    setBoard(board) {
+      this.board = board;
+      this.home = [board.cols / 2, board.rows / 2];
+      this.recenter();
+      this.inspect(null);
+      this.resize(this.w, this.h);
+      Object.assign(this.now, this.goal, { fx: this.home[0], fz: this.home[1], inspect: 0 });
+    }
+
     // A short shake. amount is in half screens: 0.01 is a good thump.
     bump(amount) { this.jolt = Math.max(this.jolt, amount); }
 
@@ -72,7 +82,10 @@
       this.aspect = this.w / this.h;
       // pad: pixels along the top and bottom that the bars take up. The board goes in between.
       const clear = Math.max(0.4, 1 - (this.pad.top + this.pad.bottom) / this.h);
-      this.fit = Math.max(15.6 / 2 / (this.lens * this.aspect), 11 / 2 / this.lens / clear);
+      // Seen from its corner, a board is as wide as both its sides together, cut by the 45 degrees, and
+      // as tall as that tilted 35 degrees; the rest is the tray, and what stands on the board.
+      const across = (this.board.cols + this.board.rows) * Math.SQRT1_2, wide = across + 1.46, tall = across * 0.5736 + 2.9;
+      this.fit = Math.max(wide / 2 / (this.lens * this.aspect), tall / 2 / this.lens / clear);
       this.minZoom = Math.min(0.9, 9 / this.fit);
       this.goal.zoom = clamp(this.goal.zoom, this.minZoom, 1.2);
     }

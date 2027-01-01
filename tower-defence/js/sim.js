@@ -1,52 +1,57 @@
-// The battle itself: waves, enemies, shooting, units on the lane, and the star's health.
+// The battle itself: waves, enemies, shooting, units on the lane, every player's purse, and the star's health.
 // Knows nothing about drawing, input or the network. One copy decides (yours when alone, the
 // host's when online). Everyone else restores its snapshots and coasts in between.
 // What happened is left in `events` for the picture and the sound to pick up.
 (function (root) {
   const TD = root.TD = root.TD || {};
-  const T = TD.TYPE;
+  const T = TD.TYPE, EL = TD.EL;
   const TICK = 1 / 30;
   const MAX = 480;          // most enemies on the board at once
-  const LIVES = 20;
   const FINAL = 20;         // holding this wave wins the run; after it comes freeplay
   const BREATH = 1.7;       // the doors breathe in this long before anything comes out
   const HOME = 0.3;         // this close to the star counts as reaching it
-  const BOLT_SPEED = 11, FLIGHT = 0.75; // tiles a second; seconds a shell is in the air
+  const BOLT_SPEED = 11, FLIGHT = 0.55; // tiles a second; seconds a shell is in the air, and so how far ahead it is aimed
   const BURST_REACH = 0.9;  // how far a Doorman's breaking door pops things
   const PURSE = 30, POP_PAY = 1, wavePay = (n) => 10 + 2 * n; // gold: at the start, per layer, per wave held
   // DP: at the start, the most there can be, and where it stops filling up while no wave is on.
   const DP_START = 24, DP_MOST = 99, DP_REST = 30;
+  const CALL_DP = 5, CALL_GOLD = 8, CALL_LEFT = 0.25; // for calling a wave early, and the share of the last one that may be left
   const RUSH = 1.3, FRESH = 3, BRINE = 0.8; // what falls out runs this much faster; brine slows the freshly split
   const STILL = 2;          // seconds the Sky Clock stops everyone
   const DRIVE_REACH = 7;    // a Lookout's Overdrive beam
   const BITE = 1;           // seconds between two blows of an enemy that is held
   const GROW = 3;           // seconds without a hit until a Regrow enemy grows a layer back
   const KNOCKS = 8;         // knocks of a Lamplighter's pole that wear a layer of iron off
-  const FLARE = 5;         // seconds a Lamplighter's flare shows every Camo enemy
+  const FLARE = 5;          // seconds a Lamplighter's flare shows every Camo enemy
+  const FUSE = 0.7;         // seconds between an Ember Slinger's red arc and its shot
+  const MARK = 2.2;         // seconds an element stays on an enemy, for another one to react with
+  const LINK = 3, LINK_EACH = 0.25, LINK_MOST = 0.75; // Overdrives this close together are linked; extra power for every other player
+  const DRAFTS = [3, 6, 9, 12, 15, 18], DRAFT_TIME = 15; // waves that pay a relic; seconds to pick one in a room
+  const FLARE_AT = 5, FLARE_REACH = 5, FLARE_BACK = 2, FLARE_DP = 12; // the star's own last stand
+  const CHIP = 10;          // gold for a shared landmark, at a time
+  const SLUICE_DP = 8, SLUICE_REST = 25; // DP to throw a sluice, and seconds until either can be thrown again
+  const BELL_WAVES = 5, BELL_TIME = 3;
+  const SWEEP = 0.55, BEAM_HALF = 0.24;  // how fast the Lighthouse turns, and half the angle of its beam
   const PHASES = ['calm', 'wave', 'lost'];
 
   // What the picture is told about an enemy besides its layers, as bits.
-  const FAST = 1, COLD = 2, ICE = 4, HELD = 8, CAMO = 16, IRON = 32, REGROW = 64, SEEN = 128;
+  const FAST = 1, COLD = 2, ICE = 4, HELD = 8, CAMO = 16, IRON = 32, REGROW = 64, SEEN = 128, CROWN = 256;
 
   // hp: one number per layer, innermost first. An enemy's `tier` is how many layers it has left.
   // cost: health the star loses. sway: how far from the middle of the lane it may walk.
   // weight: how many places it takes on a unit that holds; 0 cannot be held. hit: what one blow of it does.
   // crack: from which layer on something falls out, what, how many, and how many out of the last one.
-  // hard: the layer a Stargazer strips. big: hardly slowed, never thrown back.
-  const SCAMP = 0, DOORMAN = 1, KITE = 2, BAILIFF = 3, AIRSHIP = 4;
+  // hard: the layer a Stargazer strips. big: hardly slowed, never thrown back. sling: shoots at units on its way.
+  const SCAMP = 0, DOORMAN = 1, KITE = 2, BAILIFF = 3, AIRSHIP = 4, SLINGER = 5;
   const KINDS = [
     { name: 'Scamp', speed: 1.3, hp: [1, 1, 1, 1], cost: 1, sway: 0.22, weight: 1, hit: 1 },
     { name: 'Doorman', speed: 0.72, hp: [3, 4, 8], cost: 3, sway: 0.1, weight: 1, hit: 4, crack: { from: 3, kind: SCAMP, count: 3, last: 3 }, hard: 3 },
     { name: 'Kite', speed: 1.0, hp: [1, 2], cost: 2, sway: 0.2, air: true, weight: 0, hit: 0 },
     { name: 'Bailiff', speed: 0.42, hp: [20, 22, 26, 32], cost: 10, sway: 0, weight: 2, hit: 10, crack: { from: 1, kind: SCAMP, count: 4, last: 4 }, hard: 4 },
     { name: 'Landlord', speed: 0.34, hp: [80, 85, 90, 95], cost: 15, sway: 0, weight: 0, hit: 0, big: true, crack: { from: 1, kind: DOORMAN, count: 1, last: 4 }, hard: 4 },
+    { name: 'Ember Slinger', speed: 0.8, hp: [2, 3, 4], cost: 2, sway: 0.14, weight: 1, hit: 2, sling: { reach: 2.9, wait: 2.8, hit: 5 } },
   ];
-
-  // Kites fly over the roofs, one way per gate. In tiles, as [x, z].
-  const AIR = [
-    [[0.35, 1.5], [2.6, 1.2], [4.6, 3.2], [7.2, 3.9], [9.3, 2.2], [10.6, 3.2], [11.5, 4.5]],
-    [[0.35, 5.5], [2.5, 5.9], [4.6, 5.2], [6.6, 6.4], [8.8, 5.6], [10.4, 5.4], [11.5, 4.5]],
-  ];
+  const isHuge = (kind) => kind === BAILIFF || kind === AIRSHIP;
 
   // A smooth line through a row of points, measured so that d is real distance along it.
   // Corners are rounded on the inside, so nothing leaves the lane.
@@ -104,11 +109,14 @@
   }
 
   // Everything one wave sends, in order: when, what, through which gate, and with which traits.
-  function planWave(n, show) {
-    const rows = [];
-    // gate: 0 north, 1 south, -1 both in turn
+  // heads: how many players it is for. gates: how many doors the map has. rules: see RULES in session.js.
+  function planWave(n, show, heads, gates, rules) {
+    let rows = [];
+    const extra = show ? 0 : Math.min(8, heads) - 1, many = 1 + 0.22 * extra, few = 1 + 0.1 * extra;
+    // gate: 0 from the top down, -1 all in turn
     const add = (kind, tier, count, from, gap, gate, traits) => {
-      for (let i = 0; i < count; i++) rows.push({ at: BREATH + from + i * gap, kind, tier, route: gate < 0 ? i % 2 : gate, traits: traits || 0 });
+      const k = isHuge(kind) || (traits & CROWN) ? few : many, total = Math.round(count * k), space = gap / k;
+      for (let i = 0; i < total; i++) rows.push({ at: BREATH + from + i * space, kind, tier, gate: gate < 0 ? i % gates : gate, traits: traits || 0 });
     };
     if (show) {
       // The parade: everything at once, and none of it hurts the star.
@@ -117,9 +125,9 @@
       add(KITE, 2, 80, 0.4, 0.06, -1);
       add(BAILIFF, 4, 2, 0.8, 0.4, -1);
     } else {
-      // Something new nearly every wave: Doormen on 3, Kites 5, Camo 6, the Bailiff 7, iron 8, Regrow 9,
-      // and the Landlord's airship on 10 and 20.
-      const both = n > 3 ? -1 : (n + 1) % 2, tier = Math.min(4, 2 + Math.floor((n - 1) / 4)), boss = n % 10 === 0;
+      // Something new nearly every wave: Doormen on 3, Kites 5, Camo and Ember Slingers 6, the Bailiff 7,
+      // iron and the first Crowned one 8, Regrow 9, and the Landlord's airship on 10 and 20.
+      const both = n > 3 ? -1 : (n - 1) % gates, tier = Math.min(4, 2 + Math.floor((n - 1) / 4)), boss = n % 10 === 0;
       const crowd = Math.min(300, Math.round((8 + n * 3 + n * n * 0.25) * (boss ? 0.6 : 1))), gap = Math.max(0.07, 0.64 - n * 0.035);
       const first = Math.round(crowd * 0.4);
       add(SCAMP, tier - 1, first, 0, gap, both);
@@ -131,32 +139,34 @@
         add(KITE, 2, ghosts, 5, 0.5, both, CAMO);
       }
       if (n >= 6) add(SCAMP, Math.min(3, tier), Math.min(40, Math.round((n - 4) * 1.5)), 2, Math.max(0.2, 1.1 - n * 0.04), both, CAMO);
+      if (n >= 6) add(SLINGER, n >= 14 ? 3 : 2, Math.min(16, Math.floor((n - 4) / 2)), 4, Math.max(0.9, 2.8 - n * 0.08), both);
       if (n >= 8) add(SCAMP, tier, Math.min(40, Math.round((n - 6) * 1.6)), 4, Math.max(0.25, 1.2 - n * 0.04), both, IRON);
       if (n >= 9) add(SCAMP, tier, Math.min(50, (n - 7) * 2), 1, Math.max(0.2, 1 - n * 0.035), both, REGROW);
       if (n >= 14) add(DOORMAN, 3, Math.min(20, Math.floor((n - 12) / 2)), 6, 1.4, both, CAMO);
       if (n >= 18) add(SCAMP, 4, Math.min(40, n - 12), 7, 0.3, both, IRON | REGROW);
       if (n >= 7 && n % 5 === 2) add(BAILIFF, 4, Math.min(8, (n - 2) / 5), 2.5, 4, both);
       if (boss) add(AIRSHIP, 4, Math.min(5, n / 10), 3, 9, both);
+      if (n >= 8 && n % 3 === 2) { // one Crowned Elite: three times as tough, and it carries a relic
+        const kind = [DOORMAN, SLINGER, BAILIFF][(n - 8) / 3 % 3];
+        rows.push({ at: BREATH + 6, kind, tier: KINDS[kind].hp.length, gate: n % gates, traits: CROWN | (kind === SLINGER ? IRON : 0) | (n >= 14 ? REGROW : 0) });
+      }
+      if (rules.ironclad) for (const row of rows) if (!KINDS[row.kind].air) row.traits |= IRON;
+      // Never more at once than there is room for: the small ones are thinned out evenly.
+      const room = MAX - 40;
+      if (rows.length > room) {
+        const keep = room / rows.length;
+        let share = 0;
+        rows = rows.filter((row) => {
+          if (isHuge(row.kind) || row.traits & CROWN) return true;
+          share += keep;
+          if (share < 1) return false;
+          share--;
+          return true;
+        });
+      }
     }
     return rows.sort((a, b) => a.at - b.at);
   }
-
-  // What a wave brings, for the preview: kinds is [{ kind, tier, count }], tier being the thickest one,
-  // and traits all the traits in it as bits.
-  function forecast(n) {
-    const out = new Map();
-    let traits = 0;
-    for (const row of planWave(n, false)) {
-      const seen = out.get(row.kind) || { kind: row.kind, tier: 0, count: 0 };
-      seen.tier = Math.max(seen.tier, row.tier); seen.count++;
-      out.set(row.kind, seen);
-      traits |= row.traits;
-    }
-    return { kinds: [...out.values()].sort((a, b) => a.kind - b.kind), traits };
-  }
-
-  // Which doors a wave comes out of: 0 north, 1 south.
-  const doorsOf = (n) => [...new Set(planWave(n, false).map((row) => row.route))];
 
   // Numbers as short text, so a few hundred enemies fit in one message.
   const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
@@ -170,42 +180,83 @@
     for (let i = from; i < from + width; i++) v = v * 64 + Math.max(0, DIGITS.indexOf(text[i]));
     return v;
   };
-  const LETTERS = 11; // one enemy in a snapshot
+  const LETTERS = 12; // one enemy in a snapshot
+  const DOTS = 96;    // steps a tile is cut into, for how far along its route an enemy is
+  const ROW = 330;    // for packing a place on the board into one number, in 32nds of a tile
   // Everything that can be seen happening, one letter each. After the letter come two numbers: a tile
-  // and an enemy, or a tile and an amount (jab, wound, fall, dew, heal), or for SPOTTED ones a tile (lob)
-  // or a size in hundredths, and a place on the board.
+  // and an enemy, or a tile and an amount (jab, wound, fall, dew, heal, and the capital ones), or for
+  // SPOTTED ones a tile (lob) or a size in hundredths, and a place on the board.
   const SHOTS = {
     b: 'bolt', r: 'rail', s: 'slam', p: 'pulse', o: 'drive', c: 'clink', l: 'slip', z: 'clock', m: 'lob', k: 'blast', e: 'ember',
     j: 'jab', h: 'wound', x: 'fall', d: 'dew', i: 'heal',
+    w: 'gust', g: 'aim', t: 'steam', n: 'shatter', q: 'freeze', y: 'splash', a: 'assist', v: 'save', u: 'starflare',
+    L: 'link', B: 'bell', W: 'sluice', D: 'built', R: 'crown',
+    G: 'gift', P: 'timeout', // no place of their own: the number says who, and to whom
   };
-  const SPOTTED = 'mke';
+  const SPOTTED = 'mkety', SIZED = 'kety';
+
+  // One player's purse and everything they have done in this run. on: whether they are here.
+  // draft: the relics they may pick from, or null. owed: how many more picks are waiting. left: seconds to pick.
+  // paused: their one pause in this wave is used. wait: seconds until an assist pays again.
+  const COUNTS = ['pops', 'tank', 'mended', 'saved', 'gave', 'assists'];
+  function newBank(slot) {
+    const bank = { slot, on: false, name: '', hue: slot % 16, crest: slot % 6, doctrine: -1 };
+    return emptyBank(bank);
+  }
+  function emptyBank(bank) {
+    Object.assign(bank, { gold: PURSE, dp: DP_START, relics: [], draft: null, owed: 0, left: 0, ready: false, paused: false, wait: 0 });
+    for (const count of COUNTS) bank[count] = 0;
+    TD.signBank(bank);
+    return bank;
+  }
+  const letters = (list) => list.map((i) => DIGITS[i]).join('');
+  const readLetters = (text) => (typeof text === 'string' ? [...text].map((l) => DIGITS.indexOf(l)).filter((i) => TD.RELICS[i]) : []);
+  const bankRow = (b) => [b.slot, (b.on ? 1 : 0) | (b.ready ? 2 : 0) | (b.paused ? 4 : 0), b.name, b.hue, b.crest, b.doctrine,
+    Number(b.gold.toFixed(1)), Number(b.dp.toFixed(2)), letters(b.relics), b.draft ? letters(b.draft) : '', Math.ceil(b.left), b.owed, ...COUNTS.map((c) => Math.round(b[c]))];
 
   class Sim {
-    constructor(board) {
-      this.board = board;
-      const goal = board.ofKind('goal')[0];
-      this.ground = board.ofKind('gate').map((gate) => {
-        const points = [[gate.c + 0.5 - gate.dirX * 0.4, gate.r + 0.5 - gate.dirZ * 0.4]];
-        for (let tile = gate; tile && tile !== goal; tile = board.at(tile.c + tile.dirX, tile.r + tile.dirZ)) points.push([tile.c + 0.5, tile.r + 0.5]);
-        points.push([goal.c + 0.5, goal.r + 0.5]);
-        return new Route(points);
+    // rules: see RULES in session.js. banks: the purses to carry on with, by slot, if there are any.
+    constructor(board, rules, banks) {
+      this.board = board; this.rules = rules;
+      const gates = board.ofKind('gate'), states = 1 << board.sluices.length;
+      this.gates = gates.length;
+      // Four routes for every gate, one for each way the two sluices can be set: gate * 4 + bits.
+      this.ground = [];
+      gates.forEach((gate, g) => {
+        for (let bits = 0; bits < 4; bits++) {
+          if (bits >= states) { this.ground.push(this.ground[g * 4 + bits % states]); continue; }
+          const points = board.trail(gate, bits).map((tile) => [tile.c + 0.5, tile.r + 0.5]);
+          this.ground.push(new Route([[gate.c + 0.5 - gate.dirX * 0.4, gate.r + 0.5 - gate.dirZ * 0.4], ...points]));
+        }
       });
-      this.air = AIR.map((points) => new Route(points));
+      this.air = gates.map((gate, g) => new Route(board.airOf(g)));
       this.cells = board.tiles.map(() => []);
-      this.covers = new Map(); // what a unit reaches, by tile, facing, kind and level
+      this.covers = new Map(); // what a unit reaches, by tile, facing and how far
       this.lines = new Map();  // where on a route a tile's middle is, for holding enemies there
+      this.forks = new Map();  // how far two routes run together
       this.spot = {}; this.nose = {};
       this.crew = new Map();   // the units, as handed over for the step under way
       this.fallen = [];        // units beaten off the board, for the session to deal with
       this.events = [];
+      this.banks = banks || new Map();
+      this.heads = 1;          // players this wave is meant for
       this.reset();
     }
+
+    bankOf(slot) {
+      let bank = this.banks.get(slot);
+      if (!bank) this.banks.set(slot, bank = newBank(slot));
+      return bank;
+    }
+    emptyBank(slot) { emptyBank(this.bankOf(slot)); }
+    get here() { return [...this.banks.values()].filter((bank) => bank.on); }
+    // A unit's numbers, with its district, its upgrades and its owner's relics in them.
+    stats(unit) { return TD.tuned(unit.type, unit.level, unit.tile, this.bankOf(unit.slot)); }
 
     reset() {
       this.phase = 'calm';
       this.wave = 0;        // the last wave that was started
       this.show = false;    // the harmless parade
-      this.lives = LIVES;
       this.time = 0; this.next = 0; this.debt = 0;
       this.ids = this.ids || 0;
       this.enemies = new Map();
@@ -219,43 +270,93 @@
       this.bolts = []; this.bursts = []; this.shells = []; this.embers = [];
       this.guns = new Map(); // tile -> { type, wait, eye, lamp }; eye: how long it has had something to do
       this.still = 0;        // seconds everyone stands still, under the Sky Clock
+      this.drives = [];      // who let an Overdrive go just now: { slot, at }
       this.fallen = [];
     }
-    newRun() { this.wave = 0; this.lives = LIVES; this.purse = PURSE; this.dp = DP_START; this.clockUsed = false; }
+    newRun() {
+      this.wave = 0;
+      this.mostLives = this.lives = this.rules.lives;
+      this.clockUsed = false;
+      this.flared = false;      // the star has made its last stand
+      this.sluice = 0;          // which way the sluices stand, as bits
+      this.board.setSluices(0);
+      this.sluiceWait = 0;      // seconds until one can be thrown again
+      this.works = this.board.works.map(() => 0); // gold in each shared landmark
+      this.bellAt = 0;          // the first wave the Flood Bell may ring in again
+      this.sweep = 0;           // where the Lighthouse's beam points
+      this.age = 0;             // seconds of battle in this run
+      for (const bank of this.banks.values()) emptyBank(bank);
+    }
 
     // Small things may be dropped in a crush, but never the start or end of a wave.
     emit(event) { if (this.events.length < 400 || event.id === undefined) this.events.push(event); }
 
+    planOf(n) { return planWave(n, false, this.heads, this.gates, this.rules); }
     get plan() {
-      const key = this.show ? 'show' : this.wave;
-      if (this.planKey !== key) { this.planKey = key; this.planned = planWave(this.wave, this.show); }
+      const key = (this.show ? 'show' : this.wave) + ',' + this.heads + ',' + (this.rules.ironclad ? 1 : 0);
+      if (this.planKey !== key) { this.planKey = key; this.planned = planWave(this.wave, this.show, this.heads, this.gates, this.rules); }
       return this.planned;
+    }
+    // What a wave brings, for the preview: kinds is [{ kind, tier, count }], tier being the thickest one,
+    // traits all the traits in it as bits, and doors the gates it comes out of.
+    forecast(n) {
+      const out = new Map(), doors = new Set();
+      let traits = 0;
+      for (const row of this.planOf(n)) {
+        const seen = out.get(row.kind) || { kind: row.kind, tier: 0, count: 0 };
+        seen.tier = Math.max(seen.tier, row.tier); seen.count++;
+        out.set(row.kind, seen);
+        traits |= row.traits;
+        doors.add(row.gate);
+      }
+      return { kinds: [...out.values()].sort((a, b) => a.kind - b.kind), traits, doors: [...doors] };
     }
 
     // Enemies still to be dealt with in this wave.
     get left() { return this.enemies.size + (this.phase === 'wave' ? Math.max(0, this.plan.length - this.next) : 0); }
+    // Whether so little of this wave is left that the next one may be called. Never out of the last one.
+    get canCall() {
+      return !!this.rules.early && this.phase === 'wave' && !this.show && this.wave !== FINAL && this.next >= this.plan.length
+        && this.enemies.size > 0 && this.enemies.size <= Math.ceil(this.plan.length * CALL_LEFT);
+    }
 
     // The biggest thing on the board, for the bar at the top: { name, share }, or null.
     get boss() {
       if (this.show || this.phase !== 'wave') return null;
       let best = null;
       for (const e of this.enemies.values()) {
-        if (e.kind >= BAILIFF && (!best || e.kind > best.kind || (e.kind === best.kind && e.d > best.d))) best = e;
+        if (isHuge(e.kind) && (!best || e.kind > best.kind || (e.kind === best.kind && e.d > best.d))) best = e;
       }
       if (!best) return null;
       let all = 0, left = best.hp;
       for (let t = 1; t <= KINDS[best.kind].hp.length; t++) {
-        const hp = this.hpOf(best.kind, t);
+        const hp = this.hpOf(best.kind, t, best.traits);
         all += hp;
         if (t < best.tier) left += hp;
       }
-      return { name: best.kind === AIRSHIP ? "The Landlord's airship" : 'The Bailiff', share: Math.max(0, Math.min(1, left / all)) };
+      return { name: best.kind === AIRSHIP ? "The Landlord's airship" : best.traits & CROWN ? 'The Crowned Bailiff' : 'The Bailiff', share: Math.max(0, Math.min(1, left / all)), e: best };
     }
 
-    // DP fills up by itself, all the way in a wave and only so far between waves.
-    drip(seconds, rate) {
-      const most = this.phase === 'wave' && !this.show ? DP_MOST : DP_REST;
-      if (this.phase !== 'lost' && this.dp < most) this.dp = Math.min(most, this.dp + seconds * rate);
+    // DP fills up by itself, all the way in a wave and only so far between waves. The Lighthouse turns,
+    // and the sluices cool down.
+    drip(seconds) {
+      const most = this.phase === 'wave' && !this.show ? DP_MOST : DP_REST, rate = this.rules.turbo ? 1.6 : 1;
+      if (this.phase !== 'lost') {
+        for (const bank of this.banks.values()) {
+          if (bank.on && bank.dp < most) bank.dp = Math.min(most, bank.dp + seconds * rate * (TD.hasRelic(bank, 'falling') ? 1.25 : 1));
+        }
+      }
+      this.sluiceWait = Math.max(0, this.sluiceWait - seconds);
+      this.sweep = (this.sweep + seconds * SWEEP) % (Math.PI * 2);
+    }
+
+    // Real seconds, not the battle's: in a room nobody may keep the others waiting with a relic.
+    hurry(seconds) {
+      for (const bank of this.banks.values()) {
+        if (!bank.draft) continue;
+        bank.left -= seconds;
+        if (bank.left <= 0 || !bank.on) this.takeRelic(bank, 0);
+      }
     }
 
     indexOf(tile) { return tile.r * this.board.cols + tile.c; }
@@ -265,7 +366,7 @@
     paceOf(e) {
       if (this.still > 0 || e.ice > 0 || e.hold >= 0) return 0;
       const { speed, air, big } = KINDS[e.kind];
-      let v = speed * (0.92 + 0.08 * e.tier) * (this.show ? 1 : 1 + Math.min(0.6, this.wave * 0.014));
+      let v = speed * (0.92 + 0.08 * e.tier) * (this.show ? 1 : (1 + Math.min(0.6, this.wave * 0.014)) * (this.rules.pace ? 1.25 : 1));
       if (e.fast) v *= RUSH;
       if (e.chill > 0) v *= 1 - e.cold * (big ? 0.5 : 1);
       if (e.fresh > 0 && !air) {
@@ -275,11 +376,12 @@
       return v;
     }
     offsetOf(e) { return e.off; }
-    hpOf(kind, tier) {
+    hpOf(kind, tier, traits) {
       const n = this.wave;
-      const grow = this.show ? 1 : kind === AIRSHIP ? 1 + Math.max(0, n - 10) * 0.12 : kind === BAILIFF ? 0.5 + n * 0.1 : kind === DOORMAN ? 1 + n * 0.03
+      const grow = this.show ? 1 : kind === AIRSHIP ? 1 + Math.max(0, n - 10) * 0.12 : kind === BAILIFF ? 0.5 + n * 0.1 : kind === DOORMAN || kind === SLINGER ? 1 + n * 0.03
         : 1 + Math.floor(Math.max(0, n - FINAL) / 6); // in freeplay even the small ones toughen up
-      return Math.min(4000, Math.round(KINDS[kind].hp[tier - 1] * grow));
+      const crowd = this.show ? 1 : 1 + 0.06 * (Math.min(8, this.heads) - 1);
+      return Math.min(4000, Math.max(1, Math.round(KINDS[kind].hp[tier - 1] * grow * crowd * (traits & CROWN ? 3 : 1))));
     }
 
     // 'go' opens the doors for the next wave (from the first one again after a loss), 'show' sends the parade.
@@ -292,7 +394,50 @@
       this.time = 0; this.next = 0; this.debt = 0;
       this.enemies.clear();
       this.tidy();
+      for (const bank of this.banks.values()) bank.ready = bank.paused = false;
       this.emit({ type: 'open' });
+      return true;
+    }
+
+    // The next wave, while the stragglers of this one are still walking.
+    call(heads) {
+      if (!this.canCall) return false;
+      this.pay();
+      for (const bank of this.here) { bank.dp = Math.min(DP_MOST, bank.dp + CALL_DP); bank.gold += CALL_GOLD; bank.paused = false; }
+      this.wave++;
+      this.heads = heads;
+      this.time = 0; this.next = 0;
+      this.emit({ type: 'early' });
+      return true;
+    }
+
+    // A wave is behind them: everybody gets the town's gold, and now and then a relic.
+    pay() {
+      for (const bank of this.here) bank.gold += wavePay(this.wave);
+      if (DRAFTS.includes(this.wave)) this.deal();
+    }
+
+    // ---- relics ------------------------------------------------------------
+    deal() {
+      if (!this.rules.relics) return;
+      for (const bank of this.here) { bank.owed++; this.offer(bank); }
+    }
+    offer(bank) {
+      if (bank.draft || !bank.owed) return;
+      bank.owed--;
+      const draft = TD.dealRelics(bank);
+      if (draft.length) { bank.draft = draft; bank.left = DRAFT_TIME; } else bank.gold += 25; // they have them all
+    }
+    takeRelic(bank, i) {
+      const relic = bank.draft && bank.draft[i];
+      if (relic === undefined || relic === null) return false;
+      const before = new Map();
+      for (const unit of this.crew.values()) if (unit.slot === bank.slot) before.set(unit, unit.hp / this.stats(unit).hp);
+      bank.relics.push(relic);
+      bank.draft = null; bank.left = 0;
+      TD.signBank(bank);
+      for (const [unit, share] of before) unit.hp = this.stats(unit).hp * share; // as hurt as they were
+      this.offer(bank);
       return true;
     }
 
@@ -306,12 +451,15 @@
     // bite: seconds until its next blow while held. born: the layers it started with, low: the fewest it has
     // had (layers that grew back pay nothing). grow: seconds since it was last hit. The rest are seconds
     // left: chilled, frozen, brittle, freshly split, seen in spite of its Camo. off: how far beside the
-    // middle of the lane it walks, always the same for the same id.
+    // middle of the lane it walks, always the same for the same id. chillBy and seenBy: the unit that did it.
+    // mark: seconds each element is still on it, by: who put it there. react: seconds until two can react
+    // again. load, wind and foe: an Ember Slinger's next shot, its fuse, and whom it is meant for.
     make(id, kind, route) {
       const lot = Math.sin(id * 12.9898) * 43758.5453, off = (lot - Math.floor(lot) - 0.5) * 2 * KINDS[kind].sway;
       return {
         id, kind, route, off, tier: 1, hp: 1, d: 0, x: 0, z: 0, v: 0, flags: 0, traits: 0, iron: false, fast: false, hold: -1, past: -1, bite: 0,
-        born: 1, low: 9, grow: 0, chill: 0, cold: 0, ice: 0, brittle: 0, fresh: 0, seen: 0, knocks: 0,
+        born: 1, low: 9, grow: 0, chill: 0, cold: 0, ice: 0, brittle: 0, fresh: 0, seen: 0, knocks: 0, chillBy: null, seenBy: null,
+        mark: [0, 0, 0, 0], by: [null, null, null, null], react: 0, load: 1, wind: 0, foe: null,
       };
     }
 
@@ -319,30 +467,33 @@
       if (this.enemies.size >= MAX) return;
       this.ids = (this.ids + 1) % 262144;
       const e = this.make(this.ids, kind, route);
-      e.tier = e.born = tier; e.hp = this.hpOf(kind, tier); e.d = Math.max(0, d);
-      e.traits = traits & (CAMO | REGROW); e.iron = !!(traits & IRON);
+      e.tier = e.born = tier; e.hp = this.hpOf(kind, tier, traits); e.d = Math.max(0, d);
+      e.traits = traits & (CAMO | REGROW | CROWN); e.iron = !!(traits & IRON);
       if (fast) { e.fast = true; e.fresh = FRESH; }
       this.place(e);
       this.enemies.set(e.id, e);
+      if (traits & CROWN) this.fire('R', 0, e.id);
     }
 
     // ---- deciding (you when alone, or the host) ----------------------------
     // units may lose members: those that are beaten are taken out and put in `fallen`.
     advance(seconds, units) {
+      this.crew = units;
       if (this.phase !== 'wave') { this.debt = 0; return; }
       this.debt += seconds;
       while (this.debt >= TICK && this.phase === 'wave') { this.debt -= TICK; this.step(units); }
     }
 
     step(units) {
-      this.time += TICK;
+      this.time += TICK; this.age += TICK;
       this.crew = units;
       const plan = this.plan;
       while (this.next < plan.length && plan[this.next].at <= this.time && this.enemies.size < MAX) {
         const row = plan[this.next++];
-        this.spawn(row.kind, row.tier, row.route, 0, false, row.traits);
+        this.spawn(row.kind, row.tier, KINDS[row.kind].air ? row.gate : row.gate * 4 + this.sluice, 0, false, row.traits);
       }
-      const walls = this.wallsOf(units);
+      for (const bank of this.banks.values()) if (bank.wait > 0) bank.wait -= TICK;
+      const walls = this.wallsOf(units), lamp = this.lamp;
       for (const cell of this.cells) cell.length = 0;
       for (const e of this.enemies.values()) {
         if (e.chill > 0) e.chill -= TICK;
@@ -350,8 +501,12 @@
         if (e.brittle > 0) e.brittle -= TICK;
         if (e.fresh > 0) e.fresh -= TICK;
         if (e.seen > 0) e.seen -= TICK;
+        if (e.react > 0) e.react -= TICK;
+        for (let k = 0; k < 4; k++) if (e.mark[k] > 0) e.mark[k] -= TICK;
+        if (lamp && e.traits & CAMO && this.inBeam(lamp, e.x, e.z)) { e.seen = Math.max(e.seen, 1); e.seenBy = null; }
         this.regrow(e);
         this.halt(e, walls);
+        if (e.kind === SLINGER) this.sling(e);
         e.v = this.paceOf(e);
         e.flags = this.flagsOf(e);
         e.d += e.v * TICK;
@@ -365,7 +520,10 @@
         if (cell) cell.push(e);
       }
       this.still = Math.max(0, this.still - TICK);
-      for (const unit of units.values()) this.work(unit);
+      for (const unit of units.values()) {
+        unit.lit = !!lamp && this.inBeam(lamp, unit.tile.c + 0.5, unit.tile.r + 0.5);
+        this.work(unit);
+      }
       this.fly();
       this.land();
       this.burst();
@@ -374,8 +532,8 @@
         const fallen = this.fallen;
         this.tidy();
         this.fallen = fallen;
-        for (const unit of units.values()) unit.hp = TD.statsOf(unit.type, unit.level, unit.tile).hp; // everyone mends between waves
-        if (!this.show) { this.lives = Math.min(LIVES, this.lives + 1); this.purse += wavePay(this.wave); }
+        for (const unit of units.values()) unit.hp = this.stats(unit).hp; // everyone mends between waves
+        if (!this.show) { this.lives = Math.min(this.mostLives, this.lives + 1); this.pay(); }
         this.emit({ type: 'clear' });
       }
     }
@@ -392,7 +550,30 @@
       if (e.grow < GROW) return;
       e.grow = 0;
       e.tier++;
-      e.hp = this.hpOf(e.kind, e.tier);
+      e.hp = this.hpOf(e.kind, e.tier, e.traits);
+    }
+
+    // An Ember Slinger shoots while it walks, always at whoever was deployed last of those in its reach. A
+    // red arc shows who it will be.
+    sling(e) {
+      if (this.show || this.still > 0 || e.ice > 0) return;
+      const { reach, wait, hit } = KINDS[SLINGER].sling;
+      if (e.wind > 0) {
+        e.wind -= TICK;
+        if (e.wind > 0) return;
+        if (e.foe && this.crew.get(e.foe.tile) === e.foe) this.wound(e.foe, hit + Math.floor(this.wave / 5));
+        e.load = wait; e.foe = null;
+        return;
+      }
+      e.load -= TICK;
+      if (e.load > 0) return;
+      let newest = null;
+      for (const unit of this.crew.values()) {
+        if (Math.hypot(unit.tile.c + 0.5 - e.x, unit.tile.r + 0.5 - e.z) <= reach && (!newest || unit.seq > newest.seq)) newest = unit;
+      }
+      if (!newest) { e.load = 0.2; return; }
+      e.foe = newest; e.wind = FUSE;
+      this.fire('g', this.indexOf(newest.tile), e.id);
     }
 
     // ---- holding the lane --------------------------------------------------
@@ -400,7 +581,7 @@
     wallsOf(units) {
       const walls = new Map();
       for (const unit of units.values()) {
-        const s = TD.statsOf(unit.type, unit.level, unit.tile);
+        const s = this.stats(unit);
         if (s.block) walls.set(this.indexOf(unit.tile), { cap: s.block, held: 0, count: 0, unit });
       }
       for (const e of this.enemies.values()) {
@@ -467,8 +648,9 @@
     wound(unit, amount) {
       if (unit.hp <= 0) return;
       const at = this.indexOf(unit.tile);
+      this.bankOf(unit.slot).tank += Math.min(unit.hp, amount);
       unit.hp = Math.max(0, unit.hp - amount);
-      this.fire('h', at, amount);
+      this.fire('h', at, Math.ceil(amount));
       if (unit.hp > 0) return;
       this.crew.delete(unit.tile);
       this.fallen.push(unit);
@@ -485,17 +667,32 @@
       this.emit({ type: 'leak', id: e.id, kind: e.kind });
       if (this.show) return;
       this.lives = Math.max(0, this.lives - KINDS[e.kind].cost);
-      if (this.lives) return;
+      if (this.lives) {
+        if (this.lives <= FLARE_AT && !this.flared && this.rules.flare) this.lastStand();
+        return;
+      }
       this.phase = 'lost';
       this.enemies.clear();
       this.tidy();
       this.emit({ type: 'lost' });
     }
 
+    // Once a run, when it is nearly out, the star throws everyone near it back and gives every player DP.
+    lastStand() {
+      this.flared = true;
+      for (const e of this.enemies.values()) {
+        if (this.routeOf(e).length - e.d > FLARE_REACH) continue;
+        e.d = Math.max(0, e.d - FLARE_BACK * (KINDS[e.kind].big ? 0.5 : 1)); e.hold = -1; e.past = -1;
+        this.place(e);
+      }
+      for (const bank of this.here) bank.dp = Math.min(DP_MOST, bank.dp + FLARE_DP);
+      this.fire('u', this.indexOf(this.board.ofKind('goal')[0]), 0);
+    }
+
     // ---- units at work -----------------------------------------------------
     // What a unit covers: the enemy lists of those tiles, and the tiles themselves.
     coverOf(unit, s) {
-      const key = (unit.type * 16 + unit.level) * 1000 + this.indexOf(unit.tile) * 4 + unit.dir;
+      const key = (((s.near * 16 + s.deep) * 4 + s.wide) * 2 + (s.climb > 1 ? 1 : 0)) * 1000 + this.indexOf(unit.tile) * 4 + unit.dir;
       let cover = this.covers.get(key);
       if (!cover) {
         const tiles = this.board.reach(unit.tile, unit.dir, s);
@@ -540,38 +737,67 @@
     hurtNear(unit, cover) {
       const out = [];
       for (const other of this.crew.values()) {
-        const most = TD.statsOf(other.type, other.level, other.tile).hp;
+        const most = this.stats(other).hp;
         if (other.hp > 0 && other.hp < most && cover.tiles.has(other.tile)) out.push([other.hp / most, other]);
       }
       return out.sort((a, b) => a[0] - b[0]).map((row) => row[1]);
     }
-    mend(unit, amount) {
-      const most = TD.statsOf(unit.type, unit.level, unit.tile).hp, got = Math.min(amount, most - unit.hp);
+    // by: the unit that does the healing.
+    mend(unit, amount, by) {
+      const most = this.stats(unit).hp, got = Math.min(amount, most - unit.hp), at = this.indexOf(unit.tile);
       if (!(got > 0)) return;
+      const close = unit.hp < most * 0.2, healer = this.bankOf(by.slot);
       unit.hp += got;
-      this.fire('i', this.indexOf(unit.tile), Math.ceil(got));
+      healer.mended += got;
+      this.fire('i', at, Math.ceil(got));
+      if (by.slot === unit.slot) return;
+      if (close) { healer.saved++; this.fire('v', at, by.slot); }
+      this.assist(by, unit);
     }
-    earn(amount, at) {
-      this.dp = Math.min(DP_MOST, this.dp + amount);
-      this.fire('d', at, amount);
+    earn(amount, unit) {
+      const bank = this.bankOf(unit.slot);
+      bank.dp = Math.min(DP_MOST, bank.dp + amount);
+      this.fire('d', this.indexOf(unit.tile), amount);
+    }
+
+    // Two players' units did something together: gold and a bit of charge for both, but not too often.
+    assist(one, two) {
+      if (!one || !two || one.slot === two.slot || this.show) return;
+      const a = this.bankOf(one.slot), b = this.bankOf(two.slot);
+      if (!a.on || !b.on || a.wait > 0 || b.wait > 0) return;
+      for (const [bank, unit] of [[a, one], [b, two]]) {
+        bank.wait = 0.8; bank.gold++; bank.assists++;
+        unit.charge = Math.min(1, unit.charge + 0.04);
+      }
+      this.fire('a', this.indexOf(one.tile), 1);
     }
 
     // One unit looks for something to do.
     work(unit) {
-      const { tile, type } = unit, s = TD.statsOf(type, unit.level, tile), at = this.indexOf(tile);
+      const { tile, type } = unit, s = this.stats(unit), at = this.indexOf(tile);
       let gun = this.guns.get(tile);
       if (!gun || gun.type !== type) { gun = { type, wait: tile.seed * 0.4, eye: 0, lamp: 0 }; this.guns.set(tile, gun); }
-      gun.wait = Math.max(0, gun.wait - TICK);
+      gun.wait = Math.max(0, gun.wait - TICK * (unit.rush > 0 ? 1.6 : 1));
+      if (unit.rush > 0) unit.rush = Math.max(0, unit.rush - TICK);
+      if (unit.hp > s.hp) unit.hp = s.hp;
       if (s.mend && unit.hp < s.hp) unit.hp = Math.min(s.hp, unit.hp + s.mend * TICK);
       if (s.dp && !this.show) {
         gun.lamp += TICK;
-        if (gun.lamp >= s.dpWait) { gun.lamp = 0; this.earn(s.dp, at); }
+        if (gun.lamp >= s.dpWait) { gun.lamp = 0; this.earn(s.dp, unit); }
       }
       if (gun.wait && !s.slow) return;
       const cover = this.coverOf(unit, s), all = [];
       for (const cell of cover.cells) for (const e of cell) if (this.sees(e, unit, s)) all.push(e);
       // Stargazer: its cold light never stops, and nobody hides in it.
-      if (s.slow) for (const e of all) { this.chill(e, s.slow, 0.2); e.seen = Math.max(e.seen, 0.3); if (s.brittle) e.brittle = 0.2; }
+      if (s.slow) {
+        for (const e of all) {
+          this.chill(e, s.slow, 0.2, unit);
+          if (e.seen <= 0) e.seenBy = unit;
+          e.seen = Math.max(e.seen, 0.3);
+          e.mark[EL.star] = MARK; e.by[EL.star] = unit;
+          if (s.brittle) e.brittle = 0.2;
+        }
+      }
       if (gun.wait) return;
       const hurt = s.heal ? this.hurtNear(unit, cover) : [];
       gun.eye = all.length || hurt.length ? gun.eye + TICK : 0;
@@ -580,9 +806,9 @@
 
       if (type === T.stargazer) {
         this.fire('p', at, 0);
-        for (const e of all) if (e.tier === KINDS[e.kind].hard) this.hurt(e, s.strip, unit);
+        for (const e of all) if (e.tier === KINDS[e.kind].hard) this.hurt(e, s.strip * s.power, unit);
         const healed = s.healAll ? hurt : hurt.slice(0, 1);
-        for (const other of healed) this.mend(other, s.heal);
+        for (const other of healed) this.mend(other, s.heal, unit);
         this.gain(unit, s, Math.min(5, all.length + healed.length * 2));
       } else if (type === T.lamplighter) {
         // Whoever it is holding first, then whoever is closest to getting past.
@@ -598,16 +824,46 @@
       } else if (type === T.bulwark) {
         // One slam hits everything on foot round it, doors, iron or not.
         this.fire('s', at, 0);
-        for (const e of all) { if (s.numb) this.chill(e, 0.5, s.numb); this.hurt(e, s.hit, unit, s); }
+        for (const e of all) { if (s.numb) this.chill(e, 0.5, s.numb, unit); this.hurt(e, s.hit, unit, s); }
+      } else if (type === T.tide) {
+        this.fire('w', at, 0);
+        for (const e of all) {
+          if (s.numb) this.chill(e, 0.35, s.numb, unit);
+          this.hurt(e, s.hit, unit, s);
+          this.shove(e, s.push, unit, s);
+        }
       } else if (type === T.mortar) {
         const [best] = this.sight(unit, s, 1);
         if (best) this.lob(unit, s, this.ahead(best), 0);
       } else this.shoot(unit, s, at);
     }
 
-    chill(e, much, seconds) {
+    // Back down the lane it goes. Heavy ones hardly move unless s.heavy. Whoever has a pit right behind them,
+    // the way the unit faces, goes into it instead, all layers at once.
+    shove(e, far, unit, s) {
+      const { weight, big, air } = KINDS[e.kind], crown = e.traits & CROWN;
+      if (e.tier < 1 || big || air) return;
+      if (!s.heavy && (weight > 1 || crown || (e.kind === DOORMAN && e.tier === 3))) far *= 0.25;
+      else {
+        const [dx, dz] = TD.DIRS[unit.dir], behind = this.board.at(Math.floor(e.x) + dx, Math.floor(e.z) + dz);
+        if (behind && behind.kind === 'pit' && !crown && !this.show) { this.sink(e, unit, behind); return; }
+        if (s.stun) e.ice = Math.max(e.ice, s.stun);
+      }
+      e.d = Math.max(0, e.d - far); e.hold = -1; e.past = -1;
+      this.place(e);
+    }
+    sink(e, unit, pit) {
+      this.reward(e, unit, Math.min(e.tier, e.low - 1), e.tier);
+      this.emit({ type: 'pop', id: e.id, kind: e.kind, tier: e.tier, n: Math.max(1, Math.ceil(e.hp)), dead: true });
+      e.tier = 0;
+      this.enemies.delete(e.id);
+      this.fireAt('y', 60, pit.c + 0.5, pit.r + 0.5);
+    }
+
+    chill(e, much, seconds, by) {
       e.cold = e.chill > 0 ? Math.max(e.cold, much) : much;
       e.chill = Math.max(e.chill, seconds);
+      if (by) e.chillBy = by;
     }
 
     // Lookout: bolts, and now and then a rail beam that goes straight through the lot of them.
@@ -650,8 +906,8 @@
       const s = this.routeOf(e).at(e.d + e.v * FLIGHT, this.spot);
       return [s.x, s.z];
     }
-    // wait: seconds before it is thrown. free: out of an Overdrive, so it does not fill the ring again.
-    lob(unit, s, [x, z], wait, free) { this.shells.push({ x, z, wait, left: FLIGHT, thrown: false, tile: unit.tile, unit, s, free: !!free, small: false }); }
+    // wait: seconds before it is thrown. boost: out of an Overdrive, and this strong; it does not fill the ring again.
+    lob(unit, s, [x, z], wait, boost) { this.shells.push({ x, z, wait, left: FLIGHT, thrown: false, tile: unit.tile, unit, s, free: !!boost, boost: boost || 1, small: false }); }
 
     // Shells come down, and coals burn.
     land() {
@@ -667,13 +923,13 @@
           shell.left -= TICK;
           (shell.left > 0 ? this.shells : down).push(shell);
         }
-        for (const { x, z, unit, s, small, free } of down) {
+        for (const { x, z, unit, s, small, free, boost } of down) {
           const wide = small ? s.blast * 0.7 : s.blast;
-          this.blast(x, z, wide, small ? 1 : s.hit, unit, free ? null : s, 'k');
+          this.blast(x, z, wide, (small ? 1 : s.hit) * boost, unit, free ? null : s, 'k');
           if (s.split && !small) {
             for (let i = 0; i < s.split; i++) {
               const a = i / s.split * Math.PI * 2 + x * 9;
-              this.shells.push({ x: x + Math.cos(a) * 0.6, z: z + Math.sin(a) * 0.6, wait: 0.12 + i * 0.05, left: 0.16, thrown: false, tile: unit.tile, unit, s, free, small: true });
+              this.shells.push({ x: x + Math.cos(a) * 0.6, z: z + Math.sin(a) * 0.6, wait: 0.12 + i * 0.05, left: 0.16, thrown: false, tile: unit.tile, unit, s, free, boost, small: true });
             }
           }
           if (s.embers && !small && this.embers.length < 24) { this.embers.push({ x, z, left: s.embers, next: 0.6, unit, s, free }); this.fireAt('e', s.blast * 100, x, z); }
@@ -689,49 +945,98 @@
 
     blast(x, z, wide, hit, unit, s, letter) {
       if (letter) this.fireAt(letter, wide * 100, x, z);
-      for (const e of this.within(x, z, wide)) if (!KINDS[e.kind].air) this.hurt(e, hit, unit, s);
+      for (const e of this.within(x, z, wide)) if (!KINDS[e.kind].air) this.hurt(e, hit, unit, s, EL.ember);
+    }
+
+    // ---- elements ----------------------------------------------------------
+    // An element lands on an enemy. With another one still on it they may react, whoever put it there.
+    // Returns how much more this hit does.
+    touch(e, element, unit, amount) {
+      e.mark[element] = MARK; e.by[element] = unit;
+      if (e.react > 0) return 0;
+      const met = (a, b) => (element === a && e.mark[b] > 0 ? b : element === b && e.mark[a] > 0 ? a : -1);
+      const bank = this.bankOf(unit.slot);
+      let other = met(EL.brine, EL.ember), more = 0;
+      if (other >= 0) {
+        const extra = TD.hasRelic(bank, 'steam'), wide = extra ? 1.45 : 1.05;
+        this.fireAt('t', wide * 100, e.x, e.z);
+        e.react = 1.2;
+        more = 2 + (extra ? 2 : 0);
+        for (const near of this.within(e.x, e.z, wide)) if (near !== e) this.hurt(near, more, unit);
+      } else if ((other = met(EL.star, EL.glass)) >= 0) {
+        this.fire('n', 0, e.id);
+        e.react = 0.9;
+        more = (amount * 0.5 + (e.tier === KINDS[e.kind].hard ? 3 : 0)) * (TD.hasRelic(bank, 'edge') ? 2 : 1);
+      } else if (e.hold < 0 && (other = met(EL.brine, EL.star)) >= 0) {
+        this.fire('q', 0, e.id);
+        e.react = 3.5;
+        e.ice = Math.max(e.ice, (KINDS[e.kind].big ? 0.4 : 1.2) + (TD.hasRelic(bank, 'snap') ? 0.8 : 0));
+      } else return 0;
+      const friend = e.by[other];
+      e.mark[element] = e.mark[other] = 0;
+      this.assist(unit, friend);
+      return more;
     }
 
     // ---- Overdrive and the Sky Clock ---------------------------------------
-    gain(unit, s, hits) { unit.charge = Math.min(1, unit.charge + hits * s.gain / s.full); }
+    gain(unit, s, hits) { unit.charge = Math.min(1, unit.charge + hits * s.gain / s.full * (unit.lit ? 1.25 : 1)); }
+
+    // Overdrives of different players close together make each other stronger. Returns how strong this one is.
+    link(unit) {
+      this.drives = this.drives.filter((drive) => this.age - drive.at < LINK);
+      this.drives.push({ slot: unit.slot, at: this.age });
+      const many = new Set(this.drives.map((drive) => drive.slot)).size;
+      if (many > 1) this.fire('L', this.indexOf(unit.tile), many);
+      return 1 + Math.min(LINK_MOST, LINK_EACH * (many - 1));
+    }
 
     // A full ring, let go all at once.
     drive(unit) {
       if (this.phase !== 'wave' || unit.charge < 1) return false;
       unit.charge = 0;
-      const { tile, type, dir } = unit, s = TD.statsOf(type, unit.level, tile), [dx, dz] = TD.DIRS[dir], at = this.indexOf(tile);
+      const { tile, type, dir } = unit, s = this.stats(unit), [dx, dz] = TD.DIRS[dir], at = this.indexOf(tile), boost = this.link(unit), power = boost * s.power;
       const tilesTo = (deep) => this.board.reach(tile, dir, Object.assign({}, s, { near: 1, deep }));
       const standing = (deep) => tilesTo(deep)
         .flatMap((t) => this.cells[this.indexOf(t)]).filter((e) => e.tier > 0 && (s.air || !KINDS[e.kind].air));
       this.fire('o', at, 0);
       if (type === T.lookout) {
-        for (const e of this.inLine(tile.c + 0.5, tile.r + 0.5, dx, dz, DRIVE_REACH, 0.6)) for (let i = 0; i < 3; i++) this.hurt(e, 3 + s.hit, unit);
+        for (const e of this.inLine(tile.c + 0.5, tile.r + 0.5, dx, dz, DRIVE_REACH, 0.6)) for (let i = 0; i < 3; i++) this.hurt(e, (3 + s.hit) * power, unit, null, EL.glass);
       } else if (type === T.lamplighter) {
-        if (!this.show) this.earn(s.flare, at);
-        for (const e of this.enemies.values()) e.seen = FLARE;
-        for (const e of standing(2)) this.hurt(e, 2 + s.hit, unit);
+        if (!this.show) this.earn(Math.round(s.flare * boost), unit);
+        for (const e of this.enemies.values()) { e.seen = FLARE; e.seenBy = unit; }
+        for (const e of standing(2)) this.hurt(e, (2 + s.hit) * power, unit);
       } else if (type === T.bulwark) {
         for (const e of standing(3)) {
           if (!KINDS[e.kind].big) {
-            e.d = Math.max(0, e.d - 0.9); e.hold = -1; e.past = -1;
+            e.d = Math.max(0, e.d - 0.9 * boost); e.hold = -1; e.past = -1;
             this.place(e);
           }
-          this.hurt(e, 4, unit); this.hurt(e, 3 + s.hit, unit);
+          this.hurt(e, 4 * power, unit, null, EL.brine); this.hurt(e, (3 + s.hit) * power, unit);
+        }
+      } else if (type === T.tide) {
+        // A whole stretch of lane, three tiles wide.
+        const cells = this.board.reach(tile, dir, Object.assign({}, s, { near: 0, deep: s.deep + 2, wide: 1 })).map((t) => this.cells[this.indexOf(t)]);
+        const strong = Object.assign({}, s, { heavy: true, stun: 0 });
+        for (const e of [...new Set(cells.flat())]) {
+          if (e.tier < 1) continue;
+          this.chill(e, 0.5, 2 * boost, unit);
+          this.hurt(e, 2 * power, unit, null, EL.brine);
+          this.shove(e, 2.2 * boost * (KINDS[e.kind].weight > 1 ? 0.5 : 1), unit, strong);
         }
       } else if (type === T.mortar) {
         const spots = this.sight(unit, s, 6).map((e) => this.ahead(e));
         const lanes = this.board.reach(tile, dir, s).filter((t) => t.kind === 'lane');
         for (let i = 0; i < 6; i++) {
           const spare = lanes.length ? lanes[i % lanes.length] : tile;
-          this.lob(unit, s, spots[i] || (spots.length ? spots[i % spots.length] : [spare.c + 0.5, spare.r + 0.5]), i * 0.13, true);
+          this.lob(unit, s, spots[i] || (spots.length ? spots[i % spots.length] : [spare.c + 0.5, spare.r + 0.5]), i * 0.13, power);
         }
       } else {
         for (const e of standing(s.deep + 1)) {
-          e.ice = KINDS[e.kind].big ? 1 : 2.5;
-          if (e.tier === KINDS[e.kind].hard) this.hurt(e, 12, unit);
+          e.ice = (KINDS[e.kind].big ? 1 : 2.5) * boost;
+          if (e.tier === KINDS[e.kind].hard) this.hurt(e, 12 * power, unit);
         }
         const near = new Set(tilesTo(s.deep + 1));
-        for (const other of this.crew.values()) if (near.has(other.tile)) this.mend(other, 40);
+        for (const other of this.crew.values()) if (near.has(other.tile)) this.mend(other, 40 * boost, unit);
       }
       return true;
     }
@@ -745,12 +1050,76 @@
       return true;
     }
 
+    // ---- what a map may have besides lanes -----------------------------------
+    built(what) { const work = this.board.works.find((w) => w.what === what); return !!work && this.works[work.k] >= work.cost; }
+
+    // The Lighthouse's beam once it is lit, or null.
+    get lamp() {
+      if (!this.built('lighthouse')) return null;
+      const { tile } = this.board.works.find((w) => w.what === 'lighthouse');
+      return { x: tile.c + 0.5, z: tile.r + 0.5, angle: this.sweep };
+    }
+    inBeam({ x, z, angle }, px, pz) {
+      const off = Math.atan2(pz - z, px - x) - angle;
+      return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < BEAM_HALF;
+    }
+
+    // Any player puts some gold in. Returns whether it went in.
+    fund(slot, k, free) {
+      const work = this.board.works[k], bank = this.bankOf(slot);
+      if (!work || this.works[k] >= work.cost || (!free && bank.gold < CHIP)) return false;
+      if (!free) bank.gold -= CHIP;
+      bank.gave += CHIP;
+      this.works[k] = Math.min(work.cost, this.works[k] + CHIP);
+      this.fire('D', this.indexOf(work.tile), slot * 2 + (this.works[k] >= work.cost ? 1 : 0));
+      return true;
+    }
+
+    get bellReady() { return this.built('bell') && this.phase === 'wave' && this.wave >= this.bellAt; }
+    ring(slot) {
+      if (!this.bellReady) return false;
+      this.bellAt = this.wave + BELL_WAVES;
+      for (const e of this.enemies.values()) this.chill(e, 0.5, BELL_TIME);
+      this.fire('B', this.indexOf(this.board.works.find((w) => w.what === 'bell').tile), slot);
+      return true;
+    }
+
+    // Sends one junction's lane the other way, and with it everyone who has not got there yet.
+    throwSluice(slot, k, free) {
+      const sluice = this.board.sluices[k], bank = this.bankOf(slot);
+      if (!sluice || this.sluiceWait > 0 || (!free && bank.dp < SLUICE_DP)) return false;
+      if (!free) bank.dp -= SLUICE_DP;
+      this.sluice ^= 1 << k;
+      this.sluiceWait = SLUICE_REST;
+      this.board.setSluices(this.sluice);
+      for (const e of this.enemies.values()) {
+        if (KINDS[e.kind].air) continue;
+        const other = e.route ^ (1 << k);
+        if (e.d < this.forkOf(e.route, other)) e.route = other;
+      }
+      this.fire('W', this.indexOf(sluice.tile), slot * 4 + k);
+      return true;
+    }
+    // How far two routes out of one gate run together.
+    forkOf(a, b) {
+      const key = a * 64 + b;
+      let far = this.forks.get(key);
+      if (far !== undefined) return far;
+      const p = this.ground[a], q = this.ground[b], u = {}, v = {}, most = Math.min(p.length, q.length);
+      for (far = 0; far < most; far += 0.05) {
+        p.at(far, u); q.at(far, v);
+        if (Math.hypot(u.x - v.x, u.z - v.z) > 0.03) break;
+      }
+      this.forks.set(key, far);
+      return far;
+    }
+
     // ---- telling what happened ---------------------------------------------
     tell(letter, a, b) {
       const event = { type: SHOTS[letter], id: b };
       if (!SPOTTED.includes(letter)) event.tile = this.board.tiles[a];
       else {
-        event.x = Math.floor(b / 300) / 32; event.z = b % 300 / 32;
+        event.x = Math.floor(b / ROW) / 32; event.z = b % ROW / 32;
         if (letter === 'm') event.tile = this.board.tiles[a]; else event.size = a / 100;
       }
       this.emit(event);
@@ -761,7 +1130,7 @@
     }
     fireAt(letter, value, x, z) {
       const snug = (v, most) => Math.max(0, Math.min(most, Math.round(v * 32)));
-      this.fire(letter, Math.round(value), snug(x, 384) * 300 + snug(z, 256));
+      this.fire(letter, Math.round(value), snug(x, this.board.cols * 32) * ROW + snug(z, this.board.rows * 32));
     }
 
     fly() {
@@ -779,31 +1148,51 @@
       });
     }
 
+    // Gold and the count for `popped` layers, of which `fresh` were never popped before.
+    reward(e, unit, fresh, popped) {
+      const bank = this.bankOf(unit.slot);
+      unit.pops += popped;
+      if (this.show) return;
+      bank.pops += popped;
+      if (fresh > 0) { bank.gold += fresh * POP_PAY * (this.rules.splits ? 2 : 1) * (TD.hasRelic(bank, 'toll') ? 1.5 : 1); e.low -= fresh; }
+      // Somebody else showed it up, or slowed it down.
+      if (e.traits & CAMO && e.seen > 0 && e.seenBy) this.assist(e.seenBy, unit);
+      else if (e.chill > 0) this.assist(e.chillBy, unit);
+    }
+
     // A layer goes when its strength runs out, and the next one is there at once.
     // What is left of the blow stops there, so no layer is ever skipped.
     // unit: who did it, and gets the pop counted. s: its numbers, when the hit should fill its charge ring.
-    hurt(e, amount, unit, s) {
+    // element: what sort of hit it is, for reactions; a unit's own unless told otherwise.
+    hurt(e, amount, unit, s, element) {
       if (e.tier < 1) return;
       if (e.brittle > 0) amount++;
-      if (unit && s) this.gain(unit, s, 1);
+      if (s) { this.gain(unit, s, 1); amount *= s.power || 1; }
+      const kind = element === undefined ? (s ? s.element : undefined) : element;
+      if (kind !== undefined) amount += this.touch(e, kind, unit, amount);
+      if (e.tier < 1) return; // what the reaction set off may have got it
       e.grow = 0;
-      const n = Math.min(amount, e.hp); // the number that floats up
+      const n = Math.max(1, Math.round(Math.min(amount, e.hp))); // the number that floats up
       e.hp -= amount;
-      if (e.hp > 0) { this.emit({ type: 'hurt', id: e.id, n }); return; }
+      if (e.hp > 0.01) { this.emit({ type: 'hurt', id: e.id, n }); return; }
       const tier = e.tier--, { crack } = KINDS[e.kind];
+      if (e.low > e.born + 1) e.low = e.born + 1; // no layer popped yet
+      this.reward(e, unit, tier < e.low ? 1 : 0, 1);
       e.fresh = FRESH;
       e.iron = false;
-      if (unit) unit.pops++;
-      if (!this.show && tier < e.low) { this.purse += POP_PAY; e.low = tier; }
       this.emit({ type: 'pop', id: e.id, kind: e.kind, tier, n, dead: e.tier < 1 });
-      if (e.kind === DOORMAN && tier === 3) this.bursts.push({ x: e.x, z: e.z, left: 0.09, id: e.id, last: this.ids + crack.count, unit });
-      if (e.tier > 0) e.hp = this.hpOf(e.kind, e.tier);
-      else this.enemies.delete(e.id);
+      const double = this.rules.splits && !this.show ? 2 : 1;
+      if (e.kind === DOORMAN && tier === 3) this.bursts.push({ x: e.x, z: e.z, left: 0.09, id: e.id, after: this.ids, last: this.ids + crack.count * double, unit });
+      if (e.tier > 0) e.hp = this.hpOf(e.kind, e.tier, e.traits);
+      else {
+        this.enemies.delete(e.id);
+        if (e.traits & CROWN && !this.show) this.deal();
+      }
       // A heavy shell cracks, and others run out of it. Against a full Bulwark, some get past.
       if (crack && tier >= crack.from) {
-        const count = tier === 1 ? crack.last : crack.count, inner = crack.kind === DOORMAN ? 3 : e.kind === BAILIFF || this.wave > 5 ? 2 : 1;
+        const count = (tier === 1 ? crack.last : crack.count) * double, inner = crack.kind === DOORMAN ? 3 : e.kind === BAILIFF || this.wave > 5 ? 2 : 1;
         for (let i = 0; i < count; i++) {
-          this.spawn(crack.kind, inner, e.route, e.d + (i - (count - 1) / 2) * (crack.kind === DOORMAN ? 0.3 : 0.12), crack.kind === SCAMP, e.traits);
+          this.spawn(crack.kind, inner, e.route, e.d + (i - (count - 1) / 2) * (crack.kind === DOORMAN ? 0.3 : 0.12), crack.kind === SCAMP, e.traits & (CAMO | REGROW));
         }
       }
     }
@@ -816,7 +1205,7 @@
       this.bursts = this.bursts.filter((b) => b.left > 0);
       for (const b of now) {
         for (const e of this.within(b.x, b.z, BURST_REACH)) {
-          if (e.id === b.id || (e.id > b.last - KINDS[DOORMAN].crack.count && e.id <= b.last)) continue;
+          if (e.id === b.id || (e.id > b.after && e.id <= b.last)) continue;
           this.hurt(e, e.kind === DOORMAN ? 5 : 1, b.unit);
         }
       }
@@ -836,17 +1225,58 @@
       }
     }
 
+    // What a run is made of apart from the fight itself, to go back to when a wave is tried again.
+    save() {
+      return {
+        wave: this.wave, lives: this.lives, clockUsed: this.clockUsed, flared: this.flared, sluice: this.sluice, works: this.works.slice(), bellAt: this.bellAt,
+        banks: [...this.banks.values()].map(bankRow),
+      };
+    }
+    load(kept) {
+      this.phase = 'calm';
+      this.show = false;
+      this.time = 0; this.next = 0; this.debt = 0;
+      this.enemies.clear();
+      this.tidy();
+      for (const key of ['wave', 'lives', 'clockUsed', 'flared', 'sluice', 'bellAt']) this[key] = kept[key];
+      this.works = kept.works.slice();
+      this.sluiceWait = 0;
+      this.board.setSluices(this.sluice);
+      for (const row of kept.banks) {
+        const { on, name, hue, crest } = this.bankOf(row[0]); // who is here now, not who was then
+        this.readBank(row);
+        Object.assign(this.bankOf(row[0]), { on, name, hue, crest, ready: false });
+      }
+    }
+
+    readBank(row) {
+      if (!Array.isArray(row) || !Number.isInteger(row[0]) || row[0] < 0 || row[0] > 15) return;
+      const [slot, bits, name, hue, crest, doctrine, gold, dp, relics, draft, left, owed, ...counts] = row;
+      const num = (v, lo, hi, other) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : other);
+      const bank = this.bankOf(slot);
+      Object.assign(bank, {
+        on: !!(bits & 1), ready: !!(bits & 2), paused: !!(bits & 4), name: typeof name === 'string' ? name.slice(0, 14) : '',
+        hue: Math.floor(num(hue, 0, 15, slot)), crest: Math.floor(num(crest, 0, 5, 0)), doctrine: Math.floor(num(doctrine, -1, TD.DOCTRINES.length - 1, -1)),
+        gold: num(gold, 0, 1e7, 0), dp: num(dp, 0, DP_MOST, 0), relics: readLetters(relics), left: num(left, 0, 99, 0), owed: Math.floor(num(owed, 0, 99, 0)),
+      });
+      const offered = readLetters(draft);
+      bank.draft = offered.length ? offered : null;
+      COUNTS.forEach((count, i) => { bank[count] = num(counts[i], 0, 1e7, 0); });
+      TD.signBank(bank);
+    }
+
     snapshot() {
       let e = '';
       for (const one of this.enemies.values()) {
-        e += pack(one.id, 3) + pack(one.d * 128, 2) + pack(one.route * 32 + one.kind * 4 + one.tier - 1, 1) + pack(one.hp, 2)
+        e += pack(one.id, 3) + pack(one.d * DOTS, 2) + pack(one.route * 64 + one.kind * 4 + one.tier - 1, 2) + pack(Math.ceil(one.hp), 2)
           + pack(Math.min(63, one.v * 16), 1) + pack(this.flagsOf(one), 2);
       }
       const f = this.shots;
       this.shots = '';
       return {
-        s: [PHASES.indexOf(this.phase), this.wave, Number(this.time.toFixed(2)), this.next, this.lives, this.show ? 1 : 0,
-          Number(this.purse.toFixed(1)), this.clockUsed ? 1 : 0, Number(this.still.toFixed(2)), Number(this.dp.toFixed(2))],
+        s: [PHASES.indexOf(this.phase), this.wave, Number(this.time.toFixed(2)), this.next, this.lives, this.show ? 1 : 0, this.heads,
+          this.clockUsed ? 1 : 0, Number(this.still.toFixed(2)), this.flared ? 1 : 0, this.sluice, Math.ceil(this.sluiceWait), this.bellAt, Number(this.sweep.toFixed(2)), ...this.works],
+        m: [...this.banks.values()].map(bankRow),
         e, f,
       };
     }
@@ -854,42 +1284,54 @@
     // Works out what must have happened since the last snapshot, so pops show here too.
     restore(snap) {
       if (!snap || !Array.isArray(snap.s) || typeof snap.e !== 'string') return;
-      const [phase, wave, time, next, lives, show, purse, used, still, dp] = snap.s;
-      if (!PHASES[phase] || ![wave, next, lives].every((v) => Number.isInteger(v) && v >= 0) || !Number.isFinite(time)) return;
-      const was = this.phase, before = this.enemies;
+      const [phase, wave, time, next, lives, show, heads, used, still, flared, sluice, sluiceWait, bellAt, sweep, ...works] = snap.s;
+      if (!PHASES[phase] || ![wave, next, lives, heads].every((v) => Number.isInteger(v) && v >= 0) || !Number.isFinite(time)) return;
+      const was = this.phase, before = this.enemies, last = this.wave, shown = this.show;
       this.phase = PHASES[phase];
-      this.wave = Math.min(9999, wave); this.time = time; this.next = next; this.lives = Math.min(LIVES, lives); this.show = !!show;
-      if (Number.isFinite(purse)) this.purse = Math.max(0, purse);
-      if (Number.isFinite(dp)) this.dp = Math.max(0, Math.min(DP_MOST, dp));
-      this.clockUsed = !!used;
+      this.wave = Math.min(9999, wave); this.time = time; this.next = next; this.lives = Math.min(this.mostLives, lives); this.show = !!show;
+      this.heads = Math.max(1, Math.min(16, heads));
+      this.clockUsed = !!used; this.flared = !!flared;
       this.still = Number.isFinite(still) ? Math.max(0, Math.min(STILL, still)) : 0;
+      this.sluice = Number.isInteger(sluice) ? sluice & 3 : 0;
+      this.board.setSluices(this.sluice);
+      this.sluiceWait = Number.isFinite(sluiceWait) ? Math.max(0, Math.min(SLUICE_REST, sluiceWait)) : 0;
+      this.bellAt = Number.isInteger(bellAt) ? bellAt : 0;
+      if (Number.isFinite(sweep)) this.sweep = sweep;
+      this.works = this.board.works.map((work, k) => (Number.isFinite(works[k]) ? Math.max(0, Math.min(work.cost, works[k])) : 0));
+      if (Array.isArray(snap.m)) {
+        const slots = new Set(snap.m.map((row) => Array.isArray(row) && row[0]));
+        for (const slot of this.banks.keys()) if (!slots.has(slot)) this.banks.delete(slot);
+        for (const row of snap.m.slice(0, 16)) this.readBank(row);
+      }
       if (was !== 'wave' && this.phase === 'wave') this.emit({ type: 'open' });
+      else if (was === 'wave' && this.phase === 'wave' && !this.show && !shown && this.wave === last + 1) this.emit({ type: 'early' });
 
       if (typeof snap.f === 'string') {
         for (let i = 0; i + 6 <= snap.f.length && i < 1800; i += 6) {
           const letter = snap.f[i], a = unpack(snap.f, i + 1, 2);
-          if (SHOTS[letter] && ('ke'.includes(letter) || this.board.tiles[a])) this.tell(letter, a, unpack(snap.f, i + 3, 3));
+          if (SHOTS[letter] && (SIZED.includes(letter) || this.board.tiles[a])) this.tell(letter, a, unpack(snap.f, i + 3, 3));
         }
       }
 
       const now = new Map();
       for (let i = 0; i + LETTERS <= snap.e.length && now.size < MAX; i += LETTERS) {
-        const id = unpack(snap.e, i, 3), look = unpack(snap.e, i + 5, 1), hp = unpack(snap.e, i + 6, 2);
-        const kind = (look >> 2) & 7, tier = (look & 3) + 1, route = look >> 5;
-        if (!KINDS[kind] || tier > KINDS[kind].hp.length) continue;
+        const id = unpack(snap.e, i, 3), look = unpack(snap.e, i + 5, 2), hp = unpack(snap.e, i + 7, 2);
+        const kind = (look >> 2) & 15, tier = (look & 3) + 1, route = look >> 6, flags = unpack(snap.e, i + 10, 2);
+        if (!KINDS[kind] || tier > KINDS[kind].hp.length || !(KINDS[kind].air ? this.air : this.ground)[route]) continue;
         let e = before.get(id);
-        if (e && e.kind === kind && e.route === route) {
-          for (let t = e.tier; t > tier; t--) this.emit({ type: 'pop', id, kind, tier: t, n: t === e.tier ? e.hp : this.hpOf(kind, t), dead: false });
-          if (e.tier === tier && hp < e.hp) this.emit({ type: 'hurt', id, n: e.hp - hp });
+        if (e && e.kind === kind) {
+          for (let t = e.tier; t > tier; t--) this.emit({ type: 'pop', id, kind, tier: t, n: t === e.tier ? Math.max(1, Math.ceil(e.hp)) : this.hpOf(kind, t, flags), dead: false });
+          if (e.tier === tier && hp < e.hp) this.emit({ type: 'hurt', id, n: Math.max(1, Math.round(e.hp - hp)) });
         } else e = this.make(id, kind, route);
+        e.route = route; // a sluice may have sent it another way
         e.tier = tier; e.hp = hp;
         e.born = Math.max(e.born, tier); e.low = Math.min(e.low, tier + 1);
-        e.v = unpack(snap.e, i + 8, 1) / 16;
-        e.flags = unpack(snap.e, i + 9, 2);
-        e.fast = !!(e.flags & FAST); e.iron = !!(e.flags & IRON);
-        e.traits = e.flags & (CAMO | REGROW);
-        e.seen = e.flags & SEEN ? 0.3 : 0;
-        e.d = unpack(snap.e, i + 3, 2) / 128;
+        e.v = unpack(snap.e, i + 9, 1) / 16;
+        e.flags = flags;
+        e.fast = !!(flags & FAST); e.iron = !!(flags & IRON);
+        e.traits = flags & (CAMO | REGROW | CROWN);
+        e.seen = flags & SEEN ? 0.3 : 0;
+        e.d = unpack(snap.e, i + 3, 2) / DOTS;
         this.place(e);
         now.set(id, e);
         this.ids = Math.max(this.ids, id);
@@ -899,7 +1341,7 @@
         for (const e of before.values()) {
           if (now.has(e.id)) continue;
           if (this.routeOf(e).length - e.d < HOME + 0.35) this.emit({ type: 'leak', id: e.id, kind: e.kind });
-          else this.emit({ type: 'pop', id: e.id, kind: e.kind, tier: e.tier, n: e.hp, dead: true });
+          else this.emit({ type: 'pop', id: e.id, kind: e.kind, tier: e.tier, n: Math.max(1, Math.ceil(e.hp)), dead: true });
         }
       }
       if (was === 'wave' && this.phase === 'calm') this.emit({ type: 'clear' });
@@ -907,21 +1349,12 @@
     }
   }
 
-  Sim.LIVES = LIVES;
-  Sim.FINAL = FINAL;
-  Sim.DP_MOST = DP_MOST;
-  Sim.DP_REST = DP_REST;
-  Sim.BREATH = BREATH;
-  Sim.BOLT_SPEED = BOLT_SPEED;
-  Sim.FLIGHT = FLIGHT;
-  Sim.DRIVE_REACH = DRIVE_REACH;
-  Sim.BURST_REACH = BURST_REACH;
-  Sim.MAX = MAX;
-  Sim.NAMES = KINDS.map((kind) => kind.name);
-  Sim.COSTS = KINDS.map((kind) => kind.cost);
-  Sim.FLAGS = { FAST, COLD, ICE, HELD, CAMO, IRON, REGROW, SEEN };
-  Sim.wavePay = wavePay;
-  Sim.forecast = forecast;
-  Sim.doorsOf = doorsOf;
+  Object.assign(Sim, {
+    FINAL, DP_MOST, DP_REST, BREATH, BOLT_SPEED, FLIGHT, FUSE, DRIVE_REACH, BURST_REACH, MAX, CALL_DP, CALL_GOLD, CHIP, SLUICE_DP, SLUICE_REST, BELL_WAVES, DRAFT_TIME, BEAM_HALF,
+    KITE, isHuge, wavePay,
+    FLAGS: { FAST, COLD, ICE, HELD, CAMO, IRON, REGROW, SEEN, CROWN },
+    NAMES: KINDS.map((kind) => kind.name),
+    COSTS: KINDS.map((kind) => kind.cost),
+  });
   TD.Sim = Sim;
 })(window);
