@@ -41,7 +41,7 @@ An isometric tactical tower defence on a moody miniature diorama. Drag units ont
 - The star has 20 health and gets 1 back per wave held. From 10 down it flickers and cracks, from 5 down the cracks glow red. **Star Flare**: once a run, when it drops to 5 or less, it throws back everyone near it and gives every player 12 DP.
 - **When the star is lost** the summary offers **Retry Wave** (board, DP, gold, relics and star exactly as they were before that wave) or **New Run**. It shows awards and what everyone built; after wave 20 it comes up too. The best wave held is kept on the device; runs that used the sandbox do not count.
 - **Every player has their own purse:**
-  - **DP** places units. Starts at 24, +1 a second. Up to 99 during a wave, but it stops filling at 30 between waves. Lamplighters make more.
+  - **DP** places units. Everyone starts with 28, and it stays there until wave 1 opens, so waiting pays nothing. From then on +1 a second. Up to 99 during a wave, but it stops filling at 30 between waves. Lamplighters make more.
   - **Gold** buys upgrades. Starts at 30, 1 per layer your own units pop (layers that grew back pay nothing), and 10 + 2 x wave number for every wave held, to each player.
 - Units each player may have: 6 alone, 4 with two players, 3 with three or four, 2 from five on. Retreating gives back half the DP and 70% of the gold in its upgrades. A beaten unit gives back only that gold. Either way that kind needs its redeploy time.
 - Every enemy has layers. **The colour says how many are left, for every kind: 1 pink, 2 lime, 3 orange, 4 violet**, and each layer has its own shape. Popping one flashes, squashes and knocks it back, and the next layer is there at once. No blow skips a layer. Pops in quick succession climb a scale.
@@ -109,7 +109,7 @@ In the gear. Alone or as the host they can be changed; guests see them but canno
 - **Pings** (Space): "build here" on free ground, "heal" on a hurt unit, "focus" on a gate or the boss. **Emotes** (Y, then 1 to 4, or the buttons at the left): help, fire, clap, skull. They work alone too.
 - **Late joiners** start with 65% of what the others have on average. Somebody who comes back gets their own purse back.
 - **Co-Op Awards** at the end of a run: MVP Pops, Iron Wall, Lifesaver, Patron, Team Player.
-- Tuned for 1 to 8 players; rooms hold 16.
+- Tuned for 1 to 8 players; rooms hold 16. The Online window says so: "Balanced for 1–8 players; rooms hold up to 16."
 
 ## The screen
 
@@ -121,7 +121,7 @@ In the gear. Alone or as the host they can be changed; guests see them but canno
 - **Clicking a unit** slows the battle to 0.15 in a wave (alone), lights up its range and opens **the drawer on the opposite side of the screen**: name, health, pops, turn buttons, badges, target strip, both upgrade paths, Overdrive, Retreat. Pointing at an upgrade shows on the board in gold what it would reach, and how wide a Mortar would burst. On an upright phone it is a sheet along the bottom, or the top for low tiles.
 - **Block pips** beside a lane unit's bars: one square per place, filled when taken, amber when all are.
 - **Nearly down**: under 35% health a unit gets a beating red ring and a soft ping.
-- Clicking the gold bolt over a unit fires its Overdrive. Sluices and team landmarks open the drawer at any time, with one button (or E). Between waves any other tile opens it with what it is, its perk, or a story page.
+- Clicking the gold bolt over a unit fires its Overdrive. Sluices and team landmarks open the drawer at any time, with one button (or E). So does a pit, with a short card on how a Tide Pusher knocks enemies in ("SPLASH!"); a pit is clicked anywhere in its opening, or just over its rim. Between waves any other tile opens it with what it is, its perk, or a story page.
 - **Perk pill**: one line over the tile while a unit is carried ("+1 range · Glass Orchard").
 - Menu, legend, Match Settings, Look panel and drawer are never open together. Every panel and window closes with a button that says "Close".
 - **Words have three places.** Top centre (`announce`): waves, and what is new in them. Middle (`banner`): the big moments. Small and low, just above the units (`toast`): errors, hints, everything that passes. A toast must never go to the top, so it can never push away a wave's lesson.
@@ -130,6 +130,9 @@ In the gear. Alone or as the host they can be changed; guests see them but canno
   - The Overdrive row takes only the room the units leave. Under 980 wide it goes above them.
   - On an upright phone the team, relics and emotes are in one line under the bar and words go below them; they hide under a panel, a relic pick or a drawer at the top. The units and Overdrives are hidden while the drawer lies over them. On a phone on its side they are hidden under an open panel. A drawer in a window less than 640 high may cover the corner it is in.
   - In a room the relic cards sit near the top, so the board stays in view.
+  - The team, the relic chips and the emotes are one column (`#side`): all of it fades out while a drawer is on the left.
+  - A Close button that stays in view while a list scrolls sits in a solid strip (`.foot`) from edge to edge of its panel, so no list shows behind or under it.
+- **Title screen**: a soft dark shade lies behind the words (from the left, on an upright phone from below), so they stay crisp over the lit board.
 - **Graphics** is the first choice in the Look panel: Balanced (normal), Fast (for older computers) or High. All draw every dot of the screen.
 - **Sandbox** is a tick near the top of the Look panel: everything free, no limit, no waiting. In a room only the host can switch it.
 - Choosing a tile or unit never moves the camera. It only leans in for a story page between waves.
@@ -175,7 +178,8 @@ Every map, now and later, keeps these rules. A map is one entry in `TD.MAPS` in 
 - Big City Egg and Preg-B (version 9): it lagged on slower PCs, so the picture was made much cheaper while looking richer. Slow devices lose small extras first, edge smoothing last. Do not bring back a shading pass over depth, a full-size extra picture, or a shadow map of the whole town every frame.
 - Preg-B (version 10): nothing overlaps, errors apart from announcements, free tiles lit and landmarks crossed out, letting go off a tile cancels and never pans, fixed Overdrive places. New marks in the world go on the letter sheet, not on the page.
 - Preg-B (version 8): the slim top bar, one gear, units bottom right, Overdrives bottom left, facing wheel, 0.15 slow motion, drawer opposite the unit; DP to place and gold to upgrade; melee units on the lane; two paths of three tiers; 20 waves then freeplay.
-- Preg-B, latest (version 11): co-op with a purse and units of one's own for every player. This replaced the shared gold, DP and unit limit, "anyone may upgrade any unit" and "anyone may start the wave". Also new: two maps and the map rules above, sluices and team landmarks, the Team Strip, assists, linked Overdrives, emotes, awards, Match Settings, elements, Crowned Elites, relics, doctrines and banners, named operators, the Tide Pusher, the Ember Slinger, Retry Wave, Call Wave Early, Star Flare, route ribbons, house fronts and townspeople, the miniature blur.
+- Preg-B, latest (version 12): a small polish pass that leaves the play and the look as they were. 28 DP that waits for wave 1, a shade behind the title, solid strips under Close, pits that are easy to click and explain themselves.
+- Preg-B (version 11): co-op with a purse and units of one's own for every player. This replaced the shared gold, DP and unit limit, "anyone may upgrade any unit" and "anyone may start the wave". Also new: two maps and the map rules above, sluices and team landmarks, the Team Strip, assists, linked Overdrives, emotes, awards, Match Settings, elements, Crowned Elites, relics, doctrines and banners, named operators, the Tide Pusher, the Ember Slinger, Retry Wave, Call Wave Early, Star Flare, route ribbons, house fronts and townspeople, the miniature blur.
 - Preg-B asked for Vite, TypeScript and Three.js. The game must run by opening index.html with no build and no downloads, so the engine is hand-written WebGL 2 in plain JavaScript that does the same job.
 
 ## How it is built

@@ -68,6 +68,11 @@ kbd {
   position: fixed; left: calc(6vw + var(--safe-l)); bottom: calc(8vh + var(--safe-b)); max-width: 400px;
   display: grid; gap: 18px; justify-items: start; pointer-events: none;
 }
+/* A soft shade behind the words only, so they stay easy to read where the lit board reaches under them. */
+#home::before {
+  content: ""; position: fixed; z-index: -1; left: 0; top: 0; bottom: 0; width: min(100vw, calc(6vw + var(--safe-l) + 560px));
+  background: linear-gradient(90deg, rgba(11, 16, 22, 0.72), rgba(11, 16, 22, 0.64) 45%, rgba(11, 16, 22, 0.42) 72%, rgba(11, 16, 22, 0.13) 90%, transparent);
+}
 #home a, #home button { pointer-events: auto; }
 #home h1 { font-size: clamp(44px, 6.4vw, 84px); line-height: 0.92; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
 #pitch { color: var(--quiet); font-size: 17px; text-shadow: 0 1px 6px var(--slate); }
@@ -134,10 +139,10 @@ kbd {
 /* ---- top left: the team (in a room), your relics and the emotes. Steps aside for a drawer on that side. ---- */
 #side {
   position: fixed; left: calc(var(--gap) + var(--safe-l)); top: calc(var(--bar) + 10px); z-index: 2; width: 214px;
-  display: grid; gap: 6px; justify-items: start; pointer-events: none;
+  display: grid; gap: 6px; justify-items: start; pointer-events: none; transition: opacity 0.14s, visibility 0.14s;
 }
 #side button, #side ul { pointer-events: auto; }
-.drawer-left #side { visibility: hidden; }
+.drawer-left #side { opacity: 0; visibility: hidden; } /* all of it: the team, the relics and the emotes */
 #team { width: 100%; background: rgba(13, 20, 28, 0.84); }
 #teamToggle { width: 100%; min-height: 32px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; background: none; font-size: 14px; }
 #teamToggle i { width: 8px; height: 8px; margin-top: -4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
@@ -181,7 +186,7 @@ kbd {
 .card small { font-size: 14px; font-weight: 400; color: var(--quiet); }
 #draft.online kbd { display: none; } /* there the number keys go on picking up units */
 .drafting #banner { visibility: hidden; }
-@media (min-width: 641px) and (max-width: 1140px) { .drafting #side { visibility: hidden; } }
+@media (min-width: 641px) and (max-width: 1140px) { .drafting #side { opacity: 0; visibility: hidden; } }
 
 /* ---- the units, bottom right ---- */
 #squad {
@@ -352,7 +357,10 @@ kbd {
 .foes i { flex: none; width: 24px; height: 24px; color: var(--amber); }
 .foes span { color: var(--quiet); }
 .foes b { color: var(--ink); }
-#legendClose, #matchClose { position: sticky; bottom: 0; }
+/* The strip that holds Close. It is solid and reaches the panel's edges, so nothing shows round the button. The
+   panel has no padding of its own under it, or the list would peek out there. */
+#legend, #match { padding-bottom: 0; scroll-padding-bottom: 72px; }
+.foot { position: sticky; bottom: 0; z-index: 1; display: grid; margin: 0 -14px; padding: 8px 14px 14px; background: #0d141c; box-shadow: 0 -1px 0 rgba(163, 179, 193, 0.16); }
 #match { width: min(350px, calc(100vw - 24px)); }
 #matchRows { display: grid; gap: 6px; }
 #matchRows h3 { margin-top: 6px; }
@@ -365,9 +373,9 @@ kbd {
 .seg button:disabled { opacity: 0.35; }
 .seg button[aria-pressed="true"]:disabled { opacity: 0.85; }
 
-#look { position: fixed; z-index: 5; width: 280px; padding: 14px 16px; background: rgba(13, 20, 28, 0.96); display: grid; gap: 10px; font-size: 15px; }
+#look { position: fixed; z-index: 5; width: 280px; padding: 0 16px 14px; background: rgba(13, 20, 28, 0.96); display: grid; gap: 10px; font-size: 15px; }
 #look .top {
-  position: sticky; top: 0; z-index: 1; margin: -14px -16px 0; padding: 10px 16px 6px; background: #0d141c;
+  position: sticky; top: 0; z-index: 1; margin: 0 -16px; padding: 10px 16px 6px; background: #0d141c;
   display: flex; align-items: center; justify-content: space-between;
 }
 #look .tick { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0; cursor: pointer; }
@@ -431,6 +439,7 @@ input {
   min-height: 48px; padding: 0 12px; width: 100%; min-width: 0;
 }
 input:focus-visible { outline: none; border-color: #7fd4ff; }
+#roomSize { margin: -8px 0 14px; color: var(--quiet); font-size: 15px; }
 #outside, #inside { display: grid; gap: 16px; margin-top: 16px; }
 #inside > label { margin-bottom: -10px; }
 #roomCode { font-size: 24px; letter-spacing: 0.06em; color: var(--amber); margin-left: 6px; user-select: all; -webkit-user-select: all; }
@@ -483,6 +492,10 @@ input:focus-visible { outline: none; border-color: #7fd4ff; }
 @media (orientation: portrait) {
   #home { left: 20px; right: 20px; bottom: calc(24px + var(--safe-b)); gap: 14px; }
   #home h1 { font-size: clamp(44px, 14vw, 84px); }
+  #home::before {
+    position: absolute; left: -20px; top: -90px; bottom: calc(-24px - var(--safe-b)); width: 100vw;
+    background: linear-gradient(0deg, rgba(11, 16, 22, 0.76), rgba(11, 16, 22, 0.66) 55%, rgba(11, 16, 22, 0.44) 78%, rgba(11, 16, 22, 0.13) 93%, transparent);
+  }
 }
 @media (max-height: 680px) {
   #home { bottom: 20px; gap: 12px; }
@@ -576,7 +589,7 @@ input:focus-visible { outline: none; border-color: #7fd4ff; }
   #teamRows { max-height: 36dvh; }
   #news { top: calc(var(--bar) + var(--side) + 10px); }
   .side-open #news { top: auto; bottom: calc(var(--floor) + 64px); }
-  .sheet-high #side, .panelled #side, .drafting #side { visibility: hidden; }
+  .sheet-high #side, .panelled #side, .drafting #side { opacity: 0; visibility: hidden; }
   #draft.online { top: calc(var(--bar) + 84px); }
   #draftCards { grid-template-columns: 1fr; gap: 6px; }
   .card { min-height: 0; padding: 7px 12px 8px; gap: 1px; }

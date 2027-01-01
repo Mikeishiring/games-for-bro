@@ -13,8 +13,9 @@
   const BOLT_SPEED = 11, FLIGHT = 0.55; // tiles a second; seconds a shell is in the air, and so how far ahead it is aimed
   const BURST_REACH = 0.9;  // how far a Doorman's breaking door pops things
   const PURSE = 30, POP_PAY = 1, wavePay = (n) => 10 + 2 * n; // gold: at the start, per layer, per wave held
-  // DP: at the start, the most there can be, and where it stops filling up while no wave is on.
-  const DP_START = 24, DP_MOST = 99, DP_REST = 30;
+  // DP: at the start, where it stays until wave 1 opens, the most there can be, and where it stops filling
+  // up between waves.
+  const DP_START = 28, DP_MOST = 99, DP_REST = 30;
   const CALL_DP = 5, CALL_GOLD = 8, CALL_LEFT = 0.25; // for calling a wave early, and the share of the last one that may be left
   const RUSH = 1.3, FRESH = 3, BRINE = 0.8; // what falls out runs this much faster; brine slows the freshly split
   const STILL = 2;          // seconds the Sky Clock stops everyone
@@ -337,11 +338,11 @@
       return { name: best.kind === AIRSHIP ? "The Landlord's airship" : best.traits & CROWN ? 'The Crowned Bailiff' : 'The Bailiff', share: Math.max(0, Math.min(1, left / all)), e: best };
     }
 
-    // DP fills up by itself, all the way in a wave and only so far between waves. The Lighthouse turns,
-    // and the sluices cool down.
+    // DP fills up by itself, all the way in a wave and only so far between waves. Not before wave 1: nobody
+    // gets anything for waiting there. The Lighthouse turns, and the sluices cool down.
     drip(seconds) {
       const most = this.phase === 'wave' && !this.show ? DP_MOST : DP_REST, rate = this.rules.turbo ? 1.6 : 1;
-      if (this.phase !== 'lost') {
+      if (this.wave && this.phase !== 'lost') {
         for (const bank of this.banks.values()) {
           if (bank.on && bank.dp < most) bank.dp = Math.min(most, bank.dp + seconds * rate * (TD.hasRelic(bank, 'falling') ? 1.25 : 1));
         }

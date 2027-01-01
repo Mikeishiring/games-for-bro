@@ -9,13 +9,14 @@
   const clock = () => performance.now() / 1000;
   const calmQuery = matchMedia('(prefers-reduced-motion: reduce)'), touchQuery = matchMedia('(pointer: coarse)');
 
-  const TILE_TEXT = {
+  const TILE_TEXT = { // what it is called, what it does, and for some a big word above and a note below
     high: 'High ground', ground: 'Low ground',
     lane: ['Lane', 'Enemies follow the arrows along here. A Lamplighter, a Bulwark or a Tide Pusher can stand right in their way.'],
     gate: ['Enemy gate', 'Enemies come out of here. It breathes in first.'],
     goal: ['The core', 'This is the star. Do not let them reach it.'],
     blocked: ['Landmark', 'Nothing can be built here.'],
-    pit: ['Pit', 'A Tide Pusher that faces it shoves enemies in, and nobody comes back out.'],
+    pit: ['Pit', 'Put a Tide Pusher across the lane, facing this pit. Whoever it shoves off the edge falls in, all layers at once.', 'SPLASH!',
+      'Doors and Bailiffs need Heavy Surge. Crowned Elites never fall.'],
   };
   const WORK_TEXT = {
     lighthouse: 'Once it is lit, its beam shows every Camo enemy it sweeps over, and units in its light charge 25% faster.',
@@ -938,7 +939,7 @@
   function showDock() {
     const slot = mySlot(), sim = session.sim, bank = myBank(), dp = Math.floor(bank.dp + 1e-6);
     // The number, and the thin white line that fills up once per DP.
-    const most = sim.phase === 'wave' && !sim.show ? Sim.DP_MOST : Sim.DP_REST, resting = session.sandbox || sim.phase === 'lost' || bank.dp >= most;
+    const most = sim.phase === 'wave' && !sim.show ? Sim.DP_MOST : Sim.DP_REST, resting = session.sandbox || !sim.wave || sim.phase === 'lost' || bank.dp >= most;
     const line = resting ? 1 : Math.round((bank.dp - dp) * 60) / 60, now = [dp, line, resting, session.sandbox].join();
     if (now !== dpShown) {
       dpShown = now;
@@ -966,7 +967,7 @@
     const slot = mySlot(), snag = session.snag(slot, type), { name } = UNITS[type], bank = myBank();
     return snag === 'full' ? 'All ' + session.cap + ' of your places are taken. Retreat somebody first.'
       : snag === 'wait' ? 'The next ' + name + ' is ready in ' + Math.ceil(session.waitFor(slot, type)) + ' seconds.'
-        : snag === 'cost' ? 'A ' + name + ' costs ' + TD.costOf(type, bank) + ' DP. You have ' + Math.floor(bank.dp) + ', and it fills up by itself.' : '';
+        : snag === 'cost' ? 'A ' + name + ' costs ' + TD.costOf(type, bank) + ' DP. You have ' + Math.floor(bank.dp) + (session.sim.wave ? ', and it fills up by itself.' : '. More comes once wave 1 is open.') : '';
   }
   function putAway() { carry = null; }
   function pickUp(type, pointer, x, y) {
@@ -1179,8 +1180,8 @@
   }
 
   // ---- the drawer --------------------------------------------------------------
-  // Opens for a chosen unit, with everything that can be done to it, for a sluice or a team landmark, and
-  // between waves for any other tile, to say what it is or to read a page of the story.
+  // Opens for a chosen unit, with everything that can be done to it, for a sluice, a team landmark or a pit,
+  // and between waves for any other tile, to say what it is or to read a page of the story.
   const drawer = $('drawer'), ups = [$('up0'), $('up1')];
   let aimedPath = -1; // the upgrade path that is pointed at, to show on the board what it would do
   ups.forEach((button, path) => {
@@ -1243,7 +1244,7 @@
   let drawerShown = '';
   function showDrawer() {
     const fight = session.sim.phase === 'wave', tile = carry ? null : myTile(), unit = session.unitAt(tile), gear = isGear(tile);
-    const page = tile && !unit ? story.pageAt(tile) : null, open = !atHome && !!tile && (!!unit || !fight || gear);
+    const page = tile && !unit ? story.pageAt(tile) : null, open = !atHome && !!tile && (!!unit || !fight || gear || tile.kind === 'pit');
     // The camera stays where the player left it. It only leans in to read a story page.
     rig.inspect(open && page ? tile : null);
     if (drawer.hidden === open) drawer.hidden = !open;
@@ -1282,11 +1283,11 @@
       $('unitIcon').replaceChildren();
       $('tileName').textContent = work ? work.name : sluice ? sluice.name : (page ? page.title : plain ? words : words[0]) + spot;
       $('tilePlace').textContent = district.name;
-      $('tileStory').textContent = page ? page.text : '';
+      $('tileStory').textContent = page ? page.text : (!plain && words[2]) || '';
       $('tileText').textContent = work ? WORK_TEXT[work.what] + ' The whole team pays for it.'
         : sluice ? 'Turns this lane the other way for everyone who has not got here yet. Anyone can do it. Then both sluices rest for ' + Sim.SLUICE_REST + ' seconds.'
           : plain ? 'Free for a ' + TD.fitting(tile).map((u) => u.name).join(', ').replace(/, ([^,]*)$/, ' or $1') + '.' : page ? '' : words[1];
-      $('tilePerk').textContent = plain || (tile.kind === 'lane' && tile.zone > 2 && !sluice) ? district.perk : '';
+      $('tilePerk').textContent = plain || (tile.kind === 'lane' && tile.zone > 2 && !sluice) ? district.perk : words[3] || '';
       return;
     }
     const { name, role, who, picks, drive } = UNITS[unit.type];
@@ -1646,6 +1647,7 @@
     }
     if (best) return best;
     for (const { tile } of board.sluices) raised.set(tile, 1.2); // the wheel that floats over it can be tapped too
+    for (const tile of board.ofKind('pit')) raised.set(tile, 0.9); // up to just over the rim: high ground in front hides most of a pit
     const { origin, dir } = rig.ray(event.clientX, event.clientY);
     return board.raycast(origin, dir, raised);
   };

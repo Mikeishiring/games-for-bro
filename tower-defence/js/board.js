@@ -202,7 +202,8 @@
         if (near <= far && near < bestT) { bestT = near; best = tile; }
       };
       for (const tile of this.tiles) {
-        box(tile, 0, tile.height);
+        // A pit is its whole opening, or a ray into it would find the wall of the tile behind it first.
+        box(tile, 0, tile.kind === 'pit' ? 0 : tile.height);
         const own = tile.landmark || tile.kind === 'gate' || tile.kind === 'goal' ? clearOf(tile) - 0.15 : 0;
         const up = Math.max(own, (raised && raised.get(tile)) || 0);
         // Slimmer than the tile, so the tiles behind it can still be reached past its sides.
