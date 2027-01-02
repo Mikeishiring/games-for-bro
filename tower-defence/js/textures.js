@@ -1,7 +1,8 @@
 // Every surface is painted here, pixel by pixel, when the game opens.
 // Each layer has two maps: colour + metalness, and slope across + slope down + roughness + cavity.
 // The slopes come from the bumps, worked out once here (see slopes()), so the shader reads them
-// in one go. Three layers are never both metal and special, and keep something else where the
+// in one go. The bumps themselves are kept too, as a third map (relief), for the parallax.
+// Three layers are never both metal and special, and keep something else where the
 // others keep their metalness: ash and star glass how strongly a spot shines by itself, and the
 // lane plate where the district has crept over the steel. The scene shader knows which.
 (function (root) {
@@ -140,6 +141,18 @@
         detail[k + 1] = 128 + (c - a + 2 * (bump[down + x] - bump[up + x]) + d - b) * STEEP;
       }
     }
+  }
+
+  // One layer's bumps as heights for the parallax: 255 is its highest stone, 0 the bottom of its deepest
+  // joint. The odd speck beyond either end is cut off, so that every layer uses the whole range.
+  function heights(bump, layer, size, relief) {
+    const from = layer * size * size, to = from + size * size, many = new Uint32Array(256), few = size * size * 0.02;
+    for (let i = from; i < to; i++) many[Math.round(bump[i] * 255)]++;
+    let low = 0, high = 255;
+    for (let sum = many[0]; sum < few && low < 255; sum += many[low]) low++;
+    for (let sum = many[255]; sum < few && high > 0; sum += many[high]) high--;
+    const span = Math.max(1, high - low);
+    for (let i = from; i < to; i++) relief[i] = Math.max(0, Math.min(255, (bump[i] * 255 - low) / span * 255));
   }
 
   function paint(size) {
@@ -329,8 +342,9 @@
         }
       }
     }
-    for (let layer = 0; layer < count; layer++) slopes(bumps, layer, size, detail);
-    return { size, count, colour: new Uint8Array(colour.buffer), detail: new Uint8Array(detail.buffer) };
+    const relief = new Uint8Array(size * size * count);
+    for (let layer = 0; layer < count; layer++) { slopes(bumps, layer, size, detail); heights(bumps, layer, size, relief); }
+    return { size, count, colour: new Uint8Array(colour.buffer), detail: new Uint8Array(detail.buffer), relief };
   }
 
   TD.LAYER = LAYER;
