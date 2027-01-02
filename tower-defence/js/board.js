@@ -6,8 +6,9 @@
   // The maps themselves, and what their letters mean, are in maps.js.
   const ZONE = { K: 1, O: 2, M: 3, S: 4 };
   const ARROW = { '>': [1, 0], '<': [-1, 0], '^': [0, -1], v: [0, 1] };
-  const KIND = { H: 'high', C: 'high', G: 'ground', '.': 'lane', '>': 'lane', '<': 'lane', '^': 'lane', v: 'lane', S: 'gate', B: 'goal', X: 'blocked', T: 'blocked', P: 'pit' };
-  const HEIGHT = { H: 0.46, X: 0.46, C: 0.62, T: 0.62, G: 0.2, P: -0.6 }; // everything else lies at 0
+  const KIND = { H: 'high', C: 'high', G: 'ground', '.': 'lane', '>': 'lane', '<': 'lane', '^': 'lane', v: 'lane', S: 'gate', B: 'goal', X: 'blocked', T: 'blocked', P: 'pit', R: 'high' };
+  const HEIGHT = { H: 0.46, X: 0.46, C: 0.62, T: 0.62, G: 0.2, P: -0.6, R: 0.52 }; // everything else lies at 0
+  const FORK_BIT = 2; // in a route the sluices come first, two bits, then the forks, two more
   const SIDES = [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]; // dc, dr, bit
   const FLOOR = -1;
 
@@ -42,8 +43,17 @@
             zone: ZONE[map.districts[r][c]], landmark: map.landmarks[c + ',' + r] || null,
             edges: 0, toGoal: -1, dirX: way ? way[0] : 1, dirZ: way ? way[1] : 0,
             sluice: -1, work: -1, story: !!map.story,
+            fork: -1, road: '', spins: letter === 'R' ? 0 : -1, // road: 'wind' or 'mist', on the long way out of a fork
           });
         }
+      }
+      // The four tiles of each turntable, clockwise, and the corner they turn round.
+      this.tables = [];
+      for (const tile of this.tiles) {
+        const four = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([c, r]) => this.at(tile.c + c, tile.r + r));
+        if (!four.every((t) => t && t.spins >= 0) || this.tables.some((t) => t.tiles.includes(tile))) continue;
+        for (const t of four) t.spins = this.tables.length;
+        this.tables.push({ tiles: four, mid: [tile.c + 1, tile.r + 1] });
       }
       this.arrows = map.rows.some((row) => /[<>^v]/.test(row));
       // state: which of its two ways is open right now.
@@ -57,7 +67,18 @@
         tile.work = k;
         return { k, name: w.name, what: w.what, cost: w.cost, tile };
       });
+      // Where the enemies choose for themselves. The lanes drawn in the map lead down the town road.
+      this.forks = (map.forks || []).map((f, k) => {
+        const tile = this.at(f.at[0], f.at[1]);
+        tile.fork = k;
+        return { k, name: f.name, tile, ways: f.ways, road: f.road, tiles: [] };
+      });
       this.solveLanes();
+      for (const fork of this.forks) {
+        const town = new Set(this.walk(fork.tile, 0));
+        fork.tiles = this.walk(fork.tile, 1 << (FORK_BIT + fork.k)).filter((tile) => !town.has(tile));
+        for (const tile of fork.tiles) tile.road = fork.road;
+      }
     }
 
     // bits: one for each sluice. Returns whether anything changed.
@@ -73,11 +94,14 @@
       return true;
     }
 
-    // Every tile an enemy walks from this gate to the star, both included, with the sluices set like this.
-    trail(gate, bits) {
-      const out = [gate];
-      for (let tile = gate; tile.kind !== 'goal' && out.length < 200;) {
-        const way = tile.sluice >= 0 ? this.sluices[tile.sluice].ways[(bits >> tile.sluice) & 1] : [tile.dirX, tile.dirZ];
+    // Every tile an enemy walks from this gate to the star, both included. bits: how the sluices are set, and
+    // from FORK_BIT up which way it takes at each fork.
+    trail(gate, bits) { return this.walk(gate, bits); }
+    walk(from, bits) {
+      const out = [from];
+      for (let tile = from; tile.kind !== 'goal' && out.length < 200;) {
+        const way = tile.sluice >= 0 ? this.sluices[tile.sluice].ways[(bits >> tile.sluice) & 1]
+          : tile.fork >= 0 ? this.forks[tile.fork].ways[(bits >> (FORK_BIT + tile.fork)) & 1] : [tile.dirX, tile.dirZ];
         tile = this.at(tile.c + way[0], tile.r + way[1]);
         if (!tile) break;
         out.push(tile);
@@ -168,17 +192,28 @@
     // One route per gate, gate first. A later route stops where it joins an earlier one.
     // far and near are the distances to the goal at its two ends.
     paths() {
-      const used = new Set();
-      return this.ofKind('gate').filter((gate) => gate.toGoal > 0).map((gate) => {
-        const tiles = [gate];
-        let tile = gate;
+      const used = new Set(), follow = (tiles, tile, far) => {
         while (tile.toGoal > 0 && !used.has(tile)) {
           used.add(tile);
           tile = this.at(tile.c + tile.dirX, tile.r + tile.dirZ);
           tiles.push(tile);
         }
-        return { tiles, far: gate.toGoal, near: tile.toGoal };
-      });
+        return { tiles, far, near: tile.toGoal };
+      };
+      const out = this.ofKind('gate').filter((gate) => gate.toGoal > 0).map((gate) => follow([gate], gate, gate.toGoal));
+      // And the long way out of every fork, until it is back on one of those.
+      for (const { tile, ways } of this.forks) {
+        const next = this.at(tile.c + ways[1][0], tile.r + ways[1][1]);
+        out.push(follow([tile, next], next, next.toGoal + 1));
+      }
+      return out;
+    }
+
+    // Where whoever stands on a turntable tile is after a quarter turn; any other tile stays itself.
+    turned(tile) {
+      if (!tile || tile.spins < 0) return tile;
+      const { tiles } = this.tables[tile.spins];
+      return tiles[(tiles.indexOf(tile) + 1) % 4];
     }
 
     // First tile hit by a ray, or null. Tile (c, r) fills x c..c+1, z r..r+1.
@@ -216,6 +251,7 @@
   }
 
   TD.DIRS = DIRS;
+  TD.FORK_BIT = FORK_BIT;
   TD.clearOf = clearOf;
   TD.createBoard = (i) => new Board(TD.MAPS[i] || TD.MAPS[0]);
   TD.zoneAt = (map, c, r) => ZONE[map.districts[r][c]];

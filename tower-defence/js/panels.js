@@ -50,6 +50,7 @@
     choice('crests', TD.CRESTS.length, 'crest', (button, i) => { button.innerHTML = picture(TD.CRESTS[i].path, 26); button.setAttribute('aria-label', TD.CRESTS[i].name); button.title = TD.CRESTS[i].name; });
     choice('doctrines', TD.DOCTRINES.length, 'doctrine', (button, i) => {
       const { name, sort, say } = TD.DOCTRINES[i];
+      button.innerHTML = '<i class="medal">' + TD.iconOf(sort, 20) + '</i>';
       button.append(make('b', '', name), make('small', '', say));
       button.style.setProperty('--who', TD.SORTS[sort].css);
     });
@@ -58,20 +59,21 @@
   }
 
   // ---- maps ------------------------------------------------------------------
-  const FLOOR = { H: '#46586a', C: '#5d7288', G: '#2c3a47', S: '#ff4a3a', B: '#4aa8ff', X: '#8a7350', T: '#d9a441', P: '#05070a' };
-  function smallMap(map) {
-    const wide = map.rows[0].length, tall = map.rows.length, seen = (map.sluices || []).map((s) => s.at.join());
+  const FLOOR = { H: '#46586a', C: '#5d7288', G: '#2c3a47', S: '#ff4a3a', B: '#4aa8ff', X: '#8a7350', T: '#d9a441', P: '#05070a', R: '#ffcf5a' };
+  const ROAD = { wind: '#7fd0a0', mist: '#a694c9' }; // the long ways round, where the enemies pick their own road
+  function smallMap(map, i) {
+    const wide = map.rows[0].length, tall = map.rows.length, board = TD.createBoard(i);
     let out = '';
-    map.rows.forEach((row, r) => [...row].forEach((letter, c) => {
-      out += '<rect x="' + c + '" y="' + r + '" width=".92" height=".92" fill="' + (seen.includes(c + ',' + r) ? '#39c6e8' : FLOOR[letter] || '#a8713a') + '"/>';
-    }));
+    for (const tile of board.tiles) {
+      out += '<rect x="' + tile.c + '" y="' + tile.r + '" width=".92" height=".92" fill="' + (tile.sluice >= 0 ? '#39c6e8' : tile.fork >= 0 ? '#fff1d0' : ROAD[tile.road] || FLOOR[map.rows[tile.r][tile.c]] || '#a8713a') + '"/>';
+    }
     return '<svg viewBox="0 0 ' + wide + ' ' + tall + '" aria-hidden="true">' + out + '</svg>';
   }
   // Cards in `box`, one for each map. Returns show(chosen, locked, best): best is the one to recommend, or -1.
   function mapPicker(box, pick) {
     const cards = TD.MAPS.map((map, i) => {
       const card = make('button', 'map cut'), words = make('span', 'words');
-      card.innerHTML = smallMap(map);
+      card.innerHTML = smallMap(map, i);
       const tag = make('em', '', 'Best for your crew');
       tag.hidden = true;
       words.append(make('b', '', map.name), make('small', '', map.size + ' · ' + map.crew), tag);
@@ -173,20 +175,55 @@
       return set;
     }).filter(Boolean);
   }
-  // bank: whose pick it is. boosts: which of their units on the board would gain from it.
-  function relicCard(i, n, pick, bank, boosts) {
-    const relic = TD.RELICS[i], sort = TD.SORTS[relic.sort], card = make('button', 'card cut');
+  // The cards of one pick, side by side. bank: whose pick it is. mine: their units on the board.
+  // From the top down a card says what it is, what it does, for whom and by how much, and what it does for the
+  // Resonance. The one that helps most of what stands there wears a small flag.
+  function relicCards(draft, pick, bank, mine) {
+    const gains = draft.map((i) => TD.boosts(i, mine, bank));
+    const worth = draft.map((i, n) => {
+      const { sort } = TD.RELICS[i], many = TD.RESONANCE[sort] ? bank.sets[sort] : 0;
+      return mine.filter((unit) => gains[n].includes(unit.type)).length + (many === 1 ? 1.5 : many === 2 ? 1 : 0);
+    });
+    const most = Math.max(...worth), best = most >= 2 && worth.filter((v) => v === most).length === 1 ? worth.indexOf(most) : -1;
+    return draft.map((i, n) => relicCard(i, n, pick, bank, gains[n], mine, n === best));
+  }
+  function relicCard(i, n, pick, bank, boosts, mine, best) {
+    const relic = TD.RELICS[i], sort = TD.SORTS[relic.sort], many = bank.sets[relic.sort], what = TD.RESONANCE[relic.sort];
+    const card = make('button', 'card cut' + (best ? ' best' : ''));
     card.style.setProperty('--who', sort.css);
     card.style.setProperty('--n', n);
-    const kind = make('span', 'sort'), key = make('kbd', '', String(n + 1)), many = bank.sets[relic.sort], what = TD.RESONANCE[relic.sort];
-    kind.innerHTML = TD.iconOf(relic.sort, 15);
-    kind.append(sort.name);
-    if (what) { kind.append(pipsOf(many, true)); kind.title = Math.min(3, many + 1) + ' of 3 with this one'; }
-    kind.append(key);
-    card.append(kind, make('b', '', relic.name), make('small', '', relic.say));
-    // Only when this very card would light it up, or turn it gold.
-    if (what && (many === 1 || many === 2)) card.append(make('small', 'chord' + (many === 2 ? ' full' : ''), many === 2 ? 'Resonance 50% stronger' : what));
-    if (boosts.length) card.append(make('span', 'boosts', 'Boosts ' + (boosts.length > 3 ? boosts.length + ' of your unit types' : boosts.map((type) => TD.UNITS[type].name).join(', '))));
+    const head = make('span', 'brow'), medal = make('i', 'medal'), names = make('span', 'names'), kind = make('span', 'sort', sort.name);
+    medal.innerHTML = TD.iconOf(relic.sort, 26);
+    if (best) kind.append(make('em', 'fit', 'Best fit'));
+    names.append(make('b', '', relic.name), kind);
+    head.append(medal, names);
+    card.append(head, make('span', 'say', relic.say));
+
+    // Whom it helps: their face, and the numbers that change.
+    const help = make('span', 'help');
+    for (const type of boosts.slice(0, 2)) {
+      const row = make('span', 'one'), unit = mine.find((u) => u.type === type), words = TD.relicGains(i, unit, bank).slice(0, 2);
+      row.innerHTML = TD.art.portrait(type, 22);
+      if (!words.length) words.push(TD.UNITS[type].name);
+      row.append(...words.map((text) => make('u', '', text)));
+      row.title = TD.UNITS[type].name;
+      help.append(row);
+    }
+    if (boosts.length > 2) help.append(make('span', 'note', 'and ' + (boosts.length - 2) + ' more of your unit types'));
+    if (!boosts.length) help.append(make('span', 'note', TD.relicWaits(i, bank)));
+    card.append(help);
+
+    if (what) {
+      const chord = make('span', 'chord' + (many === 1 ? ' lights' : many === 2 ? ' full' : '')), line = make('span');
+      chord.append(pipsOf(many, true));
+      line.textContent = many === 0 ? 'One more ' + sort.name + ' after this lights its Resonance' : many === 1 ? 'Resonance! ' + what : many === 2 ? 'Resonance turns gold: 50% stronger' : 'Resonance is at its best already';
+      chord.append(line);
+      card.append(chord);
+    } else card.append(make('span', 'chord risk', 'A deal: read the small print'));
+
+    const take = make('span', 'take', 'Take');
+    take.prepend(make('kbd', '', String(n + 1)));
+    card.append(take);
     card.addEventListener('click', () => pick(n));
     return card;
   }
@@ -320,7 +357,7 @@
     box.replaceChildren(...out);
   }
 
-  Object.assign(TD, { COLOURS, profile, profilePanel, mapPicker, matchPanel, rulesBrief, relicChip, relicCard, TeamStrip, summary, picture, relicStrip });
+  Object.assign(TD, { COLOURS, profile, profilePanel, mapPicker, matchPanel, rulesBrief, relicChip, relicCards, TeamStrip, summary, picture, relicStrip });
   TD.keptRules = () => read(RULES_KEY);
   TD.keepRules = (rules) => keep(RULES_KEY, rules);
 })(window);

@@ -229,7 +229,8 @@
     fall() { play('fall'); hush(-5, 0.7); },
     leak() { play('leak'); hush(-6, 0.5); },
     slip() { play('slip'); },
-    drive() { play('drive', { loose: 0.02 }); hush(-7, 0.7); },
+    // early: let go before it was full, so it is smaller and higher.
+    drive(early) { if (early) { play('drive', { loose: 0.02, db: -7, rate: 1.3 }); return; } play('drive', { loose: 0.02 }); hush(-7, 0.7); },
     link(many) { play('link', { loose: 0, db: Math.min(3, many - 2) }); hush(-11, 1.9); },
     flare() { play('flare', { loose: 0 }); hush(-12, 2); },
     bell() { play('bell', { loose: 0 }); hush(-7, 2); },
@@ -242,8 +243,18 @@
     won() { play('won', { loose: 0 }); TD.band.rest(5); },
     lost() { play('lost', { loose: 0 }); TD.band.rest(4.6); },
 
-    // An upgrade is paid for and bolted on. The third of a path gets the brass out.
-    upgrade(tier) { play('coin'); play('upgrade', { loose: 0 }); if (tier > 2) { play('crest', { loose: 0 }); hush(-5, 0.9); } },
+    // An upgrade is paid for, and the unit changes shape: a click at every quarter turn, each a little higher, and a
+    // thud as it drops back on its plinth, in step with drawRise in renderer.js. The third of a path gets the brass
+    // out, and the last makes everyone listen. still: nothing moves, so nothing clicks.
+    upgrade(tier, still) {
+      play('coin'); play('upgrade', { loose: 0 });
+      const turns = tier > 3 ? 8 : 4, late = still ? 0 : 1.42;
+      if (!still) {
+        for (let n = 0; n < turns; n++) play('turn', { as: 'lock', db: 2, loose: 0, rate: 0.72 + 0.5 * n / turns, delay: 0.155 + (n + 0.56) * 1.116 / turns });
+        play('place', { db: -3, delay: late });
+      }
+      if (tier > 2) { play('crest', { loose: 0, db: tier > 3 ? 2 : -3, delay: late }); hush(-5, late + 0.9); }
+    },
     // It lands: the same thud for everyone, and something of its own on top.
     place(type) { play('place'); if (type >= 0 && type < TD.UNITS.length) play('land' + type, { as: 'land', delay: 0.05, loose: 0.02 }); },
     // A trap is laid, and later goes off under somebody; the last of it leaves with a sweep.

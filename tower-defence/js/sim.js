@@ -21,7 +21,10 @@
   // of it is left, on the board or behind the doors, the more it pays.
   const CALL_FROM = 0.65, CALL_DP = 5, CALL_MORE_DP = 10, callPay = (n) => 36 + Math.min(20, n);
   // Surge: DP for a burst of work and some charge, on one unit at a time. And winding the Sky Clock up again.
-  const SURGE_DP = 15, SURGE_REST = 8, SURGE_TIME = 2, SURGE_CHARGE = 0.4;
+  const SURGE_DP = 15, SURGE_REST = 8, SURGE_TIME = 2, SURGE_CHARGE = 0.3;
+  // Overdrive: a full charge takes this many times the hits in units.js. From EARLY on it may already be let
+  // go, and then does only powerOf() of what a full one does: 10% at EARLY, half of it just short of full.
+  const SLOW_FILL = 1.5, EARLY = 0.35, powerOf = (charge) => (charge >= 1 ? 1 : 0.5 * Math.pow(Math.max(0, charge), 1.5));
   const REWIND_DP = 25, REWIND_WAVES = 5;
   const WARM = 0.2;         // the charge every unit of a Starlight player has at least as the doors open
   // A dared wave: this many times the small enemies, this much faster, and every pop pays this many times.
@@ -47,6 +50,12 @@
   const SLUICE_DP = 8, SLUICE_REST = 25; // DP to throw a sluice, and seconds until either can be thrown again
   const BELL_WAVES = 5, BELL_TIME = 3;
   const SWEEP = 0.55, BEAM_HALF = 0.24;  // how fast the Lighthouse turns, and half the angle of its beam
+  // A route is its gate * STATES + the sluices (2 bits) + the forks (2 bits). From wave FORK_FROM on LONG_WAY of
+  // every ten light enemies take the long road at a fork. Wind hurries them along there; in mist only a unit
+  // this near, or one that sees Camo, can aim at them.
+  const STATES = 16, FORK_FROM = 3, LONG_WAY = 4, WIND = 1.35, MIST_SIGHT = 2.6;
+  const SPIN_TIME = 9;      // seconds of battle between two quarter turns of a turntable
+  const LOST = 0.7, LOST_PACE = 0.8; // how long, and how fast, somebody who slipped and has no other road walks back
   // Peels on the lane: most at once, seconds one stays, how close counts as stepping on it, and seconds after
   // getting up in which nobody falls again. Heavy ones are down for this share of the time.
   const PEELS = 40, PEEL_LIFE = 9, PEEL_REACH = 0.3, UPRIGHT = 1.6, HEAVY_DOWN = 0.4, SPLAT = 0.42;
@@ -213,7 +222,7 @@
   };
   const LETTERS = 12; // one enemy in a snapshot
   const DOTS = 96;    // steps a tile is cut into, for how far along its route an enemy is
-  const ROW = 330;    // for packing a place on the board into one number, in 32nds of a tile
+  const FINE = 16, ROW = 330; // for packing a place on the board into one number, in 16ths of a tile: up to 20 rows
   // Everything that can be seen happening, one letter each. After the letter come two numbers: a tile
   // and an enemy, or a tile and an amount (jab, wound, fall, dew, heal, and the capital ones), or for
   // SPOTTED ones a tile (lob) or a size in hundredths, and a place on the board.
@@ -228,6 +237,7 @@
     N: 'toss',               // a banana in the air, like a lob: whose tile, and where it comes down
     O: 'slipup',             // somebody steps on a peel: the tile, and who
     H: 'harpoon', I: 'chime', // a harpoon: whose tile, and who it hits. A glass rings: its tile, and how many it cheers on
+    Q: 'astray',             // somebody is confused: where, and who. They take another road, or walk back
   };
   const SPOTTED = 'mketyfTN', SIZED = 'ketyfT';
 
@@ -255,13 +265,17 @@
     // rules: see RULES in session.js. banks: the purses to carry on with, by slot, if there are any.
     constructor(board, rules, banks) {
       this.board = board; this.rules = rules;
-      const gates = board.ofKind('gate'), states = 1 << board.sluices.length;
+      const gates = board.ofKind('gate'), sluices = (1 << board.sluices.length) - 1, splits = ((1 << board.forks.length) - 1) << TD.FORK_BIT;
       this.gates = gates.length;
-      // Four routes for every gate, one for each way the two sluices can be set: gate * 4 + bits.
+      // A route for every gate and every way the sluices and forks can be set: gate * STATES + bits. Bits that
+      // mean nothing on this map, or on this gate's way, share the route without them.
       this.ground = [];
+      this.forksOf = gates.map((gate) => board.trail(gate, 0).filter((tile) => tile.fork >= 0).map((tile) => tile.fork)); // whom each gate's way comes past
       gates.forEach((gate, g) => {
-        for (let bits = 0; bits < 4; bits++) {
-          if (bits >= states) { this.ground.push(this.ground[g * 4 + bits % states]); continue; }
+        let own = sluices;
+        for (const k of this.forksOf[g]) own |= (1 << (TD.FORK_BIT + k)) & splits;
+        for (let bits = 0; bits < STATES; bits++) {
+          if (bits & ~own) { this.ground.push(this.ground[g * STATES + (bits & own)]); continue; }
           const points = board.trail(gate, bits).map((tile) => [tile.c + 0.5, tile.r + 0.5]);
           this.ground.push(new Route([[gate.c + 0.5 - gate.dirX * 0.4, gate.r + 0.5 - gate.dirZ * 0.4], ...points]));
         }
@@ -271,6 +285,7 @@
       this.covers = new Map(); // what a unit reaches, by tile, facing and how far
       this.lines = new Map();  // where on a route a tile's middle is, for holding enemies there
       this.forks = new Map();  // how far two routes run together
+      this.turns = 0;          // quarter turns the turntables have made, up to 63 and round again
       this.spot = {}; this.nose = {};
       this.crew = new Map();   // the units, as handed over for the step under way
       this.traps = new Map();  // the traps on the lanes, the same way: those that are used up are taken out
@@ -329,6 +344,7 @@
       this.works = this.board.works.map(() => 0); // gold in each shared landmark
       this.bellAt = 0;          // the first wave the Flood Bell may ring in again
       this.sweep = 0;           // where the Lighthouse's beam points
+      this.spinIn = SPIN_TIME;  // seconds of battle until the turntables turn
       this.age = 0;             // seconds of battle in this run
       this.wise = -1;           // the kind of unit this wave is padded against (the next one, between waves), or -1
       this.tally = new Map();   // pops of this wave by kind of unit
@@ -429,11 +445,21 @@
       let v = speed * (0.92 + 0.08 * e.tier) * (this.show ? 1 : (1 + Math.min(0.6, this.wave * 0.014)) * (this.rules.pace ? 1.25 : 1) * (this.dare ? DARE_PACE : 1));
       if (e.fast) v *= RUSH;
       if (e.chill > 0) v *= 1 - e.cold * (big ? 0.5 : 1);
-      if (e.fresh > 0 && !air) {
+      if (!air && (e.fresh > 0 || this.board.forks.length)) {
         const tile = this.board.at(Math.floor(e.x), Math.floor(e.z));
-        if (tile && tile.zone === 3) v *= BRINE; // the Salt Market's lanes
+        if (tile && e.fresh > 0 && tile.zone === 3) v *= BRINE; // the Salt Market's lanes
+        if (tile && tile.road === 'wind') v *= WIND;
       }
-      return v;
+      return e.lost > 0 ? -v * LOST_PACE : v;
+    }
+    // Which bits a new enemy's route has: the sluices as they stand, and its own choice at every fork it comes
+    // past. Heavy ones, and everybody in the first waves, take the town road.
+    roadOf(row) {
+      let bits = this.sluice;
+      if (this.show || (this.wave >= FORK_FROM && !isHuge(row.kind) && row.kind !== DOORMAN)) {
+        for (const k of this.forksOf[row.gate]) if ((this.ids * 7 + k * 3) % 10 < LONG_WAY) bits |= 1 << (TD.FORK_BIT + k);
+      }
+      return row.gate * STATES + bits;
     }
     offsetOf(e) { return e.off; }
     hpOf(kind, tier, traits) {
@@ -454,6 +480,7 @@
       this.daring = false;
       this.phase = 'wave';
       this.time = 0; this.next = 0; this.debt = 0;
+      this.spinIn = SPIN_TIME;
       this.enemies.clear();
       this.tidy();
       for (const bank of this.banks.values()) bank.ready = bank.paused = false;
@@ -563,7 +590,7 @@
         id, kind, route, off, tier: 1, hp: 1, d: 0, x: 0, z: 0, v: 0, flags: 0, traits: 0, iron: false, fast: false, hold: -1, past: -1, bite: 0,
         born: 1, low: 9, grow: 0, chill: 0, cold: 0, ice: 0, brittle: 0, fresh: 0, seen: 0, knocks: 0, chillBy: null, seenBy: null,
         mark: [0, 0, 0, 0], by: [null, null, null, null], react: 0, load: 1, wind: 0, foe: null, trod: null,
-        down: 0, upright: 0, struck: null,
+        down: 0, upright: 0, struck: null, lost: 0,
       };
     }
 
@@ -594,8 +621,9 @@
     step(units) {
       this.time += TICK; this.age += TICK;
       this.crew = units;
+      if (this.board.tables.length && !this.show && (this.spinIn -= TICK) <= 0) { this.spinIn += SPIN_TIME; this.spin(units); }
       const plan = this.plan;
-      const out = (row) => this.spawn(row.kind, row.tier, KINDS[row.kind].air ? row.gate : row.gate * 4 + this.sluice, 0, !!row.fast, row.traits);
+      const out = (row) => this.spawn(row.kind, row.tier, KINDS[row.kind].air ? row.gate : this.roadOf(row), 0, !!row.fast, row.traits);
       while (this.late) {
         const tail = this.tailOf(), row = tail[tail.length - this.late];
         if (!row) { this.late = 0; break; }
@@ -619,6 +647,7 @@
         if (e.react > 0) e.react -= TICK;
         if (e.down > 0) e.down -= TICK;
         if (e.upright > 0) e.upright -= TICK;
+        if (e.lost > 0 && e.down <= 0) e.lost -= TICK;
         for (let k = 0; k < 4; k++) if (e.mark[k] > 0) e.mark[k] -= TICK;
         if (lamp && e.traits & CAMO && this.inBeam(lamp, e.x, e.z)) { e.seen = Math.max(e.seen, 1); e.seenBy = null; }
         this.regrow(e);
@@ -626,7 +655,7 @@
         if (e.kind === SLINGER) this.sling(e);
         e.v = this.paceOf(e);
         e.flags = this.flagsOf(e);
-        e.d += e.v * TICK;
+        e.d = Math.max(Math.min(e.d, 0.1), e.d + e.v * TICK);
         if (e.d >= this.routeOf(e).length - HOME) {
           this.arrive(e);
           if (this.phase !== 'wave') return;
@@ -666,6 +695,23 @@
         if (!this.show) { this.pay(); this.learn(); }
         this.emit({ type: 'clear' });
       }
+    }
+
+    // A quarter turn clockwise of every turntable: whoever stands on it goes along to the next tile, and faces
+    // the next way. What each of them was in the middle of goes along as well.
+    spin(units) {
+      for (const { tiles } of this.board.tables) {
+        const riders = tiles.map((tile) => units.get(tile)), guns = tiles.map((tile) => this.guns.get(tile));
+        for (const tile of tiles) { units.delete(tile); this.guns.delete(tile); }
+        tiles.forEach((tile, i) => {
+          const to = tiles[(i + 1) % 4], unit = riders[i];
+          if (guns[i]) this.guns.set(to, guns[i]);
+          if (!unit) return;
+          unit.tile = to; unit.dir = (unit.dir + 1) % 4;
+          units.set(to, unit);
+        });
+      }
+      this.turns = (this.turns + 1) % 64;
     }
 
     flagsOf(e) {
@@ -774,6 +820,7 @@
         this.wound(walls.get(e.hold).unit, hit + (e.kind === SCAMP && e.tier > 2 ? 1 : 0));
         return;
       }
+      if (e.lost > 0) return; // nobody holds on to one that is walking away
       const c = Math.floor(e.x), r = Math.floor(e.z), at = r * this.board.cols + c, wall = walls.get(at);
       if (!wall || e.past === at) return;
       const line = this.lineAt(e.route, at);
@@ -832,7 +879,7 @@
     // ---- units at work -----------------------------------------------------
     // What a unit covers: the enemy lists of those tiles, and the tiles themselves.
     coverOf(unit, s) {
-      const key = ((((s.near + 4) * 16 + s.deep) * 4 + s.wide) * 2 + (s.climb > 1 ? 1 : 0)) * 1000 + this.indexOf(unit.tile) * 4 + unit.dir;
+      const key = ((((s.near + 8) * 32 + s.deep) * 8 + s.wide) * 2 + (s.climb > 1 ? 1 : 0)) * 4096 + this.indexOf(unit.tile) * 4 + unit.dir;
       let cover = this.covers.get(key);
       if (!cover) {
         const tiles = this.board.reach(unit.tile, unit.dir, s);
@@ -853,7 +900,19 @@
     // Whether a unit can go for this enemy at all. A unit always notices whom it is holding.
     sees(e, unit, s) {
       if (e.tier < 1 || (KINDS[e.kind].air && !s.air)) return false;
-      return !(e.traits & CAMO) || e.seen > 0 || !!s.camo || e.hold === this.indexOf(unit.tile);
+      if (s.camo || e.seen > 0 || e.hold === this.indexOf(unit.tile)) return true;
+      return !(e.traits & CAMO) && !(this.board.forks.length && this.misty(e, unit));
+    }
+    // On a misty road only whoever is close makes anybody out.
+    misty(e, { tile }) {
+      if (KINDS[e.kind].air) return false;
+      const on = this.board.at(Math.floor(e.x), Math.floor(e.z));
+      return !!on && on.road === 'mist' && Math.hypot(tile.c + 0.5 - e.x, tile.r + 0.5 - e.z) > MIST_SIGHT;
+    }
+    // Stands still for a moment. The biggest shake it off sooner.
+    daze(e, seconds) {
+      const { big, weight } = KINDS[e.kind];
+      e.ice = Math.max(e.ice, seconds * (big ? 0.3 : weight > 1 || e.traits & CROWN ? 0.5 : 1));
     }
 
     // Who a unit goes for, best first: closest to the star, toughest, closest to the unit, or furthest behind.
@@ -958,9 +1017,13 @@
 
       if (type === T.stargazer) {
         this.fire('p', at, 0);
+        if (s.stun) for (const e of all) this.daze(e, s.stun);
         for (const e of all) if (e.tier === KINDS[e.kind].hard) this.hurt(e, s.strip * s.power, unit);
         const healed = s.healAll ? hurt : hurt.slice(0, 1);
-        for (const other of healed) this.mend(other, s.heal, unit);
+        for (const other of healed) {
+          this.mend(other, s.heal, unit);
+          if (s.rush) other.rush = Math.max(other.rush || 0, s.rush);
+        }
         this.gain(unit, s, Math.min(5, all.length + healed.length * 2));
       } else if (type === T.lamplighter) {
         // Whoever it is holding first, then whoever is closest to getting past.
@@ -976,7 +1039,7 @@
       } else if (type === T.bulwark) {
         // One slam hits everything on foot round it, doors, iron or not.
         this.fire('s', at, 0);
-        for (const e of all) { if (s.numb) this.chill(e, 0.5, s.numb, unit); this.hurt(e, s.hit + (e.down > 0 ? 1 : 0), unit, s); }
+        for (const e of all) { if (s.numb) this.chill(e, 0.5, s.numb, unit); if (s.stun) this.daze(e, s.stun); this.hurt(e, s.hit + (e.down > 0 ? 1 : 0), unit, s); }
       } else if (type === T.tide) {
         this.fire('w', at, 0);
         for (const e of all) {
@@ -1071,8 +1134,25 @@
       if (s.slide && !heavy) { e.d = Math.max(0, e.d - s.slide); e.past = -1; this.place(e); }
       const tile = this.board.at(Math.floor(e.x), Math.floor(e.z));
       if (tile) this.fire('O', this.indexOf(tile), e.id);
-      if (e.iron && !s.fry) { this.gain(unit, s, 1); return; }
-      this.squash(e, unit, s, 1, false);
+      if (!heavy) this.astray(e);
+      const { x, z } = e;
+      if (e.iron && !s.fry) this.gain(unit, s, 1); else this.squash(e, unit, s, 1, false);
+      if (s.pop) this.blast(x, z, 1, s.pop, unit, s, 'k');
+    }
+    // Whoever slipped no longer knows the way: it takes the other road at the next junction it has not come to
+    // yet, and where there is none it first walks back a little.
+    astray(e) {
+      let to = -1, near = Infinity;
+      for (let k = 0; k < this.board.sluices.length + this.board.forks.length; k++) {
+        const bit = k < this.board.sluices.length ? 1 << k : 1 << (TD.FORK_BIT + k - this.board.sluices.length), other = e.route ^ bit;
+        const at = this.forkOf(e.route, other);
+        if (at >= Math.min(this.ground[e.route].length, this.ground[other].length) - 0.1) continue; // the same road, as far as this one goes
+        if (e.d < at - 0.05 && at < near) { near = at; to = other; }
+      }
+      if (to >= 0) { e.route = to; this.place(e); } else e.lost = LOST;
+      e.past = -1;
+      const tile = this.board.at(Math.floor(e.x), Math.floor(e.z));
+      if (tile) this.fire('Q', this.indexOf(tile), e.id);
     }
 
     // Back down the lane it goes. Heavy ones hardly move unless s.heavy. Whoever has a pit right behind them,
@@ -1199,7 +1279,7 @@
     coals(x, z, wide, seconds, unit, s) {
       if (this.embers.length >= 24) return;
       this.embers.push({ x, z, wide, left: seconds, next: 0.6, unit, s });
-      this.fireAt('e', Math.min(255, Math.round(wide * 100)) + Math.min(15, Math.round(seconds * 4)) * 256, x, z); // how wide, and for how long
+      this.fireAt('e', Math.min(255, Math.round(wide * 100)) + Math.min(15, Math.round(seconds * 2)) * 256, x, z); // how wide, and for how long
     }
 
     blast(x, z, wide, hit, unit, s, letter) {
@@ -1254,7 +1334,7 @@
     }
 
     // ---- Overdrive and the Sky Clock ---------------------------------------
-    gain(unit, s, hits) { unit.charge = Math.min(1, unit.charge + hits * s.gain / s.full * (unit.lit ? 1.25 : 1)); }
+    gain(unit, s, hits) { unit.charge = Math.min(1, unit.charge + hits * s.gain / (s.full * SLOW_FILL) * (unit.lit ? 1.25 : 1)); }
 
     // Overdrives of different players close together make each other stronger. Returns how strong this one is.
     link(unit) {
@@ -1287,20 +1367,23 @@
       for (const e of this.within(x, z, THUD.reach * much)) if (!KINDS[e.kind].air) this.chill(e, THUD.much, THUD.time * much, unit);
     }
 
-    // A full ring, let go all at once.
+    // The charge, let go all at once. A full ring does all it can, and links with others. An early one is far
+    // weaker, never links, and uses up just as much: all there is.
     drive(unit) {
-      if (this.phase !== 'wave' || unit.charge < 1) return false;
+      if (this.phase !== 'wave' || unit.charge < EARLY) return false;
+      const full = unit.charge >= 1, part = powerOf(unit.charge), some = (n) => (full ? n : Math.max(1, Math.round(n * part)));
       unit.charge = 0;
-      const { tile, type, dir } = unit, s = this.stats(unit), [dx, dz] = TD.DIRS[dir], at = this.indexOf(tile), boost = this.link(unit), power = boost * s.power;
+      const { tile, type, dir } = unit, s = this.stats(unit), [dx, dz] = TD.DIRS[dir], at = this.indexOf(tile), boost = full ? this.link(unit) : part, power = boost * s.power;
+      const each = full ? power : 0.6 * s.power; // for those that throw fewer things instead of weaker ones
       const tilesTo = (deep) => this.board.reach(tile, dir, Object.assign({}, s, { near: 1, deep }));
       const standing = (deep) => tilesTo(deep)
         .flatMap((t) => this.cells[this.indexOf(t)]).filter((e) => e.tier > 0 && (s.air || !KINDS[e.kind].air));
-      this.fire('o', at, 0);
+      this.fire('o', at, Math.round(part * 100));
       if (type === T.lookout) {
-        for (const e of this.inLine(tile.c + 0.5, tile.r + 0.5, dx, dz, DRIVE_REACH, 0.6)) for (let i = 0; i < 3; i++) this.hurt(e, (3 + s.hit) * power, unit, null, EL.glass);
+        for (const e of this.inLine(tile.c + 0.5, tile.r + 0.5, dx, dz, DRIVE_REACH, full ? 0.6 : 0.35)) for (let i = 0; i < some(3); i++) this.hurt(e, (3 + s.hit) * each, unit, null, EL.glass);
       } else if (type === T.lamplighter) {
-        if (!this.show) this.earn(Math.round(s.flare * boost), unit);
-        for (const e of this.enemies.values()) { e.seen = FLARE; e.seenBy = unit; }
+        if (!this.show) this.earn(Math.max(1, Math.round(s.flare * boost)), unit);
+        for (const e of this.enemies.values()) { e.seen = Math.max(e.seen, FLARE * part); e.seenBy = unit; }
         for (const e of standing(2)) this.hurt(e, (2 + s.hit) * power, unit);
       } else if (type === T.bulwark) {
         for (const e of standing(3)) {
@@ -1323,20 +1406,20 @@
       } else if (type === T.mortar) {
         const spots = this.sight(unit, s, 6).map((e) => this.ahead(e));
         const lanes = this.board.reach(tile, dir, s).filter((t) => t.kind === 'lane');
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < some(6); i++) {
           const spare = lanes.length ? lanes[i % lanes.length] : tile;
-          this.lob(unit, s, spots[i] || (spots.length ? spots[i % spots.length] : [spare.c + 0.5, spare.r + 0.5]), i * 0.13, power);
+          this.lob(unit, s, spots[i] || (spots.length ? spots[i % spots.length] : [spare.c + 0.5, spare.r + 0.5]), i * 0.13, each);
         }
       } else if (type === T.banana) {
-        const lanes = this.board.reach(tile, dir, Object.assign({}, s, { deep: s.deep + 1 })).filter((t) => t.kind === 'lane').slice(0, 14);
-        const big = Object.assign({}, s, { slips: s.slips + 2, down: s.down + 0.4 * boost });
-        lanes.forEach((t, i) => this.toss(unit, big, [t.c + 0.5, t.r + 0.5], i * 0.07, 2 * power));
+        const lanes = this.board.reach(tile, dir, Object.assign({}, s, { deep: s.deep + 1 })).filter((t) => t.kind === 'lane').slice(0, full ? 14 : Math.max(2, some(8)));
+        const big = Object.assign({}, s, { slips: s.slips + (full ? 2 : 0), down: s.down + 0.4 * boost });
+        lanes.forEach((t, i) => this.toss(unit, big, [t.c + 0.5, t.r + 0.5], i * 0.07, full ? 2 * power : each));
       } else if (type === T.harpooner) {
-        const far = Object.assign({}, s, { deep: s.deep + 2, wide: s.wide + 1, pin: s.pin + 2, hook: Math.max(s.hook, 1.5), rope: 0 });
+        const far = Object.assign({}, s, { deep: s.deep + 2, wide: s.wide + 1, pin: s.pin + 2 * part, hook: Math.max(s.hook, 1.5 * part), rope: 0 });
         const list = [...new Set(this.coverOf(unit, far).cells.flat())].filter((e) => this.enemies.has(e.id) && this.sees(e, unit, far));
         list.sort((a, b) => KINDS[b.kind].cost - KINDS[a.kind].cost || b.tier - a.tier || b.hp - a.hp);
         // Three of them, and what the harpoons cannot share out they throw again at the same ones.
-        for (let i = 0; list.length && i < 3; i++) { const e = list[i % list.length]; for (let k = 0; k < 3 && e.tier > 0; k++) this.harpoon(unit, far, e, (4 + s.hit * 0.75) * power, null); }
+        for (let i = 0; list.length && i < some(3); i++) { const e = list[i % list.length]; for (let k = 0; k < some(3) && e.tier > 0; k++) this.harpoon(unit, far, e, (4 + s.hit * 0.75) * each, null); }
       } else if (type === T.harmonica) {
         for (const other of this.friendsOf(unit, this.coverOf(unit, s))) {
           other.charge = Math.min(1, other.charge + 0.25 * boost);
@@ -1345,7 +1428,7 @@
         for (const e of standing(s.deep + 1)) this.hurt(e, (3 + s.hit) * power, unit, null, EL.glass);
       } else {
         for (const e of standing(s.deep + 1)) {
-          e.ice = (KINDS[e.kind].big ? 1 : 2.5) * boost;
+          e.ice = Math.max(e.ice, (KINDS[e.kind].big ? 1 : 2.5) * boost);
           if (e.tier === KINDS[e.kind].hard) this.hurt(e, 12 * power, unit);
         }
         const near = new Set(tilesTo(s.deep + 1));
@@ -1439,9 +1522,9 @@
       const event = { type: SHOTS[letter], id: b };
       if (!SPOTTED.includes(letter)) event.tile = this.board.tiles[a];
       else {
-        event.x = Math.floor(b / ROW) / 32; event.z = b % ROW / 32;
+        event.x = Math.floor(b / ROW) / FINE; event.z = b % ROW / FINE;
         if (letter === 'm' || letter === 'N') event.tile = this.board.tiles[a];
-        else if (letter === 'e') { event.size = (a & 255) / 100; event.life = (a >> 8) / 4; }
+        else if (letter === 'e') { event.size = (a & 255) / 100; event.life = (a >> 8) / 2; }
         else event.size = a / 100;
       }
       this.emit(event);
@@ -1451,8 +1534,8 @@
       this.tell(letter, at, id);
     }
     fireAt(letter, value, x, z) {
-      const snug = (v, most) => Math.max(0, Math.min(most, Math.round(v * 32)));
-      this.fire(letter, Math.round(value), snug(x, this.board.cols * 32) * ROW + snug(z, this.board.rows * 32));
+      const snug = (v, most) => Math.max(0, Math.min(most, Math.round(v * FINE)));
+      this.fire(letter, Math.round(value), snug(x, this.board.cols * FINE) * ROW + snug(z, this.board.rows * FINE));
     }
 
     fly() {
@@ -1527,9 +1610,11 @@
       }
       // A heavy shell cracks, and others run out of it. Against a full Bulwark, some get past.
       if (crack && tier >= crack.from) {
+        // Out of an airship they drop onto the road from the same door, as far along as it has got.
+        const drop = KINDS[e.kind].air, road = drop ? e.route * STATES + this.sluice : e.route, d = drop ? e.d / this.routeOf(e).length * this.ground[road].length : e.d;
         const count = (tier === 1 ? crack.last : crack.count) * double, inner = crack.kind === DOORMAN ? 3 : e.kind === BAILIFF || this.wave > 5 ? 2 : 1;
         for (let i = 0; i < count; i++) {
-          const one = this.spawn(crack.kind, inner, e.route, e.d + (i - (count - 1) / 2) * (crack.kind === DOORMAN ? 0.3 : 0.12), crack.kind === SCAMP, e.traits & (CAMO | REGROW));
+          const one = this.spawn(crack.kind, inner, road, d + (i - (count - 1) / 2) * (crack.kind === DOORMAN ? 0.3 : 0.12), crack.kind === SCAMP, e.traits & (CAMO | REGROW));
           if (one) one.trod = e.trod; // they come out on top of the trap that cracked it
         }
       }
@@ -1554,9 +1639,10 @@
       this.debt = 0;
       if (this.phase !== 'wave') return;
       this.time += seconds;
+      this.spinIn = Math.max(0, this.spinIn - seconds);
       for (const cell of this.cells) cell.length = 0;
       for (const e of this.enemies.values()) {
-        e.d = Math.min(this.routeOf(e).length - HOME, e.d + e.v * seconds);
+        e.d = Math.max(0, Math.min(this.routeOf(e).length - HOME, e.d + e.v * seconds));
         this.place(e);
         const cell = this.cellAt(e.x, e.z);
         if (cell) cell.push(e);
@@ -1583,7 +1669,7 @@
       let e = '';
       for (const one of this.enemies.values()) {
         e += pack(one.id, 3) + pack(one.d * DOTS, 2) + pack(one.route * 64 + one.kind * 4 + one.tier - 1, 2) + pack(Math.ceil(one.hp), 2)
-          + pack(Math.min(63, one.v * 16), 1) + pack(this.flagsOf(one), 2);
+          + pack(one.v < 0 ? 58 + Math.min(5, Math.round(-one.v * 3)) : Math.min(57, one.v * 15), 1) + pack(this.flagsOf(one), 2);
       }
       const f = this.shots;
       this.shots = '';
@@ -1591,9 +1677,9 @@
         s: [PHASES.indexOf(this.phase), this.wave, Number(this.time.toFixed(2)), this.next, this.lives, (this.show ? 1 : 0) | (this.dare ? 2 : 0) | (this.daring ? 4 : 0), this.heads,
           this.clockUsed ? 1 : 0, Number(this.still.toFixed(2)), this.flared ? 1 : 0, this.sluice, Math.ceil(this.sluiceWait), this.bellAt, Number(this.sweep.toFixed(2)), ...this.works],
         m: [...this.banks.values()].map(bankRow),
-        t: [this.late, Number(this.shift.toFixed(2)), this.clockAt, this.wise],
+        t: [this.late, Number(this.shift.toFixed(2)), this.clockAt, this.wise, this.turns, Number(this.spinIn.toFixed(1))],
         // Each peel in 5 letters: its place as in fireAt, how many more it trips, and whether it burns.
-        p: this.peels.map((peel) => pack(Math.round(peel.x * 32) * ROW + Math.round(peel.z * 32), 3) + pack(Math.min(63, peel.left), 1) + pack((peel.s.fry ? 32 : 0) + Math.ceil(peel.life), 1)).join(''),
+        p: this.peels.map((peel) => pack(Math.round(peel.x * FINE) * ROW + Math.round(peel.z * FINE), 3) + pack(Math.min(63, peel.left), 1) + pack((peel.s.fry ? 32 : 0) + Math.ceil(peel.life), 1)).join(''),
         e, f,
       };
     }
@@ -1608,7 +1694,9 @@
       this.wave = Math.min(9999, wave); this.time = time; this.next = next; this.lives = Math.min(this.mostLives, lives); this.show = !!(show & 1); this.dare = !!(show & 2); this.daring = !!(show & 4);
       this.heads = Math.max(1, Math.min(16, heads));
       this.clockUsed = !!used; this.flared = !!flared;
-      const [late, shift, clockAt, wise] = Array.isArray(snap.t) ? snap.t : [];
+      const [late, shift, clockAt, wise, turns, spinIn] = Array.isArray(snap.t) ? snap.t : [];
+      if (Number.isInteger(turns) && turns >= 0 && turns < 64) this.turns = turns;
+      if (Number.isFinite(spinIn)) this.spinIn = Math.max(0, Math.min(SPIN_TIME, spinIn));
       this.wise = Number.isInteger(wise) && TD.UNITS[wise] ? wise : -1;
       // Only to look at, and to carry on with if this player becomes the host: whose they were is forgotten.
       this.peels = [];
@@ -1616,7 +1704,7 @@
         const nobody = { type: T.banana, level: 0, slot: 0, pops: 0, charge: 0, tile: this.board.tiles[0] };
         for (let i = 0; i + 5 <= snap.p.length && this.peels.length < PEELS; i += 5) {
           const at = unpack(snap.p, i, 3), look = unpack(snap.p, i + 4, 1);
-          this.peels.push({ x: Math.floor(at / ROW) / 32, z: at % ROW / 32, left: unpack(snap.p, i + 3, 1), life: look & 31, unit: nobody, s: look & 32 ? FRIED : PLAIN });
+          this.peels.push({ x: Math.floor(at / ROW) / FINE, z: at % ROW / FINE, left: unpack(snap.p, i + 3, 1), life: look & 31, unit: nobody, s: look & 32 ? FRIED : PLAIN });
         }
       }
       this.late = Number.isInteger(late) ? Math.max(0, Math.min(MAX, late)) : 0; this.tail = null;
@@ -1657,7 +1745,8 @@
         e.route = route; // a sluice may have sent it another way
         e.tier = tier; e.hp = hp;
         e.born = Math.max(e.born, tier); e.low = Math.min(e.low, tier + 1);
-        e.v = unpack(snap.e, i + 9, 1) / 16;
+        const walk = unpack(snap.e, i + 9, 1);
+        e.v = walk > 57 ? (58 - walk) / 3 : walk / 15; // the last few are for those that walk back
         e.flags = flags;
         e.fast = !!(flags & FAST); e.iron = !!(flags & IRON);
         e.traits = flags & (CAMO | REGROW | CROWN);
@@ -1682,7 +1771,7 @@
 
   Object.assign(Sim, {
     FINAL, DP_MOST, DP_REST, DP_RATE, SURGE_DP, SURGE_REST, SURGE_TIME, SURGE_CHARGE, REWIND_DP, REWIND_WAVES, REROLL, MENDS, BREATH, BOLT_SPEED, FLIGHT, FUSE, DRIVE_REACH, BURST_REACH, MAX, CALL_DP, CHIP, SLUICE_DP, SLUICE_REST, BELL_WAVES, DRAFT_TIME, BEAM_HALF,
-    KITE, AIRSHIP, isHuge, wavePay, DARE_MORE, DARE_PACE, DARE_PAY, PADDED, TEAM, PEEL_LIFE,
+    KITE, AIRSHIP, isHuge, wavePay, DARE_MORE, DARE_PACE, DARE_PAY, PADDED, TEAM, PEEL_LIFE, EARLY, powerOf, SPIN_TIME, STATES, FORK_FROM, MIST_SIGHT,
     FLAGS: { FAST, COLD, ICE, HELD, CAMO, IRON, REGROW, SEEN, CROWN, PRIME },
     NAMES: KINDS.map((kind) => kind.name),
     COSTS: KINDS.map((kind) => kind.cost),

@@ -83,12 +83,12 @@ kbd {
 #play { min-width: 210px; min-height: 58px; font-size: 21px; }
 
 /* Maps to choose from: a tiny picture of the board, its name, and whom it is for. */
-.maps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.map { display: grid; align-content: start; gap: 5px; min-width: 0; min-height: 0; padding: 9px 10px; text-align: left; white-space: normal; line-height: 1.2; background: rgba(29, 41, 53, 0.94); }
+.maps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.map { display: grid; align-content: start; gap: 5px; min-width: 0; min-height: 0; padding: 8px; text-align: left; white-space: normal; line-height: 1.2; background: rgba(29, 41, 53, 0.94); }
 .map svg { display: block; width: 100%; height: 46px; }
 .map .words { display: grid; gap: 2px; }
-.map b { font-size: 15px; }
-.map small { font-size: 13px; font-weight: 400; color: var(--quiet); }
+.map b { font-size: 14px; }
+.map small { font-size: 12px; font-weight: 400; color: var(--quiet); }
 .map em { justify-self: start; padding: 2px 6px; font-style: normal; font-size: 12px; background: #3b2c10; color: #ffd98c; }
 .map[aria-pressed="true"] { background: #4b3814; box-shadow: inset 0 0 0 2px var(--amber); }
 .map[aria-pressed="true"]:focus-visible { box-shadow: inset 0 0 0 3px #7fd4ff; }
@@ -301,10 +301,10 @@ button.relic:hover svg, button.relic:focus-visible svg { transform: scale(1.25);
 .waits:not(.fast) #scrim { -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
 @keyframes dim { from { opacity: 0; } }
 #draft {
-  position: fixed; left: 50%; top: 50%; z-index: 5; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 24px)); padding: 14px;
+  position: fixed; left: 50%; top: 50%; z-index: 5; transform: translate(-50%, -50%); width: min(780px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 14px;
   display: grid; gap: 10px; background: rgba(13, 20, 28, 0.97);
 }
-#draft.online { top: calc(var(--bar) + var(--side) + 76px); transform: translateX(-50%); }
+#draft.online { top: calc(var(--bar) + 10px); max-height: calc(100dvh - var(--bar) - 20px); transform: translateX(-50%); }
 #draft .top { display: flex; align-items: center; gap: 12px; min-height: 40px; }
 #draftTime { margin-left: auto; color: var(--quiet); font-size: 14px; font-variant-numeric: tabular-nums; }
 #reroll { min-height: 40px; padding: 0 12px; }
@@ -312,24 +312,55 @@ button.relic:hover svg, button.relic:focus-visible svg { transform: scale(1.25);
 #reroll .coin { transition: transform 0.4s cubic-bezier(0.3, 0.8, 0.3, 1); }
 #reroll:hover:not(:disabled) .coin { transform: rotateY(360deg); }
 #draftCards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.card { display: grid; align-content: start; gap: 4px; min-height: 104px; padding: 10px 12px; text-align: left; white-space: normal; line-height: 1.25; border-top: 4px solid var(--who); }
+#draft .what { min-width: 0; }
+#draft .what p { font-size: 14px; line-height: 1.25; color: var(--quiet); }
+#draftTime:empty { display: none; }
+#peek { min-height: 40px; padding: 0 12px; background: none; box-shadow: inset 0 0 0 1px #3d5163; }
+.what + #draftTime:empty + #peek { margin-left: auto; }
+/* What they have already, under the cards. */
+#draft .have { display: flex; align-items: center; gap: 9px; color: var(--quiet); font-size: 13px; }
+#draft .have > span { flex: none; }
+#draftHave { display: flex; flex-wrap: wrap; gap: 4px; }
+/* A look at the board: the cards fold up into one line under the bar. */
+.drafting.peeks #scrim { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.peeks #draft { top: calc(var(--bar) + 10px); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); padding: 8px 12px; }
+.peeks :is(#draftCards, #draft .have, #draft .what p) { display: none; }
+/* One card, from the top down: what it is, what it does, whom it helps and by how much, its Resonance, and the
+   strip to take it. The five parts stand level in all three. */
+.card { position: relative; display: grid; grid-template-rows: auto auto 1fr auto auto; align-content: stretch; gap: 9px; min-height: 104px; padding: 12px 12px 0; text-align: left; white-space: normal; line-height: 1.25; background: linear-gradient(180deg, color-mix(in srgb, var(--who) 17%, #1a2530), #1a2530 46%); border-top: 4px solid var(--who); }
+.card:hover { background: linear-gradient(180deg, color-mix(in srgb, var(--who) 30%, #22303d), #22303d 60%); }
+.medal { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; line-height: 0; color: var(--who); background: #0f161e; box-shadow: inset 0 0 0 2px var(--who); transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.5); }
+.card:hover .medal { transform: scale(1.1) rotate(-6deg); }
+.card .brow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.card .names { display: grid; gap: 2px; min-width: 0; }
+.card .say { font-size: 16px; font-weight: 600; line-height: 1.3; color: var(--ink); text-wrap: pretty; }
+.card .help { display: grid; align-content: start; gap: 5px; }
+.card .one { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; }
+.card .one svg { flex: none; }
+.card u { padding: 2px 6px 3px; text-decoration: none; font-size: 13px; line-height: 1.2; color: #dff0e4; background: #0f161e; font-variant-numeric: tabular-nums; }
+.card .note { font-size: 13px; font-weight: 400; color: var(--quiet); }
+.card .fit { padding: 1px 6px 2px; font-style: normal; font-size: 12px; font-weight: 700; color: #10240f; background: var(--health); }
+.card.best { box-shadow: inset 0 0 0 1.500px color-mix(in srgb, var(--health) 75%, transparent); }
+.card .take { display: block; margin: 0 -12px; padding: 9px 12px; text-align: center; font-size: 15px; line-height: 1.2; color: var(--ink); background: #0f161e; transition: background 0.12s, color 0.12s; }
+.card:is(:hover, :focus-visible, .taken) .take { color: #10171f; background: var(--who); }
 .card { animation: deal 0.26s calc(var(--n) * 45ms) cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
 @keyframes deal { from { opacity: 0; transform: translateY(14px); } }
-.card .sort { display: flex; align-items: center; gap: 5px; color: var(--who); font-size: 13px; }
-.card .sort kbd { margin: 0 0 0 auto; }
-.card .pips { margin-left: 4px; }
-.card small.chord { color: var(--who); }
-.card small.chord.full { color: var(--gold); }
-.card .boosts { align-self: end; margin-top: 4px; padding: 3px 7px; justify-self: start; background: color-mix(in srgb, var(--who) 18%, #0f161e); color: var(--ink); font-size: 13px; line-height: 1.2; }
+.card .sort { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; color: var(--who); font-size: 13px; line-height: 1.2; }
+/* The Resonance of its sort: quiet while it is far off, lit when this very card would light it up. */
+.card .chord { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; font-weight: 400; line-height: 1.25; color: var(--quiet); background: rgba(15, 22, 30, 0.6); }
+.card .chord .pips { color: var(--who); }
+.card .chord.lights { font-weight: 600; color: var(--ink); background: color-mix(in srgb, var(--who) 26%, #0f161e); }
+.card .chord.full { font-weight: 600; color: var(--gold); background: #33280f; }
+.card .chord.full .pips { color: var(--gold); }
+.card .chord.risk { display: block; }
 .card:disabled { opacity: 1; }
 .card.taken { transform: scale(1.03); background: color-mix(in srgb, var(--who) 34%, #16202a); box-shadow: inset 0 0 0 2px var(--who); transition: transform 0.15s cubic-bezier(0.2, 0.9, 0.3, 1.6), background 0.12s; }
 .card.left { opacity: 0.3; transform: scale(0.97); transition: opacity 0.12s, transform 0.15s; }
-.card b { font-size: 17px; }
-.card small { font-size: 14px; font-weight: 400; color: var(--quiet); }
+.card b { font-size: 18px; line-height: 1.15; }
 #draft.busy kbd { display: none; } /* there the number keys go on picking up units */
 @media (prefers-reduced-motion: reduce) { .card, #scrim { animation: none; } .card.taken, .card.left { transform: none; } }
 .drafting :is(#banner, #toast, #news) { visibility: hidden; }
-@media (min-width: 641px) and (max-width: 1140px) { .drafting #side { opacity: 0; visibility: hidden; } }
+@media (min-width: 641px) and (max-width: 1260px) { .drafting:not(.peeks) #side { opacity: 0; visibility: hidden; } }
 
 /* ---- the units, bottom right ---- */
 #squad {
@@ -450,8 +481,9 @@ button.relic:hover svg, button.relic:focus-visible svg { transform: scale(1.25);
 #unitCard .ways div { display: grid; gap: 3px; padding: 6px 8px; background: #101820; }
 #unitCard .ways em { font-style: normal; font-size: 13px; color: var(--quiet); }
 #unitCard .ways small { font-size: 12px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#unitCard .tiers { display: flex; gap: 4px; }
-#unitCard .tiers i { display: grid; place-items: center; width: 34px; height: 34px; background: #1d2935; }
+#unitCard .tiers { display: flex; gap: 3px; }
+#unitCard .tiers i { display: grid; place-items: center; width: 28px; height: 28px; background: #1d2935; }
+#unitCard .tiers i:last-child { box-shadow: inset 0 0 0 1px var(--c); }
 #unitCard .bonus { color: #ffd98c; }
 @media (max-width: 640px), (max-height: 560px) { #unitCard { display: none; } }
 
@@ -476,6 +508,9 @@ button.relic:hover svg, button.relic:focus-visible svg { transform: scale(1.25);
 }
 .skill em:empty { display: none; }
 .skill.ready em, .skill:hover em, .skill:focus-visible em { opacity: 1; transform: translate(-50%, 0); }
+/* Half charged: it may go off already, and the tag says how weak it would be. */
+.skill.early svg { opacity: 0.85; }
+.skill.early em { opacity: 0.9; transform: translate(-50%, 0); background: #2b3946; color: var(--ink); font-variant-numeric: tabular-nums; }
 /* Its unit is gone. The place stays, so nobody else's key changes. */
 .skill.gone, .skill.gone:hover { background: #2b3946; }
 .skill.gone::before { background: #0c131a; }
@@ -546,9 +581,9 @@ button.relic:hover svg, button.relic:focus-visible svg { transform: scale(1.25);
 .path .way { grid-column: 1 / 3; }
 .path .words { display: contents; }
 .path .words small { grid-column: 1 / -1; }
-.tiers { display: flex; gap: 4px; }
+.tiers { display: flex; gap: 3px; }
 .path .tiers i {
-  position: relative; display: grid; place-items: center; width: 38px; height: 38px; background: #0f161e; box-shadow: inset 0 0 0 1.500px #33424f;
+  position: relative; display: grid; place-items: center; width: 33px; height: 36px; background: #0f161e; box-shadow: inset 0 0 0 1.500px #33424f;
   transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.4), box-shadow 0.12s;
 }
 .path .tiers i svg { opacity: 0.38; filter: grayscale(0.8); transition: opacity 0.12s, filter 0.12s; }
@@ -599,6 +634,7 @@ button.relic:hover svg, button.relic:focus-visible svg { transform: scale(1.25);
 #drive { background: linear-gradient(90deg, #7a5313 var(--charge, 0%), var(--raised) var(--charge, 0%)); }
 /* Pointing at Surge shows what it would add to the ring. */
 #tools:has(#surge:is(:hover, :focus-visible):not(:disabled, .poor)) #drive:not(.main) { background: linear-gradient(90deg, #7a5313 var(--charge, 0%), #2f6a82 var(--charge, 0%) var(--more, 0%), var(--raised) var(--more, 0%)); }
+#drive.early:not(.main) { box-shadow: inset 0 0 0 1.500px #a8792c; }
 #drive.main { background: var(--amber); animation: ready 0.7s ease-in-out infinite alternate; }
 
 /* The four ways a unit can face, laid over its tile. main.js bends it into place. */
@@ -826,8 +862,9 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
 #hues .pick { min-height: 38px; background: var(--who); }
 #hues .pick[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #10171f, 0 0 0 3px #fff; }
 #crests .pick[aria-pressed="true"] { background: var(--amber); color: #1a1204; }
-#doctrines .pick { justify-items: start; align-content: start; gap: 2px; padding: 8px 10px; text-align: left; white-space: normal; line-height: 1.25; border-left: 4px solid var(--who); }
-#doctrines small { font-size: 13px; font-weight: 400; color: var(--quiet); }
+#doctrines .pick { grid-template-columns: auto 1fr; align-items: center; justify-items: start; align-content: start; gap: 4px 8px; padding: 8px 10px; text-align: left; white-space: normal; line-height: 1.25; border-left: 4px solid var(--who); }
+#doctrines .medal { width: 32px; height: 32px; }
+#doctrines small { grid-column: 1 / -1; font-size: 13px; font-weight: 400; color: var(--quiet); }
 #doctrines .pick[aria-pressed="true"] { background: #4b3814; box-shadow: inset 0 0 0 2px var(--amber); }
 #profile .pick:focus-visible { box-shadow: inset 0 0 0 3px #7fd4ff; }
 
@@ -878,6 +915,7 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
   #unitBar { gap: 6px; }
   #tools button { min-height: 38px; }
 }
+@media (max-height: 780px) { #home { bottom: 32px; gap: 13px; } #home h1 { font-size: 60px; } }
 @media (max-height: 680px) {
   #home { bottom: 20px; gap: 12px; }
   #home h1 { font-size: 46px; }
@@ -912,8 +950,13 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
   #emotes button, #relics .relic { width: 32px; min-height: 30px; }
   #relics .meter { width: auto; }
   #draft { padding: 10px; gap: 6px; }
-  #draft.online { top: calc(var(--bar) + 6px); }
-  .card { min-height: 84px; padding: 6px 10px; }
+  #draft.online { top: calc(var(--bar) + 6px); max-height: calc(100dvh - var(--bar) - 14px); }
+  #draft .what p, #draft .have { display: none; }
+  .card { min-height: 84px; padding: 6px 10px 0; gap: 5px; }
+  .card .medal { width: 34px; height: 34px; }
+  .card b { font-size: 16px; }
+  .card .say { font-size: 14px; }
+  .card .take { margin: 0 -10px; padding: 6px; }
   /* A phone on its side: the panels get the whole height, and what they would cover steps aside. */
   .pop, #look { max-height: calc(100dvh - var(--bar) - 18px - var(--safe-b)); }
   .panelled #squad, .panelled #skills { visibility: hidden; }
@@ -955,7 +998,7 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
   .turns button, #cycler > button, #aims button { min-height: 36px; }
   #aimNote { padding: 5px 4px; }
   .path { min-height: 56px; padding: 5px 9px 6px; }
-  .path .tiers i { width: 34px; height: 34px; }
+  .path .tiers i { width: 31px; height: 32px; }
   #tools { grid-template-columns: 1fr 1fr; }
   #tools button { font-size: 13px; }
 }
@@ -987,9 +1030,22 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
   #news { top: calc(var(--bar) + var(--side) + 10px); }
   .side-open #news { top: auto; bottom: calc(var(--floor) + 64px); }
   .sheet-high #side, .panelled #side, .drafting #side { opacity: 0; visibility: hidden; }
-  #draft.online { top: calc(var(--bar) + 84px); }
+  #draft { padding: 10px; gap: 8px; }
+  #draft.online { top: calc(var(--bar) + 8px); max-height: calc(100dvh - var(--bar) - 16px); }
+  #draft .top { flex-wrap: wrap; gap: 6px; }
+  #draft .what { flex: 1 1 auto; }
+  #draft .what p { display: none; }
+  #peek, #reroll { padding: 0 9px; font-size: 14px; }
+  /* One under the other, and the strip to take it becomes a tab in the corner: the whole card is the button. */
   #draftCards { grid-template-columns: 1fr; gap: 6px; }
-  .card { min-height: 0; padding: 7px 12px 8px; gap: 1px; }
+  .card { grid-template-rows: none; min-height: 0; padding: 8px 10px; gap: 5px; }
+  .card .medal { width: 36px; height: 36px; }
+  .card .medal svg { width: 20px; height: 20px; }
+  .card .brow { padding-right: 62px; }
+  .card b { font-size: 16px; }
+  .card .say { font-size: 15px; line-height: 1.25; }
+  .card .chord { padding: 4px 7px; font-size: 12px; }
+  .card .take { position: absolute; right: 0; top: 0; margin: 0; padding: 7px 13px; font-size: 14px; color: #10171f; background: var(--who); }
   #dock { grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; } /* five units over four */
   #dock .unit { grid-column: span 4; }
   #dock .unit:nth-child(n + 6) { grid-column: span 5; }
@@ -1034,7 +1090,7 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
   .path .way { gap: 6px; font-size: 12px; }
   .path { grid-template-columns: 1fr; gap: 4px; }
   .path .way { grid-column: 1; }
-  .path .tiers i { width: 34px; height: 34px; }
+  .path .tiers i { flex: 0 1 34px; min-width: 0; height: 34px; }
   .path b { font-size: 15px; }
   .path small { align-content: start; min-height: 20px; }
   #tools { grid-template-columns: 1fr 1fr; }

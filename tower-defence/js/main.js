@@ -19,6 +19,10 @@
     pit: ['Pit', 'Put a Tide Pusher across the lane, facing the pit. Anyone it shoves over the edge is gone, layers and all.', 'SPLASH!',
       'Doormen and Bailiffs are too heavy without Heavy Surge. Crowned Elites never fall.'],
   };
+  const ROAD_TEXT = { // the long ways out of a fork: what each is called, and what it is like
+    wind: ['Windy Road', 'The long way round, with the wind behind them: everyone on it walks 35% faster.'],
+    mist: ['Misty Road', 'The long way round, in the mist: units only see whoever is within ' + Math.floor(Sim.MIST_SIGHT) + ' tiles of them here. A Stargazer, a flare or the Lighthouse lights them up.'],
+  };
   const WORK_TEXT = {
     lighthouse: 'Light it, and its beam shows every Camo enemy it passes over. Units in the beam charge 25% faster.',
     bell: 'Hang it, and anyone can ring it once every ' + Sim.BELL_WAVES + ' waves. Every enemy then walks at half speed for 3 seconds.',
@@ -110,8 +114,8 @@
       dirty = true;
       if (!dialog.open) toast(TD.Session.cleanName(name) + ' joined');
       TD.sound.hello();
-      if (room.hosting && !session.staging && session.players.size >= CROWD && session.next.map !== BIG_MAP) {
-        tip('crowd', 'There are ' + session.players.size + ' of you! The Dry Harbour is made for that. Pick it under Match Settings in the gear.', announce);
+      if (room.hosting && !session.staging && session.players.size >= CROWD && session.next.map < BIG_MAP) {
+        tip('crowd', 'There are ' + session.players.size + ' of you! ' + TD.MAPS[bestMap()].name + ' is made for that. Pick it under Match Settings in the gear.', announce);
       }
       drawRooms();
     },
@@ -164,7 +168,9 @@
         : session.untouched ? 'The connection dropped.' : 'The connection dropped. Join again, or close this and carry on alone.');
     },
   });
-  const CROWD = 4, BIG_MAP = TD.MAPS.findIndex((map) => map.id === 'harbour'); // from this many players on, this map is the one to recommend
+  // From CROWD players on the big map is the one to recommend, and from THRONG on the huge one.
+  const CROWD = 4, THRONG = 6, BIG_MAP = TD.MAPS.findIndex((map) => map.id === 'harbour'), HUGE_MAP = TD.MAPS.findIndex((map) => map.id === 'junction');
+  const bestMap = () => (session.players.size >= THRONG ? HUGE_MAP : session.players.size >= CROWD ? BIG_MAP : -1);
 
   function myId() { return room.status === 'open' ? room.me : 0; }
   function myTile(id) { const p = session.players.get(id === undefined ? myId() : id); return p ? p.tile : null; }
@@ -276,10 +282,29 @@
     seats.fill(null);
     for (const marks of [fullRings, weak, greeted]) marks.clear();
     hover = null; carry = null; placedFor = null;
+    turnsSeen = -1;
     doorsAhead = [];
     warShown = previewShown = drawerShown = pillShown = '';
     homeOf = homesOn(board);
     frameView();
+  }
+  // The turntables have gone round: everything the page remembers by its tile goes along with the unit on it,
+  // so nobody loses their key, says hello again, or finds their drawer about another unit.
+  let turnsSeen = -1;
+  function watchTables() {
+    const { turns } = session.sim, by = turnsSeen < 0 ? 0 : (turns - turnsSeen + 64) % 64;
+    turnsSeen = turns;
+    if (!by || !board.tables.length) return;
+    const on = (tile) => { for (let i = 0; i < by % 4; i++) tile = board.turned(tile); return tile; };
+    seats.forEach((tile, i) => { if (tile) seats[i] = on(tile); });
+    for (const marks of [fullRings, weak]) { const all = [...marks].map(on); marks.clear(); all.forEach((tile) => marks.add(tile)); }
+    const hellos = [...greeted].map(([tile, type]) => [on(tile), type]);
+    greeted.clear();
+    for (const [tile, type] of hellos) greeted.set(tile, type);
+    for (const line of speech) line.tile = on(line.tile);
+    const mine = myTile();
+    if (mine && mine.spins >= 0 && session.unitAt(on(mine))) { const to = on(mine); session.look(myId(), [to.c, to.r]); lastChoice = clock(); dirty = true; }
+    if (!atHome) { listenToTile(board.tables[0].tiles[0]); TD.sound.turn(); TD.sound.lock(); TD.sound.from(); }
   }
   function setRules(change) {
     if (!hasSay()) return;
@@ -298,11 +323,11 @@
   const showMatch = ['matchRows', 'lobbyRows'].map((id) => TD.matchPanel($(id), (key, value) => setRules({ [key]: value })));
   let rulesShown = '';
   function drawRules() {
-    const next = session.next, locked = !hasSay(), crowd = session.players.size >= CROWD, other = next.map !== session.rules.map;
+    const next = session.next, locked = !hasSay(), crowd = bestMap(), other = next.map !== session.rules.map;
     const key = [Object.values(next), locked, crowd, session.changing, other, session.untouched, session.staging].join();
     if (key === rulesShown) return;
     rulesShown = key;
-    for (const show of showMaps) show(next.map, locked, crowd ? BIG_MAP : -1);
+    for (const show of showMaps) show(next.map, locked, crowd);
     for (const show of showMatch) show(next, locked);
     $('matchNote').textContent = locked ? 'Only the host can change these.' : session.untouched ? '' : 'Changes count from the next run.';
     $('matchStart').hidden = locked || !session.changing;
@@ -492,6 +517,8 @@
       } else if (WAVE_TEXT[sim.wave] && (sim.wave !== 2 || !told.has('spend'))) announce(WAVE_TEXT[sim.wave], sim.wave === 2 ? 'spend' : '');
       else if (early) announce('Wave ' + sim.wave + ', early!' + (sim.called ? ' ' + (alone() ? 'You get' : 'Everyone gets') + ' ' + sim.called.dp + ' DP and ' + sim.called.gold + ' gold.' : ''));
       else if (sim.dare) announce('Wave ' + sim.wave + ', dared! Every pop pays double.');
+      if (board.tables.length && sim.wave === 1) tip('table', 'The gold plate in the middle is a turntable. Units on it see 2 tiles further, but it turns them a quarter every ' + Sim.SPIN_TIME + ' seconds.');
+      if (board.forks.length && sim.wave === Sim.FORK_FROM) tip('forks', 'From now on some of them pick their own road: the Windy Road is long but fast, and on the Misty Road units only see nearby.', announce);
       if (paddedFor()) tip('padded', 'These doors are padded: ' + paddedFor() + ' hit for 40% less. Let other units do some of the popping.');
     };
     for (const event of events) {
@@ -522,9 +549,11 @@
       else if (type === 'shatter') reacted('shatter', 'shatter', 'Shatter! Glass hits harder on whoever stands in a Stargazer\'s light.');
       else if (type === 'freeze') reacted('freeze', 'freeze', 'Deep Freeze! Brine and Starlight together stop an enemy cold.');
       else if (type === 'solar') { reacted('solar', 'solar', 'Solar Flare! Ember and Starlight together show Camo and melt iron.'); shake(0.002); }
+      else if (type === 'astray') tip('astray', board.forks.length ? 'Slipped and confused! It forgets where it was going, and may take the other road.' : 'Slipped and confused! It wanders back the way it came for a moment.');
       else if (type === 'drive') {
-        sound.drive();
-        strike(1.5, 0.035, true);
+        const early = id < 100; // let go before it was full: id says how strong it was
+        sound.drive(early);
+        if (!early) strike(1.5, 0.035, true); else tip('early', 'An early Overdrive! That one was only ' + id + '% as strong. Full ones hit hardest.');
         const unit = session.unitAt(event.tile);
         if (unit) speak(unit, UNITS[unit.type].shouts);
       } else if (type === 'link') {
@@ -1063,19 +1092,33 @@
         closeHint(); closeCalls();
         dealtAt = clock();
         const mine = [...session.units.values()].filter(isMine);
-        $('draftCards').replaceChildren(...draft.map((i, n) => TD.relicCard(i, n, pickRelic, bank, TD.boosts(i, mine, bank))));
+        $('draftCards').replaceChildren(...TD.relicCards(draft, pickRelic, bank, mine));
+        $('draftHave').replaceChildren(...bank.relics.map((i) => TD.relicChip(i, hintOn)));
+        $('draftHave').parentNode.hidden = !bank.relics.length;
+        asideCards(false);
         TD.sound.deal();
-      } else if (waiting) { const [text, tipKey] = waiting; waiting = null; toast(text, tipKey); }
+      } else if (peeking) asideCards(false);
+      if (!draft && waiting) { const [text, tipKey] = waiting; waiting = null; toast(text, tipKey); }
     }
     if (!draft) return;
     setText($('draftTime'), alone() ? '' : Math.ceil(bank.left) + ' s');
-    $('reroll').hidden = bank.rolled;
+    $('reroll').hidden = bank.rolled || peeking;
     $('reroll').disabled = !session.sandbox && bank.gold < Sim.REROLL;
     $('draft').classList.toggle('busy', !alone() && session.sim.phase === 'wave'); // there the number keys pick up units
   }
+  // The cards step aside for a look at the board, and come back.
+  let peeking = false;
+  function asideCards(on) {
+    peeking = on;
+    closeHint();
+    document.body.classList.toggle('peeks', on);
+    setText($('peek'), on ? 'Back to the cards' : 'See the board');
+  }
+  $('peek').addEventListener('click', () => { asideCards(!peeking); showDraft(); toBoard(); });
   // Three others instead, once in every pick.
   function reroll() {
     const bank = myBank();
+    if (peeking) { asideCards(false); return; }
     if (!bank.draft || bank.rolled || picked === draftShown || clock() - dealtAt < DEAL) return;
     if (!session.sandbox && bank.gold < Sim.REROLL) { TD.sound.no(); return; }
     if (command('reroll')) TD.sound.reroll();
@@ -1085,6 +1128,7 @@
   $('reroll').addEventListener('click', reroll);
   function pickRelic(n) {
     const { draft } = myBank();
+    if (draft && peeking) { asideCards(false); return; }
     if (!draft || draft[n] === undefined || picked === draftShown || clock() - dealtAt < DEAL) return;
     const now = picked = draftShown;
     [...$('draftCards').children].forEach((card, i) => { card.disabled = true; card.classList.add(i === n ? 'taken' : 'left'); });
@@ -1168,7 +1212,7 @@
     const unit = myChosen(), tier = unit ? TD.nextTier(unit.level, path) : 0;
     if (!tier) { if (unit) TD.sound.no(); return; }
     const { cost } = UNITS[unit.type].paths[path].up[tier - 1];
-    if (order('up', unit.tile, path * 4 + tier)) { TD.sound.upgrade(tier); told.add('spend'); learned('spend'); }
+    if (order('up', unit.tile, path * 8 + tier)) { TD.sound.upgrade(tier, calmQuery.matches); told.add('spend'); learned('spend'); }
     else { TD.sound.no(); toast('That costs ' + cost + ' gold. You have ' + Math.floor(myBank().gold) + '. Pop more layers first.'); }
   }
   function takeBack() {
@@ -1180,7 +1224,7 @@
   function overdrive(unit) {
     if (!unit) return;
     if (!isMine(unit)) { toast('That one is ' + nameOf(unit.slot) + "'s."); return; }
-    if (unit.charge < 1) { toast('Not charged yet. Every hit fills it a little.'); return; }
+    if (unit.charge < Sim.EARLY) { toast('Not charged yet. From ' + Math.round(Sim.EARLY * 100) + '% on you can let it go early, far weaker.'); return; }
     if (session.sim.phase !== 'wave') { toast('Save it for the wave!'); return; }
     // Out of the slow motion, to watch it land. Somebody else's drawer stays as it is.
     if (!command('drive', unit.tile.c, unit.tile.r)) return;
@@ -1213,7 +1257,7 @@
   // The line under the button: what it does for this unit right now, or what it is waiting for.
   function surgeWords(unit) {
     const { sim } = session, name = TD.art.driveName(unit.type), dp = Math.floor(myBank().dp), best = Math.round(SURGE_FROM * 100);
-    return unit.charge >= 1 ? name + ' is ready, no Surge needed' : sim.phase !== 'wave' ? 'In a wave: ' + Sim.SURGE_DP + ' DP for +' + Sim.SURGE_CHARGE * 100 + '% charge'
+    return unit.charge >= 1 ? name + ' is ready, no Surge needed' : sim.phase !== 'wave' ? 'In a wave: ' + Sim.SURGE_DP + ' DP for +' + Math.round(Sim.SURGE_CHARGE * 100) + '% charge'
       : unit.surge > 0 ? 'Again in ' + Math.ceil(unit.surge) + ' s' : !session.sandbox && dp < Sim.SURGE_DP ? 'Needs ' + Sim.SURGE_DP + ' DP, you have ' + dp
         : fillsUp(unit) ? 'Now! It fills ' + name + ' at once' : 'Best from ' + best + '% charge, now ' + Math.floor(unit.charge * 100) + '%';
   }
@@ -1283,6 +1327,8 @@
     $('skills').insertBefore(button, skyClock); // the Sky Clock and the bell come last, so they move nobody when they appear
     return { button, face: button.firstElementChild, word: button.lastElementChild, type: -1, key: '' };
   });
+  // How strong its Overdrive would be right now, in percent: what the 'drive' event says afterwards.
+  const strengthOf = (unit) => Math.round(Sim.powerOf(unit.charge) * 100);
   function showSkills() {
     seatUnits();
     const last = seats.reduce((most, tile, i) => (tile ? i : most), -1);
@@ -1298,7 +1344,7 @@
         skill.type = -1;
         skill.face.replaceChildren();
         skill.word.textContent = '';
-        skill.button.classList.remove('ready');
+        skill.button.classList.remove('ready', 'early');
         skill.button.title = 'Empty. The next unit you place goes here.';
         skill.button.setAttribute('aria-label', 'Empty place for an Overdrive');
         return;
@@ -1312,9 +1358,13 @@
         skill.button.style.setProperty('--c', TD.art.colourOf(unit.type));
         skill.button.title = called + ' (' + name + '): ' + drive;
       }
+      // From EARLY on it may be let go, and says how strong it would be.
+      const early = !full && unit.charge >= Sim.EARLY;
       skill.button.classList.toggle('ready', full);
+      skill.button.classList.toggle('early', early);
+      skill.word.textContent = early ? strengthOf(unit) + '%' : called;
       skill.button.style.setProperty('--charge', percent + '%');
-      skill.button.setAttribute('aria-label', called + ', the ' + name + "'s Overdrive, " + (full ? 'ready' : percent + ' percent charged'));
+      skill.button.setAttribute('aria-label', called + ', the ' + name + "'s Overdrive, " + (full ? 'ready' : percent + ' percent charged' + (early ? ', would go off at ' + strengthOf(unit) + ' percent strength' : '')));
     });
   }
 
@@ -1709,7 +1759,7 @@
   }
 
   // Everything about a unit before it is bought: who it is, what it does, its Overdrive and both of its
-  // paths, all three tiers of each. The line unfolds into it for a mouse that rests on a card in the dock, or
+  // paths, all four tiers of each. The line unfolds into it for a mouse that rests on a card in the dock, or
   // the keyboard on it. Not while a unit is in hand, and not while a drawer or a panel is in the way.
   const card = $('unitCard'), REST_FOR = 0.65;
   let cardShown = '', dockSince = 0;
@@ -1742,7 +1792,7 @@
     drive.querySelector('b').textContent = TD.art.driveName(type);
     drive.querySelector('small').textContent = unit.drive;
     card.querySelector('.ways').innerHTML = unit.paths.map((way, path) => '<div><em>' + way.name + '</em><span class="tiers">'
-      + way.up.map((up, tier) => '<i>' + TD.art.upgrade(type, path, tier, 24) + '</i>').join('') + '</span><small>' + way.up[2].name + '</small></div>').join('');
+      + way.up.map((up, tier) => '<i>' + TD.art.upgrade(type, path, tier, 21) + '</i>').join('') + '</span><small>' + way.up[TD.TIERS - 1].name + '</small></div>').join('');
     const perk = home ? TD.perkOf(type, home) : null;
     card.querySelector('.bonus').textContent = perk && perk.helps ? 'Best in ' + story.district(home).name + ': ' + perk.text : '';
   }
@@ -1756,7 +1806,7 @@
   function showPill() {
     const pill = $('perk'), { type, tile } = !atHome && carry ? carry : { type: -1, tile: null };
     const at = tile && trapOf(type) < 0 && freeFor(type, tile) ? rig.project([tile.c + 0.5, tile.height + 1.45, tile.r + 0.5]) : null;
-    const key = at ? [type, tile.zone, tile.kind, myBank().sig].join() : '';
+    const key = at ? [type, tile.zone, tile.kind, tile.spins >= 0, myBank().sig].join() : '';
     if (key !== pillShown) {
       pillShown = key;
       pill.hidden = !at;
@@ -1764,7 +1814,7 @@
         const perk = TD.perkOf(type, tile, freshStats(type, tile)), { name, css } = story.district(tile);
         pill.classList.toggle('idle', !perk.helps);
         pill.firstElementChild.textContent = perk.text;
-        pill.lastElementChild.textContent = ' · ' + name.replace(/^The /, '');
+        pill.lastElementChild.textContent = ' · ' + (tile.spins >= 0 ? 'Turntable' : name.replace(/^The /, ''));
         pill.lastElementChild.style.color = css;
         pillHalf = pill.offsetWidth / 2;
       }
@@ -1806,7 +1856,7 @@
     button.addEventListener('blur', leave);
   });
   // A level with one path moved to a tier, to tell what that tier changes.
-  const levelWith = (level, path, tier) => level - (TD.pathsOf(level)[path] - tier) * (path ? 1 : 4);
+  const levelWith = (level, path, tier) => level - (TD.pathsOf(level)[path] - tier) * (path ? 1 : 8);
   // The numbers the chosen unit would have with the upgrade that is pointed at, or null.
   function previewOf(unit) {
     if (!unit || aimedPath < 0 || drawer.hidden || !TD.nextTier(unit.level, aimedPath)) return null;
@@ -1837,31 +1887,31 @@
       el.append(bold);
       return el;
     });
-    if (perk.helps) out.push(make('stat bonus', perk.text, story.district(unit.tile).name + ': ' + story.district(unit.tile).perk));
+    if (perk.helps) out.push(make('stat bonus', perk.text, unit.tile.spins >= 0 ? 'The turntable: a quarter turn every ' + Sim.SPIN_TIME + ' seconds of a wave' : story.district(unit.tile).name + ': ' + story.district(unit.tile).perk));
     out.push(make('note', note));
     return out;
   }
 
-  // One upgrade path: its name, all three tiers as pictures, and the words and price of one of them: the
+  // One upgrade path: its name, all four tiers as pictures, and the words and price of one of them: the
   // tier the mouse is over, or else the next one to buy.
   function fillPath(unit, path, mine) {
     const button = ups[path], { name, up } = UNITS[unit.type].paths[path], got = TD.pathsOf(unit.level)[path], tier = TD.nextTier(unit.level, path);
-    const next = tier && up[tier - 1], shut = !tier && got < 3; // the other path took the last tier
-    const looked = peek && peek[0] === path ? peek[1] : -1, at = looked >= 0 ? looked : next ? tier - 1 : Math.min(got, 2), shown = up[at];
-    // Only one path can have its third tier: it is shut as soon as the other has it, and threatens to be
-    // while the other one's is pointed at.
-    const shutAt = TD.pathsOf(unit.level)[1 - path] === 3 ? 2 : 3, closing = mine && shutAt === 3 && got < 3 && aimedPath === 1 - path && TD.nextTier(unit.level, 1 - path) === 3;
+    const next = tier && up[tier - 1], shut = !tier && got < TD.TIERS; // the other path took the big tiers
+    const looked = peek && peek[0] === path ? peek[1] : -1, at = looked >= 0 ? looked : next ? tier - 1 : Math.min(got, TD.TIERS - 1), shown = up[at];
+    // Only one path can go past its second tier: the rest is shut as soon as the other has done so, and
+    // threatens to be while the other one's third is pointed at.
+    const shutAt = TD.pathsOf(unit.level)[1 - path] > TD.SHARED ? TD.SHARED : TD.TIERS, closing = mine && shutAt === TD.TIERS && got <= TD.SHARED && aimedPath === 1 - path && TD.nextTier(unit.level, 1 - path) === TD.SHARED + 1;
     const bought = at < got, locked = at >= shutAt && at >= got, later = !bought && !locked && at !== tier - 1, short = next && mine && !session.affords(mySlot(), next.cost);
     button.querySelector('em').textContent = name;
     if (button.dataset.type !== String(unit.type)) {
       button.dataset.type = unit.type;
-      button.querySelectorAll('.tiers i').forEach((tile, i) => { tile.innerHTML = TD.art.upgrade(unit.type, path, i, 28); tile.title = up[i].name + ': ' + up[i].say; });
+      button.querySelectorAll('.tiers i').forEach((tile, i) => { tile.innerHTML = TD.art.upgrade(unit.type, path, i, 25); tile.title = up[i].name + ': ' + up[i].say; });
     }
     button.querySelectorAll('.tiers i').forEach((tile, i) => {
       tile.classList.toggle('got', i < got);
       tile.classList.toggle('next', !!next && i === tier - 1);
       tile.classList.toggle('shut', i >= shutAt && i >= got);
-      tile.classList.toggle('closing', closing && i === 2);
+      tile.classList.toggle('closing', closing && i >= TD.SHARED);
       tile.classList.toggle('seen', i === at);
     });
     button.querySelector('kbd').hidden = !next || !mine;
@@ -1871,14 +1921,14 @@
     button.querySelector('b').textContent = shown.name;
     // What it changes, in numbers, on this tile and with this player's relics.
     const bank = session.sim.bankOf(unit.slot), numbers = (level) => TD.tuned(unit.type, level, unit.tile, bank);
-    const gains = locked ? ['Only one path can have all 3'] : TD.gainsOf(unit.type, numbers(levelWith(unit.level, path, at)), numbers(levelWith(unit.level, path, at + 1)));
+    const gains = locked ? ['Only one path can go past 2'] : TD.gainsOf(unit.type, numbers(levelWith(unit.level, path, at)), numbers(levelWith(unit.level, path, at + 1)));
     button.querySelector('small').replaceChildren(...gains.map((text) => Object.assign(document.createElement('span'), { textContent: text })));
     button.querySelector('small').classList.toggle('plain', locked);
     button.classList.toggle('done', !next || !mine);
     button.classList.toggle('poor', !!short);
     button.setAttribute('aria-disabled', String(!next || !mine));
-    button.setAttribute('aria-label', name + ', ' + got + ' of 3 bought. ' + (next ? 'Next: ' + next.name + ', ' + next.say + ', ' + next.cost + ' gold. ' : shut ? 'Locked: only one path can have all 3. ' : 'All 3 bought. ')
-      + 'The three tiers: ' + up.map((one) => one.name + ', ' + one.say).join('; ') + '.');
+    button.setAttribute('aria-label', name + ', ' + got + ' of ' + TD.TIERS + ' bought. ' + (next ? 'Next: ' + next.name + ', ' + next.say + ', ' + next.cost + ' gold. ' : shut ? 'Locked: only one path can go past 2. ' : 'All ' + TD.TIERS + ' bought. ')
+      + 'The four tiers: ' + up.map((one) => one.name + ', ' + one.say).join('; ') + '.');
     button.title = next && mine ? (path ? 'I' : 'U') : '';
   }
 
@@ -1893,11 +1943,13 @@
     if (!open) { drawerShown = ''; peek = null; return; }
     const mine = !!unit && isMine(unit);
     if (unit) {
-      const most = session.sim.stats(unit).hp, full = unit.charge >= 1;
+      const most = session.sim.stats(unit).hp, full = unit.charge >= 1, early = !full && unit.charge >= Sim.EARLY && mine && fight;
       setText($('unitHp'), Math.ceil(unit.hp) + '/' + most);
       setText($('unitPops'), String(unit.pops));
-      setText($('drive').querySelector('span'), TD.art.driveName(unit.type) + (full ? '!' : ' ' + Math.floor(unit.charge * 100) + '%'));
+      // Half charged it can go off already, and the button says with how little of its power.
+      setText($('drive').querySelector('span'), early ? 'Early: ' + strengthOf(unit) + '% power' : TD.art.driveName(unit.type) + (full ? '!' : ' ' + Math.floor(unit.charge * 100) + '%'));
       $('drive').classList.toggle('main', full && mine);
+      $('drive').classList.toggle('early', early);
       $('drive').style.setProperty('--charge', Math.floor(unit.charge * 100) + '%');
       $('drive').style.setProperty('--more', Math.min(100, Math.floor((unit.charge + Sim.SURGE_CHARGE) * 100)) + '%');
       const rests = Math.ceil(unit.surge), words = rests > 0 ? 'Surge <small>' + rests + ' s</small>' : 'Surge' + (session.sandbox ? '' : ' <small>' + Sim.SURGE_DP + TD.art.coin('dp', 12) + '</small>');
@@ -1934,14 +1986,18 @@
     if (!unit) {
       const words = TILE_TEXT[tile.kind], plain = typeof words === 'string', spot = ' ' + String.fromCharCode(65 + tile.c) + (tile.r + 1);
       const work = tile.work >= 0 ? board.works[tile.work] : null, sluice = tile.sluice >= 0 ? board.sluices[tile.sluice] : null;
+      const table = tile.spins >= 0, fork = tile.fork >= 0 ? board.forks[tile.fork] : null, road = fork ? fork.road : tile.road, way = ROAD_TEXT[road];
       $('unitIcon').replaceChildren();
-      $('tileName').textContent = work ? work.name : sluice ? sluice.name : (page ? page.title : plain ? words : words[0]) + spot;
+      $('tileName').textContent = work ? work.name : sluice ? sluice.name : fork ? fork.name : (table ? 'Turntable' : way ? way[0] : page ? page.title : plain ? words : words[0]) + spot;
       $('tilePlace').textContent = district.name;
       $('tileStory').textContent = page ? page.text : (!plain && words[2]) || '';
       $('tileText').textContent = work ? WORK_TEXT[work.what] + ' The whole team pays for it.'
-        : sluice ? 'Throw it, and every enemy who has not got this far goes the other way. Anyone can throw it. Then both sluices rest for ' + Sim.SLUICE_REST + ' seconds.'
+        : sluice ? 'Throw it, and every enemy who has not got this far goes the other way. Anyone can throw it. Then ' + (board.sluices.length > 1 ? 'both sluices rest' : 'it rests') + ' for ' + Sim.SLUICE_REST + ' seconds.'
+          : fork ? 'From wave ' + Sim.FORK_FROM + ' on they pick their own road here. Most take the short one to the turntable, some the ' + way[0] + '. Doormen and big ones never do. ' + way[1]
+          : table ? 'A quarter turn every ' + Sim.SPIN_TIME + ' seconds of a wave, with everyone on it. So they look another way each time, but all of them see ' + TD.TURNED + ' tiles further.'
+          : way ? way[1]
           : plain ? 'A ' + TD.fitting(tile).map((u) => u.name).join(', ').replace(/, ([^,]*)$/, ' or $1') + ' can stand here.' : page ? '' : words[1];
-      $('tilePerk').textContent = plain || (tile.kind === 'lane' && tile.zone > 2 && !sluice) ? district.perk : words[3] || '';
+      $('tilePerk').textContent = fork ? 'Trip them with a banana and they get confused: they may take the other road.' : table ? 'Its range is instead of what the district gives.' : plain || (tile.kind === 'lane' && tile.zone > 2 && !sluice) ? district.perk : words[3] || '';
       return;
     }
     const { name, role, who, picks, drive } = UNITS[unit.type];
@@ -1965,7 +2021,7 @@
     for (const button of [$('turnLeft'), $('turnRight'), $('aimPrev'), $('aimNext'), $('drive'), $('take'), ...aims]) button.disabled = !mine;
     if (unit.type === TD.TYPE.harmonica) $('turnLeft').disabled = $('turnRight').disabled = true; // it reaches all round
     else if (mine) tip('turnit', 'To turn it, ' + (touchQuery.matches ? 'tap' : 'click') + ' an arrow beside it, or drag from the unit.');
-    $('drive').title = TD.art.driveName(unit.type) + ' (Overdrive): ' + drive;
+    $('drive').title = TD.art.driveName(unit.type) + ' (Overdrive): ' + drive + '. From ' + Math.round(Sim.EARLY * 100) + '% charge you can let it go early, far weaker';
     const gold = session.goldBack(unit), dp = session.dpBack(unit);
     $('take').querySelector('span').innerHTML = 'Retreat' + (dp ? ' <small>+' + dp + TD.art.coin('dp', 12) + '</small>' : '') + (gold ? ' <small>+' + gold + TD.art.coin('gold', 12) + '</small>' : '');
   }
@@ -2758,6 +2814,7 @@
       slow: alone() ? (atHome ? 0 : Math.max(slow, pace ? 0 : 0.45)) : session.holdLeft > 0 ? 1 : 0, // slow motion, and a little when it stands still
     });
     march(now, pace, halt);
+    watchTables();
     const events = session.sim.events.splice(0);
     if (alone()) session.sim.shots = ''; // nobody to tell
     hear(events);
@@ -2791,8 +2848,8 @@
     drawWheel();
     showCarryBar();
     const { sim } = session, myLight = colourOf(mySlot()).light;
-    // glow: in a room a unit shines in its owner's colour, by yourself in its own.
-    const units = crew().map((u) => Object.assign({}, u, { colour: colourOf(u.slot).light, glow: alone() ? null : colourOf(u.slot).light, crest: sim.bankOf(u.slot).crest, stats: sim.stats(u) }));
+    // glow and team: in a room a unit shines and is painted in its owner's colour, by yourself in its own.
+    const units = crew().map((u) => Object.assign({}, u, { colour: colourOf(u.slot).light, glow: alone() ? null : colourOf(u.slot).light, team: alone() ? -1 : session.hueOf(u.slot), crest: sim.bankOf(u.slot).crest, stats: sim.stats(u) }));
     // What the renderer needs to know about a tile someone points at or has chosen.
     const outline = (tile) => units.find((u) => u.tile === tile) || { tile, colour: myLight };
     const chosen = myTile(), plan = !atHome && !carry ? session.unitAt(chosen) : null;

@@ -10,7 +10,7 @@
   const CAPS = [6, 6, 4, 3, 3];  // units each player has room for at the start, by how many play; 2 from five players on
   const ROOM = [10, 10, 4, 3, 3]; // more places each of them may buy with gold on top of that; 2 from five players on
   // What the next place costs, in gold, when so many are bought already: 40, 60, 90, 130, 180, 240, 310, 390, 480, 580.
-  // The first one is dearer than the cheapest upgrade (25 to 35) and the price climbs, so that one more unit
+  // The first one is dearer than the cheapest upgrade (30 to 40) and the price climbs, so that one more unit
   // and a better unit both stay worth asking for all the way through a run.
   const placeCost = (bought) => 40 + 15 * bought + 5 * bought * bought;
   const REFUND = 0.75;   // share of the gold in a unit's upgrades that comes back when it leaves
@@ -50,7 +50,8 @@
   const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
   const isKind = (type) => whole(type, 0, TD.UNITS.length - 1);
   const isTrap = (kind) => whole(kind, 0, TD.TRAPS.length - 1);
-  const IN_HAND = 64;    // a trap in somebody's hand is this much more than its number, where a unit's type goes
+  const FAMILY = [0, 1, 2, 3, 4, 0, 5, 6, 1, 2, 3, 7, 1, 0, 4, 8]; // which of the 16 colours (COLOURS in panels.js) look alike
+  const IN_HAND = 64;   // a trap in somebody's hand is this much more than its number, where a unit's type goes
 
   class Session {
     constructor(rules) {
@@ -196,7 +197,7 @@
     }
 
     // row is [what, column, row, value, type]. what is place (value: facing), turn (facing), take,
-    // up (value: path * 4 + the tier to buy), aim (who to go for), drive (let its charge go), surge, or
+    // up (value: path * 8 + the tier to buy), aim (who to go for), drive (let its charge go), surge, or
     // lay (value: which trap).
     // Without a tile: ['go'] for the next wave, ['call'] for the one after this while it is not quite over,
     // ['again'] after a loss, ['show'] for the parade, ['clock'] for the Sky Clock, ['fast', 0 or 1],
@@ -274,8 +275,8 @@
         this.sendHome(unit, slot);
       } else if (what === 'turn' && whole(value, 0, 3)) unit.dir = value;
       else if (what === 'aim' && whole(value, 0, TD.PRIORITY.length - 1)) unit.aim = value;
-      else if (what === 'up' && whole(value, 1, 7)) {
-        const path = value >> 2, tier = value & 3;
+      else if (what === 'up' && whole(value, 1, 15)) {
+        const path = value >> 3, tier = value & 7;
         if (!tier || TD.nextTier(unit.level, path) !== tier) return false;
         const { cost } = TD.UNITS[unit.type].paths[path].up[tier - 1];
         if (!this.affords(slot, cost)) return false;
@@ -395,9 +396,11 @@
       if (player) player.name = this.sim.bankOf(player.slot).name = cleanName(name);
     }
 
-    // The colour they want, or the next one nobody else here has.
+    // The colour they want, or the next one nobody else here has. All the units of a player wear it, so first
+    // of all one that does not even look like somebody else's.
     freeHue(slot, hue) {
-      const worn = new Set(this.sim.here.filter((bank) => bank.slot !== slot).map((bank) => bank.hue));
+      const worn = new Set(this.sim.here.filter((bank) => bank.slot !== slot).map((bank) => bank.hue)), alike = new Set([...worn].map((h) => FAMILY[h]));
+      for (let i = 0; i < 16; i++) if (!alike.has(FAMILY[(hue + i) % 16])) return (hue + i) % 16;
       for (let i = 0; i < 16; i++) if (!worn.has((hue + i) % 16)) return (hue + i) % 16;
       return hue;
     }

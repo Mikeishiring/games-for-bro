@@ -127,6 +127,33 @@
     return [...out].sort((a, b) => a - b);
   };
 
+  // Why a relic helps nobody on the board right now, in a few words: who it is waiting for.
+  TD.relicWaits = (i, bank) => {
+    const { id, tune } = RELICS[i], pair = PAIRS[id];
+    if (pair) return 'Needs ' + pair.map((element) => TD.ELEMENTS[element].name).join(' and ') + ' units together';
+    if (!tune) return 'Helps you, whatever you place';
+    const types = TD.UNITS.map((unit, type) => type).filter((type) => {
+      const now = TD.tuned(type, 0, null, bank), then = Object.assign({}, now);
+      tune(then, type);
+      return Object.keys(then).some((key) => then[key] !== now[key]);
+    });
+    return types.length === 1 ? 'Waits for a ' + TD.UNITS[types[0]].name : 'Helps the units you place next';
+  };
+
+  // What this relic changes about one unit that is on the board, as short tokens with the numbers before and
+  // after, for the words on its card.
+  TD.relicGains = (i, unit, bank) => {
+    const { tune } = RELICS[i];
+    if (!tune) return [];
+    const now = TD.tuned(unit.type, unit.level, unit.tile, bank), then = Object.assign({}, now);
+    tune(then, unit.type);
+    then.hp = Math.round(then.hp);
+    const out = TD.gainsOf(unit.type, now, then);
+    if (then.power !== now.power) out.unshift('Hits +' + Math.round((then.power / now.power - 1) * 100) + '%');
+    if (then.gain !== now.gain) out.push('Charges +' + Math.round((then.gain / now.gain - 1) * 100) + '%');
+    return out.map((text) => text.replace('+-', '−'));
+  };
+
   TD.iconOf = (sort, size) => '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true"><path d="' + ICONS[sort] + '" fill="currentColor"/></svg>';
   TD.RELICS = RELICS;
   TD.DOCTRINES = DOCTRINES;

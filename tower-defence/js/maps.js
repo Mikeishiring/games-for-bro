@@ -6,9 +6,12 @@
 //   . lane that finds its own way to the star      > < ^ v lane that always leads that way
 //   S red door         B the star                  P pit: a Tide Pusher can shove enemies into it
 //   X landmark         T landmark on the citadel
+//   R turntable: four of them in a 2 by 2, high ground that turns with whoever stands on it
 // districts: K Kilns, O Glass Orchard, M Salt Market, S Stargazers' Row
 // landmarks: what stands on each X or T, by 'column,row'
 // sluices: junctions that can be switched, at most 2: { at, ways: [open way at first, the other way] }
+// forks: junctions where the enemies pick their own way, at most 2: { at, name, ways: [the town road, the long
+//   road], road: what the long one is like: 'wind' (they run) or 'mist' (they are hard to see) }
 // works: landmarks the whole team pays for: { at, what, cost }
 // air: the way Kites fly, per door from the top down, as [x, z]. Left out: worked out by itself.
 // story: whether the nine pages lie on it
@@ -80,6 +83,58 @@
       works: [
         { at: [6, 4], what: 'lighthouse', name: 'Harbour Lighthouse', cost: 60 },
         { at: [9, 4], what: 'bell', name: 'Harbour Flood Bell', cost: 80 },
+      ],
+    },
+    {
+      id: 'junction', name: 'Clockwork Junction', size: '20 × 16', crew: 'Huge, 1–8 players', story: false,
+      say: 'A turntable in the middle, and enemies who pick their own road.',
+      rows: [
+        'XHHHGHHHHGHHHHGHHHHX',
+        'HHGHHHHGHHPHGHHH>>vH',
+        'S>>>>>v>>>>>>vHG^HvG',
+        'HHHGHHvGHGHHHvHH^GvH',
+        'GHHHGH>>vHGHH>>>^HvP',
+        'HGHHHGHHvHHHGHHGHHvH',
+        'HHGHHHGH>>>vHXHGHHvH',
+        'HHHHGHHH^RRvHHHHGHvG',
+        'S>>>>>>>^RR>>>>>>>>B',
+        'HGHHHHGH>>>^HHPHH^HH',
+        'HHHGXHHH^HGHHHHGH^GH',
+        'HGHHHH>>^HHG>>>vH^HH',
+        'HHHGHH^GHHGH^HHvH^GH',
+        'S>>>>>^>>>>>^HGvG^HH',
+        'HHGHHGHHGPHHHGH>>^GH',
+        'HGHHHHGHHHHGHHHHGHHX',
+      ],
+      districts: [
+        'KKKKKOOOOOOOOOSSSSSS',
+        'KKKKKOOOOOOOOOSSSSSS',
+        'KKKKKOOOOOOOOOSSSSSS',
+        'KKKKKOOOOOOOOOSSSSSS',
+        'KKKKKOOOOOOOOOSSSSSS',
+        'KKKKKOOOOOOOOOSSSSSS',
+        'KKKKKOOOOOOOOOSSSSSS',
+        'KKKKKOOOOOOOOOSSSSSS',
+        'KKKKKOOOOOOOOOSSSSSS',
+        'KKKKKMMMMMMMMMMSSSSS',
+        'KKKKKMMMMMMMMMMSSSSS',
+        'KKKKKMMMMMMMMMMSSSSS',
+        'KKKKKMMMMMMMMMMSSSSS',
+        'KKKKKMMMMMMMMMMSSSSS',
+        'KKKKKMMMMMMMMMMSSSSS',
+        'KKKKKMMMMMMMMMMSSSSS',
+      ],
+      landmarks: { '0,0': 'kiln', '19,0': 'clock', '13,6': 'lighthouse', '4,10': 'bell', '19,15': 'boat' },
+      sluices: [
+        { at: [8, 8], name: 'Junction Sluice', ways: [[0, -1], [0, 1]] }, // the middle lane: round the turntable by the north or the south
+      ],
+      forks: [
+        { at: [6, 2], name: 'Windy Fork', ways: [[0, 1], [1, 0]], road: 'wind' },  // down to the turntable, or the long way along the north
+        { at: [6, 13], name: 'Misty Fork', ways: [[0, -1], [1, 0]], road: 'mist' }, // up to the turntable, or the long way along the south
+      ],
+      works: [
+        { at: [13, 6], what: 'lighthouse', name: 'Junction Lighthouse', cost: 80 },
+        { at: [4, 10], what: 'bell', name: 'Junction Flood Bell', cost: 80 },
       ],
     },
   ];

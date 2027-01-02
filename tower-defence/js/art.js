@@ -1,7 +1,8 @@
 // The pictures on the page: a portrait for every unit, an icon for every upgrade and one for every
 // Overdrive. Only drawings and colours, no rules. Everything is drawn on a 24 by 24 sheet in three
 // tones of the unit's own colour: c the colour itself, l its light, d its shade.
-// To add a unit: one more row in TONES, PORTRAITS, UPGRADES (two paths of three) and DRIVES.
+// To add a unit: one more row in TONES, PORTRAITS, UPGRADES (two paths of three), CROWNS (the two
+// fourth tiers) and DRIVES.
 (function () {
   'use strict';
   const TD = window.TD = window.TD || {};
@@ -73,7 +74,8 @@
     p('M5 2h14c0 8-2 12-5.500 13v4.500H18V23H6v-3.500h4.500V15C7 14 5 10 5 2z', 'c') + p('M7.500 7h9c-.5 4-2 6-4.500 6s-4-2-4.500-6z', 'l') + s('M2 4c-1.500 3-1.500 6 0 9M22 4c1.500 3 1.500 6 0 9', 'l', 1.800),
   ];
 
-  // ---- the fifty-four upgrades: [unit][path][tier] ------------------------------
+  // ---- the seventy-two upgrades: [unit][path][tier] ------------------------------
+  // The fourth tiers come from CROWNS, further down.
   const UPGRADES = [
     [ // Lamplighter
       [ // Lamp oil: Full Oil Can, Penny Wick, Lantern Night
@@ -217,6 +219,47 @@
     p('M10 12.500L1 21.500l10-3.500z', 'c') + p('M14 12.500l9 9-10-3.500z', 'c') + p('M9.800 15.500h4.400L12 23.500z', 'd') + p('M12 .5l2.800 13h-5.600z', 'l') + p(STAR(19.500, 5.500, 3), 'l'),
   ];
 
+  // The fourth tier of every path, [unit][path], in a ring of its own so it reads as the last one.
+  const CROWNS = [
+    [ // Lamplighter: Festival of Lamps, Dragon Lamp
+      s('M1 5c6 4.500 16 4.500 22 0', 'd', 1.800) + o(4.500, 11, 3.200, 'l') + o(12, 13.500, 4, 'c') + o(19.500, 11, 3.200, 'l') + o(12, 13.500, 1.700, 'l') + b(3.500, 6.500, 2, 2, 'd') + b(11, 8, 2, 2, 'd') + b(18.500, 6.500, 2, 2, 'd') + s('M4.500 15v3M12 18v4M19.500 15v3', 'c', 1.800),
+      p('M2 9l4-6 3 4 9 1 5 4-4 2.500H11L9 21H2z', 'c') + p('M11 15.500h9l-2 4h-8z', 'd') + o(10.500, 10, 1.600, 'l') + p('M20.500 13' + FLAME, 'l'),
+    ],
+    [ // Bulwark: Harbour Gate, Earthshaker
+      b(1, 3, 6, 20, 'c') + b(17, 3, 6, 20, 'c') + b(7, 6, 10, 3.500, 'd') + b(0, 1, 8, 3, 'l') + b(16, 1, 8, 3, 'l') + s('M9 11v11M12 11v11M15 11v11M8 15h8M8 19h8', 'l', 1.600),
+      p('M4 3h13l3 3v6l-3 3H4z', 'c') + b(1, 5, 4, 8, 'd') + s('M9 3.500v4M13 3.500v4', 'd', 1.800) + s('M12 17l-3 3 3 1-2 2.500M17 17l3 3.500M6 17l-4 4', 'l', 2.200),
+    ],
+    [ // Lookout: Hundred Eyes, Comet Rail
+      p('M5 12c2.800-5 11.200-5 14 0-2.800 5-11.200 5-14 0z', 'c') + o(12, 12, 2.400, 'l') + [[4, 4], [20, 4], [4, 20], [20, 20], [12, 2.800], [12, 21.200]].map(([x, y]) => o(x, y, 2.300, 'd') + o(x, y, 1, 'l')).join(''),
+      b(1, 6, 15, 3, 'c') + b(1, 15, 15, 3, 'c') + s('M1 12h10', 'l', 2.200) + p(STAR(17.500, 12, 6.500), 'l') + b(3, 9, 2, 6, 'd') + b(9, 9, 2, 6, 'd'),
+    ],
+    [ // Kiln Mortar: Sleeping Volcano, Firework Kiln
+      p('M8 9h8l7 14H1z', 'c') + p('M8 9h8l1.500 3-2.500 3-2-2.500-2 5-2-4-2.500 1z', 'l') + o(12, 4, 2.600, 'l') + o(6.500, 5, 1.700, 'd') + o(17.500, 5, 1.700, 'd'),
+      p('M8 13h8l2 10H6z', 'd') + s('M12 13V7', 'c', 2) + p(STAR(12, 5, 5), 'l') + p(STAR(3.800, 9, 3.400), 'c') + p(STAR(20.200, 9, 3.400), 'c') + b(6, 13, 12, 2.500, 'c'),
+    ],
+    [ // Stargazer: Moon Orchard, Frozen Sky
+      p('M15 1a11 11 0 1 0 8 16A9.500 9.500 0 0 1 15 1z', 'c') + o(15.500, 9, 2.800, 'l') + o(20.500, 12, 2.400, 'l') + s('M15.500 4v2.500M20.500 7.500V10', 'd', 1.600) + o(7, 13, 1.600, 'd'),
+      p('M1 15L4 5l4.500 6L12 1l3.500 10L20 5l3 10v3H1z', 'c') + b(1, 18, 22, 4, 'd') + s('M12 7v8M8.500 9l7 4M8.500 13l7-4', 'l', 1.600),
+    ],
+    [ // Tide Pusher: Great Wave, Eye of the Gale
+      p('M1 23V14C2 5 10 0 17 2c5 1.500 6.500 6 4 9-1-3-4-4-6.500-2.500C12 10 13 15 17 16c2.500.6 4.500 0 6-1v8z', 'c') + o(21, 13, 1.300, 'l') + s('M4 15c1-5 5-9 10-9.500', 'l', 2.200),
+      s('M2 4h20M4 9h16M7 14h11M9.500 18.500h6M11.500 22.500h2', 'c', 2.600) + o(12, 9, 3.600, 'l') + o(12, 9, 1.600, 'd'),
+    ],
+    [ // Banana Thrower: Monsoon, Banana Split
+      p('M6 9a4.500 4.500 0 0 1 1-8.500A6 6 0 0 1 17.500 2 4 4 0 0 1 18 9z', 'd') + '<g transform="translate(0 10) scale(.5)">' + p(BANANA(1, 2), 'c') + p(BANANA(24, 0), 'l') + p(BANANA(12, 14), 'c') + '</g>',
+      o(7, 9, 4.200, 'c') + o(17, 9, 4.200, 'd') + o(12, 7, 4.800, 'l') + o(12, 1.700, 1.700, 'd') + p('M0 11c5 3.500 19 3.500 24 0-1 6-6 9-12 9S1 17 0 11z', 'c') + b(8, 20, 8, 3, 'l'),
+    ],
+    [ // Harpooner: Moon Anchor, Deep Sea Net
+      o(12, 3.500, 3, 'l') + o(12, 3.500, 1.300, 'd') + b(10.600, 6, 2.800, 16, 'c') + b(6, 8.500, 12, 2.500, 'd') + s('M2.500 13c1 6 5 9 9.500 9s8.500-3 9.500-9', 'c', 3.200) + p('M0 15l2.500-5 4 4zM24 15l-2.500-5-4 4z', 'l'),
+      s('M4 9l8 13 8-13M8 9l4 13 4-13M5.500 13.500h13M8.500 18h7', 'd', 1.800) + s('M12 9V2M12 9L4 3M12 9l8-6', 'c', 2.400) + p('M12 0l2.500 4h-5zM2 1l4.500 1L3.500 6zM22 1l-4.500 1 3 4z', 'l') + b(3, 7.800, 18, 2.600, 'l'),
+    ],
+    [ // Glass Harmonica: Town Symphony, Endless Echo
+      b(1, 10, 3.600, 13, 'c') + b(5.600, 6, 3.600, 17, 'l') + b(10.200, 1, 3.600, 22, 'c') + b(14.800, 6, 3.600, 17, 'l') + b(19.400, 10, 3.600, 13, 'c') + b(0, 20, 24, 3.500, 'd'),
+      o(12, 12, 2.600, 'l') + s('M12 6.500a5.500 5.500 0 1 1-5.500 5.500', 'c', 2.200) + s('M3.500 12A8.500 8.500 0 1 1 12 20.500', 'l', 2.200) + s('M12 .8A11.200 11.200 0 1 1 .8 12', 'd', 1.800),
+    ],
+  ];
+  CROWNS.forEach((two, type) => two.forEach((art, path) => UPGRADES[type][path].push(art)));
+
   const paint = (art, tone) => art.replace(/\{([cld])\}/g, (all, key) => tone[key]);
   const tint = (art, type) => paint(art, TONES[type]);
   const sheet = (art, type, size) => '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true">' + tint(art, type) + '</svg>';
@@ -225,7 +268,7 @@
     TONES,
     colourOf: (type) => TONES[type].c,
     portrait: (type, size) => sheet(PORTRAITS[type], type, size),
-    upgrade: (type, path, tier, size) => sheet(UPGRADES[type][path][tier], type, size), // tier: 0 to 2
+    upgrade: (type, path, tier, size) => sheet(UPGRADES[type][path][tier], type, size), // tier: 0 to 3
     drive: (type, size) => sheet(DRIVES[type].art, type, size),
     driveName: (type) => DRIVES[type].name,
     coin, ground,

@@ -42,7 +42,7 @@
   // What a ping says, by its number (see PING in session.js). Emotes are signs of their own.
   const PINGS = ['BUILD HERE!', 'HEAL!', 'FOCUS!', 'SOS', 'FIRE', 'CLAP', 'SKULL', 'LOOK!', 'HOLD HERE!', 'CAMO!', 'COMBO!', 'NEED DP!'];
   const WORDS = ['BREAK!', 'CLINK', 'SLIPPED!', 'OVERDRIVE', 'SURGE!', 'DOWN!', 'DP', 'STEAM!', 'SHATTER!', 'FREEZE!', 'FLARE!', 'ASSIST', 'SAVED!',
-    'STAR FLARE!', 'LINKED!', 'SPLASH!', 'BUILD HERE!', 'HEAL!', 'FOCUS!', 'LOOK!', 'HOLD HERE!', 'CAMO!', 'COMBO!', 'NEED DP!', 'WHOOPS!'];
+    'STAR FLARE!', 'LINKED!', 'SPLASH!', 'BUILD HERE!', 'HEAL!', 'FOCUS!', 'LOOK!', 'HOLD HERE!', 'CAMO!', 'COMBO!', 'NEED DP!', 'WHOOPS!', 'WRONG WAY!', 'EARLY!'];
 
   // ---- programs ------------------------------------------------------------
   // iChunk: which chunk of the models to draw, and 1 if its limbs are wings, plus 2 for Camo, 4 for iron
@@ -442,6 +442,42 @@ void main() {
     },
     // A star that goes round the head of whoever slipped.
     DIZZY(g) { outlined(g, 'M0 -46L13 -16L46 -13L21 9L29 42L0 24L-29 42L-21 9L-46 -13L-13 -16Z', '#ffe25a', '#3a2204', 9); },
+    // Over whoever got up confused and no longer knows the way.
+    LOST(g) {
+      badge(g, '#c77d0a', '#fff0b8');
+      g.font = '900 84px Bahnschrift, "DIN Alternate", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = '#3a2204'; g.strokeText('?', 0, 6);
+      g.fillStyle = '#fff'; g.fillText('?', 0, 6);
+    },
+    // Over a fork, where the enemies pick their own way: one road in, two out.
+    FORK(g) {
+      badge(g, '#c42233', '#ffd9d2');
+      for (const [colour, wide] of [['#4a0a12', 21], ['#fff', 12]]) {
+        g.strokeStyle = colour; g.lineWidth = wide; g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(0, 36); g.lineTo(0, 8); g.lineTo(-22, -18); g.moveTo(0, 8); g.lineTo(22, -18); g.stroke();
+      }
+      for (const s of [-1, 1]) outlined(g, 'M' + s * 33 + ' -34L' + s * 32 + ' -8L' + s * 10 + ' -26Z', '#fff', '#4a0a12', 5);
+    },
+    // On the long roads: wind that hurries them along, and mist that hides them.
+    WIND(g) {
+      badge(g, '#147a86', '#d2fbff');
+      g.lineCap = 'round';
+      for (const [colour, wide] of [['#04303b', 16], ['#fff', 8]]) {
+        g.strokeStyle = colour; g.lineWidth = wide;
+        g.beginPath(); g.moveTo(-34, -10); g.lineTo(12, -10); g.arc(12, -21, 11, Math.PI / 2, -Math.PI * 0.8, true);
+        g.moveTo(-34, 6); g.lineTo(28, 6); g.moveTo(-26, 21); g.lineTo(8, 21); g.stroke();
+      }
+    },
+    MIST(g) {
+      badge(g, '#5d6a86', '#eef3ff');
+      g.lineCap = 'round';
+      for (const [colour, wide] of [['#1d2436', 16], ['#fff', 8]]) {
+        g.strokeStyle = colour; g.lineWidth = wide;
+        for (const [y, half, shift] of [[-20, 20, -6], [-2, 30, 2], [17, 23, -3]]) {
+          g.beginPath(); g.moveTo(shift - half, y); g.quadraticCurveTo(shift - half / 2, y - 9, shift, y); g.quadraticCurveTo(shift + half / 2, y + 9, shift + half, y); g.stroke();
+        }
+      }
+    },
     // Over a unit a Surge would fill right now: two blue arrows going up.
     SURGE(g) {
       const haze = g.createRadialGradient(0, 0, 38, 0, 0, 62);
@@ -546,7 +582,7 @@ void main() {
   const REACTS = { steam: ['STEAM!', [0.93, 0.96, 1]], shatter: ['SHATTER!', [0.5, 1, 0.8]], freeze: ['FREEZE!', [0.45, 0.8, 1]], solar: ['FLARE!', [1, 0.66, 0.24]] };
   const SPARK = [1, 0.86, 0.5];
   // The bars under a unit: health, charge, and what lies behind them.
-  const BAR_HP = [0.36, 0.95, 0.42], BAR_LOW = [1, 0.4, 0.3], BAR_SP = [1, 0.76, 0.2], BAR_BACK = [0.03, 0.035, 0.055];
+  const BAR_HP = [0.36, 0.95, 0.42], BAR_LOW = [1, 0.4, 0.3], BAR_SP = [1, 0.76, 0.2], BAR_WEAK = [0.62, 0.55, 0.42], BAR_BACK = [0.03, 0.035, 0.055];
   const PIP_HELD = [0.82, 0.93, 1], PIP_FULL = [1, 0.66, 0.22]; // places taken, and all of them taken
 
   class Swarm {
@@ -804,6 +840,23 @@ void main() {
       }
     }
 
+    // An Overdrive let go before its ring was full: a puff next to the real thing. share: how strong it is.
+    puffOut(unit, share) {
+      const { tile, type, colour } = unit, [dx, dz] = TD.DIRS[unit.dir], x = tile.c + 0.5, z = tile.r + 0.5, y = tile.height;
+      this.number(x, y + 1.3, z, 0, CHIP, 0.3, '', 'EARLY!');
+      this.ring(x, y + 0.06, z, 0.8 + share, 0.35, colour, 0, 1.1);
+      this.ring(x, y + 0.8, z, 0.5, 0.18, colour, 2, 1.2);
+      this.shatter(x, y + 0.6, z, y, 5, 0.9, GOLD);
+      if (type === T.lookout) {
+        const b = this.take(this.beams);
+        this.muzzle(tile, unit.dir, b.a);
+        b.b[0] = x + dx * TD.Sim.DRIVE_REACH; b.b[1] = 0.45; b.b[2] = z + dz * TD.Sim.DRIVE_REACH;
+        b.at = this.now; b.colour = colour; b.wide = 1.3; b.life = 0.35;
+      } else if (type !== T.mortar && type !== T.banana && type !== T.harpooner) {
+        for (let i = 1; i < 4; i++) this.ring(x + dx * i, 0.22, z + dz * i, 1, 0.35, colour, 0, 1, (i - 1) * 0.07);
+      }
+    }
+
     happen(event) {
       const v = this.views.get(event.id), now = this.now;
       if (event.type === 'blast') {
@@ -864,6 +917,10 @@ void main() {
         if (now - (this.whoops || -9) > 0.35) { this.whoops = now; this.number(v.x, v.mid + 0.75, v.z, 0, SHOUT, 0.3, '', 'WHOOPS!'); }
         this.ring(v.x, v.ground + 0.06, v.z, 0.75, 0.4, YELLOW, 0, 1.3);
         this.shatter(v.x, v.ground + 0.1, v.z, v.ground, 4, 0.9, YELLOW);
+      } else if (event.type === 'astray') {
+        if (!v) return;
+        v.lostAt = now;
+        if (now - (this.strayed || -9) > 0.6) { this.strayed = now; this.number(v.x, v.mid + 1, v.z, 0, [1, 0.8, 0.35], 0.26, '', 'WRONG WAY!'); }
       } else if (event.type === 'aim') {
         Object.assign(this.take(this.arcs), { at: now, id: event.id, tile: event.tile });
       } else if (event.type === 'crown') {
@@ -953,7 +1010,7 @@ void main() {
         const unit = this.units.find((u) => u.tile === event.tile);
         if (!unit) return;
         const [dx, dz] = TD.DIRS[unit.dir], tile = event.tile;
-        if (event.type === 'drive') { this.burstOut(unit); return; }
+        if (event.type === 'drive') { if (event.id < 100) this.puffOut(unit, event.id / 100); else this.burstOut(unit); return; }
         if (event.type === 'gust') {
           for (let i = 1; i <= unit.stats.deep; i++) this.ring(tile.c + 0.5 + dx * i, 0.22, tile.r + 0.5 + dz * i, 0.85, 0.3, SEA, 0, 1.2, (i - 1) * 0.06);
           this.ring(tile.c + 0.5 + dx * 0.45, tile.height + 0.5, tile.r + 0.5 + dz * 0.45, 0.45, 0.16, FROST, 2, 1.2);
@@ -1011,7 +1068,7 @@ void main() {
           const one = this.take(this.lines), last = this.lastLine, on = last && last.tile === tile && last.at === now && last.id !== event.id;
           if (on) for (let k = 0; k < 3; k++) one.a[k] = last.b[k]; else this.muzzle(tile, unit.dir, one.a);
           one.b[0] = v.x; one.b[1] = v.mid; one.b[2] = v.z;
-          one.at = now; one.id = event.id; one.tile = tile; one.colour = unit.colour; one.size = [1, 1.2, 1.4, 1.9][TD.pathsOf(unit.level)[0]];
+          one.at = now; one.id = event.id; one.tile = tile; one.colour = unit.colour; one.size = [1, 1.2, 1.4, 1.9, 2.5][TD.pathsOf(unit.level)[0]];
           this.lastLine = one;
           if (!on) this.ring(one.a[0], one.a[1], one.a[2], 0.45, 0.16, BONE, 2, 1.6);
           this.ring(v.x, v.mid, v.z, 0.5 + 0.2 * one.size, 0.28, SEA, 1, 1.5);
@@ -1031,7 +1088,7 @@ void main() {
           const far = unit.stats.beamReach || 3.6;
           this.muzzle(tile, unit.dir, b.a);
           b.b[0] = tile.c + 0.5 + x / l * far; b.b[1] = v.mid; b.b[2] = tile.r + 0.5 + z / l * far;
-          b.at = now; b.colour = unit.colour; b.life = BEAM_LIFE; b.wide = [1, 1.2, 1.6, 2.2][TD.pathsOf(unit.level)[1]];
+          b.at = now; b.colour = unit.colour; b.life = BEAM_LIFE; b.wide = [1, 1.2, 1.6, 2.2, 3.1][TD.pathsOf(unit.level)[1]];
           this.ring(b.a[0], b.a[1], b.a[2], 0.42, 0.16, unit.colour, 2, 1.6);
           this.ring(v.x, v.mid, v.z, 0.5, 0.24, unit.colour, 1, 1.2);
         }
@@ -1106,6 +1163,20 @@ void main() {
       for (let n = 1; n <= RINGS; n++) {
         const r = this.rings[(this.rings.cursor - n + RINGS) % RINGS], t = (now - r.at) / r.life;
         if (t >= 0 && t < 1) this.lay(r.x, r.y, r.z, r.size, r.colour, t, r.style, r.power);
+      }
+      // The long roads, last, so that they are the first to go without: mist that lies there, wind that blows along.
+      for (const fork of this.board.forks) {
+        fork.tiles.forEach((tile, i) => {
+          const x = tile.c + 0.5, z = tile.r + 0.5, [dx, dz] = [tile.dirX, tile.dirZ];
+          if (fork.road === 'mist') {
+            const drift = this.calm ? 0 : Math.sin(now * 0.5 + i * 1.7) * 0.22;
+            this.lay(x + dz * drift + dx * drift * 0.5, 0.3, z + dx * drift + dz * drift * 0.5, 0.95, STEAM, 0.3, 2, 0.3);
+          } else if (i % 2 === 0) {
+            const run = this.calm ? 0.5 : (now * 1.3 + i * 0.37) % 1, side = ((i * 7) % 5 - 2) * 0.14, at = run * 1.6 - 0.8, fade = Math.sin(run * Math.PI) * 0.5;
+            const from = [x + dx * (at - 0.35) - dz * side, 0.26, z + dz * (at - 0.35) + dx * side], to = [x + dx * (at + 0.35) - dz * side, 0.26, z + dz * (at + 0.35) + dx * side];
+            this.strip(from, to, 0.008, 0.022, FROST, 0, fade, 0);
+          }
+        });
       }
 
       this.spell();
@@ -1195,6 +1266,11 @@ void main() {
         const bob = this.calm ? 0 : Math.sin(time * 2 + s.k) * 0.04;
         this.sign('VALVE', [s.tile.c + 0.5, 1.05 + bob, s.tile.r + 0.5], Math.max(0.5, this.pixel * 30), sim.sluiceWait > 0 ? 0.35 : 1);
       }
+      for (const f of this.board.forks) {
+        const on = f.tiles[Math.floor(f.tiles.length / 2)], strength = fight ? 0.55 : 1;
+        this.sign('FORK', [f.tile.c + 0.5, 0.95, f.tile.r + 0.5], plate * 0.85, strength, WHITE, 0, undefined, true);
+        if (on) this.sign(f.road === 'mist' ? 'MIST' : 'WIND', [on.c + 0.5, 0.95, on.r + 0.5], plate * 0.8, strength, WHITE, 0, undefined, true);
+      }
       for (const w of this.board.works) {
         // What it is, with a coin on it while it still wants paying for. Done, the bell shows when it can ring.
         const paid = sim.works[w.k] >= w.cost, light = w.what === 'lighthouse';
@@ -1220,6 +1296,7 @@ void main() {
         if (flags & IRON) row.push('ARMOR');
         if (flags & REGROW) row.push('LEAF');
         if (k >= 0) row.push('PRIME' + k);
+        if (v.lostAt && this.now - v.lostAt < 1.8) row.unshift('LOST');
         for (let i = 0; i < row.length && marks < MARKS; i++, marks++) this.sign(row[i], [v.x, v.mid + 0.42, v.z], pip, 1, WHITE, (i - (row.length - 1) / 2) * 1.04, undefined, true);
         if (!v.slipAt || dizzy++ >= DIZZY) continue;
         for (let i = 0; i < 3; i++) {
@@ -1248,7 +1325,7 @@ void main() {
         }
         if (!stats.block && share >= 1 && !(plan && plan.tile === tile)) continue;
         this.bar(tile, 0, share, low ? BAR_LOW : BAR_HP);
-        this.bar(tile, 1, charge, BAR_SP);
+        this.bar(tile, 1, charge, charge >= TD.Sim.EARLY ? BAR_SP : BAR_WEAK); // gold as soon as it may be let go
         if (stats.block) this.pips(tile, stats.block, held.get(tile) || 0);
       }
       for (const { tile, charge } of units) {
