@@ -12,11 +12,12 @@
   const M = TD.M, LAYER = TD.LAYER;
   const SHADOW_SIZE = 2048, CAST_SHADOW = 1024; // the town's, and the one for what moves (half as fine: see keyShadow)
   // What the Graphics choice in the Look panel means: looks per dot along edges, texture sharpness at a
-  // slant, and raindrops. lean: without the small extras, as on a device that turned out to be slow.
+  // slant, raindrops, and most steps a look may take down into the relief of a floor (20 is the shader's
+  // limit). lean: without the small extras, as on a device that turned out to be slow: floors are flat then.
   const GRAPHICS = {
-    fast: { samples: 0, slant: 2, rain: 120, lean: true },
-    balanced: { samples: 2, slant: 4, rain: 240 },
-    high: { samples: 4, slant: 8, rain: 420 },
+    fast: { samples: 0, slant: 2, rain: 120, steps: 0, lean: true },
+    balanced: { samples: 2, slant: 4, rain: 240, steps: 10 },
+    high: { samples: 4, slant: 8, rain: 420, steps: 20 },
   };
   const MAX_GLOWS = 1400, GLOW_SIZE = 16;
   const UNIT_LAMPS = 8;               // units whose cores light up the ground round them
@@ -982,10 +983,10 @@ void main() {
       const gl = this.gl;
       const art = TD.paintTextures(512);
       const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-      const stack = (format, data) => {
+      const stack = (format, data, parts) => {
         const texture = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
-        gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, format, art.size, art.size, art.count, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+        gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, format, art.size, art.size, art.count, 0, parts || gl.RGBA, gl.UNSIGNED_BYTE, data);
         gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
         gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
         gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -995,6 +996,7 @@ void main() {
       };
       this.colourMap = stack(gl.SRGB8_ALPHA8, art.colour);
       this.detailMap = stack(gl.RGBA8, art.detail);
+      this.reliefMap = stack(gl.R8, art.relief, gl.RED);
       this.slantTo = (much) => {
         if (!aniso || this.slant === much) return;
         this.slant = much;
@@ -1627,7 +1629,11 @@ void main() {
       gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.quickShadow.map);
       gl.uniform1i(at.uColour, 0); gl.uniform1i(at.uDetail, 1);
       gl.uniform1i(at.uShadow, 2); gl.uniform1i(at.uHeights, 3); gl.uniform1i(at.uCast, 6);
+      gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.reliefMap);
+      gl.uniform1i(at.uRelief, 7);
       gl.uniform1f(at.uRich, this.lean ? 0 : 1);
+      gl.uniform1f(at.uSteps, this.lean || look.relief < 0.01 ? 0 : grade.steps);
+      gl.uniform1f(at.uDepth, look.relief);
       gl.uniformMatrix4fv(at.uViewProj, false, rig.viewProj);
       gl.uniformMatrix4fv(at.uLight, false, this.lightMatrix);
       gl.uniform2f(at.uRes, w, h);

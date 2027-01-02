@@ -12,6 +12,7 @@
     ['fog', 'Fog', 0, 4, 0.05, 1],
     ['exposure', 'Exposure', 0.4, 2.4, 0.02, 1.12],
     ['colour', 'Town colour', 0, 1, 0.01, 0.25], // 0 is bare slate, 1 the full district colours
+    ['relief', 'Surface depth', 0, 2, 0.05, 1], // how deep the joints and cracks go; 0 is flat
     ['tilt', 'Miniature blur', 0, 1, 0.01, 0.35], // along the top and bottom of the picture only; 0 is off
   ];
   // name, label, normal value

@@ -106,6 +106,9 @@ uniform sampler2DArray uDetail;
 uniform sampler2DShadow uShadow; // the town's own shadows, drawn once and kept
 uniform sampler2DShadow uCast;   // shadows of whatever moves, half as fine
 uniform sampler2D uHeights;
+uniform sampler2DArray uRelief;  // how high every surface stands, 1 at its top
+uniform float uSteps;            // most steps a look may take down into it, 20 or fewer; 0 leaves all flat
+uniform float uDepth;            // Surface depth in the Look panel
 uniform float uRich;             // 0 on a device that cannot keep up: fewer looks at each texture
 uniform vec3 uEye;
 uniform vec3 uForward;
@@ -131,6 +134,8 @@ const vec3 EARTH_B[5] = vec3[5](vec3(0.05), vec3(0.050, 0.028, 0.034), vec3(0.13
 const vec3 PAINT[10] = vec3[10](vec3(1.0), vec3(0.58, 0.35, 0.10), vec3(0.12, 0.34, 0.27), vec3(0.55, 0.14, 0.20),
   vec3(0.50, 0.40, 0.30), vec3(0.05, 0.26, 0.28), vec3(0.24, 0.13, 0.44), vec3(0.50, 0.20, 0.10),
   vec3(0.020, 0.018, 0.030), vec3(0.44, 0.41, 0.36));
+// How far each surface goes down, as a share of a tile, in the order of TD.LAYER (textures.js).
+const float DEEP[13] = float[13](0.014, 0.034, 0.022, 0.0, 0.0, 0.036, 0.055, 0.036, 0.050, 0.022, 0.045, 0.010, 0.014);
 ` + FINISH + `
 vec3 turn(vec3 v) { return vec3(vTurn.x * v.x + vTurn.y * v.z, v.y, -vTurn.y * v.x + vTurn.x * v.z); }
 float stroke(float x, float c, float w, float aa) { return 1.0 - smoothstep(w, w + aa, abs(x - c)); }
@@ -200,6 +205,9 @@ vec3 quick(vec3 L, vec3 N, vec3 V, vec3 diffuse, vec3 f0, float tight, float pea
   return max(dot(N, L), 0.0) * (diffuse + f0 * peak * exp2(tight * (nh - 1.0)));
 }
 
+// How far below its top a surface lies here: 0 on the highest stone, 1 at the bottom of a joint.
+float sunk(vec2 spot, float layer, float far) { return 1.0 - textureLod(uRelief, vec3(spot, layer), far).r; }
+
 void main() {
   float layer = vMat.x, kind = vMat.y, seed = vMat.z, edges = vMat.w;
   if (kind > 6.5) {
@@ -242,6 +250,59 @@ void main() {
   vec3 markTone = vec3(0.0), emit = vec3(0.0);
   float glass = 0.0, bars = 0.0, clad = 0.0; // on the house fronts: panes, their frames, and what the wall is clad with
   vec3 barTone = vec3(0.022, 0.018, 0.024), cladTone = vec3(0.0);
+
+  // Where on its painted surface this spot lies.
+  bool top = isTile && onTop, lane = top && kind > 2.5 && kind < 3.5, wall = isTile && abs(vFace.y) < 0.1;
+  bool pattern = top && layer > 8.5 && layer < 9.5;
+  bool swapped = top && !pattern && fract(seed * 17.3) > 0.5; // turn some tiles, so no two match
+  float scale = pattern ? 1.0 / 1.54 : 0.5;
+  vec2 uvA = uv * scale, uvAX = uvX * scale, uvAY = uvY * scale;
+  // Painted floor tiles line up with the frame: four across.
+  if (pattern) uvA = q * scale + floor(vec2(seed, fract(seed * 31.0)) * 8.0) / 8.0;
+  if (swapped) { uvA = uvA.yx; uvAX = uvAX.yx; uvAY = uvAY.yx; }
+
+  // Parallax occlusion: follow the look on down into the surface until it meets a stone, so near bricks
+  // hide the joints behind them. Then look from there towards the sun: what stands in the way throws a
+  // small shadow. The frames, belts and edges lie flush, so the relief runs out just before them.
+  float proud = 0.0, carved = 1.0; // how high the spot we ended up on stands, and how much sun gets to it
+  vec2 laid = q;                   // and where on the tile that is
+  if (uSteps > 0.5 && kind < 3.5 && (top || wall)) {
+    float pixel = max(max(length(uvX), length(uvY)), 0.0005);
+    float far = max(log2(pixel * scale * 512.0) - 0.5, 0.0), drop = vSize.y - vLocal.y;
+    float room = top ? (kind > 1.5 && kind < 2.5 ? smoothstep(0.10, 0.16, edge) : smoothstep(0.03, 0.10, edge))
+      : smoothstep(0.13, 0.17, drop) * smoothstep(-0.36, -0.32, vWorld.y) * smoothstep(0.03, 0.08, 0.485 - abs(af.x > af.z ? q.y : q.x));
+    float deep = DEEP[int(layer + 0.5)] * uDepth * room * (1.0 - smoothstep(3.0, 4.5, far)); // nothing to see from afar
+    if (deep > 0.0005) {
+      // Only as many steps as there are dots to cross: with the whole board in view that is a handful.
+      vec2 lean = -vec2(dot(V, T), dot(V, B)) / max(dot(V, N0), 0.3) * deep;
+      vec2 path = (swapped ? lean.yx : lean) * scale;
+      float gap = 1.0 / clamp(ceil(length(lean) / pixel * 1.3), 4.0, uSteps);
+      float at = 0.0, ground = sunk(uvA, layer, far), before = ground;
+      for (int i = 0; i < 20; i++) {
+        if (at >= ground) break;
+        before = ground;
+        at += gap;
+        ground = sunk(uvA + path * at, layer, far);
+      }
+      // It went in somewhere between the last two steps.
+      float over = at - ground, under = before - at + gap;
+      float hit = clamp(at - gap * over / max(over + under, 0.0001), 0.0, 1.0);
+      uvA += path * hit;
+      if (top) laid += lean * hit;
+      proud = (1.0 - hit) * room;
+      float high = dot(uKey, N0);
+      if (high > 0.05 && hit > 0.02) {
+        vec2 up = vec2(dot(uKey, T), dot(uKey, B)) / max(high, 0.25) * deep * hit * scale;
+        if (swapped) up = up.yx;
+        float block = 0.0;
+        for (int i = 1; i < 5; i++) {
+          float k = float(i) * 0.2;
+          block = max(block, hit * (1.0 - k) - sunk(uvA + up * k, layer, far));
+        }
+        carved = 1.0 - 0.8 * smoothstep(0.03, 0.32, block);
+      }
+    }
+  }
 
   if (isTile && onTop) {
     if (kind < 1.5) {
@@ -304,8 +365,9 @@ void main() {
       uvB = vWorld.xz;
       groove = stroke(e, 0.146, 0.007, aa);
       // Chevrons, lit by a pulse that runs from the gates to the goal.
-      float along = dot(q, vGlow.xy);
-      float across = abs(dot(q, vec2(-vGlow.y, vGlow.x)));
+      // They are painted on the plate, so they go up and down over its studs.
+      float along = dot(laid, vGlow.xy);
+      float across = abs(dot(laid, vec2(-vGlow.y, vGlow.x)));
       float v = along + across * 0.85;
       mark = max(stroke(v, 0.17, 0.034, aa), stroke(v, 0.0, 0.034, aa)) * (1.0 - smoothstep(0.18, 0.18 + aa, across));
       markTone = vec3(0.62, 0.30, 0.07);
@@ -392,17 +454,11 @@ void main() {
     }
   }
 
-  vec2 uvA = uv * 0.5;
-  bool top = isTile && onTop, lane = top && kind > 2.5 && kind < 3.5;
-  bool pattern = top && layer > 8.5 && layer < 9.5;
-  bool swapped = top && !pattern && fract(seed * 17.3) > 0.5; // turn some tiles, so no two match
-  if (swapped) uvA = uvA.yx;
-  // Painted floor tiles line up with the frame: four across.
-  if (pattern) uvA = q / 1.54 + floor(vec2(seed, fract(seed * 31.0)) * 8.0) / 8.0;
   // detail is slope across, slope down (both level at 128), roughness, cavity: all in one look.
+  // The parallax jumps from stone to stone, so the sharpness has to come from the flat surface.
   const float LEVEL = 128.0 / 255.0;
-  vec4 colour = texture(uColour, vec3(uvA, layer));
-  vec4 detail = texture(uDetail, vec3(uvA, layer));
+  vec4 colour = textureGrad(uColour, vec3(uvA, layer), uvAX, uvAY);
+  vec4 detail = textureGrad(uDetail, vec3(uvA, layer), uvAX, uvAY);
   vec2 slope = detail.rg - LEVEL;
   if (swapped) slope = slope.yx;
   // On three layers the last colour number is not how metallic it is (see textures.js).
@@ -468,8 +524,10 @@ void main() {
   bool bevel = isTile && vFace.y > 0.5 && !onTop;
   if (bevel) { base *= 1.6; rough *= 0.85; } // worn, bright bevels
 
-  // Brick, cinders, concrete and packed earth are dead matt, so that what is wet stands out.
+  // Brick, cinders, concrete and packed earth are dead matt, so that what is wet stands out. Only the odd
+  // glazed brick, which its own roughness gives away, keeps its shine.
   float matte = kind < 5.5 && (layer < 0.5 || (layer > 4.5 && layer < 6.5)) && paint == 0 ? 1.0 - inlay : 0.0;
+  if (isTile && layer > 4.5 && layer < 5.5) matte *= smoothstep(0.25, 0.5, detail.b);
   if (isTile && vFace.y < 0.1) {
     // Cut-away slab edge: packed core showing under the finished surface.
     float core = 1.0 - smoothstep(-0.37, -0.35, vWorld.y);
@@ -505,8 +563,16 @@ void main() {
 
   vec3 N = normalize(N0 - turn(T * slope.x + B * slope.y) * 1.5 + turn(vec3(tilt.x, 0.0, tilt.y)));
   rough *= 1.0 - 0.3 * uWet * smoothstep(0.5, 0.9, N0.y); // rain slicks the tops
-  rough = clamp(rough, deploy ? 0.55 : lane ? 0.6 : 0.1, 1.0); // the dry floor never shines
+  // The dry floor never shines. Glazed scales, painted tiles and star glass have a soft sheen at most.
+  bool glazed = (layer > 6.5 && layer < 7.5) || pattern || layer > 11.5;
+  rough = clamp(rough, deploy ? (glazed ? 0.47 : 0.55) : lane ? 0.6 : 0.1, 1.0);
   rough = mix(rough, 1.0, matte);
+  if (isTile) {
+    // Bumps finer than a dot make a surface look rougher, not full of sparks.
+    vec3 nx = dFdx(N), ny = dFdy(N);
+    float r2 = rough * rough;
+    rough = sqrt(sqrt(min(r2 * r2 + min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.18), 1.0)));
+  }
 
   // Puddles lie on the lanes and the low ground, wherever the slate's own hollows say. They are
   // the only mirrors on the board. Rain spreads them and sets them trembling.
@@ -514,6 +580,7 @@ void main() {
   if (lane || (top && kind < 1.5)) {
     float hollow = textureLod(uDetail, vec3(vWorld.xz * 0.27 + 0.13, 1.0), max(log2(aa * 138.0) - 0.7, 0.0)).b;
     puddle = (1.0 - smoothstep(0.18 + 0.10 * uWet, 0.26 + 0.14 * uWet, hollow)) * (1.0 - max(mark, 0.9 * inlay)) * smoothstep(0.0, 0.04, edge);
+    puddle *= 1.0 - 0.6 * smoothstep(0.65, 0.95, proud); // the highest stones and studs stand out of the water
     base *= 1.0 - 0.6 * puddle;
     metal *= 1.0 - puddle;
     matte *= 1.0 - puddle;
@@ -534,6 +601,8 @@ void main() {
   vec3 glance = mix(vec3(1.0, 0.52, 0.22), vec3(0.50, 0.55, 0.64), mute * 0.7);
   float facing = dot(N, uKey);
   float shadow = facing > 0.0 ? keyShadow() : 0.0; // turned away from the sun: no need to look
+  // The relief's own shadows, except on what lies flush over it: frames, stripes, windows and water.
+  shadow *= mix(carved, 1.0, max(max(inlay, puddle), max(clad, max(glass, bars))));
   float sunlit = shadow * smoothstep(0.0, 0.3, facing);
   vec3 light = lit(uKey, N, V, diffuse, f0, rough) * sun * 3.6 * shadow;
   float open = mix(0.3, 1.0, ao);
