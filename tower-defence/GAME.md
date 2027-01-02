@@ -203,6 +203,7 @@ Every map, now and later, keeps these rules. A map is one entry in `TD.MAPS` in 
 
 ## Decisions so far
 
+- Preg-B, latest: players see the game as **Jorg Defence** (it was "Tower Defence"), on the title screen and in the page title. The town is still Tidewick. The first line of this file must stay "# The game: Tower Defence": the load check knows the project by it and fails without it. The folder, the saved keys (`tower-defence.`) and the room codes (`towe-`) keep their old names too, so nobody loses anything.
 - Preg-B: narrow 24 degree lens, 45 degrees round, 35 degrees up; damped pan, zoom limits.
 - Preg-B: film-style tones, 2048 soft shadows fitted to the board, picture size capped at 2x.
 - Preg-B: keep the terrain desaturated so high-colour enemies, shots and ranges read at a glance. The patterns, landmarks, lights and story stay.
