@@ -19,7 +19,7 @@
   const SWITCHES = [
     ['numbers', 'Pop numbers', true],
     ['hitstop', 'Tiny freeze when a Bailiff breaks', true],
-    ['counter', 'Speed counter', false],
+    ['meter', 'Speed counter', false], // was called `counter`: under a new name nobody keeps it on by accident
   ];
   // name -> the value of each choice and what it is called, the normal one first. Each has a <select>
   // with that id in index.html.

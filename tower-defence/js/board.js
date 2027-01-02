@@ -184,7 +184,8 @@
     // First tile hit by a ray, or null. Tile (c, r) fills x c..c+1, z r..r+1.
     // What stands on a tile counts as part of it: landmarks, gates and the core by themselves,
     // anything else through `raised`, a Map of tile -> how far up it reaches.
-    raycast(o, d, raised) {
+    // out: also says how far along the ray it is, as out.t and out.tile.
+    raycast(o, d, raised, out) {
       let best = null, bestT = Infinity;
       const box = (tile, inset, top) => {
         const lo = [tile.c + inset, this.floor, tile.r + inset];
@@ -209,6 +210,7 @@
         // Slimmer than the tile, so the tiles behind it can still be reached past its sides.
         if (up) box(tile, tile.kind === 'goal' ? 0.28 : 0.16, tile.height + up);
       }
+      if (out) { out.t = bestT; out.tile = best; }
       return best;
     }
   }

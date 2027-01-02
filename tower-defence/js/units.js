@@ -149,6 +149,12 @@
     Object.assign(unit, { who, pitch, greets: deploy, shouts: drive });
   });
   const PRIORITY = ['First', 'Strong', 'Close', 'Last'];
+  // Where each may stand, and the one thing to know about it, for the line over the dock.
+  const IN_SHORT = [
+    ['Lane', 'Holds 2 · Makes DP'], ['Lane', 'Holds 3 · Slams'], ['High Ground', 'Range 3 · Hits Kites'],
+    ['High Ground', 'Range 2–4 · Splash'], ['High/Low Ground', 'Heals · Shows Camo'], ['Lane/High Ground', 'Shoves back'],
+  ];
+  UNITS.forEach((unit, type) => { [unit.place, unit.trait] = IN_SHORT[type]; });
 
   // ---- the two paths ---------------------------------------------------------
   const pathsOf = (level) => [level >> 2, level & 3];
@@ -228,6 +234,48 @@
     };
   }
 
+  // What changes between two sets of numbers of one unit, as short tokens: '2/s → 2.8/s', '+1 range',
+  // 'Sees Camo'. For the upgrade buttons, which show what a tier does before it is bought.
+  function gainsOf(type, now, then) {
+    const out = [], changed = (key) => (then[key] || 0) !== (now[key] || 0);
+    const step = (key, label, unit, show) => {
+      const say = show || round;
+      if (changed(key)) out.push((label ? label + ' ' : '') + say(now[key] || 0) + ' → ' + say(then[key]) + (unit || ''));
+    };
+    const plus = (key, label, show) => { if (changed(key)) out.push('+' + (show || round)(then[key] - (now[key] || 0)) + ' ' + label); };
+    const turns = (on, words) => { if (on) out.push(words); };
+    if (type === TYPE.lookout) { if (changed('wait')) out.push(round(1 / now.wait) + '/s → ' + round(1 / then.wait) + '/s'); }
+    step('dp', '', ' DP');
+    step('dpWait', 'Every', ' s');
+    step('flare', 'Flare', ' DP');
+    step('bolts', 'Bolts');
+    step('beam', 'Beam');
+    step('every', 'Beam every', '', (v) => v + (v === 3 ? 'rd' : 'th'));
+    step('hit', type === TYPE.bulwark ? 'Slam' : type === TYPE.mortar ? 'Burst' : 'Hits');
+    turns(changed('hits') && then.hits > 50, 'Hits all');
+    step('block', 'Holds');
+    plus('hp', 'health');
+    plus('deep', 'range');
+    turns(changed('beamReach') && !changed('deep'), 'Longer beam');
+    if (changed('blast')) out.push('Splash +' + Math.round((then.blast / now.blast - 1) * 100) + '%');
+    if (changed('split')) out.push(now.split ? 'Splits ' + now.split + ' → ' + then.split : 'Splits into ' + then.split);
+    turns(changed('embers'), 'Burning coals');
+    turns(changed('mend'), 'Mends ' + then.mend + '/s');
+    step('heal', 'Heals');
+    turns(then.healAll && !now.healAll, 'Heals everyone');
+    step('slow', 'Slows', '%', (v) => String(Math.round(v * 100)));
+    turns(changed('brittle'), 'Slowed take +' + then.brittle);
+    step('strip', 'Strips');
+    step('push', 'Shoves');
+    turns(then.heavy && !now.heavy, 'Moves heavy ones');
+    turns(changed('stun'), 'Stuns ' + then.stun + ' s');
+    if (type !== TYPE.lookout) step('wait', 'Every', ' s');
+    if (changed('numb')) out.push(now.numb ? 'Slows ' + round(now.numb) + ' → ' + round(then.numb) + ' s' : 'Slows ' + round(then.numb) + ' s');
+    turns(now.sharp && !then.sharp, 'Breaks iron');
+    turns(then.camo && !now.camo, 'Sees Camo');
+    return out;
+  }
+
   // What the district of this tile does for a unit standing on it, in a few words. helps: whether this
   // kind gets anything out of it. Must match statsOf above, and the brine in sim.js.
   function perkOf(type, tile) {
@@ -247,6 +295,7 @@
   TD.raise = raise;
   TD.statsOf = statsOf;
   TD.badgesOf = badgesOf;
+  TD.gainsOf = gainsOf;
   TD.perkOf = perkOf;
   TD.EL = EL;
   TD.ELEMENTS = ELEMENTS;

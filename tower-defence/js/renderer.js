@@ -32,13 +32,13 @@
   // By district: the high and low floors.
   const FLOORS = [null, [LAYER.brick, LAYER.ash], [LAYER.glaze, LAYER.moss], [LAYER.mosaic, LAYER.salt], [LAYER.chart, LAYER.starglass]];
   const clearOf = TD.clearOf;
-  // Paint for props, as numbered in the scene shader.
-  const TINT = { brass: 1, verdigris: 2, rose: 3, cream: 4, teal: 5, violet: 6, copper: 7, ink: 8, ivory: 9 };
+  const TINT = TD.TINT; // paint for props, as numbered in the scene shader
   const NOWHERE = { add() {} }; // a list that keeps nothing
   const PLAIN = {}, NO_MORE = [0, 0, 1, 0];
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const RED = [1, 0.10, 0.06], BLUE = [0.12, 0.5, 1], AMBER = [1, 0.55, 0.2], CYAN = [0.2, 0.75, 0.9];
   const EMBER = [1, 0.34, 0.08], PAPER = [1, 0.74, 0.44], PEAR = [0.85, 0.85, 0.22];
+  const PLAN = [0.1, 0.62, 1]; // what a unit covers, where no enemy walks
   const GOLD = [1, 0.62, 0.12], FROST = [0.42, 0.82, 1], SEA = [0.14, 0.6, 1];
   const DARK = { layer: LAYER.concrete, tint: TINT.ink, seed: 0.5 }, PALE = { layer: LAYER.concrete, tint: TINT.ivory, seed: 0.2 };
   const BRASS = { tint: TINT.brass, seed: 0.4 }, COPPER = { tint: TINT.copper, seed: 0.7 };
@@ -114,6 +114,41 @@
     }
     return s;
   }
+
+  // Two plain shapes without bevels, for the houses round the edge: there are thousands of those bits.
+  function boxShape() {
+    const s = shape(), p = (...c) => ({ c, i: [0, 0, 0] });
+    for (let axis = 0; axis < 3; axis++) for (const side of [-1, 1]) {
+      const normal = [0, 0, 0]; normal[axis] = side;
+      s.face([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => { const c = [0, 0, 0]; c[axis] = side; c[(axis + 1) % 3] = x; c[(axis + 2) % 3] = y; return p(...c); }), normal);
+    }
+    return s;
+  }
+  // Half a roof: upright at the back (-z), sloping down to the front.
+  function wedgeShape() {
+    const s = shape(), p = (...c) => ({ c, i: [0, 0, 0] }), slope = Math.SQRT1_2;
+    s.face([p(-1, 1, -1), p(1, 1, -1), p(1, -1, 1), p(-1, -1, 1)], [0, slope, slope], true);
+    s.face([p(-1, -1, -1), p(1, -1, -1), p(1, 1, -1), p(-1, 1, -1)], [0, 0, -1]);
+    s.face([p(-1, -1, -1), p(1, -1, -1), p(1, -1, 1), p(-1, -1, 1)], [0, -1, 0]);
+    for (const x of [-1, 1]) s.face([p(x, -1, -1), p(x, 1, -1), p(x, -1, 1)], [x, 0, 0]);
+    return s;
+  }
+
+  // Flat fronts for windows, seen from +z only: one with a round arch on top, one all round. They have their
+  // own outline so that the scene shader never has to throw dots away, which would cost it on every surface.
+  // The arch is as wide as the window: give it a bevel of half its width.
+  function paneShape(round) {
+    const s = shape(), edge = [], n = round ? 24 : 12;
+    for (let i = 0; i <= (round ? n - 1 : n); i++) {
+      const t = i / n * Math.PI * (round ? 2 : 1), x = Math.cos(t), y = Math.sin(t);
+      edge.push(round ? { c: [x, y, 1], i: [0, 0, 0] } : { c: [x, 1, 1], i: [0, 1 - y, 0] });
+    }
+    if (!round) edge.push({ c: [-1, -1, 1], i: [0, 0, 0] }, { c: [1, -1, 1], i: [0, 0, 0] });
+    s.face(edge, [0, 0, 1]);
+    return s;
+  }
+
+  const TOWN_LISTS = ['box', 'wedge', 'arch', 'disc', 'post', 'knob'];
 
   // A unit doing nothing, facing DIRS[dir].
   function resting(dir) {
@@ -437,7 +472,8 @@ void main() {
       this.assetsAt = TD.assets.version;
       this.lamps = [];
       this.markers = new Map();
-      this.solid = { block: new Instances(2600), drum: new Instances(600), gem: new Instances(800) };
+      // The first six are for the houses round the edge (town.js) only, and have a program of their own.
+      this.solid = { box: new Instances(6000), wedge: new Instances(500), arch: new Instances(600), disc: new Instances(200), post: new Instances(700), knob: new Instances(1400), block: new Instances(1600), drum: new Instances(900), gem: new Instances(1600) };
       this.moving = { block: new Instances(3600), drum: new Instances(1100), gem: new Instances(700) };
       this.ghost = { block: new Instances(500), drum: new Instances(260), gem: new Instances(200) };
       this.glows = new Float32Array(MAX_GLOWS * GLOW_SIZE); this.glowCount = 0;
@@ -489,18 +525,11 @@ void main() {
       }
       for (const sluice of board.sluices) this.addSluice(sluice);
 
-      // The tray that holds the slab, with bumpers and an underlight.
-      block.add(w / 2, -1.13, d / 2, w / 2 + 0.25, 0.2, d / 2 + 0.25, { bevel: 0.05, layer: LAYER.metal, seed: 0.37 });
-      for (const x of [-0.12, w + 0.12]) for (const z of [-0.12, d + 0.12]) {
-        block.add(x, -1.1, z, 0.24, 0.26, 0.24, { bevel: 0.05, layer: LAYER.hazard, seed: 0.2 });
-      }
-      block.add(w / 2, -1.14, d + 0.255, w / 2 - 0.6, 0.014, 0.012, { glow: CYAN, power: 1.5 });
-      block.add(w + 0.255, -1.14, d / 2, 0.012, 0.014, d / 2 - 0.6, { glow: CYAN, power: 1.5 });
-      for (let i = 1; i < w; i += 2) block.add(i, -0.8, d + 0.06, 0.05, 0.16, 0.06, { layer: LAYER.metal, seed: i / w });
-      for (let i = 1; i < d; i += 2) block.add(w + 0.06, -0.8, i, 0.06, 0.16, 0.05, { layer: LAYER.metal, seed: i / d });
+      // The houses round the edge, the quay below them and the roofs behind.
+      TD.layTown(board, this.solid, this.airGlows);
 
-      // The desk underneath. Kept last: the shadow pass leaves it out.
-      block.add(w / 2, -1.5, d / 2, 40, 0.2, 40, { bevel: 0, layer: LAYER.slate, kind: KIND.table });
+      // The mist underneath. Kept last: the shadow pass leaves it out.
+      this.solid.box.add(w / 2, -1.5, d / 2, 40, 0.2, 40, { bevel: 0, layer: LAYER.slate, kind: KIND.table });
     }
 
     // A landmark or gate, by its name in the registry.
@@ -509,7 +538,7 @@ void main() {
       if (asset.kind === 'built') { asset.make(this, tile, x, z); return; }
       // Swapped: keep its lights and sparks, leave out its blocks.
       const solid = this.solid;
-      this.solid = { block: NOWHERE, drum: NOWHERE, gem: NOWHERE };
+      this.solid = { box: NOWHERE, wedge: NOWHERE, arch: NOWHERE, disc: NOWHERE, post: NOWHERE, knob: NOWHERE, block: NOWHERE, drum: NOWHERE, gem: NOWHERE };
       TD.assets.built(name)(this, tile, x, z);
       this.solid = solid;
       if (name === 'clock') this.clockSpot = null;
@@ -856,8 +885,9 @@ void main() {
         const next = this.board.at(tile.c + dx, tile.r + dz), drop = y - Math.max(-0.35, next ? next.height : -0.35);
         if (drop < 0.24) return;
         // along: sideways on that face. out: away from the middle.
+        if (!next) return; // that side is one of the houses in town.js
         const put = (list, along, up, out, ha, hy, ho, look) =>
-          list.add(x + dx * out + dz * along, up, z + dz * out + dx * along, dx ? ho : ha, hy, dx ? ha : ho, look);
+          list.add(x + dx * out + dz * along, up, z + dz * out + dx * along, dx ? ho : ha, hy, dx ? ha : ho, { ...look, edges: 1 });
         if (tile.zone === 3 && drop > 0.4) { // a striped awning over the shop window, in three steps
           for (let i = 0; i < 7; i++) {
             const look = { layer: LAYER.concrete, tint: i % 2 ? TINT.cream : dice(7.7) > 0.5 ? TINT.rose : TINT.teal, bevel: 0.006, seed: 0.4 };
@@ -915,7 +945,8 @@ void main() {
       const gl = this.gl, S = TD.SHADERS;
       this.prog = {
         shadow: build(gl, ...S.shadow),
-        scene: build(gl, ...S.scene(TOWN_LAMPS + UNIT_LAMPS)),
+        scene: build(gl, ...S.scene(TOWN_LAMPS + UNIT_LAMPS, false)),
+        town: build(gl, ...S.scene(TOWN_LAMPS + UNIT_LAMPS, true)),
         back: build(gl, ...S.back),
         glow: build(gl, ...S.glow),
         holo: build(gl, ...S.holo),
@@ -924,14 +955,14 @@ void main() {
         castShadow: build(gl, CAST_VS, CAST_SHADOW_FS),
       };
 
-      const shapes = { block: blockShape(), drum: drumShape(24), gem: gemShape() };
+      const shapes = { box: boxShape(), wedge: wedgeShape(), arch: paneShape(false), disc: paneShape(true), post: drumShape(12), knob: gemShape(), block: blockShape(), drum: drumShape(24), gem: gemShape() };
       this.batches = [];
       for (const [name, s] of Object.entries(shapes)) {
         const vertices = gl.createBuffer(), indices = gl.createBuffer();
         gl.bindVertexArray(null);
         gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(s.data), gl.STATIC_DRAW);
-        for (const list of [this.solid[name], this.moving[name], this.ghost[name]]) {
+        for (const list of [this.solid[name], this.moving[name], this.ghost[name]].filter(Boolean)) {
           const still = list === this.solid[name];
           const vao = gl.createVertexArray(), buffer = gl.createBuffer();
           gl.bindVertexArray(vao);
@@ -950,7 +981,7 @@ void main() {
             gl.vertexAttribDivisor(3 + k, 1);
           }
           gl.bindVertexArray(null);
-          this.batches.push({ vao, buffer, list, still, indexCount: s.index.length, desk: still && name === 'block', ghost: list === this.ghost[name] });
+          this.batches.push({ vao, buffer, list, still, indexCount: s.index.length, town: TOWN_LISTS.includes(name), desk: name === 'box', ghost: list === this.ghost[name] });
         }
       }
 
@@ -1071,7 +1102,7 @@ void main() {
       this.key = [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)];
       const b = M.basis(this.key.map((v) => -v));
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-      for (const x of [-0.4, this.board.cols + 0.4]) for (const y of [-1.35, 2.1]) for (const z of [-0.4, this.board.rows + 0.4]) {
+      for (const x of [-0.6, this.board.cols + 0.6]) for (const y of [-1.35, 2.1]) for (const z of [-0.6, this.board.rows + 0.6]) {
         [b.right, b.up, b.fwd].forEach((axis, i) => {
           const v = M.dot(axis, [x, y, z]);
           lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v);
@@ -1216,15 +1247,18 @@ void main() {
     // hangs under the pointer until it is over one of them. (swarm.js dims and crosses out the landmarks.)
     // Once it is pinned to a tile, main.js lays the wheel with the four ways it can face over it.
     drawCarry({ type, tile, dir, spot, ok, pinned, colour, tiles, stats }, time, calm) {
-      const beat = pinned ? 0.3 : calm ? 0.8 : 0.8 + 0.12 * Math.sin(time * 4);
+      const beat = pinned ? 0.1 : ok ? 0.22 : calm ? 0.8 : 0.8 + 0.12 * Math.sin(time * 4);
+      // Over a tile it fits on, what it would cover is what counts, and the other free tiles step back.
       // The lanes are dark and busy, so there it is brighter, with a frame of light round every tile.
+      const covered = ok ? new Set(this.board.reach(tile, dir, stats)) : null;
       for (const free of tiles) {
+        if (covered && covered.has(free)) continue;
         const lane = free.kind === 'lane';
         this.glow(free.c + 0.5, free.height + 0.016, free.r + 0.5, 8, 0.485, 0.485, 0, ...colour, beat * (lane ? 2.2 : 1));
-        if (lane && !pinned) this.frame(free, colour, 1.3 * beat);
+        if (lane && !ok) this.frame(free, colour, 1.3 * beat);
       }
       if (ok) {
-        this.drawRange(tile, dir, colour, 0.9, stats);
+        this.drawGrid(tile, dir, stats, 1);
         this.drawGhost(type, tile, dir, colour, 1.2, this.ageOf('carry', tile, time) + 0.25, calm, time);
         return;
       }
@@ -1248,10 +1282,29 @@ void main() {
       this.glow(x + dx * 0.39, tile.height + 0.03, z + dz * 0.39, 6, 0.1, 0.13, 0, ...colour, strength, [0, 0, dx, dz]);
     }
 
-    // What the chosen unit would reach with the upgrade that is pointed at: the new cone in gold, and for a
+    // The same as a plan to read at a glance, for a unit in the hand and for the chosen one: cold blue panes
+    // over what it covers, gold over every lane tile among them, and a big arrow the way it faces. The frames
+    // are solid, so they show on the pale roofs too. fresh: tiles it would only reach with an upgrade.
+    drawGrid(tile, dir, stats, strength, fresh, beat) {
+      const tiles = this.board.reach(tile, dir, stats), inside = new Set(tiles), [dx, dz] = TD.DIRS[dir];
+      for (const t of tiles) {
+        let outer = 0;
+        for (const [dc, dr, bit] of [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]) {
+          if (!inside.has(this.board.at(t.c + dc, t.r + dr))) outer |= bit;
+        }
+        const lane = t.kind === 'lane' || t.kind === 'gate', colour = lane ? GOLD : PLAN, power = strength * (fresh && fresh.has(t) ? beat : 1);
+        // Its own tile only gets the frame, so that the light never drowns the unit itself.
+        if (t !== tile) this.glow(t.c + 0.5, t.height + 0.016, t.r + 0.5, 11, 0.485, 0.485, outer, ...colour, power * (lane ? 1.15 : 0.8));
+        this.frame(t, colour, power * (t === tile ? 0.7 : lane ? 1.9 : 1.1));
+      }
+      this.glow(tile.c + 0.5 + dx * 0.62, tile.height + 0.07, tile.r + 0.5 + dz * 0.62, 6, 0.17, 0.24, 0, 1, 0.9, 0.7, 0.9 * strength, [0, 0, dx, dz]);
+    }
+
+    // What the chosen unit would reach with the upgrade that is pointed at, its new tiles beating, and for a
     // Mortar how wide its burst would be, out where its shells land.
-    drawUpgrade({ tile, dir }, stats, time, calm) {
-      this.drawRange(tile, dir, GOLD, 1, stats);
+    drawUpgrade({ tile, dir, stats: now }, stats, time, calm) {
+      const had = new Set(this.board.reach(tile, dir, now)), fresh = new Set(this.board.reach(tile, dir, stats).filter((t) => !had.has(t)));
+      this.drawGrid(tile, dir, stats, 1, fresh, calm ? 1.6 : 1.5 + 0.5 * Math.sin(time * 7));
       if (!stats.blast) return;
       const lanes = this.board.reach(tile, dir, stats).filter((t) => t.kind === 'lane');
       const at = lanes.length ? lanes[Math.floor(lanes.length / 2)] : this.board.ahead(tile, dir) || tile, wide = stats.blast / 0.705; // a ring half spread has its light there
@@ -1335,7 +1388,7 @@ void main() {
       const inside = sim.phase === 'wave', was = this.out;
       this.out = Math.max(0, Math.min(1, this.out + (inside ? -dt / 1.1 : dt / 1.6)));
       if (this.out <= 0) return;
-      const spot = {}, { block, drum, gem } = this.moving, hurry = inside && !calm;
+      const spot = {}, hurry = inside && !calm;
       for (let i = 0; i < FOLK; i++) {
         const lot = (n) => { const v = Math.sin((i + 1) * n) * 43758.5; return v - Math.floor(v); };
         const route = sim.ground[i % this.board.ofKind('gate').length * 4 + sim.sluice], room = route.length - 3.4;
@@ -1346,11 +1399,27 @@ void main() {
         const side = lot(9.4) > 0.5 ? 1 : -1, home = 1 - this.out, off = side * (0.34 + 0.2 * home), size = was < 1 || inside ? Math.min(1, this.out * 3) : 1;
         const x = spot.x - spot.dz * off, z = spot.z + spot.dx * off, step = calm ? 0 : Math.abs(Math.sin(time * (hurry ? 22 : 7) + i)) * 0.012;
         const turn = hurry ? Math.atan2(-spot.dx * side, -spot.dz * side) : Math.atan2(-spot.dz, spot.dx) + (back ? Math.PI : 0);
-        const coat = [TINT.rose, TINT.teal, TINT.cream, TINT.violet, TINT.copper][i % 5];
-        drum.add(x, 0.042 * size + step, z, 0.02 * size, 0.036 * size, 0.02 * size, { layer: LAYER.concrete, tint: coat, bevel: 0.006 }, turn);
-        gem.add(x, 0.094 * size + step, z, 0.02 * size, 0.022 * size, 0.02 * size, { layer: LAYER.concrete, tint: TINT.ivory }, turn);
-        block.add(x, 0.116 * size + step, z, (i % 3 ? 0.02 : 0.026) * size, 0.008 * size, 0.02 * size, { layer: LAYER.concrete, tint: i % 3 ? TINT.ink : TINT.rose, bevel: 0.002 }, turn);
+        this.person(i, x, step, z, size, turn);
       }
+      // The same along the quay, in front of the houses. They go indoors too.
+      const { cols, rows } = this.board, { y: quay } = TD.QUAY, long = cols + rows, many = Math.round(long * 0.7);
+      for (let i = 0; i < many; i++) {
+        const lot = (n) => { const v = Math.sin((i + 31) * n) * 43758.5; return v - Math.floor(v); };
+        const stretch = 1.5 + lot(7.7) * 3, from = 0.3 + lot(12.9) * (long - 0.6 - stretch);
+        const walk = ((calm ? 0 : time * (0.13 + 0.1 * lot(3.3))) + lot(5.1) * stretch * 2) % (stretch * 2), back = walk > stretch;
+        const at = from + (back ? stretch * 2 - walk : walk), left = at < cols, off = (0.2 + 0.1 * lot(9.4)) * (0.3 + 0.7 * this.out);
+        const step = calm ? 0 : Math.abs(Math.sin(time * (hurry ? 22 : 7) + i)) * 0.014, size = 1.45 * (was < 1 || inside ? Math.min(1, this.out * 3) : 1);
+        // The corner is walked round at its outside, so nobody goes through the tower.
+        const turn = hurry ? (left ? Math.PI / 2 : Math.PI) : (left ? 0 : Math.PI / 2) + (back ? Math.PI : 0);
+        this.person(i, left ? at : cols + off, quay + step, left ? rows + off : rows - (at - cols), size, turn);
+      }
+    }
+    // One of the townspeople: a coat, a head and a hat.
+    person(i, x, y, z, size, turn) {
+      const { block, drum, gem } = this.moving, coat = [TINT.rose, TINT.teal, TINT.cream, TINT.violet, TINT.copper][i % 5];
+      drum.add(x, y + 0.042 * size, z, 0.02 * size, 0.036 * size, 0.02 * size, { layer: LAYER.concrete, tint: coat, bevel: 0.006 }, turn);
+      gem.add(x, y + 0.094 * size, z, 0.02 * size, 0.022 * size, 0.02 * size, { layer: LAYER.concrete, tint: TINT.ivory }, turn);
+      block.add(x, y + 0.116 * size, z, (i % 3 ? 0.02 : 0.026) * size, 0.008 * size, 0.02 * size, { layer: LAYER.concrete, tint: i % 3 ? TINT.ink : TINT.rose, bevel: 0.002 }, turn);
     }
 
     // Chevrons of light that run from each gate to the goal while nothing is attacking.
@@ -1471,7 +1540,7 @@ void main() {
 
       // The chosen unit's cone, or what an upgrade would make of it.
       if (plan && scene.preview) this.drawUpgrade(plan, scene.preview, time, calm);
-      if (plan) this.drawRange(plan.tile, plan.dir, plan.colour, scene.preview ? 0.35 : 0.8, plan.stats);
+      else if (plan) this.drawGrid(plan.tile, plan.dir, plan.stats, 0.85);
 
       // The star at the goal. It dims as it is hurt, and loses the three shards circling it.
       if (this.goalSpot) {
@@ -1508,8 +1577,16 @@ void main() {
 
       for (const ping of scene.pings) {
         const age = time - ping.at, t = age / 1.5;
-        if (t < 0 || t >= 1) continue;
         const x = ping.tile.c + 0.5, z = ping.tile.r + 0.5, y = ping.tile.height + 0.05, k = ping.colour;
+        if (ping.kind >= TD.Session.PING.call) { // a call stays for three seconds: a beam, a frame, and a ring every second
+          const left = TD.Session.lifeOf(ping.kind) - age, fade = Math.min(1, left * 2, age * 8);
+          if (left <= 0) continue;
+          this.frame(ping.tile, k, 2.2 * fade);
+          this.glow(x, y, z, 1, 1.8, 1.8, calm ? 0.4 : age % 1, ...k, 1.5 * fade);
+          this.glow(x, y, z, 2, 0.3, 1.5, 0, ...k, 0.9 * fade);
+          continue;
+        }
+        if (t < 0 || t >= 1) continue;
         this.glow(x, y, z, 1, 1.9, 1.9, t, ...k, 1.3);
         this.glow(x, y + 0.01, z, 1, 1.4, 1.4, t * 1.35 - 0.2, ...k, 1);
         this.glow(x, y, z, 2, 0.24, 1.2, 0, ...k, 1.2 * (1 - t) * (1 - t));
@@ -1620,39 +1697,44 @@ void main() {
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.post ? this.post.canvas : null);
       gl.viewport(0, 0, w, h);
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      const { program, at } = this.prog.scene;
-      gl.useProgram(program);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.colourMap);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.detailMap);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.townShadow.map);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.heightMap);
       gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.quickShadow.map);
-      gl.uniform1i(at.uColour, 0); gl.uniform1i(at.uDetail, 1);
-      gl.uniform1i(at.uShadow, 2); gl.uniform1i(at.uHeights, 3); gl.uniform1i(at.uCast, 6);
       gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.reliefMap);
-      gl.uniform1i(at.uRelief, 7);
-      gl.uniform1f(at.uRich, this.lean ? 0 : 1);
-      gl.uniform1f(at.uSteps, this.lean || look.relief < 0.01 ? 0 : grade.steps);
-      gl.uniform1f(at.uDepth, look.relief);
-      gl.uniformMatrix4fv(at.uViewProj, false, rig.viewProj);
-      gl.uniformMatrix4fv(at.uLight, false, this.lightMatrix);
-      gl.uniform2f(at.uRes, w, h);
-      gl.uniform3fv(at.uEye, rig.eye);
-      gl.uniform3fv(at.uForward, rig.fwd);
-      gl.uniform1f(at.uFocus, rig.dist);
-      gl.uniform1f(at.uTime, scene.calm ? 0 : scene.time);
-      gl.uniform3fv(at.uKey, this.key);
-      gl.uniform1f(at.uExposure, look.exposure);
-      gl.uniform1f(at.uFog, look.fog);
-      gl.uniform1f(at.uWet, scene.rain);
-      gl.uniform1f(at.uTexel, 1 / SHADOW_SIZE);
       const lamps = [...this.lamps.slice(0, TOWN_LAMPS), ...this.unitLamps], { cols, rows } = this.board;
-      gl.uniform2f(at.uBoard, cols, rows);
-      gl.uniform1i(at.uLampCount, lamps.length);
-      gl.uniform3fv(at.uLampPos, lamps.flatMap((lamp) => lamp.at));
-      gl.uniform3fv(at.uLampCol, lamps.flatMap((lamp) => lamp.colour));
-      gl.uniform1f(at.uBusy, this.busy);
-      this.drawBatches((batch) => !batch.ghost, false, [at.uMute, 1 - look.colour * (1 - 0.6 * this.busy)]);
+      const closer = Math.max(0, Math.min(1, (0.9 - rig.now.zoom) / 0.35));
+      // First the board and what stands on it, which hides most of the quay, then the houses round it.
+      for (const { program, at } of [this.prog.scene, this.prog.town]) {
+        const town = program === this.prog.town.program;
+        gl.useProgram(program);
+        gl.uniform1i(at.uColour, 0); gl.uniform1i(at.uDetail, 1);
+        gl.uniform1i(at.uShadow, 2); gl.uniform1i(at.uHeights, 3); gl.uniform1i(at.uCast, 6);
+        gl.uniform1i(at.uRelief, 7);
+        gl.uniform1f(at.uRich, this.lean ? 0 : 1);
+        gl.uniform1f(at.uSteps, this.lean || look.relief < 0.01 ? 0 : grade.steps);
+        gl.uniform1f(at.uDepth, look.relief);
+        gl.uniformMatrix4fv(at.uViewProj, false, rig.viewProj);
+        gl.uniformMatrix4fv(at.uLight, false, this.lightMatrix);
+        gl.uniform2f(at.uRes, w, h);
+        gl.uniform3fv(at.uEye, rig.eye);
+        gl.uniform3fv(at.uForward, rig.fwd);
+        gl.uniform1f(at.uFocus, rig.dist);
+        gl.uniform1f(at.uTime, scene.calm ? 0 : scene.time);
+        gl.uniform3fv(at.uKey, this.key);
+        gl.uniform1f(at.uExposure, look.exposure);
+        gl.uniform1f(at.uFog, look.fog);
+        gl.uniform1f(at.uWet, scene.rain);
+        gl.uniform1f(at.uTexel, 1 / SHADOW_SIZE);
+        gl.uniform2f(at.uBoard, cols, rows);
+        gl.uniform1i(at.uLampCount, lamps.length);
+        gl.uniform3fv(at.uLampPos, lamps.flatMap((lamp) => lamp.at));
+        gl.uniform3fv(at.uLampCol, lamps.flatMap((lamp) => lamp.colour));
+        gl.uniform1f(at.uBusy, this.busy);
+        gl.uniform1f(at.uNear, closer * closer * (3 - 2 * closer));
+        this.drawBatches((batch) => !batch.ghost && batch.town === town, false, [at.uMute, 1 - look.colour * (1 - 0.6 * this.busy)]);
+      }
       this.drawCasts(rig, false, look.exposure);
 
       // 3. The backdrop, wherever nothing else is, and then the battle.

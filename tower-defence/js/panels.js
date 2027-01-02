@@ -91,7 +91,7 @@
   // ---- Match Settings ----------------------------------------------------------
   const YES = [[1, 'On'], [0, 'Off']];
   const SETTINGS = [
-    ['lives', 'Starting lives', [[20, '20'], [10, '10']]],
+    ['lives', 'Lives', [[20, '20'], [10, '10']]],
     ['pace', 'Enemy speed', [[0, '1×'], [1, '1.25×']]],
     ['cap', 'Units each', [[-1, '−1'], [0, 'Normal'], [1, '+1'], [2, '+2']]],
     ['relics', 'Roguelite relics', YES],
@@ -103,6 +103,15 @@
     ['turbo', 'Turbo DP', YES],
     ['ironclad', 'All ironclad', YES],
   ];
+  // What is not as usual, in a few words.
+  const ODD = {
+    lives: () => '10 lives', pace: () => '1.25× speed', cap: (v) => (v > 0 ? '+' + v : '−' + -v) + (Math.abs(v) === 1 ? ' unit' : ' units'), relics: () => 'No relics', early: () => 'No early calls',
+    flare: () => 'No Star Flare', catchup: () => 'No catch-up', splits: () => 'Double splits', turbo: () => 'Turbo DP', ironclad: () => 'All ironclad',
+  };
+  const rulesBrief = (rules) => {
+    const usual = TD.Session.cleanRules(null);
+    return Object.keys(ODD).filter((key) => rules[key] !== usual[key]).map((key) => ODD[key](rules[key])).join(' · ') || 'Standard';
+  };
   // Returns show(rules, locked).
   function matchPanel(box, change) {
     const rows = [];
@@ -125,42 +134,62 @@
   // ---- relics --------------------------------------------------------------------
   const initials = (name) => name.replace(/['’]s/g, '').split(' ').map((word) => word[0]).join('').slice(0, 2);
   // A relic as a small square in the colour of its sort, with what it does behind it.
-  function relicChip(i, say) {
-    const relic = TD.RELICS[i], chip = make(say ? 'button' : 'span', 'relic', initials(relic.name));
-    chip.style.setProperty('--who', TD.SORTS[relic.sort].css);
-    chip.title = relic.name + ': ' + relic.say;
-    if (say) { chip.setAttribute('aria-label', chip.title); chip.addEventListener('click', () => say(chip.title)); }
+  // `hintOn` makes it a button that opens a small card (see main.js).
+  function relicChip(i, hintOn) {
+    const relic = TD.RELICS[i], sort = TD.SORTS[relic.sort], chip = make(hintOn ? 'button' : 'span', 'relic');
+    chip.innerHTML = picture(sort.icon, 13);
+    chip.append(initials(relic.name));
+    chip.style.setProperty('--who', sort.css);
+    chip.setAttribute('aria-label', relic.name + ', ' + sort.name + ': ' + relic.say);
+    if (hintOn) hintOn(chip, () => ({ title: relic.name, tags: [[sort.name, sort.css, sort.icon]], text: relic.say + '.' })); else chip.title = relic.name + ': ' + relic.say;
     return chip;
   }
-  function relicCard(i, n, pick) {
+  // have: the relics this player already owns. boosts: which of their units on the board would gain from it.
+  function relicCard(i, n, pick, have, boosts) {
     const relic = TD.RELICS[i], sort = TD.SORTS[relic.sort], card = make('button', 'card cut');
     card.style.setProperty('--who', sort.css);
-    const kind = make('span', 'sort', sort.name), key = make('kbd', '', String(n + 1));
-    kind.prepend(key);
+    card.style.setProperty('--n', n);
+    const kind = make('span', 'sort'), key = make('kbd', '', String(n + 1)), owned = have.filter((other) => TD.RELICS[other].sort === relic.sort).length;
+    kind.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="' + sort.icon + '" fill="currentColor"/></svg>';
+    kind.append(sort.name + (owned ? ' · ' + owned + ' owned' : ''), key);
     card.append(kind, make('b', '', relic.name), make('small', '', relic.say));
+    if (boosts.length) card.append(make('span', 'boosts', 'Boosts ' + (boosts.length > 3 ? boosts.length + ' of your unit types' : boosts.map((type) => TD.UNITS[type].name).join(', '))));
     card.addEventListener('click', () => pick(n));
     return card;
   }
 
   // ---- the Team Strip ------------------------------------------------------------
-  // Rows stay where they are and only their words change, so a button never goes away under a finger.
+  // One line for each player, or only a crest and a count (in style.css). A press on one unfolds the rest: what
+  // they have, and the gifts. Rows stay where they are and only their words change, so a button never goes
+  // away under a finger.
   class TeamStrip {
     constructor(list, give) { this.list = list; this.give = give; this.rows = new Map(); this.order = ''; }
     row(slot) {
-      const li = make('li'), crest = make('i'), name = make('b'), tick = make('span', 'tick', '✓'), pops = make('span', 'hits'), purse = make('span', 'money');
-      const gold = make('button', '', '+10💰'), dp = make('button', '', '+5 DP'), relics = make('span', 'bits');
-      gold.title = 'Give 10 of your gold'; dp.title = 'Give 5 of your DP';
+      const li = make('li'), line = make('button', 'line'), crest = make('i'), name = make('b'), count = make('span', 'count'), points = make('span', 'points'), state = make('span', 'state');
+      const more = make('div', 'more'), pops = make('span', 'hits'), purse = make('span', 'money'), gold = make('button', 'give'), dp = make('button', 'give'), relics = make('span', 'bits');
+      line.type = gold.type = dp.type = 'button';
+      gold.innerHTML = '+' + TD.Session.GIFTS[0] + TD.art.coin('gold', 13); dp.innerHTML = '+' + TD.Session.GIFTS[1] + TD.art.coin('dp', 13);
       gold.addEventListener('click', () => this.give(slot, 0));
       dp.addEventListener('click', () => this.give(slot, 1));
-      tick.title = 'Ready'; pops.title = 'Layers popped';
-      const first = make('div'), second = make('div');
-      first.append(crest, name, tick, pops);
-      second.append(purse, gold, dp);
-      li.append(first, second, relics);
-      return { li, crest, name, tick, pops, purse, gold, dp, relics, second, look: '', have: '' };
+      pops.title = 'Layers popped';
+      more.hidden = true;
+      line.setAttribute('aria-expanded', 'false');
+      line.addEventListener('click', () => {
+        for (const row of this.rows.values()) { // one at a time
+          const open = row.li === li && row.more.hidden;
+          row.more.hidden = !open;
+          row.li.classList.toggle('open', open);
+          row.line.setAttribute('aria-expanded', String(open));
+        }
+      });
+      line.append(crest, name, count, points, state);
+      more.append(purse, pops, gold, dp, relics);
+      li.append(line, more);
+      return { li, line, more, crest, name, count, points, state, pops, purse, gold, dp, relics, look: '', have: '', said: '' };
     }
-    // banks: everybody's purse, mine first. calm: between waves, when being ready matters.
-    show(banks, me, purse, calm) {
+    // banks: everybody's purse, mine first. calm: between waves, when being ready matters. units: how many
+    // each has on the board, by slot, and cap: how many they may have ('' for no limit).
+    show(banks, me, purse, calm, units, cap) {
       for (const bank of banks) {
         let row = this.rows.get(bank.slot);
         if (!row) this.rows.set(bank.slot, row = this.row(bank.slot));
@@ -169,14 +198,24 @@
           row.look = look;
           row.li.style.setProperty('--who', COLOURS[bank.hue].css);
           row.crest.innerHTML = picture(TD.CRESTS[bank.crest].path, 15);
-          row.name.textContent = bank.name + (mine ? ' (you)' : '');
+          row.name.textContent = bank.name;
+          row.li.classList.toggle('me', mine);
           row.gold.hidden = row.dp.hidden = mine;
           row.gold.setAttribute('aria-label', 'Give ' + bank.name + ' 10 gold');
           row.dp.setAttribute('aria-label', 'Give ' + bank.name + ' 5 DP');
         }
-        setText(row.pops, '💥' + Math.round(bank.pops));
-        setText(row.purse, Math.floor(bank.dp) + ' DP · ' + Math.floor(bank.gold) + ' gold');
-        row.tick.hidden = !(calm && bank.ready);
+        const many = units(bank.slot) + (cap ? '/' + cap : ''), picks = !!bank.draft, ready = calm && bank.ready && !picks, points = Math.floor(bank.dp), gold = Math.floor(bank.gold), said = [many, picks, ready, points, gold, Math.round(bank.pops)].join();
+        if (said !== row.said) {
+          row.said = said;
+          setText(row.count, many);
+          row.points.innerHTML = picks ? 'Picking relic…' : TD.art.coin('dp', 11) + points;
+          row.li.classList.toggle('picks', picks);
+          row.li.classList.toggle('ready', ready);
+          row.purse.innerHTML = TD.art.coin('gold', 13) + gold;
+          setText(row.pops, Math.round(bank.pops) + ' pops');
+          row.line.setAttribute('aria-label', bank.name + (mine ? ' (you)' : '') + ', ' + many.replace('/', ' of ') + ' units, ' + points + ' DP' + (picks ? ', picking a relic' : ready ? ', ready' : ''));
+          row.line.title = picks ? bank.name + ' is picking a relic' : bank.name;
+        }
         if (!mine) { row.gold.disabled = purse.gold < 10; row.dp.disabled = purse.dp < 5; }
         const have = bank.relics.join();
         if (have !== row.have) { row.have = have; row.relics.replaceChildren(...bank.relics.map((i) => relicChip(i))); }
@@ -235,7 +274,7 @@
     box.replaceChildren(...out);
   }
 
-  Object.assign(TD, { COLOURS, profile, profilePanel, mapPicker, matchPanel, relicChip, relicCard, TeamStrip, summary, picture });
+  Object.assign(TD, { COLOURS, profile, profilePanel, mapPicker, matchPanel, rulesBrief, relicChip, relicCard, TeamStrip, summary, picture });
   TD.keptRules = () => read(RULES_KEY);
   TD.keepRules = (rules) => keep(RULES_KEY, rules);
 })(window);

@@ -28,6 +28,21 @@
   const POT = (x, y, r) => 'M' + (x - r * 0.5) + ' ' + (y - r) + 'h' + r + 'v' + r * 0.35 + 'c' + r * 0.8 + ' ' + r * 0.4 + ' ' + r * 0.8 + ' ' + r * 1.650 + ' 0 ' + r * 1.650 + 'h-' + r + 'c-' + r * 0.8 + ' 0-' + r * 0.8 + '-' + r * 1.250 + ' 0-' + r * 1.650 + 'z';
 
   // ---- the six units ---------------------------------------------------------
+  // The two purses, told apart by shape and by colour everywhere: gold is a round coin that buys upgrades,
+  // DP a cold blue crystal that places units.
+  const COINS = {
+    gold: 'M12 1a11 11 0 1 1 0 22a11 11 0 1 1 0-22zM12 4.800a7.200 7.200 0 1 0 0 14.400a7.200 7.200 0 1 0 0-14.400zM10.300 7.500h3.400v9h-3.400z',
+    dp: 'M12 0l9.500 12L12 24 2.500 12zM12 6l-4.700 6H12z',
+  };
+  const coin = (kind, size) => '<svg class="coin ' + kind + '" viewBox="0 0 24 24" width="' + size + '" height="' + size + '" role="img" aria-label="' + (kind === 'dp' ? 'DP' : 'gold') + '"><path d="' + COINS[kind] + '" fill="currentColor" fill-rule="evenodd"/></svg>';
+  // Where a unit may stand: a road that lies flat, a flat plot, a block that stands up.
+  const GROUNDS = {
+    lane: 'M7.500 2h9L23 22H1zM11 4.500h2v4h-2zM10.700 11h2.600v4h-2.600zM10.300 17.500h3.400V22h-3.400z',
+    ground: 'M12 5.500L23.500 12 12 18.500.5 12z',
+    high: 'M12 .5l10.500 5.800L12 12.200 1.500 6.300zM1 8.300l10 5.600V23.500L1 17.800zM23 8.300v9.500l-10 5.700V13.900z',
+  };
+  const ground = (kind, size) => '<svg class="ground ' + kind + '" viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true"><path d="' + GROUNDS[kind] + '" fill="currentColor" fill-rule="evenodd"/></svg>';
+
   const PORTRAITS = [
     // A street lantern, lit.
     b(10, 1, 4, 2.500, 'l') + p('M7 6.500l3-3h4l3 3v11.500l-2.500 3h-5L7 18z', 'c') + b(9, 8, 6, 9, 'd') + p('M12 8.500' + FLAME, 'l') + b(8, 21, 8, 2, 'c'),
@@ -140,5 +155,6 @@
     upgrade: (type, path, tier, size) => sheet(UPGRADES[type][path][tier], type, size), // tier: 0 to 2
     drive: (type, size) => sheet(DRIVES[type].art, type, size),
     driveName: (type) => DRIVES[type].name,
+    coin, ground,
   };
 }());

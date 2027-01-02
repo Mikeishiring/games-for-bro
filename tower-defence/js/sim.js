@@ -315,6 +315,13 @@
       return { kinds: [...out.values()].sort((a, b) => a.kind - b.kind), traits, doors: [...doors] };
     }
 
+    // What a wave is a landmark for, for the rail at the top: whether it pays a relic, and who leads it.
+    markOf(n) {
+      return { relic: !!this.rules.relics && DRAFTS.includes(n), boss: n % 10 === 0 ? 'The Landlord' : n >= 7 && n % 5 === 2 ? 'The Bailiff' : '' };
+    }
+    // Whether somebody who is here is still looking at their relics.
+    get picking() { return this.here.some((bank) => bank.draft); }
+
     // Enemies still to be dealt with in this wave.
     get left() { return this.enemies.size + (this.phase === 'wave' ? Math.max(0, this.plan.length - this.next) : 0); }
     // Whether so little of this wave is left that the next one may be called. Never out of the last one.
