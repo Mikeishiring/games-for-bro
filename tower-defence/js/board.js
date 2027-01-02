@@ -144,7 +144,7 @@
       for (let f = stats.near; f <= stats.deep; f++) {
         for (let s = -stats.wide; s <= stats.wide; s++) {
           const next = this.at(tile.c + dx * f - dz * s, tile.r + dz * f + dx * s);
-          if (next && next.kind !== 'blocked' && next.kind !== 'pit' && next.height <= stats.climb) out.push(next);
+          if (next && next !== tile && next.kind !== 'blocked' && next.kind !== 'pit' && next.height <= stats.climb) out.push(next);
         }
       }
       return out;

@@ -5,7 +5,7 @@
   // Paint for props, as numbered in PAINT below.
   TD.TINT = { brass: 1, verdigris: 2, rose: 3, cream: 4, teal: 5, violet: 6, copper: 7, ink: 8, ivory: 9,
     brick: 10, oxblood: 11, lapis: 12, stone: 13, slate: 14, leaf: 15, ochre: 16, timber: 17,
-    own: 18, light: 24 }; // the enamel of the six units in the order of TD.TYPE, as in art.js, and the light tone of each
+    own: 18, light: 27 }; // the enamel of the nine units in the order of TD.TYPE, as in art.js, and the light tone of each
 
   // Shared by everything drawn to the screen: the slate backdrop the fog blends into,
   // and the film-style tone curve (ACES) with vignette and sRGB output.
@@ -136,13 +136,15 @@ const vec3 ROAD[5] = vec3[5](vec3(1.0), vec3(1.45, 0.95, 0.80), vec3(0.75, 1.22,
 const vec3 EARTH_A[5] = vec3[5](vec3(0.10), vec3(0.170, 0.055, 0.030), vec3(0.040, 0.105, 0.085), vec3(0.240, 0.125, 0.125), vec3(0.050, 0.055, 0.160));
 const vec3 EARTH_B[5] = vec3[5](vec3(0.05), vec3(0.050, 0.028, 0.034), vec3(0.135, 0.110, 0.055), vec3(0.095, 0.058, 0.105), vec3(0.150, 0.105, 0.210));
 // Paint for props, in the order of TD.TINT. From brick on, mostly for the houses round the edge.
-const vec3 PAINT[30] = vec3[30](vec3(1.0), vec3(0.58, 0.35, 0.10), vec3(0.12, 0.34, 0.27), vec3(0.55, 0.14, 0.20),
+const vec3 PAINT[36] = vec3[36](vec3(1.0), vec3(0.58, 0.35, 0.10), vec3(0.12, 0.34, 0.27), vec3(0.55, 0.14, 0.20),
   vec3(0.50, 0.40, 0.30), vec3(0.05, 0.26, 0.28), vec3(0.24, 0.13, 0.44), vec3(0.50, 0.20, 0.10),
   vec3(0.020, 0.018, 0.030), vec3(0.44, 0.41, 0.36),
   vec3(0.36, 0.105, 0.055), vec3(0.21, 0.050, 0.045), vec3(0.060, 0.095, 0.30), vec3(0.50, 0.47, 0.44),
   vec3(0.075, 0.090, 0.125), vec3(0.085, 0.19, 0.055), vec3(0.52, 0.29, 0.07), vec3(0.20, 0.095, 0.045),
   vec3(0.60, 0.215, 0.008), vec3(0.020, 0.095, 0.46), vec3(0.006, 0.30, 0.115), vec3(0.56, 0.050, 0.010), vec3(0.135, 0.045, 0.52), vec3(0.004, 0.27, 0.46),
-  vec3(0.72, 0.50, 0.19), vec3(0.28, 0.42, 0.66), vec3(0.27, 0.60, 0.42), vec3(0.70, 0.36, 0.21), vec3(0.45, 0.36, 0.70), vec3(0.27, 0.58, 0.68));
+  vec3(0.66, 0.44, 0.012), vec3(0.34, 0.31, 0.24), vec3(0.58, 0.13, 0.36),
+  vec3(0.72, 0.50, 0.19), vec3(0.28, 0.42, 0.66), vec3(0.27, 0.60, 0.42), vec3(0.70, 0.36, 0.21), vec3(0.45, 0.36, 0.70), vec3(0.27, 0.58, 0.68),
+  vec3(0.72, 0.66, 0.36), vec3(0.70, 0.69, 0.66), vec3(0.72, 0.46, 0.63));
 const vec3 PAVING = vec3(0.175, 0.105, 0.058), KERB = vec3(1.0, 0.80, 0.52); // the road and its edge
 const vec3 SLAB[5] = vec3[5](vec3(0.4), vec3(1.12, 0.94, 1.02), vec3(0.72, 1.08, 1.06), vec3(0.96, 0.97, 1.16), vec3(0.70, 0.94, 1.42)); // the floors of each district: all cooler than the road
 const float HIGH = 0.088, LOW = 0.036; // how light they are, by height

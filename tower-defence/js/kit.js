@@ -328,6 +328,15 @@
     land4: [1, 1.4, (d) => [84, 89, 93].forEach((note, i) => tone(d, { at: 0.03 + i * 0.05, f: hz(note), a: 0.4, up: 0.008, tau: 0.25, ratio: 2.01, index: 0.6, fade: 0.2 }))],
     land5: [1, 0.9, (d, r) => { noise(d, { a: 0.8, up: 0.03, tau: 0.1, low: 3600, to: 800, slide: 0.12 }); bubbles(d, r, 0.05, 7, 0.3, 0.5); }, true],
 
+    // ... a bunch of bananas, an anchor chain, singing glasses
+    land6: [1, 0.6, (d) => { for (let i = 0; i < 3; i++) { tone(d, { at: i * 0.07, f: 300 + i * 110, to: 620 + i * 130, slide: 0.04, a: 0.6, up: 0.006, tau: 0.045, wave: 'tri' }); ring(d, i * 0.07, [[640 + i * 90, 0.3, 0.03]]); } }],
+    land7: [1, 0.9, (d) => { ring(d, 0, [[240, 0.7, 0.1], [905, 0.5, 0.12], [1610, 0.35, 0.08], [2950, 0.25, 0.05]]); noise(d, { at: 0.06, a: 0.5, up: 0.04, tau: 0.12, band: 900, to: 2400, slide: 0.1, beats: 24 }); }],
+    land8: [1, 1.5, (d) => [77, 81, 84, 89].forEach((note, i) => { tone(d, { at: 0.02 + i * 0.06, f: hz(note), a: 0.34, up: 0.03, tau: 0.3, wob: 0.006, wobHz: 6 }); tone(d, { at: 0.02 + i * 0.06, f: hz(note) * 2.76, a: 0.08, up: 0.001, tau: 0.09 }); })],
+    // A banana leaves the spoon, somebody steps on the peel, a harpoon goes out and strikes, a glass rings.
+    toss: [3, 0.34, (d, r, v) => { tone(d, { f: 250 + v * 25, to: 560 + v * 40, slide: 0.05, a: 0.8, up: 0.006, tau: 0.06, wave: 'tri', wob: 0.06, wobHz: 19 }); ring(d, 0, [[430, 0.5, 0.03], [980, 0.3, 0.018]], 1, 1 + v * 0.06); noise(d, { a: 0.4, up: 0.02, tau: 0.04, band: 1500, to: 3000, slide: 0.05 }); }],
+    slipup: [3, 0.55, (d, r, v) => { tone(d, { f: 1150 + v * 90, to: 300, slide: 0.11, a: 0.8, up: 0.008, hold: 0.12, tau: 0.03, wob: 0.03, wobHz: 24 }); thump(d, 0.2, 170, 60, 0.9, 0.05); noise(d, { at: 0.2, a: 0.5, tau: 0.03, low: 1600 }); }],
+    harpoon: [2, 0.8, (d, r, v) => { thump(d, 0, 190, 60, 0.9, 0.06); noise(d, { a: 0.9, up: 0.004, tau: 0.06, band: 2600 - v * 200, to: 700, slide: 0.06 }); ring(d, 0.06, [[310, 0.8, 0.09], [845, 0.5, 0.07], [1730, 0.35, 0.05], [3120, 0.2, 0.03]], 1, 1 + v * 0.05); noise(d, { at: 0.12, a: 0.25, up: 0.05, hold: 0.1, tau: 0.06, band: 1400, beats: 30 }); }],
+    chime: [3, 1.1, (d, r, v) => { const f = hz([84, 88, 91][v]); tone(d, { f, a: 0.5, up: 0.04, tau: 0.24, wob: 0.006, wobHz: 6 }); tone(d, { f: f * 1.5, a: 0.2, up: 0.06, tau: 0.2 }); tone(d, { f: f * 2.76, a: 0.14, up: 0.001, tau: 0.08 }); }],
     // Traps, by sort. Laying one: coals tipped out and settling, brine poured, glass scattered on stone.
     lay0: [2, 0.7, (d, r, v) => { thump(d, 0, 150 - v * 10, 55, 0.7, 0.05); bits(d, r, { many: 9, long: 0.22, low: 500, high: 1700, a: 0.45, tau: 0.014 }); noise(d, { at: 0.08, a: 0.45, up: 0.05, hold: 0.1, tau: 0.16, high: 3200 }); }],
     lay1: [2, 0.8, (d, r) => { noise(d, { a: 0.8, up: 0.02, hold: 0.05, tau: 0.12, low: 3000, to: 700, slide: 0.16 }); bubbles(d, r, 0.06, 6, 0.3, 0.45); }, true],

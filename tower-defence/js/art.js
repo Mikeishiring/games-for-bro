@@ -6,7 +6,8 @@
   'use strict';
   const TD = window.TD = window.TD || {};
 
-  // Lamplighter amber, Bulwark steel, Lookout jade, Kiln Mortar terracotta, Stargazer violet, Tide Pusher sea.
+  // Lamplighter amber, Bulwark steel, Lookout jade, Kiln Mortar terracotta, Stargazer violet, Tide Pusher sea,
+  // Banana Thrower banana, Harpooner whalebone, Glass Harmonica rose.
   const TONES = [
     { c: '#f2a93f', l: '#ffe7ad', d: '#8f5a14' },
     { c: '#6f9fd8', l: '#d6e6fb', d: '#2f4f80' },
@@ -14,6 +15,9 @@
     { c: '#ee7448', l: '#ffd6c2', d: '#93361a' },
     { c: '#a68cff', l: '#e6ddff', d: '#523bb0' },
     { c: '#45c4ea', l: '#ccf2ff', d: '#166886' },
+    { c: '#ffe03d', l: '#fffad0', d: '#87640f' },
+    { c: '#cfc8b4', l: '#ffffff', d: '#6a6352' },
+    { c: '#f58fd0', l: '#ffe2f4', d: '#8c2f6d' },
   ];
 
   // Shapes, shortest first. Every one takes a tone letter (c, l or d) as its fill.
@@ -27,7 +31,12 @@
   const WAVE = 'M1 15c3-7 8-8 11-4 2 3 5 3 6 1-1 0-2-1-2-2 3-1 6 1 6 4 0 4-4 7-9 7H1z';
   const POT = (x, y, r) => 'M' + (x - r * 0.5) + ' ' + (y - r) + 'h' + r + 'v' + r * 0.35 + 'c' + r * 0.8 + ' ' + r * 0.4 + ' ' + r * 0.8 + ' ' + r * 1.650 + ' 0 ' + r * 1.650 + 'h-' + r + 'c-' + r * 0.8 + ' 0-' + r * 0.8 + '-' + r * 1.250 + ' 0-' + r * 1.650 + 'z';
 
-  // ---- the six units ---------------------------------------------------------
+  // A banana lying on its back, 20 wide, and a peel with its four flaps.
+  const BANANA = (x, y) => 'M' + x + ' ' + y + 'c1 9 10 12 17 6l3-3.500-2-2.500c-6 4-11 3-13-3l-1-3-3-.5z';
+  const PEEL = 'M10.500 4.500h3l.5 5c5 1 8 5 9 9-3-1-5-3-7.500-4 0 3-1 6-3.500 8.500-2.500-2.500-3.500-5.500-3.500-8.500C6 15.500 4 17.500 1 18.500c1-4 4-8 9-9z';
+  const HARPOON = p('M23 1l-1.500 9-2.700-2.200L5 21.500 2.500 19 16.200 5.200 14 2.500z', 'c');
+
+  // ---- the nine units --------------------------------------------------------
   // The two purses, told apart by shape and by colour everywhere: gold is a round coin that buys upgrades,
   // DP a cold blue crystal that places units.
   const COINS = {
@@ -56,9 +65,15 @@
     p('M3 14l11-7 2.800 4.500-11 7z', 'c') + p('M14 7l2-1.300 2.800 4.500-2 1.300z', 'l') + s('M9 16l-3 6M9 16l4 6', 'c', 2) + p(STAR(19.500, 5, 4), 'l'),
     // A wave about to break.
     p(WAVE, 'c') + s('M3.500 19c3-3 6-3 9 0s5 2 7 0', 'l', 2) + o(19, 7, 1.400, 'l') + o(22, 10.500, 1, 'l'),
+    // A bunch of bananas, still on its stalk.
+    b(10, 0.5, 4.500, 4, 'd') + p('M11 3.500c-7 2-10 8-9.500 14l2.500 1.500c1-6 4-9 8.500-12z', 'c') + p('M13.500 3.500c7 2 10 8 9.500 14l-2.500 1.500c-1-6-4-9-8.500-12z', 'c') + p('M9.500 4h5c2.500 6 2.500 13-.5 18.500l-3.500.5C7.500 17 7.500 10 9.500 4z', 'l') + b(10.600, 21, 3, 2.500, 'd') + o(2.700, 18.200, 1.300, 'd') + o(21.300, 18.200, 1.300, 'd'),
+    // A barbed harpoon with its rope.
+    HARPOON + p('M23 1l-1.500 9-4-3.500z', 'l') + s('M4 20c-3-4 1-8 4-5s-1 7 5 7 6-4 9-3', 'd', 2),
+    // A glass with a note in it, and it is singing.
+    p('M5 2h14c0 8-2 12-5.500 13v4.500H18V23H6v-3.500h4.500V15C7 14 5 10 5 2z', 'c') + p('M7.500 7h9c-.5 4-2 6-4.500 6s-4-2-4.500-6z', 'l') + s('M2 4c-1.500 3-1.500 6 0 9M22 4c1.500 3 1.500 6 0 9', 'l', 1.800),
   ];
 
-  // ---- the thirty-six upgrades: [unit][path][tier] ------------------------------
+  // ---- the fifty-four upgrades: [unit][path][tier] ------------------------------
   const UPGRADES = [
     [ // Lamplighter
       [ // Lamp oil: Full Oil Can, Penny Wick, Lantern Night
@@ -132,9 +147,45 @@
         s('M1 7h12a3.500 3.500 0 1 0-3.500-3.500', 'c', 2.600) + s('M1 12.500h18a3.500 3.500 0 1 1-3.500 3.500', 'l', 2.600) + s('M1 18h8a2.500 2.500 0 1 1-2.500 2.500', 'c', 2.600),
       ],
     ],
+    [ // Banana Thrower
+      [ // Bunch: Double Bunch, Long Lob, Banana Rain
+        p(BANANA(2, 3), 'c') + p(BANANA(2, 11), 'l'),
+        s('M2 22C3 9 9 3 17 4', 'd', 2.400) + p('M15 0l8 5-8 5z', 'l') + p(BANANA(3, 14), 'c'),
+        p(BANANA(1, 1), 'c') + p(BANANA(3, 8), 'l') + p(BANANA(1, 15), 'c') + s('M14 1v3M20 8v3M21 17v3', 'd', 2),
+      ],
+      [ // Peel: Slick Peels, Long Slide, Flambé
+        p(PEEL, 'c') + b(10.500, 2, 3, 3.500, 'd') + s('M12 10v8', 'l', 1.800),
+        '<g transform="translate(9 0) scale(.62)">' + p(PEEL, 'c') + '</g>' + s('M1 7h6M3 12h5M1 17h17', 'l', 2.400) + p('M16 12.500l7 4.500-7 4.500z', 'l'),
+        p(PEEL, 'd') + p('M12 0' + FLAME, 'c') + p('M5.500 8' + FLAME, 'l') + p('M18.500 8' + FLAME, 'l'),
+      ],
+    ],
+    [ // Harpooner
+      [ // Barb: Heavy Barb, Deep Hook, Leviathan
+        p('M12 0l8 12-5-1.500V16l4 2-7 6-7-6 4-2v-5.500L4 12z', 'c') + p('M12 0l8 12-5-1.500V16l4 2-7 6z', 'd') + b(11, 8, 2, 9, 'l'),
+        s('M13 2v11a5 5 0 1 1-10 0', 'c', 3.400) + p('M0 14.500L3 9l4.500 4.500z', 'l') + o(13, 2.700, 2.700, 'd') + p(STAR(19, 17, 4), 'l'),
+        p('M1 13c2-7 10-10 16-6l5-4c.5 4 0 7-2 9 0 7-6 10-11 9C4 20 1 17 1 13z', 'c') + o(7, 12, 1.700, 'd') + s('M3 16.500c4 2 8 1.500 11-.5', 'l', 2),
+      ],
+      [ // Line: Quick Winch, Long Line, Whole Catch
+        o(12, 12, 9.500, 'd') + o(12, 12, 6.500, 'c') + s('M8 9l8 2M8 13l8 2', 'l', 1.800) + s('M19 5l4-4', 'l', 2.800),
+        s('M1 21C7 5 10 21 16 9', 'd', 2.600) + p('M22 1l1 9-3-1.500-5 5-2-2 5-5-4-2z', 'c') + o(5, 14, 2.600, 'l'),
+        s('M2 3c6 3 14 3 20 0M2 3c1 10 4 17 10 19M22 3c-1 10-4 17-10 19M4 10c5 2 11 2 16 0M7 16.500c3 1.500 7 1.500 10 0M9 4.500c0 7 1 12 3 17M15 4.500c0 7-1 12-3 17', 'c', 1.700) + o(12, 10.500, 3, 'l'),
+      ],
+    ],
+    [ // Glass Harmonica
+      [ // Chord: Tuned Glasses, Full Choir, Grand Chord
+        p('M2 8h8c0 5-1 8-3 8.500V20h2.500v2.500h-7V20H5v-3.500C3 16 2 13 2 8z', 'c') + p('M14 3h8c0 7-1 11-3 11.500V20h2.500v2.500h-7V20H17v-5.500c-2-.5-3-4.500-3-11.500z', 'l') + b(3.500, 11, 5, 2, 'l'),
+        o(5, 7, 3, 'l') + o(12, 4.500, 3, 'l') + o(19, 7, 3, 'l') + p('M1 21c0-7 1.500-10 4-10s4 3 4 10z', 'c') + p('M15 21c0-7 1.500-10 4-10s4 3 4 10z', 'c') + p('M7.500 22c0-9 1.500-13 4.500-13s4.500 4 4.500 13z', 'd'),
+        p('M8 3l14-2.500v15h-3V6.500l-8 1.500v11H8z', 'c') + o(7.500, 19, 4, 'l') + o(18.500, 15.500, 4, 'l'),
+      ],
+      [ // Echo: Ringing Rim, Wide Hall, Crystal Note
+        p('M6 9h12c0 6-1.500 9-4.500 9.500V21H17v2H7v-2h3.500v-2.500C7.500 18 6 15 6 9z', 'c') + '<ellipse cx="12" cy="9" rx="6" ry="1.800" fill="{l}"/>' + s('M4 4.500a12 9 0 0 1 16 0', 'l', 2.200),
+        o(12, 12, 3, 'l') + s('M7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10', 'c', 2.600) + s('M3.500 3.500a12 12 0 0 0 0 17M20.500 3.500a12 12 0 0 1 0 17', 'd', 2.600),
+        p('M12 0l5 8-5 16-5-16z', 'c') + p('M12 0l5 8-5 16z', 'd') + p(STAR(4.500, 5, 3.500), 'l') + p(STAR(19.500, 16.500, 3.500), 'l') + s('M7.500 8h9', 'l', 1.600),
+      ],
+    ],
   ];
 
-  // ---- the six Overdrives --------------------------------------------------------
+  // ---- the nine Overdrives -------------------------------------------------------
   // name: what the button is called. Their rules are in sim.js, and units.js says in words what they do.
   const DRIVES = [
     { name: 'Flare', art: o(12, 12, 5, 'l') + s('M12 1v3.500M12 19.500V23M1 12h3.500M19.500 12H23M4.200 4.200l2.500 2.500M17.300 17.300l2.500 2.500M4.200 19.800l2.500-2.500M17.300 6.700l2.500-2.500', 'c', 2.600) },
@@ -143,6 +194,9 @@
     { name: 'Barrage', art: s('M2 21C4 11 8 6 13 6', 'c', 2) + s('M8 22c1.500-7 4-10.500 8-11', 'c', 2) + s('M14 22c1-4 2.500-6 5.500-6.500', 'c', 2) + o(14.500, 5.500, 3, 'l') + o(17.500, 10.500, 2.600, 'l') + o(20.500, 15.500, 2.200, 'l') },
     { name: 'Deep Freeze', art: s('M12 1.500v21M3 6.500l18 11M3 17.500l18-11', 'l', 2.600) + s('M9 3l3 3 3-3M9 21l3-3 3 3M2.500 10.500l4.200 1-1.200 4M21.500 13.500l-4.200-1 1.200-4', 'c', 2) },
     { name: 'Riptide', art: p(WAVE, 'c') + p('M10 2L3 7l7 5V8.500h9v-3h-9z', 'l') },
+    { name: 'Bonanza', art: p(PEEL, 'c') + b(10.500, 1.500, 3, 4, 'd') + p(STAR(4, 5, 3.500), 'l') + p(STAR(20, 5, 3.500), 'l') },
+    { name: 'Great Catch', art: '<g transform="translate(0 7) scale(.7)">' + HARPOON + '</g><g transform="translate(7.500 7) scale(.7)">' + HARPOON + '</g><g transform="translate(3 -1) scale(.8)">' + p('M23 1l-1.500 9-2.700-2.200L5 21.500 2.500 19 16.200 5.200 14 2.500z', 'l') + '</g>' },
+    { name: 'Encore', art: p('M10 3l11-2v13h-2.500V5L12.500 6v11H10z', 'c') + o(9, 17.500, 3.700, 'l') + o(17.700, 14.500, 3.700, 'l') + s('M4 3a12 12 0 0 0 0 11', 'c', 2.400) },
   ];
 
   // ---- the three traps -------------------------------------------------------

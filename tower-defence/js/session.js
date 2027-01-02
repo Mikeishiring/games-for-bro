@@ -16,11 +16,11 @@
   const REFUND = 0.75;   // share of the gold in a unit's upgrades that comes back when it leaves
   const DP_BACK = 0.6;   // share of its DP that comes back when it is called back (not when it is beaten)
   const REST = 4;        // seconds between waves with Auto-start on
-  const KINDS = 8;       // room for this many kinds of unit in a waiting-time key
+  const KINDS = 16;      // room for this many kinds of unit in a waiting-time key
   const HOLD = 10;       // seconds of one pause in a room
   const CATCH_UP = 0.65; // share of the others' average purse a late joiner starts with
   const GIFTS = [10, 5]; // gold, DP
-  const LEAD_ONLY = ['go', 'call', 'again', 'retry', 'show', 'fast', 'auto', 'begin', 'rush', 'dare'];
+  const LEAD_ONLY = ['go', 'call', 'again', 'show', 'fast', 'auto', 'begin', 'rush', 'dare'];
 
   // What can be set for a run. lives: 10 or 20. pace: 1 for quicker enemies. cap: more or fewer units each.
   // The last three are the Party Mutators. They go over the network in this order: add new ones at the end.
@@ -78,7 +78,6 @@
       this.holdBy = 0;
       this.staging = false;  // a room that is still in its lobby: nobody is on the board yet, and nothing moves
       this.lift = 0;         // seconds left of the host's countdown to the next wave, or 0
-      this.kept = null;      // everything as it was before this wave, to try it again
       this.rules = cleanRules(rules); // of this run
       this.next = this.rules;         // of the next one
       this.board = TD.createBoard(this.rules.map);
@@ -97,7 +96,7 @@
       const moved = TD.MAPS[rules.map] !== this.board.map;
       if (moved || !keepUnits) this.wipe();
       this.rules = this.next = rules;
-      this.kept = null; this.rest = 0; this.holdLeft = this.lift = 0;
+      this.rest = 0; this.holdLeft = this.lift = 0;
       if (moved) {
         this.board = TD.createBoard(rules.map);
         this.pings = [];
@@ -121,26 +120,11 @@
     }
     get changing() { return this.next !== this.rules; }
 
-    // After losing the star: a fresh run from an empty board (the sandbox keeps its units). The doors stay
-    // shut, and Auto-start with them, until somebody opens wave 1.
+    // After losing the star there is only one way on: a fresh run from an empty board (the sandbox keeps its
+    // units). The doors stay shut, and Auto-start with them, until somebody opens wave 1.
     again() {
       if (this.sim.phase !== 'lost') return false;
       this.begin(this.next, this.sandbox);
-      return true;
-    }
-    // ... or the board, the purses and the star as they were just before the wave that was lost.
-    keep() {
-      const copies = (things) => [...things.values()].map((thing) => Object.assign({}, thing));
-      this.kept = { units: copies(this.units), traps: copies(this.traps), cool: [...this.cool], sim: this.sim.save() };
-    }
-    retry() {
-      const { sim, kept } = this;
-      if (sim.phase !== 'lost' || !kept) return false;
-      sim.load(kept.sim);
-      this.units = new Map(kept.units.map((unit) => [unit.tile, Object.assign({}, unit, { hp: sim.stats(unit).hp, seq: ++this.seq })]));
-      this.traps = new Map((kept.traps || []).map((trap) => [trap.tile, Object.assign({}, trap)]));
-      this.cool = new Map(kept.cool);
-      this.rest = 0;
       return true;
     }
 
@@ -208,7 +192,6 @@
       this.rest = this.lift = 0;
       if (this.sim.phase === 'wave') return false;
       this.sim.heads = Math.max(1, this.players.size);
-      if (what === 'go') this.keep();
       return this.sim.start(what);
     }
 
@@ -216,7 +199,7 @@
     // up (value: path * 4 + the tier to buy), aim (who to go for), drive (let its charge go), surge, or
     // lay (value: which trap).
     // Without a tile: ['go'] for the next wave, ['call'] for the one after this while it is not quite over,
-    // ['again'] and ['retry'] after a loss, ['show'] for the parade, ['clock'] for the Sky Clock, ['fast', 0 or 1],
+    // ['again'] after a loss, ['show'] for the parade, ['clock'] for the Sky Clock, ['fast', 0 or 1],
     // ['auto', 0 or 1], ['dare', 0 or 1] for the next wave, ['ready', 0 or 1], ['gift', to, 0 gold or 1 DP], ['relic', which of the three], ['reroll'],
     // ['hold'] for a pause in a room, ['fund', k], ['sluice', k] and ['bell']. ['begin'] takes a room out of
     // its lobby, and ['rush', 0 or 1] is the host's countdown for whoever is not ready.
@@ -234,17 +217,12 @@
         return true;
       }
       if (what === 'again' || (what === 'go' && sim.phase === 'lost')) return this.again();
-      if (what === 'retry') return this.retry();
       if (what === 'show') {
         if (sim.phase === 'lost' && !this.sandbox) this.wipe(); // a new run starts from an empty board
         return this.open(what);
       }
       if (what === 'go') return this.open(what);
-      if (what === 'call') {
-        if (!sim.call(Math.max(1, this.players.size))) return false;
-        this.keepCalled();
-        return true;
-      }
+      if (what === 'call') return sim.call(Math.max(1, this.players.size));
       if (what === 'dare') return sim.setDare(!!c);
       if (what === 'clock') return sim.freeze(slot, this.sandbox);
       if (what === 'fast') { this.fast = !!c; return true; }
@@ -281,7 +259,7 @@
           bank.gold -= this.roomCost(slot);
           bank.places += missing;
         }
-        const fresh = { tile, type, dir: value, slot, level: 0, aim: 0, charge: TD.chargeOf(bank), shots: 0, paid: 0, hp: 0, pops: 0, seq: ++this.seq, rush: TD.rushOf(bank), surge: 0 };
+        const fresh = { tile, type, dir: value, slot, level: 0, aim: TD.UNITS[type].first || 0, charge: TD.chargeOf(bank), shots: 0, paid: 0, hp: 0, pops: 0, seq: ++this.seq, rush: TD.rushOf(bank), surge: 0 };
         fresh.hp = sim.stats(fresh).hp;
         this.units.set(tile, fresh);
         this.traps.delete(tile); // a unit stands where it likes
@@ -331,9 +309,6 @@
       if (this.lift === 0.01 || here.every((bank) => bank.ready)) this.open('go');
     }
 
-    // The wave that was called early can be tried again too, without the stragglers of the one before.
-    keepCalled() { this.keep(); this.kept.sim.wave--; }
-
     // One pause for each player in every wave. Whoever took it may end it sooner.
     holdOn(player) {
       const bank = this.sim.bankOf(player.slot);
@@ -368,7 +343,7 @@
       }
       sim.drip(seconds);
       this.rest = this.counting ? this.rest + seconds : 0;
-      if (coasting) { sim.coast(seconds); return; }
+      if (coasting) { sim.crew = this.units; sim.tuneUp(this.units); sim.coast(seconds); return; }
       if (sim.phase !== 'wave') sim.heads = Math.max(1, this.players.size);
       if (this.counting && this.rest >= REST && !sim.picking) this.open('go');
       sim.advance(seconds, this.units, this.traps);
@@ -524,12 +499,7 @@
       if (Array.isArray(snap.o)) { this.sandbox = !!snap.o[0]; this.fast = !!snap.o[1]; this.auto = !!snap.o[2]; }
 
       const sim = this.sim, mine = players.get(me), purse = mine && sim.banks.get(mine.slot), { gold, dp, places } = purse || {}; // as they were before the snapshot
-      const was = sim.phase, wave = sim.wave;
-      // Whoever becomes the host in the middle of this wave must be able to offer it again.
-      if (was !== 'wave' && snap.b && Array.isArray(snap.b.s) && snap.b.s[0] === 1) this.keep();
       sim.restore(snap.b);
-      if (was === 'wave' && sim.phase === 'wave' && sim.wave === wave + 1) this.keepCalled();
-      if (sim.phase === 'calm' && !sim.wave) this.kept = null;
       if (keepUnits) { // what was just spent is not back yet
         const bank = mine && sim.banks.get(mine.slot);
         if (bank && purse) { bank.gold = Math.min(gold, bank.gold); bank.dp = Math.min(dp, bank.dp); bank.places = Math.max(places, bank.places); }
@@ -563,7 +533,7 @@
           this.traps = traps;
         } else if (this.traps.size) this.traps = new Map(); // a host from before there were traps
         if (Array.isArray(snap.c)) {
-          this.cool = new Map(snap.c.slice(0, 128).filter((row) => Array.isArray(row) && whole(row[0], 0, MAX_PLAYERS * KINDS - 1) && whole(row[1], 0, 60)));
+          this.cool = new Map(snap.c.slice(0, 256).filter((row) => Array.isArray(row) && whole(row[0], 0, MAX_PLAYERS * KINDS - 1) && whole(row[1], 0, 60)));
         }
       }
       let fresh = 0;

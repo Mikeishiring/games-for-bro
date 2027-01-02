@@ -17,7 +17,7 @@
   --skills: 12px; /* the same for the Overdrives */
   --floor: 150px; /* the same for the highest thing along the bottom, whatever it is */
   --side: 0px;    /* on an upright phone: how tall the team and the relics under the strip are */
-  --dock: 469px;  /* how wide the row of units is */
+  --dock: 626px;  /* how wide the row of units is */
   --gap: 12px;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -334,6 +334,7 @@ button.relic:hover svg, button.relic:focus-visible svg { transform: scale(1.25);
 /* ---- the units, bottom right ---- */
 #squad {
   position: fixed; right: calc(var(--gap) + var(--safe-r)); bottom: calc(var(--gap) + var(--safe-b)); z-index: 2; pointer-events: none;
+  max-width: calc(100vw - 2 * var(--gap) - var(--safe-l) - var(--safe-r));
 }
 #dpLine { display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding: 0 2px 2px; text-shadow: 0 1px 4px var(--slate), 0 0 2px var(--slate); }
 /* How many units stand, and the gold one more takes once every place is taken. Pressing it explains that. */
@@ -374,9 +375,9 @@ button.relic:hover svg, button.relic:focus-visible svg { transform: scale(1.25);
 .trap.poor .cost { color: var(--quiet); }
 .trap.poor .cost .coin { opacity: 0.55; }
 .trap[aria-pressed="true"] { background: #2d3d4d; box-shadow: inset 0 0 0 2px var(--c); cursor: grabbing; }
-#dock { display: grid; grid-template-columns: repeat(6, 74px); gap: 5px; pointer-events: auto; }
+#dock { display: grid; grid-template-columns: repeat(9, minmax(0, 66px)); gap: 4px; pointer-events: auto; }
 .unit {
-  position: relative; display: grid; justify-items: center; align-content: end; gap: 3px; padding: 26px 3px 8px; min-height: 104px; --edge: 8px;
+  position: relative; display: grid; justify-items: center; align-content: end; gap: 3px; padding: 26px 2px 8px; min-height: 104px; min-width: 0; --edge: 8px;
   background: rgba(24, 35, 46, 0.95); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden;
 }
 .unit::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--c, var(--quiet)); } /* its own colour, as on its upgrades */
@@ -384,9 +385,9 @@ button.relic:hover svg, button.relic:focus-visible svg { transform: scale(1.25);
 .unit:hover > svg, .unit:focus-visible > svg { transform: translateY(-3px) scale(1.08); }
 .unit .stands { position: absolute; left: 7px; top: 7px; display: grid; gap: 3px; color: var(--mine); line-height: 0; }
 .unit .cost { position: absolute; right: 0; top: 0; display: inline-flex; align-items: center; gap: 3px; padding: 3px 5px 3px 5px; background: #123243; color: #d9f4ff; font-size: 15px; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.unit b { font-size: 12px; line-height: 1.1; white-space: normal; }
-.unit kbd { position: absolute; left: 7px; bottom: 26px; margin: 0; padding: 0; border: 0; font-size: 13px; }
-.unit .element { position: absolute; right: 6px; bottom: 27px; transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.4); }
+.unit b { font-size: 11.500px; line-height: 1.1; letter-spacing: -0.01em; white-space: normal; }
+.unit kbd { position: absolute; left: 6px; bottom: 35px; margin: 0; padding: 0; border: 0; font-size: 13px; text-shadow: 0 0 3px #04070b, 0 0 3px #04070b; }
+.unit .element { position: absolute; right: 5px; bottom: 36px; transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.4); }
 .unit:hover .element, .unit:focus-visible .element { transform: scale(1.25); }
 .unit.poor .element { opacity: 0.5; }
 /* A clock hand sweeps the dark away while the next one is on its way. */
@@ -585,6 +586,12 @@ button.relic:hover svg, button.relic:focus-visible svg { transform: scale(1.25);
 #take { grid-column: 1 / -1; }
 #tools #surge { min-width: 104px; }
 #surge small { color: var(--dp); }
+/* What a Surge would do right now, in words; the button glows blue when this is the moment for it. */
+#surge.now { background: #1f6f96; color: #fff; animation: surge-now 0.7s ease-in-out infinite alternate; }
+#surge.now small { color: #d9f4ff; }
+@keyframes surge-now { to { background: #2f93c4; } }
+#drawer #surgeNote { grid-column: 1 / -1; font-size: 13px; line-height: 1.2; }
+#drawer #surgeNote.now { color: #9fe3ff; font-weight: 600; }
 #surge.poor { color: var(--quiet); }
 #surge.poor small { color: inherit; }
 #tools small { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; font-size: 14px; }
@@ -600,6 +607,25 @@ button.relic:hover svg, button.relic:focus-visible svg { transform: scale(1.25);
 #wheel path.tip { fill: rgba(227, 234, 240, 0.8); stroke: none; }
 #wheel path.on { fill: rgba(242, 169, 63, 0.3); stroke: #ffd592; stroke-width: 2.500; }
 #wheel path.tip.on { fill: #fff; stroke: none; }
+/* Round a unit that stands there already: only four fat arrows, to press. */
+#wheel.arrows path:not(.tip) { display: none; }
+#wheel.arrows path.tip { fill: #16212c; stroke: #e3eaf0; stroke-width: 2.500; }
+#wheel.arrows path.tip.on { fill: var(--amber); stroke: #1a1204; }
+
+/* With a unit in hand, over the dock: the keys that turn it, or on a touch screen three buttons. */
+#carryBar {
+  position: fixed; right: calc(var(--gap) + var(--safe-r)); bottom: calc(var(--squad) + 42px); z-index: 3; display: flex; align-items: center; gap: 6px; padding: 6px; --edge: 8px;
+  background: rgba(13, 20, 28, 0.96); font-size: 14px; line-height: 1.2; color: var(--quiet); white-space: nowrap; animation: hint-in 0.12s ease-out;
+}
+#carryBar button.icon { width: 62px; min-height: 50px; }
+#carryBar button.icon svg { width: 26px; height: 26px; }
+#carryPlace { min-height: 50px; }
+#carryBar.keys { padding: 6px 12px; pointer-events: none; }
+#carryBar.keys button, #carryBar:not(.keys) #carryKeys { display: none; }
+#carryKeys { display: flex; align-items: center; gap: 14px; }
+body:has(#carryBar:not([hidden])) #toast { bottom: calc(var(--floor) + 112px); }
+@media (min-width: 641px) and (max-width: 1100px) and (min-height: 461px) { #carryBar { bottom: calc(var(--floor) + 42px); } }
+@media (max-width: 640px) { #carryBar { left: 0; right: 0; width: max-content; margin: 0 auto; bottom: calc(var(--floor) + 42px); } }
 
 /* What a district does for the unit in your hand. */
 #perk {
@@ -872,7 +898,7 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
 }
 
 /* Too narrow for both rows side by side: the Overdrives go above the units. */
-@media (min-width: 641px) and (max-width: 980px) and (min-height: 461px) {
+@media (min-width: 641px) and (max-width: 1100px) and (min-height: 461px) {
   #skills { bottom: calc(var(--squad) + 8px); max-width: calc(100vw - 24px); }
 }
 
@@ -881,7 +907,7 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
   #drawer.left, #drawer.right { max-height: calc(100dvh - var(--bar) - 18px - var(--safe-b)); }
 }
 @media (max-height: 460px) and (min-width: 641px) {
-  :root { --gap: 8px; --dock: 320px; }
+  :root { --gap: 8px; --dock: 384px; }
   #side { width: 196px; top: calc(var(--bar) + 6px); gap: 4px; }
   #emotes button, #relics .relic { width: 32px; min-height: 30px; }
   #relics .meter { width: auto; }
@@ -897,7 +923,11 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
   .stats b { font-size: 18px; }
   #mid { min-width: 150px; gap: 0; }
   #warWave { font-size: 14px; }
-  #dock { grid-template-columns: repeat(6, 50px); gap: 4px; }
+  #dock { grid-template-columns: repeat(9, 40px); gap: 3px; }
+  .unit .element { right: 3px; bottom: 6px; }
+  .unit .element svg { width: 11px; height: 11px; }
+  #carryBar { padding: 4px; }
+  #carryBar button { min-height: 42px; }
   #dpLine { gap: 8px; }
   #traps { gap: 3px; }
   .trap { min-height: 34px; padding: 0 5px 3px 4px; gap: 2px; }
@@ -908,8 +938,8 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
   .unit { min-height: 62px; padding: 22px 2px 5px; }
   .unit b { display: none; }
   .unit > svg { width: 28px; height: 28px; }
-  .unit .stands { left: 5px; top: 5px; }
-  .unit .stands svg { width: 12px; height: 12px; }
+  .unit .stands { left: 3px; top: 5px; }
+  .unit .stands svg { width: 10px; height: 10px; }
   .unit .cost { padding: 1px 3px; gap: 1px; font-size: 12px; }
   .unit .cost .coin { width: 8px; }
   #rail { display: none; }
@@ -960,7 +990,9 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
   #draft.online { top: calc(var(--bar) + 84px); }
   #draftCards { grid-template-columns: 1fr; gap: 6px; }
   .card { min-height: 0; padding: 7px 12px 8px; gap: 1px; }
-  #dock { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+  #dock { grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; } /* five units over four */
+  #dock .unit { grid-column: span 4; }
+  #dock .unit:nth-child(n + 6) { grid-column: span 5; }
   /* Traps, count, price and purse in one line: the words go, their signs stay. */
   #dpLine { gap: 7px; }
   #dpLine small, #warUnits .word { display: none; }
@@ -969,8 +1001,10 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
   #traps { gap: 3px; }
   .trap { min-height: 44px; padding: 0 4px 3px 3px; gap: 2px; }
   .trap > svg { width: 22px; height: 22px; }
-  .unit { min-height: 92px; padding: 24px 0 6px; --edge: 6px; }
-  .unit b { font-size: 11px; letter-spacing: -0.03em; }
+  .unit { min-height: 76px; padding: 17px 0 6px; gap: 2px; --edge: 6px; }
+  .unit > svg { width: 31px; height: 31px; }
+  .unit .element { bottom: 31px; }
+  .unit b { font-size: 11px; line-height: 1; letter-spacing: -0.03em; }
   .unit kbd { display: none; }
   .unit .stands { left: 5px; top: 7px; }
   .unit .stands svg { width: 13px; height: 13px; }

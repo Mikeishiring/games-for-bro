@@ -39,6 +39,9 @@
     { id: 'landing', sort: HELI, name: 'Soft Landing', say: 'Units that leave are ready to return 35% sooner' },
     { id: 'glassdeal', sort: RISK, name: 'Glass Contract', say: 'Your units hit 40% harder but have 30% less health. Bring a medic', tune(s) { s.power *= 1.4; s.hp *= 0.7; } },
     { id: 'toll', sort: RISK, name: "Landlord's Toll", say: 'Pops pay 50% more gold, but every unit costs 2 more DP' },
+    { id: 'bunch', sort: EL.ember, name: 'Ripe Bunch', say: 'Banana Throwers throw 1 more banana each time', tune(s, type) { if (type === T.banana) s.bunch++; } },
+    { id: 'whetstone', sort: EL.brine, name: 'Salt Whetstone', say: 'Harpoons hit for 5 more', tune(s, type) { if (type === T.harpooner) s.hit += 5; } },
+    { id: 'hall', sort: EL.glass, name: 'Singing Hall', say: 'Glass Harmonicas reach 1 tile further all round', tune(s, type) { if (type === T.harmonica) { s.near--; s.deep++; s.wide++; } } },
   ];
 
   const DOCTRINES = [

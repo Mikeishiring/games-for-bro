@@ -1,14 +1,14 @@
-// The six units: what they cost, where they stand, what they do and how they grow. Only numbers
+// The nine units: what they cost, where they stand, what they do and how they grow. Only numbers
 // and words, no drawing. A unit's level is one number for both of its upgrade paths: tiers bought on
 // path A times 4, plus tiers bought on path B. Each path has 3 tiers, and only one may be finished
 // while the other stops at 2.
 (function (root) {
   const TD = root.TD = root.TD || {};
-  const TYPE = { lamplighter: 0, bulwark: 1, lookout: 2, mortar: 3, stargazer: 4, tide: 5 };
+  const TYPE = { lamplighter: 0, bulwark: 1, lookout: 2, mortar: 3, stargazer: 4, tide: 5, banana: 6, harpooner: 7, harmonica: 8 }; // they go over the network as numbers: new ones at the end
   // The four elements. Two different ones on the same enemy can react (see touch() in sim.js).
   const EL = { ember: 0, glass: 1, brine: 2, star: 3 };
   const ELEMENTS = [{ name: 'Ember', css: '#ff8a3c' }, { name: 'Glass', css: '#62e0bd' }, { name: 'Brine', css: '#62baff' }, { name: 'Starlight', css: '#bd9dff' }];
-  const OF_TYPE = [EL.star, EL.brine, EL.glass, EL.ember, EL.star, EL.brine]; // a Lamplighter with Open Flame is Ember instead
+  const OF_TYPE = [EL.star, EL.brine, EL.glass, EL.ember, EL.star, EL.brine, EL.ember, EL.brine, EL.glass]; // a Lamplighter with Open Flame is Ember instead
 
   // Who they are: a name, a pitch for their voice, and what they say when deployed and on Overdrive.
   const PEOPLE = [
@@ -18,6 +18,9 @@
     { who: 'Cinder', pitch: 330, deploy: ['Kiln is hot!', 'Who ordered pots?'], drive: ['Everything in the oven!', 'Fire sale!'] },
     { who: 'Lina', pitch: 880, deploy: ['Pears for everyone.', 'Tell me where it hurts.'], drive: ['Shh. Good night.', 'Sleep, little ones.'] },
     { who: 'Gale', pitch: 450, deploy: ['Tide is coming in!', 'Brought my own wind.'], drive: ['Out with the tide!', 'Whoosh!'] },
+    { who: 'Pip', pitch: 640, deploy: ['Fresh bunch, coming up!', 'Mind your step.'], drive: ['Bananas for everybody!', 'Slip and slide!'] },
+    { who: 'Marrow', pitch: 240, deploy: ['Big ones only, please.', 'One throw. One coat.'], drive: ['Reel them in!', 'The great catch!'] },
+    { who: 'Celeste', pitch: 820, deploy: ['Shall we begin?', 'Is everyone in tune?'], drive: ['Once more, all together!', 'Encore!'] },
   ];
 
   // cost: DP to place it. redeploy: seconds until that kind is ready again after leaving the board.
@@ -26,6 +29,7 @@
   // full: hits that fill its charge ring. air: whether it reaches Kites. hp: health.
   // sharp: bounces off iron. camo: sees Camo. picks: whether it can be told who to go for.
   // home: the district (as in board.js) whose perk suits it, for the hint over the dock.
+  // first: who it goes for when it is new, as a place in PRIORITY; 0 if left out.
   // An upgrade's `set` replaces numbers, `plus` adds to them and `times` multiplies them.
   const UNITS = [
     {
@@ -143,6 +147,69 @@
         ] },
       ],
     },
+    {
+      id: 'banana', name: 'Banana Thrower', role: 'Trapper', cost: 13, redeploy: 14, stands: ['high'], badge: 'High', home: 1, picks: true,
+      needs: 'high ground, with the metal frame',
+      say: 'Lobs roasted bananas into the lane. The peels stay there, and whoever steps on one falls flat, door and all.',
+      drive: 'Covers every lane tile in its reach with peels',
+      // bunch: bananas in one throw. slips: walkers a peel lasts for. down: seconds they lie there. slide: tiles
+      // they slide back. fry: the peels burn iron off.
+      base: { near: 1, deep: 3, wide: 1, climb: 9, wait: 2.5, aim: 0.2, air: false, full: 26, hp: 30, hit: 1, bunch: 1, slips: 3, down: 0.9, slide: 0, fry: false },
+      paths: [
+        { name: 'Bunch', up: [
+          { name: 'Double Bunch', cost: 30, say: 'Throws 2 bananas at a time', set: { bunch: 2 } },
+          { name: 'Long Lob', cost: 65, say: 'Reaches 1 tile further and throws a third more often', plus: { deep: 1 }, times: { wait: 0.75 } },
+          { name: 'Banana Rain', cost: 160, say: 'Throws 4 at a time, and they hit for 2 more', set: { bunch: 4 }, plus: { hit: 2 } },
+        ] },
+        { name: 'Peel', up: [
+          { name: 'Slick Peels', cost: 30, say: 'Each peel trips 3 more', plus: { slips: 3 } },
+          { name: 'Long Slide', cost: 70, say: 'They slide back a tile, and lie there longer', set: { slide: 0.9, down: 1.3 } },
+          { name: 'Flambé', cost: 160, say: 'Burning peels: they melt iron and hit for 3 more', set: { fry: true }, plus: { hit: 3 } },
+        ] },
+      ],
+    },
+    {
+      id: 'harpooner', name: 'Harpooner', role: 'Hunter', cost: 18, redeploy: 18, stands: ['high', 'ground'], badge: 'High/Low', home: 2, picks: true, first: 1,
+      needs: 'high or low ground',
+      say: 'One slow, huge harpoon for the toughest enemy in reach. Goes through doors and iron, hits Kites, and hooks whoever it hits. Poor against crowds.',
+      drive: 'Three giant harpoons for the three toughest',
+      // pin: seconds whoever it hits is slowed and takes 1 more from every hit. hook: seconds it cannot move at
+      // all. rope: how many more behind it the harpoon goes on to.
+      base: { near: 1, deep: 4, wide: 1, climb: 9, wait: 3, aim: 0.35, air: true, full: 12, hp: 35, hit: 8, pin: 2, hook: 0, rope: 0 },
+      paths: [
+        { name: 'Barb', up: [
+          { name: 'Heavy Barb', cost: 40, say: 'Hits for 6 more', plus: { hit: 6 } },
+          { name: 'Deep Hook', cost: 80, say: 'Whoever it hits stops for a second and stays hooked twice as long', set: { hook: 1, pin: 4 } },
+          { name: 'Leviathan', cost: 190, say: 'Hits for 42', set: { hit: 42 } },
+        ] },
+        { name: 'Line', up: [
+          { name: 'Quick Winch', cost: 35, say: 'Throws a third more often', times: { wait: 0.74 } },
+          { name: 'Long Line', cost: 70, say: 'Reaches 1 tile further, and goes on into 1 more behind', set: { rope: 1 }, plus: { deep: 1 } },
+          { name: 'Whole Catch', cost: 180, say: 'Goes on into 4 more, and hits for 6 more', set: { rope: 4 }, plus: { hit: 6 } },
+        ] },
+      ],
+    },
+    {
+      id: 'harmonica', name: 'Glass Harmonica', role: 'Support', cost: 14, redeploy: 16, stands: ['high', 'ground'], badge: 'High/Low', home: 2,
+      needs: 'high or low ground',
+      say: 'Plays for everyone round it. Each different kind of unit near it makes them all work faster, and every chime charges their Overdrives.',
+      drive: 'Charges every other unit round it and makes them rush',
+      // tune: how much faster everyone near it works for each different kind among them, choir: how many kinds count.
+      // ring: the charge one chime gives each of them. loud: how much harder they hit.
+      base: { near: -2, deep: 2, wide: 2, climb: 9, wait: 2.4, aim: 0.2, air: true, full: 24, hp: 30, hit: 1, hits: 3, tune: 0.06, choir: 4, ring: 0.03, loud: 0 },
+      paths: [
+        { name: 'Chord', up: [
+          { name: 'Tuned Glasses', cost: 30, say: '9% faster for each kind near it instead of 6%', set: { tune: 0.09 } },
+          { name: 'Full Choir', cost: 70, say: 'Counts 6 different kinds instead of 4', set: { choir: 6 } },
+          { name: 'Grand Chord', cost: 170, say: 'Everyone near it also hits 25% harder', set: { loud: 0.25 } },
+        ] },
+        { name: 'Echo', up: [
+          { name: 'Ringing Rim', cost: 30, say: 'Chimes give twice as much charge', set: { ring: 0.06 } },
+          { name: 'Wide Hall', cost: 65, say: 'Reaches 1 tile further all round, and chimes hit 6 at once', set: { hits: 6 }, plus: { near: -1, deep: 1, wide: 1 } },
+          { name: 'Crystal Note', cost: 160, say: 'Chimes hit everyone in reach, for 3', set: { hit: 3, hits: 99 } },
+        ] },
+      ],
+    },
   ];
   UNITS.forEach((unit, type) => {
     const { who, pitch, deploy, drive } = PEOPLE[type];
@@ -153,6 +220,7 @@
   const IN_SHORT = [
     ['Lane', 'Holds 2 · Earns DP'], ['Lane', 'Holds 3 · Hits all near'], ['High Ground', 'Range 3 · Hits Kites'],
     ['High Ground', 'Range 2–4 · Hits crowds'], ['High/Low Ground', 'Heals · Shows Camo'], ['Lane/High Ground', 'Shoves them back'],
+    ['High Ground', 'Peels trip walkers'], ['High/Low Ground', 'Breaks doors, hits Kites'], ['High/Low Ground', 'Speeds up mixed crews'],
   ];
   UNITS.forEach((unit, type) => { [unit.place, unit.trait] = IN_SHORT[type]; });
 
@@ -229,6 +297,24 @@
         note: s.heavy ? 'Moves heavy ones too' : 'Doors and Bailiffs barely move',
       };
     }
+    if (type === TYPE.banana) {
+      return {
+        stats: [['Throws', String(s.bunch), 'Bananas at a time'], ['Trips', String(s.slips), 'Walkers one peel lasts for'], ['Down', round(s.down) + ' s', 'How long they lie there'], every, range],
+        note: s.fry ? 'Melts iron, misses Kites' : 'No harm to iron, misses Kites',
+      };
+    }
+    if (type === TYPE.harpooner) {
+      return {
+        stats: [['Hits', String(s.hit), 'Taken off the one it hits'], ['Hooks', round(s.pin) + ' s', 'They walk slower and take 1 more from every hit'], ...(s.rope ? [['Goes on to', String(s.rope), 'More enemies behind the first']] : []), every, range],
+        note: s.camo ? 'Sees Camo' : 'Cannot see Camo',
+      };
+    }
+    if (type === TYPE.harmonica) {
+      return {
+        stats: [['Speeds up', Math.round(s.tune * 100) + '% a kind', 'For each different kind of unit near it'], ['Counts', String(s.choir) + ' kinds', 'The most that help'], ['Charge', '+' + Math.round(s.ring * 100) + '%', 'For everyone near it, every ' + round(s.wait) + ' seconds'], ['Reach', String(s.deep), 'Tiles on every side']],
+        note: s.loud ? 'They hit 25% harder too' : 'Two of these do not add up',
+      };
+    }
     return {
       stats: [['Heals', s.heal + (s.healAll ? ' each' : ''), 'Health it gives back every ' + s.wait + ' seconds'], ['Slows', Math.round(s.slow * 100) + '%', 'Everyone in its cone'], range],
       note: 'Shows Camo',
@@ -255,6 +341,19 @@
     step('every', 'Beam every', '', nth);
     step('hit', type === TYPE.bulwark ? 'Slam' : type === TYPE.mortar ? 'Burst' : 'Hits');
     turns(changed('hits') && then.hits > 50, 'Hits all');
+    if (type === TYPE.harmonica && changed('hits') && then.hits <= 50) out.push('Hits ' + now.hits + ' → ' + then.hits + ' at once');
+    step('bunch', 'Bananas');
+    step('slips', 'Trips');
+    step('down', 'Down', ' s');
+    turns(changed('slide'), 'Slide back ' + round(then.slide || 0));
+    turns(then.fry && !now.fry, 'Melts iron');
+    turns(changed('hook'), 'Stops ' + then.hook + ' s');
+    step('pin', 'Hooked', ' s');
+    step('rope', 'Goes on to');
+    step('tune', 'Faster', '% a kind', (v) => String(Math.round(v * 100)));
+    step('choir', 'Kinds');
+    step('ring', 'Charge', '%', (v) => String(Math.round(v * 100)));
+    turns(changed('loud'), 'All hit +' + Math.round((then.loud || 0) * 100) + '%');
     step('block', 'Holds');
     plus('hp', 'health');
     plus('deep', 'range');

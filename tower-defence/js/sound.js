@@ -15,6 +15,7 @@
     pop: [-5, 0, 'world'], crackle: [-3, 120, 'world'], spark: [-17, 55, 'world'], clay: [-11, 55, 'world'], drum: [-11, 60, 'world'], burst: [-5, 80, 'world'], bang: [-1, 130, 'big'], boom: [4, 250, 'big'],
     clink: [-17, 70, 'world'], iron: [-11, 90, 'world'], leak: [0, 160, 'big'], slip: [-13, 260, 'world'],
     bolt: [-17, 60, 'world'], rail: [-11, 110, 'world'], jab: [-14, 110, 'world'], slam: [-8, 110, 'world'], lob: [-12, 110, 'world'], blast: [-5, 90, 'world'], pulse: [-20, 220, 'world'], gust: [-14, 160, 'world'],
+    toss: [-13, 110, 'world'], slipup: [-12, 170, 'world'], harpoon: [-8, 110, 'world'], chime: [-20, 260, 'world'],
     splash: [-5, 160, 'world'], aim: [-16, 260, 'world'], steam: [-8, 180, 'world'], shatter: [-9, 150, 'world'], freeze: [-10, 220, 'world'], solar: [-7, 180, 'world'],
     wound: [-13, 140, 'world'], alert: [-8, 600, 'world'], fall: [-4, 200, 'world'], heal: [-20, 320, 'world'], dew: [-20, 260, 'world'], assist: [-16, 260, 'world'], save: [-8, 300, 'world'],
     full: [-12, 200, 'world'], surge: [-7, 120, 'world'], thud: [-6, 120, 'world'], combo: [-12, 70, 'world'], drive: [1, 120, 'big'], link: [4, 0, 'big'], flare: [4, 0, 'big'],
@@ -244,7 +245,7 @@
     // An upgrade is paid for and bolted on. The third of a path gets the brass out.
     upgrade(tier) { play('coin'); play('upgrade', { loose: 0 }); if (tier > 2) { play('crest', { loose: 0 }); hush(-5, 0.9); } },
     // It lands: the same thud for everyone, and something of its own on top.
-    place(type) { play('place'); if (type >= 0 && type < 6) play('land' + type, { as: 'land', delay: 0.05, loose: 0.02 }); },
+    place(type) { play('place'); if (type >= 0 && type < TD.UNITS.length) play('land' + type, { as: 'land', delay: 0.05, loose: 0.02 }); },
     // A trap is laid, and later goes off under somebody; the last of it leaves with a sweep.
     lay(kind) { play('lay' + kind, { as: 'lay', loose: 0.03 }); },
     spring(kind, last) { play('trap' + kind, { as: 'trap' }); if (last) play('worn', { delay: 0.06 }); },
@@ -300,7 +301,7 @@
   };
   // The ones with nothing more to say than what is in the table.
   for (const name of Object.keys(MIX)) if (!S[name] && name !== 'land' && name !== 'trap') S[name] = () => play(name);
-  for (const name of ['lock', 'full', 'alert', 'assist', 'heal', 'save', 'deal', 'relic', 'ping', 'hello', 'take', 'freeze', 'pulse', 'solar', 'surge', 'reroll', 'aim']) S[name] = () => play(name, { loose: 0 }); // these are notes: always in tune
+  for (const name of ['lock', 'full', 'alert', 'assist', 'heal', 'save', 'deal', 'relic', 'ping', 'hello', 'take', 'freeze', 'pulse', 'chime', 'solar', 'surge', 'reroll', 'aim']) S[name] = () => play(name, { loose: 0 }); // these are notes: always in tune
 
   // Every button clicks, unless it already made a sound of its own.
   document.addEventListener('click', (event) => {

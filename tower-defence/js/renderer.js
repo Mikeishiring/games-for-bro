@@ -19,7 +19,7 @@
     balanced: { samples: 2, slant: 4, rain: 240, steps: 10 },
     high: { samples: 4, slant: 8, rain: 420, steps: 20 },
   };
-  const MAX_GLOWS = 1400, GLOW_SIZE = 16;
+  const MAX_GLOWS = 2200, GLOW_SIZE = 16;
   const UNIT_LAMPS = 8;               // units whose cores light up the ground round them
   const TOWN_LAMPS = 14, MOST_SPOTS = 10; // most lamps and spark spots any map may have
   const FOLK = 14;                    // townspeople out for a stroll between waves
@@ -28,7 +28,7 @@
   const PLINTH = 1.35;               // plinths are drawn this much bigger than their recipe says
   const UNIT_SIZE = 1.6, UNIT_MOST = 1.95; // and what stands on them: with the whole board in view on a big screen, and on a phone
   const RIM = [1, 0.95, 0.86], RIM_DOTS = 1.7; // the line round every unit, and how many dots wide it is
-  const OWN = [[1, 0.5, 0.1], [0.2, 0.46, 1], [0.12, 0.92, 0.5], [1, 0.26, 0.08], [0.5, 0.3, 1], [0.08, 0.7, 1]]; // the light of each unit's own colour, by TD.TYPE
+  const OWN = [[1, 0.5, 0.1], [0.2, 0.46, 1], [0.12, 0.92, 0.5], [1, 0.26, 0.08], [0.5, 0.3, 1], [0.08, 0.7, 1], [1, 0.78, 0.06], [0.95, 0.86, 0.66], [1, 0.3, 0.7]]; // the light of each unit's own colour, by TD.TYPE
   const CASTS = 80, CAST_SIZE = 12;  // most swapped-in models of one sort, numbers for each
   const KIND = { prop: 0, ground: 1, high: 2, lane: 3, gate: 4, goal: 5, unit: 6, table: 7 };
   const TILE_LAYER = { lane: LAYER.plate, gate: LAYER.plate, goal: LAYER.metal };
@@ -52,9 +52,10 @@
   const lot = (seed, i) => { const v = Math.sin(seed * 91.7 + i * 12.9898) * 43758.5453; return v - Math.floor(v); };
   const BRASS = { tint: TINT.brass, seed: 0.4 }, COPPER = { tint: TINT.copper, seed: 0.7 };
   // Which way a unit's shot can be told apart from everything else that happens on its tile.
-  const SHOOTS = new Set(['bolt', 'rail', 'slam', 'jab', 'lob', 'pulse', 'drive', 'gust']);
+  const SHOOTS = new Set(['bolt', 'rail', 'slam', 'jab', 'lob', 'pulse', 'drive', 'gust', 'toss', 'harpoon', 'chime']);
   const T = TD.TYPE;
-  const FADE = [9, 8, 13, 7, 5, 6];    // by kind of unit: how fast the kick of a shot dies away
+  const RISE = 1.15;                  // seconds the show lasts when a unit is upgraded
+  const FADE = [9, 8, 13, 7, 5, 6, 7, 5, 4];   // by kind of unit: how fast the kick of a shot dies away
 
   // ---- shapes ------------------------------------------------------------
   // A vertex is: corner direction, bevel direction, normal, and a flag that asks for the
@@ -343,6 +344,226 @@
     if (b >= 2) for (const t of [-1, 1]) add('gem', hub - 0.02, 0.34 + wide + 0.03, t * 0.07, 0.05, 0.07, 0.016, { layer: LAYER.glaze, tint: TINT.verdigris }); // fins
     add('gem', body, 0.66 + bob, 0, 0.05, 0.08, 0.05, { glow: colour, power: 2.6 + 2 * wind, turn: time });
   });
+  // A banana lying along x, its ends up: size 1 is about 0.2 long.
+  function banana(add, x, y, z, size, look, turn = 0) {
+    const c = Math.cos(turn), s = Math.sin(turn);
+    for (let i = -2; i <= 2; i++) {
+      const at = i * 0.04 * size, wide = (0.026 - 0.004 * Math.abs(i)) * size;
+      add('block', x + c * at, y + i * i * 0.013 * size, z - s * at, 0.025 * size, wide, wide, paint(look, { bevel: wide * 0.4, turn }));
+    }
+    for (const i of [-2.7, 2.7]) add('block', x + c * i * 0.04 * size, y + 0.095 * size, z - s * i * 0.04 * size, 0.009 * size, 0.014 * size, 0.01 * size, paint(DARK, { bevel: 0.002, turn }));
+  }
+  TD.assets.define('banana', 'Banana Thrower', (add, foot, { wind, kick, a = 0, b = 0 }, colour, time, bob) => {
+    // Pip under a wide straw hat, beside a wooden spoon as long as he is tall, with a banana in it.
+    const swing = Math.min(1, kick), arm = -0.22 + 0.42 * swing - 0.05 * wind, high = 0.5 - 0.1 * wind + 0.14 * swing * (1 - swing) * 4;
+    for (const t of [-1, 1]) {
+      foot('block', 0, 0.13, t * 0.13, 0.2, 0.03, 0.022, own(T.banana, { bevel: 0.01 })); // the frame
+      foot('block', 0, 0.24, t * 0.13, 0.03, 0.12, 0.018, paint(DARK, { bevel: 0.008 }));
+      for (const x of [-0.16, 0.16]) foot('drum', x, 0.115, t * 0.155, 0.045, 0.014, 0.045, paint(BRASS, { bevel: 0.005 }));
+    }
+    foot('block', 0, 0.35, 0, 0.02, 0.018, 0.15, paint(BRASS, { bevel: 0.006 })); // the axle
+    // The spoon, in four pieces from the axle to the bowl.
+    for (let i = 0; i < 4; i++) { const k = (i + 0.5) / 4; add('block', arm * k, 0.35 + (high - 0.35) * k, 0, 0.036, 0.022, 0.024, light(T.banana, { bevel: 0.007 })); }
+    add('drum', arm * 1.15, high + 0.01, 0, 0.085, 0.018, 0.085, own(T.banana, { bevel: 0.007 }));
+    if (kick < 0.45) banana(add, arm * 1.15, high + 0.05, 0, 1 + 0.12 * a, { glow: [1, 0.72, 0.08], power: 1.2 + 1.6 * wind });
+    // Pip himself, behind it all.
+    const hop = 0.03 * swing;
+    foot('drum', -0.05, 0.22 + hop, -0.24, 0.07, 0.09, 0.07, own(T.banana, { bevel: 0.022 }));
+    foot('drum', -0.05, 0.345 + hop, -0.24, 0.055, 0.042, 0.055, paint(PALE, { bevel: 0.02 }));
+    foot('drum', -0.05, 0.39 + hop, -0.24, 0.12, 0.01, 0.12, light(T.banana, { bevel: 0.004 }));
+    foot('drum', -0.05, 0.415 + hop, -0.24, 0.06, 0.026, 0.06, light(T.banana, { bevel: 0.012 }));
+    // A crate with the rest of them.
+    foot('block', -0.03, 0.17, 0.25, 0.1, 0.06, 0.06, paint(COPPER, { bevel: 0.008 }));
+    for (let i = 0; i < 2 + b; i++) banana(foot, -0.03, 0.235 + i * 0.026, 0.25 + (i % 2 ? 0.02 : -0.02), 0.8, own(T.banana), i * 0.35);
+    add('gem', 0, 0.76 + bob, 0, 0.05, 0.08, 0.05, { glow: colour, power: 2.6 + 2 * wind, turn: time });
+  });
+  TD.assets.define('harpooner', 'Harpooner', (add, foot, { wind, kick, a = 0, b = 0 }, colour, time, bob) => {
+    // A whalebone crossbow on a heavy post, with a harpoon longer than the unit that carries it.
+    const shot = Math.min(1, kick), back = -0.1 * wind - 0.1 * shot, size = 1 + 0.12 * a, away = shot > 0.35;
+    foot('drum', 0, 0.13, 0, 0.16, 0.045, 0.16, paint(DARK, { bevel: 0.016 }));
+    foot('drum', 0, 0.25, 0, 0.065, 0.11, 0.065, own(T.harpooner, { bevel: 0.016 }));
+    for (let i = 0; i < 4; i++) { const at = i * Math.PI / 2 + Math.PI / 4; foot('block', Math.cos(at) * 0.17, 0.11, -Math.sin(at) * 0.17, 0.07, 0.022, 0.028, own(T.harpooner, { bevel: 0.008, turn: at })); }
+    add('block', -0.06 + back, 0.42, 0, 0.19, 0.05, 0.065, own(T.harpooner, { bevel: 0.02 }));
+    add('block', -0.25 + back, 0.41, 0, 0.04, 0.075, 0.09, paint(DARK, { bevel: 0.016 }));
+    // The bow: two ribs that bend back as it is drawn.
+    for (const t of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const out = 0.07 + i * 0.065, bend = 0.1 - i * i * (0.014 + 0.01 * wind);
+      add('block', bend + back * 0.5, 0.43 + i * 0.008, t * out, 0.022 - i * 0.003, 0.03 - i * 0.004, 0.038, light(T.harpooner, { bevel: 0.008, turn: t * (0.12 + i * 0.1) }));
+    }
+    for (const t of [-1, 1]) add('block', -0.06 - 0.1 * wind, 0.445, t * 0.13, 0.09, 0.005, 0.005, { glow: colour, power: 0.9 + 2 * wind, turn: t * 0.9 }); // the string
+    if (!away) {
+      add('block', 0.12 + back, 0.49, 0, 0.3, 0.014 * size, 0.014 * size, paint(BRASS, { bevel: 0.005 }));
+      add('gem', 0.46 + back, 0.49, 0, 0.1 * size, 0.036 * size, 0.05 * size, { glow: SEA, power: 1.5 + 2.4 * wind });
+      for (const t of [-1, 1]) add('block', 0.38 + back, 0.49, t * 0.035 * size, 0.035, 0.011, 0.014 * size, light(T.harpooner, { bevel: 0.003, turn: t * 0.6 }));
+    }
+    // The winch, with its rope on it.
+    for (let i = 0; i < 3 + b; i++) foot('drum', -0.02, 0.17 + i * 0.03, 0.2, 0.075 - i % 2 * 0.012, 0.016, 0.075 - i % 2 * 0.012, i % 2 ? paint(COPPER, { bevel: 0.005 }) : light(T.harpooner, { bevel: 0.005 }));
+    foot('block', -0.02 + Math.cos(time * (1 + 8 * wind)) * 0.05, 0.28 + b * 0.03, 0.2 + Math.sin(time * (1 + 8 * wind)) * 0.05, 0.012, 0.03, 0.012, paint(BRASS, { bevel: 0.004 }));
+    add('gem', -0.1, 0.7 + bob, 0, 0.055, 0.085, 0.055, { glow: colour, power: 2.6 + 2 * wind, turn: time });
+  });
+  TD.assets.define('harmonica', 'Glass Harmonica', (add, foot, { wind, kick, a = 0, b = 0 }, colour, time, bob) => {
+    // Seven glass bowls one inside the other, turning on a brass spindle, and two little hammers that ring them.
+    const ring = Math.min(1, kick), glass = (type, more) => Object.assign({ layer: LAYER.glaze, tint: type, seed: 0.3 }, more);
+    for (let i = 0; i < 3; i++) { const at = i * Math.PI * 2 / 3 + 0.5; foot('block', Math.cos(at) * 0.14, 0.13, -Math.sin(at) * 0.14, 0.09, 0.02, 0.024, own(T.harmonica, { bevel: 0.008, turn: at })); foot('gem', Math.cos(at) * 0.23, 0.11, -Math.sin(at) * 0.23, 0.03, 0.03, 0.03, BRASS); }
+    foot('drum', 0, 0.2, 0, 0.036, 0.1, 0.036, paint(BRASS, { bevel: 0.01 }));
+    foot('drum', 0, 0.285, 0, 0.07, 0.014, 0.07, own(T.harmonica, { bevel: 0.006 }));
+    for (let i = 0; i < 5; i++) {
+      const wide = (0.235 - i * 0.033) * (1 + 0.05 * ring * Math.sin(time * 40 + i)), y = 0.33 + i * 0.062;
+      foot('drum', 0, y, 0, wide * 0.8, 0.018, wide * 0.8, i % 2 ? light(T.harmonica, { bevel: 0.008 }) : own(T.harmonica, { bevel: 0.008 }));
+      foot('drum', 0, y + 0.024, 0, wide, 0.009, wide, { glow: i % 2 ? [1, 0.72, 0.9] : colour, power: 0.55 + 0.5 * wind + 1.9 * ring, bevel: 0.004 });
+    }
+    foot('drum', 0, 0.63, 0, 0.018, 0.04, 0.018, paint(BRASS, { bevel: 0.004 }));
+    for (const t of [-1, 1]) {
+      const at = time * 0.9 + (t > 0 ? 0 : Math.PI), near = 0.27 - 0.05 * ring;
+      foot('block', Math.cos(at) * near, 0.44, -Math.sin(at) * near, 0.008, 0.1, 0.008, paint(BRASS, { bevel: 0.002 }));
+      foot('gem', Math.cos(at) * (near - 0.02), 0.545, -Math.sin(at) * (near - 0.02), 0.026, 0.026, 0.026, { glow: GOLD, power: 1.4 + 2 * ring });
+    }
+    foot('gem', 0, 0.76 + bob, 0, 0.055, 0.085, 0.055, { glow: colour, power: 2.6 + 2 * Math.max(wind, ring), turn: time });
+  });
+
+  // ---- what upgrades add to a unit -----------------------------------------
+  // DRESS[type][path][tier - 1](add, foot, pose, time) puts on everything that one tier brings with it, on top
+  // of the small changes in the recipes above. Each tier is a thing of its own, so what somebody bought can be
+  // read off the board: the first adds a tool, the second changes the outline, the third is a spectacle.
+  const round = (n, r, turn, each) => { for (let i = 0; i < n; i++) { const at = turn + i * Math.PI * 2 / n; each(Math.cos(at) * r, -Math.sin(at) * r, at, i); } };
+  const VINE = [0.2, 1, 0.34], ICE_BLUE = [0.5, 0.86, 1], ROSY = [1, 0.5, 0.82];
+  const DRESS = [
+    [ // Lamplighter
+      [
+        (add) => { add('drum', -0.19, 0.3, 0, 0.055, 0.08, 0.055, paint(COPPER, { bevel: 0.014 })); add('block', -0.19, 0.3, 0, 0.06, 0.014, 0.06, { glow: GOLD, power: 1.3 }); add('block', -0.19, 0.41, 0, 0.015, 0.035, 0.015, paint(BRASS)); },
+        (add, foot, pose, time) => { for (const t of [-1, 1]) for (let i = 0; i < 3; i++) foot('drum', -0.16 + i * 0.02, 0.105 + i * 0.024, t * 0.22, 0.05, 0.01, 0.05, { glow: GOLD, power: 1 + 0.3 * Math.sin(time * 3 + i), bevel: 0.004 }); },
+        (add, foot, pose, time) => round(6, 0.27, time * 0.7, (x, z, at, i) => { const y = 0.66 + 0.04 * Math.sin(time * 2 + i); foot('gem', x, y, z, 0.034, 0.05, 0.034, { glow: i % 2 ? GOLD : AMBER, power: 2.6 }); foot('drum', x, y + 0.05, z, 0.026, 0.006, 0.026, BRASS); }),
+      ],
+      [
+        (add) => { add('gem', 0.13, 0.13, 0.13, 0.062, 0.062, 0.062, paint(DARK)); add('drum', 0.13, 0.13, 0.13, 0.058, 0.01, 0.058, paint(BRASS, { bevel: 0.004 })); },
+        (add, foot) => { for (const t of [-1, 1]) foot('block', 0, 0.13, t * 0.085, 0.1, 0.05, 0.055, paint(COPPER, { bevel: 0.016 })); add('block', -0.14, 0.27, 0, 0.018, 0.16, 0.15, own(T.lamplighter, { bevel: 0.008 })); add('block', -0.155, 0.27, 0, 0.012, 0.13, 0.03, paint(BRASS)); },
+        (add, foot, pose, time) => {
+          round(8, 0.27, 0.2, (x, z, at, i) => { const up = 0.5 + 0.5 * Math.sin(time * 9 + i * 2.3); foot('gem', x, 0.13 + 0.03 * up, z, 0.035, 0.07 + 0.045 * up, 0.035, { glow: i % 2 ? EMBER : AMBER, power: 1.8 + up, turn: at }); });
+          for (let i = 0; i < 3; i++) { const t = (time * 0.9 + i / 3) % 1; add('gem', 0.13 + 0.03 * Math.sin(time * 5 + i), 0.72 + t * 0.26, 0.13, 0.04 * (1 - t), 0.07 * (1 - t), 0.04 * (1 - t), { glow: EMBER, power: 3 }); }
+        },
+      ],
+    ],
+    [ // Bulwark
+      [
+        (add, foot, { kick, wind }) => { const x = 0.25 + 0.14 * kick - 0.08 * wind; add('block', x, 0.3, 0, 0.018, 0.17, 0.125, own(T.bulwark, { bevel: 0.01 })); for (const y of [0.18, 0.42]) for (const t of [-1, 1]) add('gem', x + 0.02, y, t * 0.09, 0.018, 0.022, 0.022, { glow: GOLD, power: 1.2 }); },
+        (add, foot) => { for (const t of [-1, 1]) { foot('drum', -0.04, 0.27, t * 0.285, 0.065, 0.18, 0.065, own(T.bulwark, { bevel: 0.01 })); foot('drum', -0.04, 0.46, t * 0.285, 0.08, 0.022, 0.08, light(T.bulwark, { bevel: 0.008 })); for (let i = 0; i < 4; i++) { const at = i * Math.PI / 2; foot('block', -0.04 + Math.cos(at) * 0.06, 0.5, t * 0.285 + Math.sin(at) * 0.06, 0.02, 0.025, 0.02, light(T.bulwark, { bevel: 0.005 })); } } },
+        (add, foot, { kick, wind }, time) => { const x = 0.27 + 0.14 * kick - 0.08 * wind, beat = 1.6 + 0.9 * Math.sin(time * 3); add('block', x, 0.32, 0, 0.012, 0.12, 0.034, { glow: VINE, power: beat }); add('block', x, 0.34, 0, 0.012, 0.034, 0.1, { glow: VINE, power: beat }); round(8, 0.285, time * 0.3, (px, pz, at, i) => foot('gem', px, 0.14 + 0.07 * (i % 3), pz, 0.035, 0.05, 0.035, i % 2 ? { layer: LAYER.glaze, tint: TINT.verdigris, turn: at } : { glow: VINE, power: 1.2, turn: at })); },
+      ],
+      [
+        (add, foot, { kick }) => { add('block', 0.02 + 0.2 * kick, 0.4, 0.27, 0.15, 0.018, 0.018, paint(COPPER, { bevel: 0.006 })); add('block', 0.17 + 0.2 * kick, 0.4, 0.27, 0.05, 0.075, 0.055, paint(DARK, { bevel: 0.014 })); add('block', 0.225 + 0.2 * kick, 0.4, 0.27, 0.01, 0.06, 0.045, { glow: GOLD, power: 1.2 }); },
+        (add, foot, { kick }) => { for (const [x, z, h] of [[0.33, 0, 0.1], [0.3, 0.13, 0.075], [0.3, -0.13, 0.075]]) foot('gem', x, 0.1 + 0.05 * kick, z, 0.045, h * (1 + 0.6 * kick), 0.045, light(T.bulwark)); },
+        (add, foot, { kick, wind }, time) => { const s = Math.min(1, kick), x = -0.16 + 0.42 * s, y = 0.78 + 0.08 * wind - 0.34 * s; add('block', (x - 0.16) / 2, (y + 0.3) / 2, 0, 0.018, (y - 0.3) / 2 + 0.02, 0.018, paint(COPPER, { bevel: 0.006 })); add('block', x, y, 0, 0.17, 0.075, 0.1, paint(DARK, { bevel: 0.022 })); for (const t of [-1, 1]) { add('block', x + t * 0.16, y, 0, 0.022, 0.09, 0.115, own(T.bulwark, { bevel: 0.01 })); add('block', x + t * 0.09, y, 0, 0.014, 0.079, 0.104, { glow: GOLD, power: 2 + 0.8 * Math.sin(time * 5) + 3 * s }); } },
+      ],
+    ],
+    [ // Lookout
+      [
+        (add, foot, pose, time) => { add('drum', -0.03, 0.44, -0.19, 0.07, 0.045, 0.07, paint(DARK, { bevel: 0.012 })); round(5, 0.05, time * 3, (x, z) => add('gem', -0.03 + x, 0.5, -0.19 + z, 0.014, 0.022, 0.014, { glow: GOLD, power: 1.4 })); },
+        (add) => { add('block', 0.02, 0.67, -0.02, 0.13, 0.035, 0.035, own(T.lookout, { bevel: 0.012 })); add('block', 0.15, 0.67, -0.02, 0.022, 0.058, 0.058, paint(BRASS, { bevel: 0.014 })); add('gem', 0.175, 0.67, -0.02, 0.03, 0.05, 0.05, { glow: CYAN, power: 2.6 }); for (const t of [-1, 1]) add('gem', -0.08, 0.72, -0.02 + t * 0.075, 0.03, 0.075, 0.014, light(T.lookout)); },
+        (add, foot, { kick, wind }) => { const back = -0.05 * wind - 0.13 * kick; for (const t of [-1, 1]) { add('block', 0.14 + back, 0.43, t * 0.245, 0.27, 0.036, 0.036, own(T.lookout, { bevel: 0.01, turn: -t * 0.12 })); add('block', 0.15 + back, 0.47, t * 0.244, 0.24, 0.009, 0.014, { glow: GOLD, power: 1.8 + 2 * wind, turn: -t * 0.12 }); add('block', 0.41 + back, 0.43, t * 0.215, 0.018, 0.05, 0.05, paint(BRASS, { bevel: 0.008 })); add('block', -0.05, 0.43, t * 0.18, 0.04, 0.03, 0.06, paint(DARK, { bevel: 0.008 })); } },
+      ],
+      [
+        (add, foot, { kick, wind, b }) => { const x = 0.15 + 2 * (0.2 + 0.03 * b) - 0.05 * wind - 0.13 * kick; add('block', x, 0.47, 0, 0.035, 0.052, 0.1, own(T.lookout, { bevel: 0.01 })); for (const t of [-1, 1]) add('block', x, 0.47, t * 0.085, 0.022, 0.06, 0.008, { glow: CYAN, power: 1.4 }); },
+        (add, foot, { kick, wind }, time) => { const back = -0.05 * wind - 0.13 * kick; for (let i = 0; i < 3; i++) { const size = 0.088 + 0.007 * Math.sin(time * 6 - i * 1.4); for (const t of [-1, 1]) { add('block', 0.18 + i * 0.13 + back, 0.47 + t * size, 0, 0.014, 0.009, size, { glow: CYAN, power: 1.8 + 2 * wind }); add('block', 0.18 + i * 0.13 + back, 0.47, t * size, 0.014, size, 0.009, { glow: CYAN, power: 1.8 + 2 * wind }); } } },
+        (add, foot, { kick, wind, b }, time) => { const x = 0.24 + 2 * (0.2 + 0.03 * b) - 0.05 * wind - 0.13 * kick; add('gem', x, 0.47, 0, 0.13, 0.075, 0.075, { glow: GOLD, power: 2.4 + 2.5 * wind }); for (const t of [-1, 1]) { add('gem', x - 0.08, 0.47, t * 0.1, 0.11, 0.02, 0.055, { glow: GOLD, power: 1.5 }); add('gem', -0.2, 0.6, t * 0.16, 0.14, 0.13, 0.016, light(T.lookout, { turn: t * 0.5 })); add('gem', -0.24, 0.72, t * 0.2, 0.05, 0.09, 0.014, { glow: CYAN, power: 1.6, turn: t * 0.5 }); } round(3, 0.16, time * 3, (px, pz) => add('gem', x - 0.22, 0.47 + px, pz, 0.022, 0.022, 0.022, { glow: GOLD, power: 3 })); },
+      ],
+    ],
+    [ // Kiln Mortar
+      [
+        (add, foot, { wind }, time) => round(6, 0.213, 0.5, (x, z, at, i) => foot('block', x, 0.155, z, 0.008, 0.034, 0.034, { glow: EMBER, power: 1.2 + 1.6 * wind + 0.5 * Math.sin(time * 4 + i), turn: at })),
+        (add, foot) => { for (const t of [-1, 1]) { foot('drum', -0.17, 0.17, t * 0.22, 0.075, 0.075, 0.075, own(T.mortar, { bevel: 0.03 })); foot('drum', -0.17, 0.25, t * 0.22, 0.045, 0.014, 0.045, light(T.mortar, { bevel: 0.006 })); foot('gem', -0.17, 0.28, t * 0.22, 0.03, 0.03, 0.03, { glow: EMBER, power: 1.6 }); } },
+        (add, foot, pose, time) => { foot('drum', 0, 0.1, 0, 0.285, 0.014, 0.285, { glow: EMBER, power: 1.1 + 0.3 * Math.sin(time * 2.4), bevel: 0.006 }); round(7, 0.275, time * 0.25, (x, z, at) => foot('block', x, 0.108, z, 0.045, 0.022, 0.04, paint(DARK, { bevel: 0.008, turn: at }))); for (let i = 0; i < 4; i++) { const t = (time * 0.55 + i / 4) % 1, at = i * 1.9; foot('gem', Math.cos(at) * 0.25, 0.14 + t * 0.5, Math.sin(at) * 0.25, 0.026 * (1 - t), 0.045 * (1 - t), 0.026 * (1 - t), { glow: EMBER, power: 3 }); } },
+      ],
+      [
+        (add, foot, { wind }, time) => { for (let i = 0; i < 4; i++) add('block', -0.24 - 0.01 * i, 0.24 + i * 0.05, -0.05 + 0.02 * (i % 2), 0.012, 0.03, 0.012, light(T.mortar, { bevel: 0.004 })); const s = 0.03 + 0.012 * Math.sin(time * 21); add('gem', -0.28, 0.45, -0.04, s, s, s, { glow: GOLD, power: 3 + 2 * wind, turn: time * 9 }); },
+        (add, foot) => { for (const t of [-1, 1]) { add('drum', 0.02, 0.27, t * 0.26, 0.045, 0.075, 0.045, own(T.mortar, { bevel: 0.01 })); add('drum', 0.02, 0.35, t * 0.26, 0.055, 0.012, 0.055, paint(BRASS, { bevel: 0.005 })); add('drum', 0.02, 0.364, t * 0.26, 0.033, 0.004, 0.033, { glow: EMBER, power: 2 }); } },
+        (add, foot, { kick }, time) => { foot('drum', 0, 0.24, 0, 0.3, 0.014, 0.3, paint(BRASS, { bevel: 0.005 })); round(6, 0.27, time * 0.9 + kick, (x, z, at, i) => { foot('drum', x, 0.31, z, 0.042, 0.075, 0.042, i % 2 ? light(T.mortar, { bevel: 0.01 }) : own(T.mortar, { bevel: 0.01 })); foot('drum', x, 0.39, z, 0.031, 0.006, 0.031, { glow: EMBER, power: 2.2 + 2 * kick }); }); },
+      ],
+    ],
+    [ // Stargazer
+      [
+        (add, foot, pose, time) => { foot('drum', 0.2, 0.12, -0.15, 0.085, 0.022, 0.085, paint(BRASS, { bevel: 0.008 })); round(3, 0.04, 0.4, (x, z, at, i) => foot('gem', 0.2 + x, 0.17, -0.15 + z, 0.032, 0.046, 0.032, { glow: PEAR, power: 1.3 + 0.4 * Math.sin(time * 2 + i) })); },
+        (add, foot, pose, time) => round(7, 0.2, time * 0.25, (x, z, at, i) => { foot('gem', x, 0.34 + 0.015 * Math.sin(time * 2 + i), z, 0.095, 0.02, 0.05, { glow: ROSY, power: 0.8, turn: at }); foot('gem', x * 1.3, 0.36, z * 1.3, 0.024, 0.024, 0.024, { glow: PEAR, power: 1.8 }); }),
+        (add, foot, pose, time) => { const y = 0.97 + 0.02 * Math.sin(time * 1.7); foot('gem', 0, y, 0, 0.1, 0.1, 0.1, { glow: PEAR, power: 1.9, turn: time * 0.6 }); foot('gem', 0, y + 0.1, 0, 0.055, 0.08, 0.055, { glow: PEAR, power: 1.9, turn: time * 0.6 }); round(5, 0.24, -time * 0.8, (x, z, at, i) => foot('gem', x, y - 0.05 + 0.05 * Math.sin(time * 2 + i * 1.3), z, 0.03, 0.044, 0.03, { glow: i % 2 ? PEAR : ROSY, power: 2.2 })); },
+      ],
+      [
+        (add, foot, pose, time) => round(6, 0.13, time * 0.5, (x, z) => add('gem', 0.24, 0.49 + x, z, 0.014, 0.026, 0.026, { glow: ICE_BLUE, power: 1.8 })),
+        (add, foot, { kick }, time) => { for (const [x, y, z, s] of [[0.38, 0.6, 0.09, 0.05], [0.42, 0.42, -0.1, 0.045], [0.44, 0.53, -0.03, 0.06], [0.36, 0.37, 0.1, 0.035]]) add('gem', x + 0.07 * kick, y + 0.015 * Math.sin(time * 2 + x * 30), z, s * 0.35, s * 1.5, s * 0.7, { glow: ICE_BLUE, power: 1.1 + 1.8 * kick, turn: time * 0.8 + z * 20 }); },
+        (add, foot, { kick }, time) => { round(9, 0.27, 0, (x, z, at, i) => foot('gem', x, 0.17, z, 0.034, (0.1 + 0.05 * (i % 3)) * (1 + 0.25 * kick), 0.034, { glow: FROST, power: 1 + kick, turn: at })); round(6, 0.2, -time * 0.6, (x, z) => add('block', 0.3, 0.52 + x, z, 0.007, 0.03, 0.03, { glow: FROST, power: 2 })); },
+      ],
+    ],
+    [ // Tide Pusher
+      [
+        (add, foot, { kick }, time) => { for (let i = -1; i <= 1; i++) foot('gem', 0.3 + 0.05 * kick, 0.12 + 0.015 * Math.sin(time * 4 + i * 2), i * 0.11, 0.055, 0.055, 0.06, { glow: SEA, power: 1.2 + kick }); },
+        (add, foot, pose, time) => { round(10, 0.285, time * 0.9, (x, z, at, i) => foot('gem', x, 0.12 + 0.025 * Math.sin(at * 3 + time * 3), z, 0.05, 0.03, 0.03, { glow: i % 2 ? SEA : ICE_BLUE, power: 1.4, turn: at })); for (const t of [-1, 1]) add('drum', -0.2, 0.52, t * 0.12, 0.045, 0.06, 0.045, { glow: SEA, power: 1 }); },
+        (add, foot, { kick }, time) => { const y = 0.34, x = 0.28 + 0.1 * kick; add('block', x, y, 0, 0.02, 0.17, 0.022, paint(DARK, { bevel: 0.006 })); add('block', x, y + 0.1, 0, 0.018, 0.018, 0.1, paint(DARK, { bevel: 0.006 })); for (const t of [-1, 1]) { add('gem', x, y - 0.12, t * 0.1, 0.03, 0.05, 0.085, light(T.tide)); add('gem', x, y - 0.06, t * 0.18, 0.024, 0.06, 0.03, { glow: SEA, power: 2 }); } add('gem', x + 0.03, y, 0, 0.026, 0.045, 0.045, { glow: GOLD, power: 2.4 }); round(6, 0.3, -time * 1.5, (px, pz, at, i) => foot('gem', px, 0.5 + 0.1 * Math.sin(time * 2 + i), pz, 0.028, 0.045, 0.028, { glow: SEA, power: 2.4 })); },
+      ],
+      [
+        (add) => { for (const t of [-1, 1]) add('gem', -0.18, 0.42, t * 0.17, 0.12, 0.1, 0.014, light(T.tide, { turn: t * 0.6 })); },
+        (add, foot, { kick, wind }, time) => { for (const t of [-1, 1]) { add('block', 0.18, 0.22, t * 0.19, 0.09, 0.024, 0.024, paint(BRASS, { bevel: 0.008 })); for (let i = 0; i < 3; i++) { const go = (time * 1.6 + i / 3) % 1; add('gem', 0.28 + go * 0.16, 0.22 + 0.03 * Math.sin(i * 4), t * 0.19, 0.022 * (1 - go), 0.022 * (1 - go), 0.022 * (1 - go), { glow: ICE_BLUE, power: 1.6 + 2 * kick }); } } },
+        (add, foot, { kick }, time) => { for (let i = 0; i < 6; i++) { const at = -time * 6 - kick * 6 + i * Math.PI / 3; add('gem', -0.25, 0.44 + Math.sin(at) * 0.13, Math.cos(at) * 0.13, 0.014, 0.03 + 0.075 * Math.abs(Math.sin(at)), 0.03 + 0.075 * Math.abs(Math.cos(at)), i % 2 ? light(T.tide) : { glow: SEA, power: 1.5 }); } for (let i = 0; i < 12; i++) { const at = i * Math.PI / 6; add('block', -0.25, 0.44 + Math.sin(at) * 0.25, Math.cos(at) * 0.25, 0.018, 0.026, 0.036, paint(BRASS, { bevel: 0.006 })); } add('gem', -0.27, 0.44, 0, 0.03, 0.045, 0.045, { glow: GOLD, power: 2.4 }); },
+      ],
+    ],
+    [ // Banana Thrower
+      [
+        (add, foot, pose, time) => { for (const t of [-1, 1]) banana(foot, 0.14, 0.19, t * 0.2, 1, { glow: [1, 0.7, 0.06], power: 0.9 }, t * 0.5 + 0.1 * Math.sin(time * 2)); },
+        (add) => { add('block', -0.17, 0.3, 0, 0.022, 0.16, 0.1, own(T.banana, { bevel: 0.01 })); for (let i = 0; i < 4; i++) add('drum', -0.17, 0.2 + i * 0.065, 0, 0.055, 0.012, 0.055, paint(BRASS, { bevel: 0.005 })); add('block', -0.17, 0.48, 0, 0.03, 0.022, 0.15, light(T.banana, { bevel: 0.008 })); },
+        (add, foot, { kick }, time) => round(7, 0.26, time * 1.1 + kick, (x, z, at, i) => banana(foot, x, 0.62 + 0.05 * Math.sin(time * 2.4 + i * 1.7), z, 0.95, i % 2 ? own(T.banana) : { glow: [1, 0.72, 0.08], power: 1.6 }, at + Math.PI / 2)),
+      ],
+      [
+        (add, foot) => round(4, 0.27, 0.8, (x, z, at) => { foot('drum', x, 0.105, z, 0.03, 0.012, 0.03, light(T.banana, { bevel: 0.004 })); for (let k = 0; k < 3; k++) { const way = at + k * 2.1; foot('block', x + Math.cos(way) * 0.045, 0.102, z - Math.sin(way) * 0.045, 0.036, 0.008, 0.018, own(T.banana, { bevel: 0.003, turn: way })); } }),
+        (add, foot, pose, time) => { for (const t of [-1, 1]) for (let i = 0; i < 3; i++) { const go = (time * 0.8 + i / 3) % 1; foot('block', 0.02 + go * 0.3, 0.12, t * 0.24, 0.045, 0.01, 0.016, { glow: [1, 0.8, 0.2], power: 1.7 * (1 - go), turn: -t * 0.5 }); foot('block', 0.02 + go * 0.3, 0.12, t * 0.21, 0.045, 0.01, 0.016, { glow: [1, 0.8, 0.2], power: 1.7 * (1 - go), turn: t * 0.5 }); } foot('block', 0.2, 0.15, 0, 0.1, 0.012, 0.09, light(T.banana, { bevel: 0.005 })); },
+        (add, foot, { kick }, time) => round(9, 0.28, -time * 0.4, (x, z, at, i) => { const up = 0.5 + 0.5 * Math.sin(time * 10 + i * 2.1); foot('gem', x, 0.14 + 0.03 * up, z, 0.034, 0.075 + 0.05 * up + 0.05 * kick, 0.034, { glow: i % 3 ? EMBER : [1, 0.75, 0.1], power: 2 + up }); }),
+      ],
+    ],
+    [ // Harpooner
+      [
+        (add, foot, { kick }) => { if (kick < 0.35) for (const t of [-1, 1]) add('gem', 0.42, 0.49, t * 0.075, 0.08, 0.016, 0.036, { glow: SEA, power: 1.5, turn: -t * 0.5 }); for (const t of [-1, 1]) add('gem', -0.24, 0.5, t * 0.07, 0.04, 0.05, 0.03, light(T.harpooner)); },
+        (add, foot, pose, time) => { for (const t of [-1, 1]) { const y = 0.24 + 0.012 * Math.sin(time * 2 + t); foot('block', 0.1, y + 0.07, t * 0.24, 0.012, 0.07, 0.012, paint(BRASS, { bevel: 0.004 })); foot('block', 0.13, y, t * 0.24, 0.04, 0.014, 0.014, paint(BRASS, { bevel: 0.004 })); foot('gem', 0.17, y + 0.035, t * 0.24, 0.016, 0.045, 0.016, { glow: GOLD, power: 1.5 }); } add('block', 0.02, 0.5, 0, 0.1, 0.03, 0.08, own(T.harpooner, { bevel: 0.01 })); },
+        (add, foot, { wind, kick }, time) => { // the jaws of something very large, and a light deep inside them
+          const open = 0.05 * wind + 0.05 * kick;
+          for (const t of [-1, 1]) for (let i = 0; i < 5; i++) { add('gem', 0.02 + i * 0.075, 0.6 + open + i * 0.008, t * (0.15 - i * 0.018), 0.026, 0.075, 0.022, light(T.harpooner)); add('gem', 0.02 + i * 0.075, 0.33 - open * 0.5, t * (0.17 - i * 0.018), 0.022, 0.05, 0.02, light(T.harpooner)); }
+          add('gem', -0.02, 0.72 + open, 0, 0.2, 0.07, 0.15, own(T.harpooner)); for (const t of [-1, 1]) add('gem', 0.1, 0.74 + open, t * 0.1, 0.03, 0.034, 0.03, { glow: SEA, power: 3.2 + Math.sin(time * 3) });
+          add('gem', -0.3, 0.5, 0, 0.1, 0.05, 0.18, own(T.harpooner)); },
+      ],
+      [
+        (add, foot, { wind }, time) => { foot('drum', -0.06, 0.2, -0.22, 0.085, 0.016, 0.085, paint(BRASS, { bevel: 0.005 })); round(4, 0.085, time * (1.2 + 7 * wind), (x, z, at) => foot('block', -0.06 + x, 0.2, -0.22 + z, 0.03, 0.013, 0.014, light(T.harpooner, { bevel: 0.004, turn: at }))); foot('gem', -0.06, 0.235, -0.22, 0.03, 0.03, 0.03, { glow: GOLD, power: 1.3 }); },
+        (add, foot, { kick }) => { if (kick < 0.35) for (const t of [-1, 1]) { add('block', 0.12, 0.44, t * 0.115, 0.24, 0.011, 0.011, paint(BRASS, { bevel: 0.004 })); add('gem', 0.38, 0.44, t * 0.115, 0.07, 0.026, 0.034, { glow: SEA, power: 1.5 }); } round(8, 0.265, 0, (x, z, at, i) => foot('block', x, 0.105 + 0.012 * (i % 2), z, 0.014, 0.013, 0.1, light(T.harpooner, { bevel: 0.005, turn: at }))); },
+        (add, foot, { kick }, time) => { // a net of light in the air round it, with the catch in it
+          for (let k = 0; k < 2; k++) round(8, 0.3 - 0.05 * k, time * (k ? -0.5 : 0.5), (x, z, at, i) => { foot('block', x, 0.34 + 0.24 * k + 0.02 * Math.sin(time * 2 + i), z, 0.007, 0.007, 0.11 - 0.02 * k, { glow: SEA, power: 1.9 + 2 * kick, turn: at }); foot('gem', x, 0.34 + 0.24 * k, z, 0.02, 0.02, 0.02, { glow: GOLD, power: 1.8 }); });
+          round(3, 0.17, time * 1.3, (x, z, at, i) => foot('gem', x, 0.84 + 0.03 * Math.sin(time * 3 + i), z, 0.06, 0.03, 0.02, { glow: i % 2 ? ICE_BLUE : SEA, power: 2, turn: at + Math.PI / 2 })); },
+      ],
+    ],
+    [ // Glass Harmonica
+      [
+        (add, foot) => { for (const [x, z, h] of [[0.2, 0.18, 0.07], [-0.2, 0.18, 0.1], [0.02, -0.27, 0.085]]) { foot('drum', x, 0.105, z, 0.045, 0.008, 0.045, light(T.harmonica, { bevel: 0.003 })); foot('drum', x, 0.105 + h / 2, z, 0.01, h / 2, 0.01, light(T.harmonica, { bevel: 0.002 })); foot('drum', x, 0.105 + h + 0.03, z, 0.045, 0.035, 0.045, { glow: ROSY, power: 1, bevel: 0.01 }); } },
+        (add, foot, { kick }, time) => round(6, 0.285, 0.3, (x, z, at, i) => { const h = 0.09 + 0.03 * i + 0.03 * Math.max(0, Math.sin(time * 3 - i)) + 0.03 * kick; foot('drum', x, 0.09 + h, z, 0.026, h, 0.026, i % 2 ? own(T.harmonica, { bevel: 0.007 }) : light(T.harmonica, { bevel: 0.007 })); foot('drum', x, 0.095 + 2 * h, z, 0.03, 0.008, 0.03, { glow: GOLD, power: 1.5 + 2 * kick, bevel: 0.003 }); }), // organ pipes
+        (add, foot, { kick }, time) => round(5, 0.29, time * 0.8, (x, z, at, i) => { // notes that dance round it
+          const y = 0.74 + 0.09 * Math.sin(time * 2.2 + i * 1.3) + 0.05 * kick; foot('gem', x, y, z, 0.042, 0.03, 0.032, { glow: i % 2 ? GOLD : ROSY, power: 2.6, turn: at }); foot('block', x + Math.cos(at) * 0.03, y + 0.065, z - Math.sin(at) * 0.03, 0.007, 0.065, 0.007, { glow: i % 2 ? GOLD : ROSY, power: 2, turn: at }); foot('block', x + Math.cos(at) * 0.055, y + 0.125, z - Math.sin(at) * 0.055, 0.03, 0.012, 0.007, { glow: i % 2 ? GOLD : ROSY, power: 2, turn: at }); }),
+      ],
+      [
+        (add, foot, { kick }, time) => round(8, 0.255, -time * 0.5, (x, z, at) => foot('block', x, 0.35, z, 0.008, 0.012, 0.085, { glow: GOLD, power: 1.1 + 2.5 * kick, turn: at })),
+        (add, foot, { kick }) => round(4, 0.25, Math.PI / 4, (x, z, at) => { foot('block', x, 0.17, z, 0.016, 0.08, 0.016, paint(BRASS, { bevel: 0.005 })); for (let i = 0; i < 3; i++) foot('drum', x * (1 + i * 0.09), 0.26 + i * 0.03, z * (1 + i * 0.09), 0.03 + i * 0.022, 0.014, 0.03 + i * 0.022, i === 2 ? { glow: ROSY, power: 1 + 2 * kick, bevel: 0.005 } : own(T.harmonica, { bevel: 0.005 })); }), // four horns
+        (add, foot, { kick }, time) => { const y = 1.02 + 0.03 * Math.sin(time * 1.8); foot('gem', 0, y, 0, 0.1, 0.19, 0.1, { glow: ROSY, power: 1.9 + 3 * kick, turn: time * 0.9 }); round(6, 0.19, -time * 1.2, (x, z, at, i) => foot('gem', x, y - 0.06 + 0.04 * (i % 2), z, 0.026, 0.075, 0.026, { glow: i % 2 ? ICE_BLUE : ROSY, power: 2.2, turn: at })); },
+      ],
+    ],
+  ];
+  // Everything a unit has bought, on the unit. fresh: [path, tier, 0 to 1] for what is being bolted on right now:
+  // it flies in from above and grows a little too big before it settles.
+  function dress(type, add, foot, pose, time) {
+    const { a = 0, b = 0, fresh } = pose;
+    [a, b].forEach((tiers, path) => {
+      for (let tier = 1; tier <= tiers; tier++) {
+        let on = add, under = foot;
+        if (fresh && fresh[0] === path && fresh[1] === tier) {
+          const t = fresh[2], u = t - 1, grow = Math.max(0.01, 1 + 2.7 * u * u * u + 1.7 * u * u), drop = (1 - t) * (1 - t) * 0.5;
+          const ease = (put) => (shape, x, y, z, hx, hy, hz, look) => put(shape, x * grow, y + drop, z * grow, hx * grow, hy * grow, hz * grow, look);
+          on = ease(add); under = ease(foot);
+        }
+        DRESS[type][path][tier - 1](on, under, pose, time);
+      }
+    });
+  }
+
   TD.assets.define('gate', 'Red doors', (scene, tile, x, z) => scene.addGate(tile, x, z));
   for (const [name, label] of [['kiln', 'First Kiln'], ['ear', 'The Ear'], ['tree', 'Glass Pear Tree'], ['clock', 'Sky Clock'], ['lamp', "Lamplighter's Post"], ['boat', 'Salt Boat'],
     ['lighthouse', 'Harbour Lighthouse'], ['bell', 'Flood Bell']]) {
@@ -488,8 +709,8 @@ void main() {
       this.markers = new Map();
       // The first six are for the houses round the edge (town.js) only, and have a program of their own.
       this.solid = { box: new Instances(6000), wedge: new Instances(500), arch: new Instances(600), disc: new Instances(200), post: new Instances(700), knob: new Instances(1400), block: new Instances(1600), drum: new Instances(900), gem: new Instances(1600) };
-      this.moving = { block: new Instances(3600), drum: new Instances(1100), gem: new Instances(700) };
-      this.ghost = { block: new Instances(500), drum: new Instances(260), gem: new Instances(200) };
+      this.moving = { block: new Instances(6000), drum: new Instances(2600), gem: new Instances(3000) };
+      this.ghost = { block: new Instances(700), drum: new Instances(400), gem: new Instances(300) };
       this.glows = new Float32Array(MAX_GLOWS * GLOW_SIZE); this.glowCount = 0;
       this.unitLamps = [];
       this.airGlows = [];
@@ -1124,7 +1345,8 @@ void main() {
 
     // One unit. Every unit stands on the same plinth, a disc of its own colour in a ring of light; what is
     // on top comes from the registry. pose: angle (the way it faces), head (where it aims), wind
-    // (0 to 1, drawing back before a shot), kick (1 at the shot, dying away), and its tiers a and b.
+    // (0 to 1, drawing back before a shot), kick (1 at the shot, dying away), and its tiers a and b. While it
+    // is being upgraded also swell (how much bigger than usual) and fresh (see dress).
     // beam: hologram only, how high it is built.
     addUnit(type, seed, x, y, z, pose, colour, time, beam) {
       const name = TD.UNITS[type].id, real = beam === undefined;
@@ -1139,7 +1361,7 @@ void main() {
           if (real && list.count > at) list.data[at * 16 + 11] = 1; // it gets a line round it
         };
       };
-      const S = this.unitSize, base = part(pose.angle, PLINTH), foot = part(pose.angle, S), ink = { layer: LAYER.concrete, tint: TINT.ink };
+      const grown = Math.max(pose.a || 0, pose.b || 0), S = this.unitSize * (1 + 0.02 * ((pose.a || 0) + (pose.b || 0)) + (pose.swell || 0)), base = part(pose.angle, PLINTH), foot = part(pose.angle, S), ink = { layer: LAYER.concrete, tint: TINT.ink };
       base('drum', 0, 0.032, 0, 0.3, 0.032, 0.3, { bevel: 0.016, seed: 0.3, ...ink });
       base('drum', 0, 0.066, 0, 0.268, 0.01, 0.268, { bevel: 0.004, glow: colour, power: 1.1 });
       base('drum', 0, 0.074, 0, 0.236, 0.014, 0.236, own(type, { bevel: 0.008 }));
@@ -1149,6 +1371,9 @@ void main() {
         const at = Math.PI + (i - (studs - 1) / 2) * 0.36;
         base('gem', Math.cos(at) * 0.255, 0.082, Math.sin(at) * 0.255, 0.028, 0.024, 0.028, { glow: GOLD, power: 1.8 });
       }
+      // From the second tier on the plinth has claws, and with a finished path a gold ring turns round it.
+      if (real && grown > 1) round(4, 0.3, Math.PI / 4, (px, pz, at) => base('gem', px, 0.06, pz, 0.07, 0.055, 0.04, grown > 2 ? { glow: GOLD, power: 1.5, turn: at } : light(type, { turn: at })));
+      if (real && grown > 2) round(12, 0.318, time * 0.8, (px, pz, at, i) => base('block', px, 0.1, pz, 0.012, i % 3 ? 0.008 : 0.022, 0.05, { glow: i % 3 ? GOLD : colour, power: 2.2, turn: at, bevel: 0.003 }));
 
       const asset = TD.assets.get(name);
       if (real && asset.kind !== 'built') {
@@ -1157,7 +1382,38 @@ void main() {
           pose.kick > 0.3 ? 2 : pose.wind > 0.35 ? 1 : 0);
         return;
       }
-      TD.assets.built(name)(part(pose.head, S), foot, pose, colour, time, Math.sin(time * 2 + seed * 9) * 0.02);
+      const add = part(pose.head, S);
+      TD.assets.built(name)(add, foot, pose, colour, time, Math.sin(time * 2 + seed * 9) * 0.02);
+      dress(type, add, foot, pose, time);
+    }
+
+    // An upgrade goes on: a shaft of light comes down, the unit hops, spins once all the way round and lands
+    // with the new piece on it, rings run out and splinters of its colour spiral up. Every tier is a bigger
+    // show than the one before; the third ends in a burst of gold. Returns how it is posed meanwhile.
+    drawRise(v, x, y, z, type, colour, time) {
+      const age = time - v.upAt, t = age / RISE, tier = v.upTier, gold = tier > 2, hop = Math.min(1, age / 0.62);
+      const fade = Math.max(0, 1 - t), { gem } = this.moving, tall = 1.6 + 0.8 * tier;
+      this.glow(x, y, z, 2, 0.42 + 0.1 * tier, tall, 0, ...colour, (1.5 + 0.5 * tier) * fade * fade);
+      if (gold) this.glow(x, y, z, 2, 0.26, tall * 1.2, 0, ...GOLD, 3 * fade * fade);
+      for (let i = 0; i <= tier; i++) {
+        const at = (age - 0.42 - i * 0.11) / 0.55; // from when it lands
+        if (at > 0 && at < 1) this.glow(x, y + 0.05 + i * 0.01, z, 1, 1.1 + 0.55 * tier, 1.1 + 0.55 * tier, at, ...(i % 2 || gold ? GOLD : colour), 2.4 * (1 - at));
+      }
+      const many = 8 + 7 * tier;
+      for (let i = 0; i < many; i++) {
+        const go = age * 1.25 - lot(v.upAt + 0.37, i) * 0.45;
+        if (go <= 0 || go >= 1) continue;
+        const turn = i * 2.4 + go * 5, far = (0.34 + 0.16 * lot(0.7, i) + (gold ? 0.35 * go : 0.1 * go)), size = 0.05 * (1 - go) * (0.7 + 0.6 * lot(0.3, i));
+        gem.add(x + Math.cos(turn) * far, y + 0.1 + go * (0.9 + 0.35 * tier), z + Math.sin(turn) * far, size, size * 1.9, size, { glow: i % 3 ? colour : GOLD, power: 3, turn: turn * 2 }, undefined, KIND.unit);
+      }
+      const flash = Math.max(0, 1 - Math.abs(age - 0.45) / 0.2);
+      if (flash) this.glow(x, y + 0.6, z, 0, 1.1 + 0.5 * tier, 1.1 + 0.5 * tier, 0, ...(gold ? GOLD : colour), (1.1 + 0.5 * tier) * flash);
+      const ease = hop * hop * (3 - 2 * hop), spin = ease * Math.PI * 2 * (gold ? 2 : 1);
+      const land = age > 0.55 ? Math.exp(-(age - 0.55) * 8) * Math.sin((age - 0.55) * 26) : 0; // it wobbles as it lands
+      return {
+        up: Math.sin(hop * Math.PI) * (0.3 + 0.1 * tier),
+        pose: Object.assign({}, v, { angle: v.angle + spin, head: v.head + spin, swell: 0.16 * Math.sin(hop * Math.PI) + 0.1 * land, fresh: [v.upPath, tier, Math.max(0, Math.min(1, (age - 0.12) / 0.5))] }),
+      };
     }
 
     // The ring round a unit's plinth that its hits fill up. Full, it beats and sends out waves.
@@ -1185,17 +1441,20 @@ void main() {
         if (!v) continue;
         v.shot = beat; v.wind = 0;
         v.force = event.type === 'drive' ? 2.2 : event.type === 'rail' ? 1.6 : 1;
-        if (event.id && (event.type === 'bolt' || event.type === 'rail')) v.target = event.id;
+        if (event.id && (event.type === 'bolt' || event.type === 'rail' || event.type === 'harpoon')) v.target = event.id;
       }
       this.unitLamps = [];
       for (const unit of units) {
-        const { tile, dir, type, stats } = unit, colour = unit.glow || OWN[type], still = type === T.bulwark; // a Bulwark never looks round
+        const { tile, dir, type, stats } = unit, colour = unit.glow || OWN[type], still = type === T.bulwark || type === T.harmonica; // these two never look round
         seen.add(tile);
         const aim = Math.atan2(-TD.DIRS[dir][1], TD.DIRS[dir][0]), x = tile.c + 0.5, z = tile.r + 0.5;
         let v = this.unitViews.get(tile);
         if (!v || v.type !== type) { v = { type, angle: aim, head: aim, start: time, shot: -100, force: 1, wind: 0, kick: 0, target: 0, look: 0 }; this.unitViews.set(tile, v); }
         v.angle += wrap(aim - v.angle) * (calm ? 1 : 1 - Math.exp(-dt * 14));
-        [v.a, v.b] = TD.pathsOf(unit.level); v.shots = unit.shots; v.every = stats.every; v.full = unit.charge >= 1;
+        const [hadA, hadB, had] = [v.a, v.b, v.level];
+        [v.a, v.b] = TD.pathsOf(unit.level); v.level = unit.level;
+        if (had !== undefined && had < unit.level && !calm) { v.upPath = v.a > hadA ? 0 : 1; v.upTier = v.a > hadA ? v.a : Math.max(hadB, v.b); v.upAt = time; }
+        v.shots = unit.shots; v.every = stats.every; v.full = unit.charge >= 1;
 
         if (beat >= v.look) {
           const [foe] = sim.phase === 'wave' ? sim.sight(unit, stats, 1) : [];
@@ -1214,7 +1473,12 @@ void main() {
 
         // Dropped in from above, down a shaft of its owner's light.
         const age = time - v.start, t = calm ? 1 : Math.min(1, age / 0.24);
-        this.addUnit(type, tile.seed, x, tile.height + (1 - t * t) * 2.2, z, v, colour, calm ? 0 : time);
+        const rise = v.upAt !== undefined && time - v.upAt < RISE && !calm ? this.drawRise(v, x, tile.height, z, type, colour, time) : null;
+        this.addUnit(type, tile.seed, x, tile.height + (1 - t * t) * 2.2 + (rise ? rise.up : 0), z, rise ? rise.pose : v, colour, calm ? 0 : time);
+        // A finished path never stops shining.
+        if (Math.max(v.a, v.b) > 2) { this.glow(x, tile.height + 0.02, z, 4, 1.05, 1.05, 0, ...colour, calm ? 0.6 : 0.55 + 0.15 * Math.sin(time * 2.2 + tile.seed * 9)); this.glow(x, tile.height, z, 2, 0.4, 1.5, 0, ...colour, 0.28); }
+        // In tune with a Glass Harmonica: a thin rosy ring that beats with it.
+        if (unit.tune > 0) this.glow(x, tile.height + 0.05, z, 1, 0.95, 0.95, calm ? 0.5 : (time * 0.7 + tile.seed) % 1, ...ROSY, 0.9);
         if (age < 0.6 && !calm) this.glow(x, tile.height, z, 2, 0.34, 2.4, 0, ...colour, 1.1 * (1 - age / 0.6));
         if (t === 1) this.drawCharge(x, tile.height, z, unit.charge, time, calm);
         // Fresh off the airship, and quicker for it.
@@ -1299,9 +1563,9 @@ void main() {
           if (!inside.has(this.board.at(t.c + dc, t.r + dr))) outer |= bit;
         }
         this.glow(t.c + 0.5, t.height + 0.016, t.r + 0.5, 5, 0.485, 0.485, outer, ...colour,
-          strength * (t.kind === 'lane' ? 1.2 : 0.8), [x, z, dx, dz], reach);
+          strength * (t.kind === 'lane' ? 1.2 : 0.8), [x, z, dx, dz], stats.near < 0 ? 0 : reach); // no cone for who reaches all round
       }
-      this.glow(x + dx * 0.39, tile.height + 0.03, z + dz * 0.39, 6, 0.1, 0.13, 0, ...colour, strength, [0, 0, dx, dz]);
+      if (stats.near >= 0) this.glow(x + dx * 0.39, tile.height + 0.03, z + dz * 0.39, 6, 0.1, 0.13, 0, ...colour, strength, [0, 0, dx, dz]);
     }
 
     // The same as a plan to read at a glance, for a unit in the hand and for the chosen one: cold blue panes
@@ -1319,7 +1583,7 @@ void main() {
         if (t !== tile) this.glow(t.c + 0.5, t.height + 0.016, t.r + 0.5, 11, 0.485, 0.485, outer, ...colour, power * (lane ? 1.15 : 0.8));
         this.frame(t, colour, power * (t === tile ? 0.7 : lane ? 1.9 : 1.1));
       }
-      this.glow(tile.c + 0.5 + dx * 0.62, tile.height + 0.07, tile.r + 0.5 + dz * 0.62, 6, 0.17, 0.24, 0, 1, 0.9, 0.7, 0.9 * strength, [0, 0, dx, dz]);
+      if (stats.near >= 0) this.glow(tile.c + 0.5 + dx * 0.62, tile.height + 0.07, tile.r + 0.5 + dz * 0.62, 6, 0.17, 0.24, 0, 1, 0.9, 0.7, 0.9 * strength, [0, 0, dx, dz]);
     }
 
     // What the chosen unit would reach with the upgrade that is pointed at, its new tiles beating, and for a
@@ -1434,6 +1698,25 @@ void main() {
         if (together) this.frame(tile, colour, 0.5);
       }
       for (const [tile, view] of views) if (!view.seen) views.delete(tile);
+    }
+
+    // Banana peels: four flaps lying on the lane round a pale middle, and little flames if they burn. They
+    // shrivel up in their last second.
+    drawPeels(sim, time, calm) {
+      const { block, drum, gem } = this.moving, skin = own(T.banana), flesh = light(T.banana);
+      for (const { x, z, life, s } of sim.peels) {
+        const size = Math.min(1, 0.25 + life * 0.75), turn = x * 7 + z * 3;
+        for (let i = 0; i < 4; i++) {
+          const at = turn + i * Math.PI / 2 + 0.25 * (i % 2), c = Math.cos(at), n = Math.sin(at);
+          block.add(x + c * 0.1 * size, 0.016, z - n * 0.1 * size, 0.085 * size, 0.011, 0.038 * size, skin, at, KIND.unit);
+          block.add(x + c * 0.08 * size, 0.029, z - n * 0.08 * size, 0.055 * size, 0.004, 0.02 * size, flesh, at, KIND.unit);
+        }
+        drum.add(x, 0.035, z, 0.034 * size, 0.022, 0.034 * size, skin, 0, KIND.unit);
+        this.glow(x, 0.03, z, 4, 0.5 * size, 0.5 * size, 0, ...OWN[T.banana], s.fry ? 0.2 : 0.42);
+        if (!s.fry) continue;
+        for (let i = 0; i < 3; i++) { const at = turn + i * 2.1, up = calm ? 0.5 : 0.5 + 0.5 * Math.sin(time * 11 + i * 2 + turn); gem.add(x + Math.cos(at) * 0.07, 0.07 + 0.02 * up, z + Math.sin(at) * 0.07, 0.026 * size, (0.05 + 0.04 * up) * size, 0.026 * size, { glow: EMBER, power: 2.2 + up }); }
+        this.glow(x, 0.04, z, 4, 0.55, 0.55, 0, ...EMBER, 0.6);
+      }
     }
 
     // The team's landmarks: a ring that fills with gold as they are paid for, and then what they do.
@@ -1636,6 +1919,7 @@ void main() {
       this.drawSluices(sim, time, calm);
       this.drawWorks(sim, time, calm);
       this.drawTraps(scene, time, calm);
+      this.drawPeels(sim, time, calm);
       this.drawFolk(scene, dt, time);
       this.drawUnits(scene, dt);
       this.swarm.update(scene, scene.step, this.rig, this.lean);

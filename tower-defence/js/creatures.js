@@ -194,6 +194,16 @@
     bolt: make((m) => m.gem([0, 0, 0], [0.14, 0.036, 0.036], BOLT)),
     // A Kiln Mortar's shell: a sealed clay pot with the fire showing round its middle.
     shell: make((m) => m.gem([0, 0, 0], [0.13, 0.13, 0.13], INK).tube([0, -0.025, 0], 0.1, [0, 0.025, 0], 0.1, 8, BOLT)),
+    // A Banana Thrower's banana: bent like a smile, dark at both ends. And a harpoon, its point forwards.
+    banana: make((m) => {
+      const at = (i) => [i * 0.062, i * i * 0.021 - 0.03, 0];
+      for (let i = -2; i < 2; i++) m.tube(at(i), i === -2 ? 0.034 : 0.056, at(i + 1), i === 1 ? 0.034 : 0.056, 7, BOLT);
+      m.tube(at(-2), 0.03, [-0.155, 0.1, 0], 0.014, 5, INK).tube(at(2), 0.03, [0.15, 0.09, 0], 0.016, 5, INK);
+    }),
+    harpoon: make((m) => {
+      m.tube([-0.42, 0, 0], 0.018, [0.06, 0, 0], 0.018, 6, PALE).gem([0.14, 0, 0], [0.16, 0.035, 0.06], BOLT);
+      for (const s of [-1, 1]) m.gem([0.03, 0, s * 0.06], [0.07, 0.014, 0.03], BOLT).gem([-0.38, s * 0.03, 0], [0.06, 0.04, 0.012], PALE);
+    }),
     // Linear light, by layers left.
     tiers: [[1, 1, 1], [1, 0.035, 0.27], [0.27, 1, 0.03], [1, 0.31, 0.008], [0.32, 0.06, 1]],
   };

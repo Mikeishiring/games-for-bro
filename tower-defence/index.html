@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1016">
 <title>Jorg Defence</title>
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body class="at-home">
-<canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom. 1 to 6 pick up a unit, R turns it, F puts it down. Shift and 1 to 3 pick up a trap, F lays it on a lane tile. On a chosen unit R turns it, T changes its target, U and I upgrade it, E lets its Overdrive go, F surges it, X retreats it. 7, 8, 9, 0, J, K, M and O let go of any unit's Overdrive. G starts the next wave, or says you are ready. N switches Auto-start, Space pauses, or pings in a room, where Alt and a click offers four calls. P pauses, V changes the speed, Z stops the sky clock, H rings the flood bell, Y and then 1 to 4 shows an emote, B opens the story, L opens the graphics panel."></canvas>
+<canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom. Tab picks up the next unit, and 1 to 9 pick up a certain one, R turns it, F puts it down. Shift and 1 to 3 pick up a trap, F lays it on a lane tile. On a chosen unit R turns it, T changes its target, U and I upgrade it, E lets its Overdrive go, F surges it, X retreats it. 0, J, K, M, O, comma, period and slash let go of any unit's Overdrive. Escape with nothing in hand lets Tab go on to the buttons. G starts the next wave, or says you are ready. N switches Auto-start, Space pauses, or pings in a room, where Alt and a click offers four calls. P pauses, V changes the speed, Z stops the sky clock, H rings the flood bell, Y and then 1 to 4 shows an emote, B opens the story, L opens the graphics panel."></canvas>
 <div id="tags" aria-hidden="true"></div>
 <svg id="wheel" aria-hidden="true"></svg>
 
@@ -87,7 +87,7 @@
     <ul class="foes">
       <li><i data-foe="0"></i><span><b>Scamp</b> Small and quick.</span></li>
       <li><i data-foe="1"></i><span><b>Doorman</b> Doormen block frontal bolts. 3 Scamps wait behind each door.</span></li>
-      <li><i data-foe="2"></i><span><b>Kite</b> Flies over your lane units. Only Lookouts can hit it.</span></li>
+      <li><i data-foe="2"></i><span><b>Kite</b> Flies over your lane units. Lookouts, Harpooners and Glass Harmonicas can hit it.</span></li>
       <li><i data-foe="5"></i><span><b>Ember Slinger</b> Shoots the unit you placed last, if it is in reach. A red arc warns you first.</span></li>
       <li><i data-foe="3"></i><span><b>Bailiff</b> Drops 4 Scamps with every coat he loses. Holding him takes up 2 places on a unit.</span></li>
       <li><i data-foe="4"></i><span><b>The Landlord</b> Comes by airship on waves 10 and 20, with a crew of Doormen. Nobody can hold him.</span></li>
@@ -96,12 +96,22 @@
       <li><i data-trait="64"></i><span><b>Regrow</b> Grows a layer back every 3 seconds you leave it alone.</span></li>
       <li><i data-trait="256"></i><span><b>Crowned</b> Three times as tough. Beat it and everyone picks a relic.</span></li>
     </ul>
+    <h3>Signs on the board</h3>
+    <ul class="foes">
+      <li><i><svg viewBox="-64 -64 128 128" aria-hidden="true"><circle r="58" fill="#ffd9d2"/><circle r="49" fill="#c42233"/><path d="M-26-32H-4V32H-26Z" fill="#4a0a12" stroke="#ffd9d2" stroke-width="5"/><path d="M0-9H14V-24L38 0 14 24V9H0Z" fill="#fff"/></svg></i><span><b>Red door</b> The next wave comes out here.</span></li>
+      <li><i><svg viewBox="-64 -64 128 128" aria-hidden="true"><circle r="58" fill="#dff2ff"/><circle r="49" fill="#1b57b8"/><path d="M0-36L30-25 28 6C25 22 12 31 0 38-12 31-25 22-28 6L-30-25Z" fill="#8fd0ff"/><path d="M0-22L5-7 20-2 5 3 0 20-5 3-20-2-5-7Z" fill="#fff"/></svg></i><span><b>Blue shield</b> The star. Keep them away from it.</span></li>
+      <li><i><svg viewBox="-64 -64 128 128" aria-hidden="true"><circle r="58" fill="#bdf6ff"/><circle r="49" fill="#0d6f86"/><path d="M-9-36H9V-8H24L0 15-24-8H-9Z" fill="#fff"/><path d="M-28 26Q-14 16 0 26T28 26" fill="none" stroke="#bdf6ff" stroke-width="7"/></svg></i><span><b>Arrow into water</b> A pit. Shove them in with a Tide Pusher.</span></li>
+      <li><i><svg viewBox="-64 -64 128 128" aria-hidden="true"><circle r="52" fill="#ffbe33"/><circle r="40" fill="#241703"/><path d="M9-33L-19 6H-3L-9 33 20-8H4Z" fill="#ffe08a"/></svg></i><span><b>Gold bolt</b> This unit's Overdrive is ready. Press the bolt.</span></li>
+      <li><i><svg viewBox="-64 -64 128 128" aria-hidden="true"><circle r="52" fill="#5cc4ff"/><circle r="41" fill="#062c52"/><path d="M0-27L25-4H10L0-13-10-4H-25ZM0 0L25 23H10L0 14-10 23H-25Z" fill="#dff4ff"/></svg></i><span><b>Blue arrows</b> The moment for a Surge: it fills this unit's Overdrive at once, for 15 DP. Press the arrows.</span></li>
+    </ul>
+    <h3>Mixing units</h3>
+    <p>Different kinds of units that hit the same enemy do up to 30% more. If one kind does nearly all the popping, the next doors are padded against it.</p>
     <h3>When two elements meet</h3>
     <ul class="foes pairs">
-      <li><i data-pair="20"></i><span><b>Steam Burst</b> Brine and Ember: a Bulwark or Tide Pusher, and a Mortar. Hurts everyone round it.</span></li>
-      <li><i data-pair="31"></i><span><b>Shatter</b> Starlight and Glass: a Stargazer or Lamplighter, and a Lookout. Hits harder, and breaks doors.</span></li>
-      <li><i data-pair="23"></i><span><b>Deep Freeze</b> Brine and Starlight: a Bulwark or Tide Pusher, and a Stargazer or Lamplighter. They stop.</span></li>
-      <li><i data-pair="03"></i><span><b>Solar Flare</b> Ember and Starlight: a Mortar, and a Stargazer or Lamplighter. Shows Camo and strips iron.</span></li>
+      <li><i data-pair="20"></i><span><b>Steam Burst</b> Brine (Bulwark, Tide Pusher, Harpooner) and Ember (Mortar, Banana Thrower). Hurts everyone round it.</span></li>
+      <li><i data-pair="31"></i><span><b>Shatter</b> Starlight (Stargazer, Lamplighter) and Glass (Lookout, Glass Harmonica). Hits harder, and breaks doors.</span></li>
+      <li><i data-pair="23"></i><span><b>Deep Freeze</b> Brine and Starlight. They stop.</span></li>
+      <li><i data-pair="03"></i><span><b>Solar Flare</b> Ember and Starlight. Shows Camo and strips iron.</span></li>
     </ul>
     </div>
     <div class="foot"><button id="legendClose" class="cut small" type="button">Close</button></div>
@@ -143,6 +153,7 @@
       <div id="tools">
         <button id="drive" class="cut small" type="button"><kbd>E</kbd><span></span></button>
         <button id="surge" class="cut small" type="button"><kbd>F</kbd><span></span></button>
+        <p id="surgeNote"></p>
         <button id="take" class="cut small" type="button"><kbd>X</kbd><span></span></button>
       </div>
     </div>
@@ -162,6 +173,12 @@
     <button type="button" role="menuitem"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5c5 0 9 3.500 11 7-2 3.500-6 7-11 7S3 15.500 1 12c2-3.500 6-7 11-7zm0 2.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9zm0 2.300a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400z" fill="currentColor" fill-rule="evenodd"/></svg>Camo!</button>
     <button type="button" role="menuitem"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5a7 7 0 0 1 4 1.300A7 7 0 1 1 12 17.700 7 7 0 1 1 8 5zm4 4.500a4 4 0 0 0 0 5 4 4 0 0 0 0-5z" fill="currentColor" fill-rule="evenodd"/></svg>Combo</button>
     <button type="button" role="menuitem"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 1l8 11-8 11-8-11z" fill="currentColor"/></svg>Need DP</button>
+  </div>
+  <div id="carryBar" class="cut" role="group" aria-label="The unit in your hand" hidden>
+    <button id="carryLeft" class="cut icon" type="button" aria-label="Turn left"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M8 2v4h5a7 7 0 1 1-7 7h3a4 4 0 1 0 4-4H8v4L2 7.500z" fill="currentColor"/></svg></button>
+    <button id="carryPlace" class="cut main" type="button">Place</button>
+    <button id="carryRight" class="cut icon" type="button" aria-label="Turn right"><svg viewBox="0 0 24 24" width="26" height="26" style="transform:scaleX(-1)" aria-hidden="true"><path d="M8 2v4h5a7 7 0 1 1-7 7h3a4 4 0 1 0 4-4H8v4L2 7.500z" fill="currentColor"/></svg></button>
+    <span id="carryKeys"></span>
   </div>
   <p id="strip" class="cut" aria-hidden="true" hidden></p>
   <aside id="unitCard" class="cut" aria-hidden="true" hidden>
@@ -293,7 +310,6 @@
     <p id="summaryNote"></p>
   </div>
   <div id="summaryTools" class="foot">
-    <button id="retryWave" class="cut main" type="button">Retry Wave</button>
     <button id="freeplay" class="cut main" type="button">Freeplay</button>
     <button id="newRun" class="cut" type="button">New Run</button>
   </div>
@@ -313,29 +329,29 @@
 <noscript><p>This game needs JavaScript turned on.</p></noscript>
 
 <script src="js/maps.js?v=12"></script>
-<script src="js/board.js?v=13"></script>
-<script src="js/units.js?v=16"></script>
-<script src="js/relics.js?v=14"></script>
-<script src="js/art.js?v=4"></script>
+<script src="js/board.js?v=14"></script>
+<script src="js/units.js?v=17"></script>
+<script src="js/relics.js?v=15"></script>
+<script src="js/art.js?v=5"></script>
 <script src="js/panels.js?v=14"></script>
 <script src="js/story.js?v=13"></script>
-<script src="js/sim.js?v=17"></script>
-<script src="js/session.js?v=16"></script>
+<script src="js/sim.js?v=18"></script>
+<script src="js/session.js?v=17"></script>
 <script src="js/camera.js?v=12"></script>
 <script src="js/textures.js?v=13"></script>
-<script src="js/shaders.js?v=15"></script>
-<script src="js/creatures.js?v=11"></script>
-<script src="js/swarm.js?v=15"></script>
+<script src="js/shaders.js?v=16"></script>
+<script src="js/creatures.js?v=12"></script>
+<script src="js/swarm.js?v=16"></script>
 <script src="js/post.js?v=11"></script>
 <script src="js/look.js?v=15"></script>
 <script src="js/assets.js?v=5"></script>
 <script src="js/town.js?v=1"></script>
-<script src="js/renderer.js?v=16"></script>
+<script src="js/renderer.js?v=17"></script>
 <script src="js/steady.js?v=2"></script>
-<script src="js/kit.js?v=2"></script>
+<script src="js/kit.js?v=3"></script>
 <script src="js/music.js?v=2"></script>
-<script src="js/sound.js?v=14"></script>
+<script src="js/sound.js?v=15"></script>
 <script src="js/net.js?v=1"></script>
-<script src="js/main.js?v=19"></script>
+<script src="js/main.js?v=20"></script>
 </body>
 </html>

@@ -28,7 +28,7 @@
     1: 'Scamps! Their colour tells you how many layers are left. Pink is the last.',
     2: 'Every layer you pop pays 1 gold. ' + (touchQuery.matches ? 'Tap' : 'Click') + ' a unit to spend it on upgrades.',
     3: 'Doormen block frontal bolts. Shoot from the side, or bring shells, slams and beams.',
-    4: 'Kites! They fly over your lane units. Only Lookouts can hit them, and Stargazers slow them down.',
+    4: 'Kites! They fly over your lane units. Lookouts, Harpooners and Glass Harmonicas can hit them.',
     5: 'Most units cannot see Camo. A Stargazer, Night Eyes or a flare shows it. And Ember Slingers shoot whoever you placed last!',
     7: 'The Bailiff has come about the star. Every coat he loses drops four Scamps.',
     8: 'Iron! Bolts bounce off it. Shells, slams and beams break it.',
@@ -50,7 +50,7 @@
   };
   const TIER_CSS = ['', '#ff5a9c', '#8df03e', '#ff9d35', '#a673ff'];
   const FOE_TEXT = [ // in the same order as the enemies: armour, and the one thing to know
-    ['', 'Small and quick.'], ['Door in front', 'The door stops bolts from the front. Three Scamps wait behind it.'], ['Flies', 'Passes over your lane units. Only Lookouts can hit it.'],
+    ['', 'Small and quick.'], ['Door in front', 'The door stops bolts from the front. Three Scamps wait behind it.'], ['Flies', 'Passes over your lane units. Lookouts, Harpooners and Glass Harmonicas can hit it.'],
     ['Coats', 'Every coat he loses drops four Scamps.'], ['Hull', 'Full of Doormen, and nobody can hold it. Shoot it down.'], ['Shoots', 'Shoots the unit you placed last, if it is in reach.'],
   ];
   const TRAIT_TEXT = {
@@ -170,6 +170,8 @@
   function myTile(id) { const p = session.players.get(id === undefined ? myId() : id); return p ? p.tile : null; }
   function mySlot() { const p = session.players.get(myId()); return p ? p.slot : 0; }
   const myBank = () => session.sim.bankOf(mySlot()); // my gold, DP and relics
+  // The kind of unit the doors are padded against, in words, or nothing.
+  const paddedFor = () => (session.sim.wise >= 0 && !session.sim.show ? UNITS[session.sim.wise].name + 's' : '');
   const nameOf = (slot) => session.sim.bankOf(slot).name || 'Somebody';
   const colourOf = (slot) => COLOURS[session.hueOf(slot)];
   function alone() { return room.status !== 'open'; }
@@ -385,11 +387,6 @@
     againAt = clock();
     afresh('A fresh board! Place your units, then open wave 1.' + (session.auto ? ' Auto-start waits until you do.' : ''));
   }
-  function retryWave() {
-    if (!hasSay() || !command('retry')) return;
-    againAt = clock();
-    afresh('Everything is as it was before wave ' + (session.sim.wave + 1) + '. Change something, then open the doors.');
-  }
   // Alone the battle simply waits. In a room everyone gets one pause of ten seconds in every wave.
   const mayHold = () => session.sim.phase === 'wave' && (session.holdLeft > 0 ? session.holdBy === mySlot() : !myBank().paused);
   function pause(on) {
@@ -434,7 +431,7 @@
     if (keys.includes(news.key)) news.left = 0;
     if (keys.includes(toastKey)) { clearTimeout(toastTimer); $('toast').classList.remove('show'); toastKey = ''; }
   }
-  const PLAIN_SOUNDS = new Set(['bolt', 'rail', 'jab', 'lob', 'pulse', 'heal', 'dew', 'wound', 'gust', 'splash', 'aim', 'assist', 'surge', 'thud']); // event and sound have the same name
+  const PLAIN_SOUNDS = new Set(['bolt', 'rail', 'jab', 'lob', 'pulse', 'heal', 'dew', 'wound', 'gust', 'splash', 'aim', 'assist', 'surge', 'thud', 'toss', 'slipup', 'harpoon', 'chime']); // event and sound have the same name
   const ABOUT_FOES = new Set(['pop', 'hurt', 'leak', 'clink', 'slip', 'shatter', 'freeze']); // events that carry an enemy instead of a place
   // Where on the screen something is, from left to right, and how close: what is out of sight is further off.
   function listenTo(x, y, z) {
@@ -495,6 +492,7 @@
       } else if (WAVE_TEXT[sim.wave] && (sim.wave !== 2 || !told.has('spend'))) announce(WAVE_TEXT[sim.wave], sim.wave === 2 ? 'spend' : '');
       else if (early) announce('Wave ' + sim.wave + ', early!' + (sim.called ? ' ' + (alone() ? 'You get' : 'Everyone gets') + ' ' + sim.called.dp + ' DP and ' + sim.called.gold + ' gold.' : ''));
       else if (sim.dare) announce('Wave ' + sim.wave + ', dared! Every pop pays double.');
+      if (paddedFor()) tip('padded', 'These doors are padded: ' + paddedFor() + ' hit for 40% less. Let other units do some of the popping.');
     };
     for (const event of events) {
       const { type, id } = event;
@@ -515,6 +513,7 @@
       } else if (PLAIN_SOUNDS.has(type)) {
         sound[type]();
         if (type === 'aim') tip('aim2', 'The red arc shows whom an Ember Slinger is about to shoot: whoever was placed last.');
+        else if (type === 'slipup') tip('slipup', 'Flat on the ground nobody hides behind a door, and shells, slams and shoves do more.');
         else if (type === 'assist') tip('assist', 'Assist! Slow, show up or heal for each other, and both of you get gold and charge.');
       } else if (type === 'slam') { sound.slam(); slams++; }
       else if (type === 'blast') { sound.blast(); slams++; }
@@ -597,13 +596,15 @@
         } else {
           sound.cleared();
           bringIn(Sim.wavePay(sim.wave));
-          announce('Wave ' + sim.wave + ' held! The town pays ' + (alone() ? 'you' : 'each of you') + ' ' + Sim.wavePay(sim.wave) + ' gold, and everyone is patched up.');
+          announce('Wave ' + sim.wave + ' held! The town pays ' + (alone() ? 'you' : 'each of you') + ' ' + Sim.wavePay(sim.wave) + ' gold, and everyone is patched up.'
+            + (paddedFor() ? ' But your ' + paddedFor() + ' did nearly all the work, so the next doors are padded against them: mix your units!' : ''));
+          if (sim.wave === 2) tip('teamwork', 'Teamwork: when different kinds of units hit the same enemy, every hit does up to 30% more.');
         }
       } else if (type === 'lost') {
         paused = false;
         sound.lost();
         shake(0.03);
-        announce('They took the star, on wave ' + sim.wave + '.');
+        announce('Game over! They took the star, on wave ' + sim.wave + '.');
         setTimeout(() => { if (session.sim.phase === 'lost') openRecap('lost'); }, 1500);
       }
     }
@@ -655,6 +656,7 @@
         tip('drive', 'Your ' + UNITS[unit.type].name + ' is charged! ' + (touchQuery.matches ? 'Tap' : 'Click') + ' its glowing button at the bottom left, or the bolt over it.');
       }
     }
+    if (!atHome && surgeable().length) tip('surge2', 'See the blue arrows over your ' + UNITS[surgeable()[0].type].name + '? ' + (touchQuery.matches ? 'Tap' : 'Click') + ' them: a Surge takes ' + Sim.SURGE_DP + ' DP and fills its Overdrive at once.', announce);
     for (const tile of fullRings) if (!session.unitAt(tile)) fullRings.delete(tile);
   }
 
@@ -739,7 +741,7 @@
     // nearly over. With friends it says that you are ready, and the doors open once everyone is; whoever is
     // the host can then start a countdown for the rest.
     const waveWord = 'Wave ' + (sim.wave + (wave ? 0 : 1)), shared = !wave && !lost && here > 1, hurries = shared && say && bank.ready, button = $('go');
-    const words = lost ? (say ? 'Try again' : 'Awards') : wave ? (sim.show ? 'Parade' : session.rules.early && sim.wave !== FINAL && !sim.dare ? 'Call Early' : waveWord)
+    const words = lost ? 'Game over' : wave ? (sim.show ? 'Parade' : session.rules.early && sim.wave !== FINAL && !sim.dare ? 'Call Early' : waveWord)
       : lift || count ? waveWord + ' in ' + (lift || count) : hurries ? 'Start anyway' : shared && bank.ready ? 'Ready ' + ready + '/' + here : waveWord;
     setText(button.querySelector('span'), words);
     button.querySelector('small').innerHTML = calls ? TD.art.coin('gold', 12) + prize.gold + ' ' + TD.art.coin('dp', 12) + prize.dp : shared && (hurries || lift || !bank.ready) ? (ready ? ready + '/' + here + ' ready' : '') : '';
@@ -817,7 +819,7 @@
 
   // What comes next, or what this wave is made of while it is on, and the landmarks further along.
   function showAhead(wave, next) {
-    const { sim } = session, n = wave ? sim.wave : next, ahead = [wave, sim.show, n, sim.heads, sim.phase, sim.dare, sim.daring, hasSay(), Object.values(session.rules)].join();
+    const { sim } = session, n = wave ? sim.wave : next, ahead = [wave, sim.show, n, sim.heads, sim.phase, sim.dare, sim.daring, sim.wise, hasSay(), Object.values(session.rules)].join();
     if (ahead === previewShown) return;
     previewShown = ahead;
     const gates = board.ofKind('gate'), { kinds, traits, doors } = sim.forecast(n);
@@ -843,6 +845,13 @@
     });
     if (chips.length) for (const [flag, [name, css, path]] of Object.entries(TRAITS)) {
       if (traits & flag) chips.push(chipOf(css, path, '', name + '. ' + TRAIT_TEXT[flag], { title: name.split(',')[0], tags: [['Some of them', css]], text: TRAIT_TEXT[flag] }));
+    }
+    // The doors have learned whom to fear: a shield, and that unit's face.
+    if (chips.length && paddedFor()) {
+      const text = 'Nearly every pop of a whole wave was theirs, so the doors are padded: they hit for 40% less. Let other kinds of units do a third of the popping and it stops.';
+      const chip = chipOf('#ffb36b', TRAITS[FLAGS.IRON][2], '', 'Doors padded against ' + paddedFor() + '. ' + text, { title: 'Padded against ' + paddedFor(), tags: [['−40% from ' + paddedFor(), '#ffb36b']], text });
+      chip.insertAdjacentHTML('beforeend', TD.art.portrait(sim.wise, 20));
+      chips.push(chip);
     }
     const held = document.activeElement === $('dare');
     $('preview').replaceChildren(...(wave || !chips.length ? [] : ['Next']), ...chips, ...dareChip(wave, chips.length));
@@ -1086,15 +1095,10 @@
 
   // ---- the end of a run ------------------------------------------------------------
   // Everyone who stood on the board in this run, also those who left it again, with the layers they popped.
-  // Trying a wave again brings back who stood there when its doors opened, as new units; gone: who had left by then.
-  let ledger = new Map(), gone = new Map(), phaseWas = '', waveWas = 0;
+  const ledger = new Map();
   function watchLedger() {
     const { sim } = session;
     if (!sim.wave && sim.phase !== 'wave') ledger.clear();
-    else if (phaseWas === 'lost' && sim.phase === 'calm') ledger = new Map(gone);
-    else if (sim.phase === 'wave' && (phaseWas !== 'wave' || waveWas !== sim.wave)) gone = new Map([...ledger].filter(([seq, unit]) => (session.unitAt(unit.tile) || {}).seq !== seq));
-    phaseWas = sim.phase;
-    waveWas = sim.wave;
     for (const unit of session.units.values()) ledger.set(unit.seq, unit);
   }
   let recapOf = '';
@@ -1106,13 +1110,12 @@
     recapOf = kind;
     held.clear(); putAway(); popUp(null);
     TD.summary($('summaryBody'), { wave: sim.wave, of: sim.wave > FINAL ? 0 : FINAL, place: board.map.name, crew, together, mvp: mvp && { unit: mvp, owner: sim.bankOf(mvp.slot) } });
-    $('summaryTitle').textContent = won ? 'Tidewick holds!' : 'They took the star';
+    $('summaryTitle').textContent = won ? 'Tidewick holds!' : 'Game over';
     recap.querySelector('.body').scrollTop = 0;
-    $('summaryNote').textContent = won || say ? '' : 'The host picks: that wave again, or a new run.';
-    $('retryWave').hidden = won || !say || !session.kept;
+    $('summaryNote').textContent = won ? '' : say ? 'The star is gone. A new run starts from wave 1.' : 'The host starts the next run.';
     $('freeplay').hidden = !won;
     $('newRun').hidden = !say;
-    $('newRun').classList.toggle('main', !won && $('retryWave').hidden);
+    $('newRun').classList.toggle('main', !won);
     $('summaryTools').hidden = !won && !say;
     if (!recap.open) recap.showModal();
     ([...$('summaryTools').children].find((button) => !button.hidden && say) || $('closeSummary')).focus();
@@ -1121,7 +1124,6 @@
     const { phase } = session.sim;
     if (recap.open && (recapOf === 'lost' ? phase !== 'lost' : phase === 'wave')) recap.close(); // the host has decided
   }
-  $('retryWave').addEventListener('click', retryWave);
   $('newRun').addEventListener('click', newRun);
   for (const id of ['freeplay', 'closeSummary']) $(id).addEventListener('click', () => recap.close());
   recap.addEventListener('close', () => { if (!atHome) toBoard(); });
@@ -1149,6 +1151,10 @@
   function turn(by) {
     const unit = myChosen();
     if (unit && order('turn', unit.tile, (unit.dir + by + 4) % 4)) TD.sound.turn();
+  }
+  // Straight to one of the four ways, from an arrow beside it or a drag from the unit itself.
+  function turnTo(unit, dir) {
+    if (order('turn', unit.tile, dir)) { TD.sound.turn(); learned('turnit'); }
   }
   function setAim(aim) {
     const unit = myChosen();
@@ -1195,6 +1201,23 @@
     if (command('surge', unit.tile.c, unit.tile.r) && alone() && !full && chosenUnit() === unit) choose(null);
   }
 
+  // When a Surge is the thing to do: in a wave, on a unit of yours it would fill up, with the DP for it. The two
+  // nearest to full, for the blue arrows over them.
+  const SURGE_FROM = 1 - Sim.SURGE_CHARGE;
+  const fillsUp = (unit) => unit.charge >= SURGE_FROM && unit.charge < 1 && !(unit.surge > 0);
+  function surgeable() {
+    const { sim } = session;
+    if (sim.phase !== 'wave' || sim.show || (!session.sandbox && myBank().dp < Sim.SURGE_DP)) return [];
+    return [...session.units.values()].filter((unit) => fillsUp(unit) && isMine(unit)).sort((a, b) => b.charge - a.charge).slice(0, 2);
+  }
+  // The line under the button: what it does for this unit right now, or what it is waiting for.
+  function surgeWords(unit) {
+    const { sim } = session, name = TD.art.driveName(unit.type), dp = Math.floor(myBank().dp), best = Math.round(SURGE_FROM * 100);
+    return unit.charge >= 1 ? name + ' is ready, no Surge needed' : sim.phase !== 'wave' ? 'In a wave: ' + Sim.SURGE_DP + ' DP for +' + Sim.SURGE_CHARGE * 100 + '% charge'
+      : unit.surge > 0 ? 'Again in ' + Math.ceil(unit.surge) + ' s' : !session.sandbox && dp < Sim.SURGE_DP ? 'Needs ' + Sim.SURGE_DP + ' DP, you have ' + dp
+        : fillsUp(unit) ? 'Now! It fills ' + name + ' at once' : 'Best from ' + best + '% charge, now ' + Math.floor(unit.charge * 100) + '%';
+  }
+
   // ---- sluices and the team's landmarks ------------------------------------------
   const isGear = (tile) => !!tile && (tile.sluice >= 0 || tile.work >= 0);
   // What the button in the drawer says for this tile, and whether it would work.
@@ -1219,7 +1242,7 @@
   // One row of eight places, each with its own key and one of your units: its ring sweeps round as the unit
   // charges up. A unit keeps its place, and so its key, for as long as it stands. When it leaves, the place
   // stays empty and the next unit gets it.
-  const SKILL_KEYS = ['Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyJ', 'KeyK', 'KeyM', 'KeyO'];
+  const SKILL_KEYS = ['Digit0', 'KeyJ', 'KeyK', 'KeyM', 'KeyO', 'Comma', 'Period', 'Slash'], KEY_NAMES = { Comma: ',', Period: '.', Slash: '/' }; // 1 to 9 pick up units
   const crew = () => [...session.units.values()];
   const seats = SKILL_KEYS.map(() => null); // the tile of the unit in each place
   const seated = (i) => session.unitAt(seats[i]);
@@ -1253,7 +1276,7 @@
     button.type = 'button';
     button.className = 'skill';
     button.hidden = true;
-    button.innerHTML = '<span></span><kbd>' + code.slice(-1) + '</kbd><em></em>';
+    button.innerHTML = '<span></span><kbd>' + (KEY_NAMES[code] || code.slice(-1)) + '</kbd><em></em>';
     button.addEventListener('click', () => { overdrive(seated(i)); toBoard(); });
     button.addEventListener('pointerenter', (event) => { const unit = seated(i); if (event.pointerType === 'mouse' && unit) hover = boltHover = unit.tile; });
     button.addEventListener('pointerleave', () => { hover = boltHover = null; });
@@ -1304,7 +1327,10 @@
   // carry: { type, dir, auto, tile, since, spot, pinned, near, pointer, fromX, fromY, moved, lifted }; auto is
   // the way it would face by itself, since is when it got to this tile, pinned means the wheel is open, near
   // that the pointer has been close to it since it was pressed, pointer is null while nothing is pressed, and
-  // lifted means it hangs a little above the finger that drags it over the board.
+  // lifted means it hangs a little above the finger that drags it over the board. turned: you turned it by
+  // hand (R, the mouse wheel or the buttons), so it keeps that way on every tile. press: where on a tile it was
+  // pressed down; the way to face is read from there, so a plain click never turns it by accident. seen: where
+  // the pointer was last.
   let carry = null;
   const DWELL = 0.3, LET_GO = 2.3; // seconds over a tile until the wheel opens; tiles away until it closes again
   const LIFT = 48;                 // pixels a unit hangs above a finger, which hides what is under it
@@ -1402,7 +1428,7 @@
     if (atHome || !renderer) return;
     const why = whyNot(type);
     if (why) { TD.sound.no(); toast(why); return; }
-    carry = { type, dir: 0, auto: 0, tile: null, since: 0, spot: null, pinned: false, near: false, pointer, fromX: x, fromY: y, moved: false, lifted: false };
+    carry = { type, dir: 0, auto: 0, tile: null, since: 0, spot: null, pinned: false, near: false, pointer, fromX: x, fromY: y, moved: false, lifted: false, turned: false, press: null, seen: null };
     hover = null;
     popUp(null);
     if (!$('look').hidden) showLook(false, true);
@@ -1413,7 +1439,15 @@
     carry.tile = tile;
     carry.since = clock();
     carry.pinned = false;
-    if (trapOf(carry.type) < 0 && freeFor(carry.type, tile)) carry.dir = carry.auto = board.bestFacing(tile, freshStats(carry.type, tile));
+    carry.press = null;
+    if (trapOf(carry.type) < 0 && !carry.turned && freeFor(carry.type, tile)) carry.dir = carry.auto = board.bestFacing(tile, freshStats(carry.type, tile));
+  }
+  function turnCarry(by) {
+    if (!carry || trapOf(carry.type) >= 0) return;
+    carry.dir = carry.auto = (carry.dir + by + 4) % 4;
+    carry.turned = true;
+    if (carry.pinned) carry.press = carry.seen; // from here on the pointer has to move on to turn it again
+    TD.sound.turn();
   }
   // Follows the pointer. Only the board itself counts, not the panels over it.
   function carryTo(x, y) {
@@ -1422,13 +1456,13 @@
     carry.spot = t > 0 ? [0, 1, 2].map((i) => origin[i] + dir[i] * t) : null;
     carryOver(document.elementFromPoint(x, y) === canvas ? board.raycast(origin, dir) : null);
   }
-  // Faces the pinned unit towards the pointer, or its own way while that is still on the tile.
-  // Returns how far away the pointer is, in tiles.
-  function aimAt(x, y) {
-    const { c, r, height } = carry.tile, up = height + 0.1, middle = rig.project([c + 0.5, up, r + 0.5]);
-    if (!middle) return 0;
-    const dx = x - middle[0], dy = y - middle[1], far = Math.hypot(dx, dy);
-    let dir = carry.auto, most = -Infinity, near = Infinity;
+  // Which of the four ways a pointer shows, seen from a tile, or from where it was pressed down: { dir, far, near },
+  // near being how long a tile looks on the screen. dir is `auto` while it is still close by.
+  function wayTo({ c, r, height }, x, y, auto, press) {
+    const up = height + 0.1, middle = rig.project([c + 0.5, up, r + 0.5]);
+    if (!middle) return { dir: auto, far: 0, near: 1 };
+    const dx = x - (press ? press.x : middle[0]), dy = y - (press ? press.y : middle[1]), far = Math.hypot(dx, dy);
+    let dir = auto, most = -Infinity, near = Infinity;
     TD.DIRS.forEach(([ax, az], i) => {
       const end = rig.project([c + 0.5 + ax, up, r + 0.5 + az]);
       if (!end) return;
@@ -1436,7 +1470,13 @@
       near = Math.min(near, length);
       if (along > most) { most = along; dir = i; }
     });
-    if (far < Math.max(18, near * 0.5)) dir = carry.auto;
+    return { dir: far < Math.max(18, near * 0.5) ? auto : dir, far, near };
+  }
+  // Faces the pinned unit towards the pointer, or its own way while that is still on the tile.
+  // Returns how far away the pointer is, in tiles.
+  function aimAt(x, y) {
+    carry.seen = { x, y };
+    const { dir, far, near } = wayTo(carry.tile, x, y, carry.auto, carry.press);
     if (dir !== carry.dir) { carry.dir = dir; TD.sound.turn(); }
     return far / Math.max(near, 30);
   }
@@ -1470,7 +1510,7 @@
     listenToTile(tile);
     TD.sound.place(type);
     TD.sound.from();
-    learned('start', 'press', 'aim', 'wheel', 'keys');
+    learned('start', 'press', 'aim', 'wheel', 'keys2');
     const next = session.roomCost(mySlot());
     if (room > 0) { TD.sound.coin(); toast('You paid ' + room + ' gold for an extra place. It stays yours for this run.'); }
     else if (next > 0 && next < Infinity) tip('room', 'You can still add units. From here each one takes gold as well as DP: ' + next + ' for the next.');
@@ -1485,6 +1525,7 @@
       carry.pinned = carry.near = false;
       carry.lifted = true;
       carry.tile = null;
+      carry.press = null;
     }
     carryTo(x, y);
   }
@@ -1500,6 +1541,7 @@
       if (carry) putAway();
     } else if (freeFor(carry.type, carry.tile)) {
       carry.pinned = true;
+      carry.press = null;
       TD.sound.lock();
       tip('aim', touchQuery.matches ? 'Now drag the way it should face, or just tap.' : 'Now point the way it should face and click. Click the tile itself to let it choose.');
     } else {
@@ -1507,21 +1549,60 @@
       putAway();
     }
   }
+  // Somewhere useful to begin: this tile, the middle of a lane, or the first tile that covers some lane.
+  function startFor(type, start) {
+    if (freeFor(type, start)) return start;
+    const free = board.tiles.filter((tile) => freeFor(type, tile));
+    const useful = trapOf(type) >= 0 || UNITS[type].base.block ? free.find((tile) => tile.toGoal === 8)
+      : free.find((tile) => board.reach(tile, board.bestFacing(tile, freshStats(type, tile)), freshStats(type, tile)).some((t) => t.kind === 'lane'));
+    return useful || free[0] || null;
+  }
   // Picked up without dragging: with the keyboard, or by a tap.
   function pickUpByKey(type) {
     if (carry && carry.type === type) { putAway(); return; }
     const start = myTile();
     pickUp(type, null, 0, 0);
     if (!carry) return;
-    // Somewhere useful to begin: the chosen tile, the middle of a lane, or the first tile that covers some lane.
-    const free = board.tiles.filter((tile) => freeFor(type, tile));
-    const useful = trapOf(type) >= 0 || UNITS[type].base.block ? free.find((tile) => tile.toGoal === 8)
-      : free.find((tile) => board.reach(tile, board.bestFacing(tile, freshStats(type, tile)), freshStats(type, tile)).some((t) => t.kind === 'lane'));
-    carryOver(freeFor(type, start) ? start : useful || free[0] || null);
+    carryOver(startFor(type, start));
     if (start) choose(null);
     if (trapOf(type) >= 0) tip('trapkeys', 'Arrows move it, F lays it down.');
-    else tip('keys', 'Arrows move it, R turns it, F puts it down. Or use the mouse: press a tile and drag to aim.');
+    else tip('keys2', 'Arrows move it, R turns it, Tab takes the next unit, F puts it down. Or point at a tile and click.');
     toBoard();
+  }
+  // Tab: the next unit in the row that can be placed right now, in the hand, on the same tile if it fits there.
+  function nextPiece(by) {
+    const slot = mySlot(), many = UNITS.length, from = carry && trapOf(carry.type) < 0 ? carry.type : by > 0 ? -1 : many;
+    for (let i = 1; i <= many; i++) {
+      const type = (from + by * i + many * 2) % many;
+      if (session.snag(slot, type)) continue;
+      if (!carry) { pickUpByKey(type); return; }
+      if (type === carry.type) break; // it is the only one
+      const { tile, pinned } = carry;
+      carry.type = type;
+      carry.tile = null;
+      carryOver(carry.spot ? tile : startFor(type, tile));
+      carry.pinned = pinned && carry.pointer === null && freeFor(type, carry.tile);
+      TD.sound.lift();
+      return;
+    }
+    TD.sound.no();
+    toast(carry ? 'No other unit is ready right now.' : whyNot(Math.max(0, UNITS.findIndex((unit, type) => session.snag(slot, type) === 'cost'))) || 'No unit is ready right now.');
+  }
+  for (const [id, act] of [['carryLeft', () => turnCarry(-1)], ['carryRight', () => turnCarry(1)], ['carryPlace', () => { if (carry) deploy(); }]]) $(id).addEventListener('click', () => { act(); toBoard(); });
+  // While one is in the hand: how to turn it. With a mouse or keys that is a line of words; on a touch screen
+  // it is two turn buttons and one to put it down, once it is over a tile.
+  let carryBarShown = '';
+  function showCarryBar() {
+    const open = !atHome && !!carry && trapOf(carry.type) < 0, touch = touchQuery.matches, all = open && carry.type === TD.TYPE.harmonica;
+    const key = !open || (touch && (!carry.tile || carry.pointer !== null)) ? '' : [touch, all, touch && freeFor(carry.type, carry.tile)].join();
+    if (key === carryBarShown) return;
+    carryBarShown = key;
+    $('carryBar').hidden = !key;
+    if (!key) return;
+    $('carryBar').classList.toggle('keys', !touch);
+    $('carryLeft').disabled = $('carryRight').disabled = all;
+    $('carryPlace').disabled = !freeFor(carry.type, carry.tile);
+    $('carryKeys').innerHTML = (all ? '<span>Plays all round, no need to turn it</span>' : '<span><kbd>R</kbd> or scroll: turn</span>') + '<span><kbd>Tab</kbd> next unit</span><span><kbd>Esc</kbd> put back</span>';
   }
 
   [...dock, ...snares].forEach(({ button }, type) => {
@@ -1566,13 +1647,29 @@
     $('wheel').append(path);
     return path;
   }));
+  // Round a unit of yours that is chosen it is four arrows only: press one and the unit faces that way.
+  const ARROW_AT = 0.84; // how far from the unit they lie, in tiles
+  const turnable = () => { const unit = carry || atHome || calling ? null : chosenUnit(); return unit && unit.type !== TD.TYPE.harmonica && isMine(unit) ? unit : null; };
+  function arrowUnder(event) {
+    const unit = turnable();
+    if (!unit) return -1;
+    const { c, r, height } = unit.tile, spots = TD.DIRS.map(([dx, dz]) => rig.project([c + 0.5 + dx * ARROW_AT, height + 0.08, r + 0.5 + dz * ARROW_AT])), middle = rig.project([c + 0.5, height + 0.08, r + 0.5]);
+    let best = -1, near = Infinity;
+    spots.forEach((at, i) => {
+      if (!at || !middle) return;
+      const gap = Math.hypot(at[0] - event.clientX, at[1] - event.clientY), size = Math.hypot(at[0] - middle[0], at[1] - middle[1]) / ARROW_AT; // a tile on the screen
+      if (gap < Math.max(event.pointerType === 'mouse' ? 13 : 18, size * 0.27) && gap < near) { near = gap; best = i; }
+    });
+    return best;
+  }
   function drawWheel() {
-    const open = !!carry && carry.pinned && freeFor(carry.type, carry.tile);
+    const held = !!carry && carry.pinned && carry.type !== TD.TYPE.harmonica && freeFor(carry.type, carry.tile), spun = held ? null : turnable(), open = held || !!spun;
     if ($('wheel').hasAttribute('hidden') !== !open) $('wheel').toggleAttribute('hidden', !open);
     if (!open) return;
-    const { c, r, height } = carry.tile, OUT = 1.42, IN = 0.5;
+    $('wheel').classList.toggle('arrows', !held);
+    const { tile, dir } = held ? carry : spun, { c, r, height } = tile, OUT = 1.42, IN = 0.5;
     TD.DIRS.forEach(([dx, dz], i) => {
-      const [nx, nz] = TD.DIRS[(i + 1) % 4], pop = i === carry.dir ? 1.08 : 1;
+      const [nx, nz] = TD.DIRS[(i + 1) % 4], pop = held && i === dir ? 1.08 : 1;
       // along the way it faces, and sideways, in tiles
       const spot = (along, side) => {
         const at = rig.project([c + 0.5 + (dx * along + nx * side) * pop, height + 0.08, r + 0.5 + (dz * along + nz * side) * pop]);
@@ -1580,9 +1677,9 @@
       };
       const shape = (...points) => 'M' + points.map(([along, side]) => spot(along, side)).join('L') + 'Z', gap = 0.03;
       const [wedge, arrow] = wheel[i];
-      wedge.setAttribute('d', shape([OUT, 0], [OUT / 2 + gap, OUT / 2 - gap], [IN / 2 + gap, IN / 2 - gap], [IN + gap, 0], [IN / 2 + gap, gap - IN / 2], [OUT / 2 + gap, gap - OUT / 2]));
-      arrow.setAttribute('d', shape([1.14, 0], [0.86, 0.17], [0.92, 0], [0.86, -0.17]));
-      for (const path of [wedge, arrow]) path.classList.toggle('on', i === carry.dir);
+      if (held) wedge.setAttribute('d', shape([OUT, 0], [OUT / 2 + gap, OUT / 2 - gap], [IN / 2 + gap, IN / 2 - gap], [IN + gap, 0], [IN / 2 + gap, gap - IN / 2], [OUT / 2 + gap, gap - OUT / 2]));
+      arrow.setAttribute('d', held ? shape([1.14, 0], [0.86, 0.17], [0.92, 0], [0.86, -0.17]) : shape([ARROW_AT + 0.2, 0], [ARROW_AT - 0.12, 0.21], [ARROW_AT - 0.03, 0], [ARROW_AT - 0.12, -0.21]));
+      for (const path of [wedge, arrow]) path.classList.toggle('on', i === dir);
     });
   }
 
@@ -1807,6 +1904,11 @@
       if (words !== surgeShown) $('surge').querySelector('span').innerHTML = surgeShown = words;
       $('surge').disabled = !mine || !fight || rests > 0;
       $('surge').classList.toggle('poor', !session.sandbox && myBank().dp < Sim.SURGE_DP);
+      const now = mine && fight && fillsUp(unit) && (session.sandbox || myBank().dp >= Sim.SURGE_DP);
+      $('surge').classList.toggle('now', now);
+      $('surgeNote').classList.toggle('now', now);
+      $('surgeNote').hidden = !mine;
+      if (mine) setText($('surgeNote'), surgeWords(unit));
     } else if (gear) {
       const [words, works] = gearWords(tile);
       setText($('work').querySelector('span'), words);
@@ -1857,10 +1959,12 @@
     }
     $('tileStats').replaceChildren(...badgesFor(unit));
     $('cycler').classList.toggle('still', !picks);
-    $('aimNote').textContent = picks ? '' : unit.type === TD.TYPE.stargazer ? 'Heals whoever is worst off' : unit.type === TD.TYPE.tide ? 'Shoves everyone in front of it' : 'Hits whoever it holds';
+    $('aimNote').textContent = picks ? '' : unit.type === TD.TYPE.stargazer ? 'Heals whoever is worst off' : unit.type === TD.TYPE.tide ? 'Shoves everyone in front of it' : unit.type === TD.TYPE.harmonica ? 'Plays for everyone round it' : 'Hits whoever it holds';
     aims.forEach((button, i) => button.setAttribute('aria-pressed', String(!!picks && unit.aim === i)));
     ups.forEach((button, path) => fillPath(unit, path, mine));
     for (const button of [$('turnLeft'), $('turnRight'), $('aimPrev'), $('aimNext'), $('drive'), $('take'), ...aims]) button.disabled = !mine;
+    if (unit.type === TD.TYPE.harmonica) $('turnLeft').disabled = $('turnRight').disabled = true; // it reaches all round
+    else if (mine) tip('turnit', 'To turn it, ' + (touchQuery.matches ? 'tap' : 'click') + ' an arrow beside it, or drag from the unit.');
     $('drive').title = TD.art.driveName(unit.type) + ' (Overdrive): ' + drive;
     const gold = session.goldBack(unit), dp = session.dpBack(unit);
     $('take').querySelector('span').innerHTML = 'Retreat' + (dp ? ' <small>+' + dp + TD.art.coin('dp', 12) + '</small>' : '') + (gold ? ' <small>+' + gold + TD.art.coin('gold', 12) + '</small>' : '');
@@ -1921,7 +2025,7 @@
     // On a wide screen the units sit in the empty corner beside the board, so only a sliver is kept free,
     // and a bit more on a squarer one, where the board's front corner would reach under them.
     const tall = innerHeight > innerWidth, top = atHome ? 0 : bar;
-    const bottom = atHome ? 0 : tall ? squad + (innerWidth <= 980 ? 64 : 0) : innerWidth < innerHeight * 1.7 ? 60 : 14;
+    const bottom = atHome ? 0 : tall ? squad + (innerWidth <= 1100 ? 64 : 0) : innerWidth < innerHeight * 1.7 ? 60 : 14;
     if (rig.pad.top === top && rig.pad.bottom === bottom) return;
     rig.pad = { top, bottom };
     rig.resize(rig.w, rig.h);
@@ -2302,11 +2406,12 @@
     const { origin, dir } = rig.ray(event.clientX, event.clientY);
     return board.raycast(origin, dir, raised);
   };
-  // Your charged unit whose gold bolt is under the pointer.
-  const boltUnder = (event) => {
+  // Your charged unit whose gold bolt is under the pointer, or the one with the blue arrows of a Surge.
+  const boltUnder = (event) => signUnder(event, [...session.units.values()].filter((unit) => unit.charge >= 1 && isMine(unit)));
+  const surgeUnder = (event) => signUnder(event, surgeable());
+  const signUnder = (event, units) => {
     let best = null, near = Infinity;
-    for (const unit of renderer ? session.units.values() : []) {
-      if (unit.charge < 1 || !isMine(unit)) continue;
+    for (const unit of renderer ? units : []) {
       const { spot, half } = renderer.badgeAt(unit.tile), at = rig.project(spot);
       const gap = at ? Math.hypot(at[0] - event.clientX, at[1] - event.clientY) : Infinity;
       if (gap < (event.pointerType === 'mouse' ? Math.max(12, half * 1.1) : Math.max(22, half)) && gap < near) { near = gap; best = unit; }
@@ -2336,16 +2441,19 @@
     } else if (carry && carry.pointer === null && event.button === 0) {
       if (carry.pinned) {
         const { origin, dir } = rig.ray(x, y);
+        carry.press = null;
         carry.near = aimAt(x, y) < LET_GO;
         if (!carry.near && !board.raycast(origin, dir)) putAway(); // well beside the board
       } else {
         carryTo(x, y);
         carry.pinned = carry.near = trapOf(carry.type) < 0 && freeFor(carry.type, carry.tile);
-        if (carry.pinned) { aimAt(x, y); TD.sound.lock(); }
+        if (carry.pinned) { carry.press = { x, y }; TD.sound.lock(); }
       }
       if (carry) { carry.pointer = event.pointerId; carry.moved = false; carry.lifted = false; }
     }
-    pointers.set(event.pointerId, { x, y, sx: x, sy: y, button: event.button, moved: false, spent });
+    // aims: pressed on the chosen unit, or an arrow beside it, so a drag turns that unit instead of the view.
+    const mine = carry || pointers.size || event.button !== 0 ? null : turnable(), aims = mine && (unitUnder(event) === mine || arrowUnder(event) >= 0) ? mine.tile : null;
+    pointers.set(event.pointerId, { x, y, sx: x, sy: y, button: event.button, moved: false, spent, aims });
     if (pointers.size === 2) {
       for (const p of pointers.values()) p.moved = true;
       Object.assign(pinch, readPinch(), { twist: 0 });
@@ -2357,10 +2465,10 @@
     const p = pointers.get(event.pointerId);
     if (!p) {
       if (event.pointerType !== 'mouse' || calling) return;
-      const ready = carry ? null : boltUnder(event);
+      const ready = carry ? null : boltUnder(event), quick = carry || ready ? null : surgeUnder(event);
       boltHover = ready ? ready.tile : null;
-      if (!carry) hover = ready ? ready.tile : tileUnder(event);
-      canvas.classList.toggle('pointing', !carry && !!session.unitAt(hover));
+      if (!carry) hover = ready ? ready.tile : quick ? quick.tile : tileUnder(event);
+      canvas.classList.toggle('pointing', !carry && (!!session.unitAt(hover) || arrowUnder(event) >= 0));
       if (carry && carry.pointer === null) { if (carry.pinned) aimAt(event.clientX, event.clientY); else carryTo(event.clientX, event.clientY); }
       return;
     }
@@ -2389,6 +2497,15 @@
     if (!p.moved && Math.hypot(event.clientX - p.sx, event.clientY - p.sy) < 8) return;
     p.moved = true;
     hover = null;
+    if (p.aims) {
+      p.x = event.clientX; p.y = event.clientY;
+      const unit = turnable();
+      if (!unit || unit.tile !== p.aims) return;
+      if (p.way === undefined) p.way = unit.dir; // in a room the answer takes a moment, so what was asked for counts
+      const way = wayTo(unit.tile, p.x, p.y, p.way).dir;
+      if (way !== p.way) { p.way = way; turnTo(unit, way); }
+      return;
+    }
     canvas.classList.add('dragging');
     p.x = event.clientX; p.y = event.clientY;
     rig.dragBy(dx, dy);
@@ -2399,7 +2516,7 @@
     if (pointers.size === 2) Object.assign(pinch, readPinch(), { twist: 0 });
     if (!pointers.size) canvas.classList.remove('dragging');
     if (carry && carry.pointer === event.pointerId) {
-      if (tapped) dropCarry(); else { carry.pointer = null; carry.pinned = false; }
+      if (tapped) dropCarry(); else { carry.pointer = null; carry.pinned = false; carry.press = null; }
       return;
     }
     if (!p || !tapped || p.moved || p.spent || atHome) return;
@@ -2407,6 +2524,9 @@
     if (p.button !== 0) return;
     const ready = boltUnder(event);
     if (ready) { canvas.classList.remove('pointing'); boltHover = null; overdrive(ready); return; }
+    const quick = surgeUnder(event), way = arrowUnder(event), stood = unitUnder(event);
+    if (quick) { surge(quick); return; }
+    if (way >= 0 && (!stood || stood === chosenUnit())) { turnTo(chosenUnit(), way); return; }
     const tile = tileUnder(event), unit = session.unitAt(tile), again = !!tile && tile === myTile();
     if (!again) choose(tile);
     else if (!unit && !alone() && !isGear(tile)) signal(tile);
@@ -2418,11 +2538,16 @@
   $('hud').addEventListener('contextmenu', (event) => event.preventDefault());
   // One notch of a mouse wheel counts in full. A trackpad sends dozens of uneven little ones, so the more
   // has come in just now, the less the next one counts.
-  const spin = { heat: 0, at: 0 };
+  // With a unit in hand the wheel turns that instead, one quarter for every notch; with Ctrl it still zooms.
+  const spin = { heat: 0, at: 0, turned: 0 };
   canvas.addEventListener('wheel', (event) => {
     event.preventDefault();
     if (atHome) return;
     const now = clock(), raw = event.deltaY * (event.deltaMode === 1 ? 24 : 1) * (event.ctrlKey ? 4 : 1); // with ctrl it is a pinch on a trackpad
+    if (carry && trapOf(carry.type) < 0 && !event.ctrlKey) {
+      if (Math.abs(raw) > 3 && now - spin.turned > 0.16) { spin.turned = now; turnCarry(raw > 0 ? 1 : -1); }
+      return;
+    }
     spin.heat = Math.max(0, spin.heat - (now - spin.at) * 900);
     spin.at = now;
     const amount = Math.max(-140, Math.min(140, raw)) * Math.max(0.12, 1 - spin.heat / 420);
@@ -2432,6 +2557,7 @@
 
   // ---- keyboard ------------------------------------------------------------
   const held = new Set();
+  let tabFree = false; // Tab walks the buttons, as on any page, instead of the units
   // The board sits corner-on, so each arrow follows a board edge.
   const ARROWS = { ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0] };
   const ONCE = { // keys that do one thing when pressed, and nothing more while held
@@ -2462,10 +2588,11 @@
       if (calling || pinging()) { closeCalls(); pingMode(false); }
       else if (popOpen()) { popUp(null); toBoard(); }
       else if (carry) putAway();
-      else choose(null);
+      else { tabFree = !myTile(); choose(null); }
       event.preventDefault();
       return;
     }
+    if (event.code !== 'Tab' && event.key !== 'Shift') tabFree = false;
     if (popOpen() && event.code !== 'KeyL') return; // L swaps the menu for the Look panel
     const digit = /^Digit([1-4])$/.exec(event.code);
     if (digit && !event.repeat) {
@@ -2474,8 +2601,15 @@
       if (myBank().draft && n < 3 && (alone() || session.sim.phase === 'calm')) { pickRelic(n); event.preventDefault(); return; }
     }
     if (event.code === 'KeyR' && !carry && !chosenUnit() && myBank().draft) { if (!event.repeat) reroll(); event.preventDefault(); return; }
-    // From one unit to the next, while one is chosen and the focus is on the board. Escape lets Tab go again.
-    if (event.code === 'Tab' && !carry && chosenUnit() && (!from || from === canvas || from === document.body)) {
+    // Tab, with the focus on the board: from one unit to the next while one is chosen, otherwise the next piece
+    // out of the row. Escape with nothing in hand lets Tab go on to the buttons again.
+    const onBoard = !from || from === canvas || from === document.body;
+    if (event.code === 'Tab' && onBoard && !tabFree && !myBank().draft && !chosenUnit()) {
+      nextPiece(event.shiftKey ? -1 : 1);
+      event.preventDefault();
+      return;
+    }
+    if (event.code === 'Tab' && !carry && chosenUnit() && onBoard) {
       const all = [...session.units.values()], mine = all.filter(isMine), line = isMine(chosenUnit()) ? mine : all;
       const at = line.indexOf(chosenUnit()), next = line[(at + (event.shiftKey ? line.length - 1 : 1)) % line.length];
       if (next && next !== line[at]) choose(next.tile);
@@ -2500,7 +2634,7 @@
     } else if (event.code === 'KeyR') {
       if (event.repeat) return;
       const by = event.shiftKey ? -1 : 1;
-      if (!carry) turn(by); else if (trapOf(carry.type) < 0) { carry.dir = (carry.dir + by + 4) % 4; TD.sound.turn(); }
+      if (carry) turnCarry(by); else turn(by);
     } else if (event.shiftKey && /^Digit[1-3]$/.test(event.code)) { if (!event.repeat) pickUpByKey(TRAP0 + Number(event.code.slice(5)) - 1); }
     else if (ONCE[event.code]) { if (!event.repeat) ONCE[event.code](); }
     else if (event.key === '+' || event.key === '=') rig.zoomBy(0.85);
@@ -2655,6 +2789,7 @@
     showCard();
     showStrip();
     drawWheel();
+    showCarryBar();
     const { sim } = session, myLight = colourOf(mySlot()).light;
     // glow: in a room a unit shines in its owner's colour, by yourself in its own.
     const units = crew().map((u) => Object.assign({}, u, { colour: colourOf(u.slot).light, glow: alone() ? null : colourOf(u.slot).light, crest: sim.bankOf(u.slot).crest, stats: sim.stats(u) }));
@@ -2681,6 +2816,7 @@
         plan: plan ? outline(chosen) : null,
         preview: previewOf(plan), // its numbers with the upgrade that is pointed at
         bolt: atHome || carry ? null : boltHover,
+        surges: atHome ? [] : surgeable().map((unit) => unit.tile), // whom a Surge would fill up right now
         hover: atHome || carry ? null : calling ? outline(calling.tile) : !hover || hover === chosen ? null : outline(hover),
         carry: carry && {
           type: carry.type, trap: trapOf(carry.type), tile: carry.tile, dir: carry.dir, spot: carry.spot, pinned: carry.pinned, colour: myLight,
