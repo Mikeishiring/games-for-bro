@@ -1,0 +1,144 @@
+// The pictures on the page: a portrait for every unit, an icon for every upgrade and one for every
+// Overdrive. Only drawings and colours, no rules. Everything is drawn on a 24 by 24 sheet in three
+// tones of the unit's own colour: c the colour itself, l its light, d its shade.
+// To add a unit: one more row in TONES, PORTRAITS, UPGRADES (two paths of three) and DRIVES.
+(function () {
+  'use strict';
+  const TD = window.TD = window.TD || {};
+
+  // Lamplighter amber, Bulwark steel, Lookout jade, Kiln Mortar terracotta, Stargazer violet, Tide Pusher sea.
+  const TONES = [
+    { c: '#f2a93f', l: '#ffe7ad', d: '#8f5a14' },
+    { c: '#6f9fd8', l: '#d6e6fb', d: '#2f4f80' },
+    { c: '#4fd3a0', l: '#cdf8e6', d: '#1b7355' },
+    { c: '#ee7448', l: '#ffd6c2', d: '#93361a' },
+    { c: '#a68cff', l: '#e6ddff', d: '#523bb0' },
+    { c: '#45c4ea', l: '#ccf2ff', d: '#166886' },
+  ];
+
+  // Shapes, shortest first. Every one takes a tone letter (c, l or d) as its fill.
+  const p = (d, tone) => '<path d="' + d + '" fill="{' + tone + '}"/>';
+  const o = (cx, cy, r, tone) => '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="{' + tone + '}"/>';
+  const b = (x, y, w, h, tone, turn) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="{' + tone + '}"' + (turn ? ' transform="rotate(' + turn + ')"' : '') + '/>';
+  // A line: round ends, so it can be thin without looking broken.
+  const s = (d, tone, width) => '<path d="' + d + '" fill="none" stroke="{' + tone + '}" stroke-width="' + (width || 2.4) + '" stroke-linecap="round" stroke-linejoin="round"/>';
+  const FLAME = 'c2 3 3.500 4.500 3.500 7a3.500 3.500 0 0 1-7 0c0-2.500 1.500-4 3.500-7z'; // 7 wide, about 10.500 tall, from its tip
+  const STAR = (x, y, r) => 'M' + x + ' ' + (y - r) + 'l' + r * 0.3 + ' ' + r * 0.7 + ' ' + r * 0.7 + ' ' + r * 0.3 + '-' + r * 0.7 + ' ' + r * 0.3 + '-' + r * 0.3 + ' ' + r * 0.7 + '-' + r * 0.3 + '-' + r * 0.7 + '-' + r * 0.7 + '-' + r * 0.3 + ' ' + r * 0.7 + '-' + r * 0.3 + 'z';
+  const WAVE = 'M1 15c3-7 8-8 11-4 2 3 5 3 6 1-1 0-2-1-2-2 3-1 6 1 6 4 0 4-4 7-9 7H1z';
+  const POT = (x, y, r) => 'M' + (x - r * 0.5) + ' ' + (y - r) + 'h' + r + 'v' + r * 0.35 + 'c' + r * 0.8 + ' ' + r * 0.4 + ' ' + r * 0.8 + ' ' + r * 1.650 + ' 0 ' + r * 1.650 + 'h-' + r + 'c-' + r * 0.8 + ' 0-' + r * 0.8 + '-' + r * 1.250 + ' 0-' + r * 1.650 + 'z';
+
+  // ---- the six units ---------------------------------------------------------
+  const PORTRAITS = [
+    // A street lantern, lit.
+    b(10, 1, 4, 2.500, 'l') + p('M7 6.500l3-3h4l3 3v11.500l-2.500 3h-5L7 18z', 'c') + b(9, 8, 6, 9, 'd') + p('M12 8.500' + FLAME, 'l') + b(8, 21, 8, 2, 'c'),
+    // A tower shield with a boss.
+    p('M12 1.500l9 3v7.500c0 5.500-4 9-9 10.500-5-1.500-9-5-9-10.500V4.500z', 'c') + p('M12 1.500l9 3v7.500c0 5.500-4 9-9 10.500z', 'd') + o(12, 11, 3.400, 'l') + b(11, 4, 2, 3, 'l') + b(11, 15.500, 2, 4, 'l'),
+    // A sight, with the bolt already in it.
+    o(12, 12, 10.500, 'c') + o(12, 12, 7.500, 'd') + b(11, 0.5, 2, 6, 'c') + b(11, 17.500, 2, 6, 'c') + b(0.5, 11, 6, 2, 'c') + b(17.500, 11, 6, 2, 'c') + p(STAR(12, 12, 4.500), 'l'),
+    // A squat kiln gun with a pot in the air.
+    p('M6.500 3.500h11l-2 10h-7z', 'd') + b(5.500, 1.500, 13, 2.800, 'l') + p('M4 20a8 8 0 0 1 16 0v1H4z', 'c') + b(3, 20.500, 18, 2.500, 'd') + o(12, 17, 2.200, 'l'),
+    // A telescope on its legs, and the star it is looking at.
+    p('M3 14l11-7 2.800 4.500-11 7z', 'c') + p('M14 7l2-1.300 2.800 4.500-2 1.300z', 'l') + s('M9 16l-3 6M9 16l4 6', 'c', 2) + p(STAR(19.500, 5, 4), 'l'),
+    // A wave about to break.
+    p(WAVE, 'c') + s('M3.500 19c3-3 6-3 9 0s5 2 7 0', 'l', 2) + o(19, 7, 1.400, 'l') + o(22, 10.500, 1, 'l'),
+  ];
+
+  // ---- the thirty-six upgrades: [unit][path][tier] ------------------------------
+  const UPGRADES = [
+    [ // Lamplighter
+      [ // Lamp oil: Full Oil Can, Long Wick, Lantern Night
+        p('M4 10h11v11H4z', 'c') + p('M15 12.500l6-4.500v3.500l-6 5z', 'c') + b(7, 6, 5, 4, 'd') + b(6, 13, 7, 2, 'l') + p('M20.500 14c1 1.500 1.800 2.300 1.800 3.500a1.800 1.800 0 0 1-3.600 0c0-1.200.8-2 1.800-3.500z', 'l'),
+        b(10, 11, 4, 12, 'c') + b(10, 11, 4, 2.500, 'd') + p('M12 0' + FLAME, 'l'),
+        p('M6 9l2.500-2.500h5L16 9v9l-2 2.500H8L6 18z', 'c') + b(8, 10.500, 6, 6, 'd') + p('M11 10.500c1.200 1.800 2 2.600 2 4a2 2 0 0 1-4 0c0-1.400.8-2.200 2-4z', 'l') + p('M19 1a5 5 0 1 0 4 7.500A4.500 4.500 0 0 1 19 1z', 'l'),
+      ],
+      [ // Lamp pole: Weighted Pole, Stout Boots, Open Flame
+        s('M4 21L15 10', 'c', 3) + o(17.500, 6.500, 5, 'l') + o(17.500, 6.500, 2, 'd'),
+        p('M7 2h7v10.500l7 3V21H7z', 'c') + b(7, 19, 14, 2.500, 'd') + b(7, 5, 7, 2, 'l'),
+        p('M12 1c2.500 4.500 7 7 7 13 0 5-3 8.500-7 8.500s-7-3.500-7-8.500c0-3 1.500-5 3-6.500 0 2 .5 3 1.500 3.500C9 7.500 10 4 12 1z', 'c') + p('M12 11c1.500 2.500 3.500 4 3.500 6.500a3.500 3.500 0 0 1-7 0c0-2.500 2-4 3.500-6.500z', 'l'),
+      ],
+    ],
+    [ // Bulwark
+      [ // Wall: Thick Plate, Bastion, Living Wall
+        b(3, 4, 18, 16, 'c') + b(3, 4, 18, 3, 'd') + o(6.500, 10.500, 1.400, 'l') + o(17.500, 10.500, 1.400, 'l') + o(6.500, 16.500, 1.400, 'l') + o(17.500, 16.500, 1.400, 'l'),
+        p('M3 3h4v3h3.500V3h3v3H17V3h4v19H3z', 'c') + p('M9.500 22v-6a2.500 2.500 0 0 1 5 0v6z', 'd') + b(3, 9.500, 18, 1.600, 'l'),
+        p('M12 1.500l9 3v7.500c0 5.500-4 9-9 10.500-5-1.500-9-5-9-10.500V4.500z', 'c') + p('M10.200 6h3.600v4.200H18v3.600h-4.200V18h-3.600v-4.200H6v-3.600h4.200z', 'l'),
+      ],
+      [ // Slam: Heavy Slam, Quake Slam, Hammerfall
+        b(4, 2, 16, 8, 'c') + b(4, 2, 4, 8, 'd') + b(10.500, 10, 3, 12, 'l'),
+        p('M1 13h6l2.500-5 3.500 9 2.500-4H23v9H1z', 'c') + s('M5 6.500a9 9 0 0 1 14 0', 'l', 2) + s('M8.500 3a7 7 0 0 1 7 0', 'l', 2),
+        s('M20.500 1.500L12 11', 'l', 2.600) + p('M6 6.500l9.500 8.500-4 4.500L2 11z', 'c') + p('M6 6.500l3 2.700-4 4.500-3-2.700z', 'd') + p(STAR(17.500, 19, 4.500), 'l') + s('M2 22h11', 'd', 2),
+      ],
+    ],
+    [ // Lookout
+      [ // Spyglass: Quick Hands, Night Eyes, Scatter Volley
+        p('M1 6h12V3l7 4.500-7 4.500V9H1z', 'c') + p('M5 15h10v-3l7 4.500-7 4.500v-3H5z', 'l'),
+        p('M1 12c4.500-7.500 17.500-7.500 22 0-4.500 7.500-17.500 7.500-22 0z', 'c') + o(12, 12, 4.600, 'd') + p('M13 8.500a3.500 3.500 0 1 0 2.500 5.500A3 3 0 0 1 13 8.500z', 'l'),
+        s('M2 12L20 4M2 12h20M2 12l18 8', 'c', 2.200) + p('M17 1.500l6 1.500-3.500 5z', 'l') + p('M18.500 9l5 3-5 3z', 'l') + p('M19.500 16l3.500 5-6 1.500z', 'l'),
+      ],
+      [ // Rail: Long Barrel, Rail Piercer, Star Lance
+        b(2, 10, 20, 4, 'c') + b(1, 8, 6, 8, 'd') + b(19, 8.500, 3.500, 7, 'l') + b(9, 10, 2, 4, 'l'),
+        b(0.5, 10.800, 23, 2.400, 'l') + s('M7.500 5a10 10 0 0 0 0 14', 'c', 2.600) + s('M15 6.500a8 8 0 0 0 0 11', 'c', 2.600),
+        s('M3 21L14 10', 'c', 3) + p(STAR(16.500, 7.500, 7), 'l'),
+      ],
+    ],
+    [ // Kiln Mortar
+      [ // Clay: Hot Clay, Big Pots, Ember Pool
+        p(POT(12, 14, 7.500), 'c') + s('M8 5c1-1.500 1-2.500 0-4M12 5c1-1.500 1-2.500 0-4M16 5c1-1.500 1-2.500 0-4', 'l', 1.800),
+        p(POT(9.500, 11, 9), 'c') + p(POT(18.500, 18, 4.500), 'l') + b(5, 12, 9, 2, 'd'),
+        p('M1 18c0-3 5-5 11-5s11 2 11 5-5 5-11 5S1 21 1 18z', 'c') + p('M7 5' + FLAME, 'l') + p('M16.500 2' + FLAME, 'l') + p('M1 18c0-1.500 5-2.500 11-2.500s11 1 11 2.500', 'd'),
+      ],
+      [ // Fuse: Quick Fuse, Cluster Pots, Clay Storm
+        o(10, 15, 8, 'c') + o(7.500, 12.500, 2, 'l') + s('M15 9l3.500-4', 'd', 2.400) + p(STAR(20, 4, 4), 'l'),
+        o(12, 7, 5, 'c') + o(6, 17, 5, 'c') + o(18, 17, 5, 'c') + o(10.500, 5.500, 1.400, 'l') + o(4.500, 15.500, 1.400, 'l') + o(16.500, 15.500, 1.400, 'l'),
+        o(5, 5, 3, 'c') + o(13, 3.500, 3, 'l') + o(20, 7, 3, 'c') + o(4, 14, 3, 'l') + o(12, 12, 3, 'c') + o(19.500, 16, 3, 'l') + s('M4 21h16', 'd', 2.400),
+      ],
+    ],
+    [ // Stargazer
+      [ // Pear light: Ripe Pears, Orchard Bloom, Night Harvest
+        p('M12 5c2.500 0 3 2.500 3.500 5 2.500 1.500 4 3.500 4 6.500 0 4-3 6.500-7.500 6.500S4.500 20.500 4.500 16.500c0-3 1.500-5 4-6.500C9 7.500 9.500 5 12 5z', 'c') + s('M12 5V1.500', 'd', 2) + p('M12.500 3.500c1.500-3 4.500-3 6.500-2-1 3-4 3.500-6.500 2z', 'l') + o(9.500, 15.500, 1.800, 'l'),
+        o(12, 5.500, 4.500, 'l') + o(18.200, 10, 4.500, 'l') + o(15.800, 17.500, 4.500, 'l') + o(8.200, 17.500, 4.500, 'l') + o(5.800, 10, 4.500, 'l') + o(12, 12, 3.600, 'c'),
+        p('M3 12h18l-2.500 10h-13z', 'c') + b(2, 10, 20, 3, 'd') + o(8.500, 8.500, 3.500, 'l') + o(15.500, 8.500, 3.500, 'l') + p('M17.500 0a4 4 0 1 0 4.500 5A3.500 3.500 0 0 1 17.500 0z', 'l'),
+      ],
+      [ // Cold light: Colder Light, Glass Breaker, Long Night
+        s('M12 1.500v21M3 6.500l18 11M3 17.500l18-11', 'c', 2.400) + s('M9.500 2.500L12 5l2.500-2.500M9.500 21.500L12 19l2.500 2.500', 'l', 1.800) + o(12, 12, 2.600, 'l'),
+        p('M12 1l9 11-9 11-9-11z', 'c') + p('M12 1l9 11-9 11z', 'd') + s('M12 2.500l-2.500 6 4.500 3.500-3.500 4 1.500 5', 'l', 1.800),
+        p('M15 1.500a10.500 10.500 0 1 0 7.500 15A9 9 0 0 1 15 1.500z', 'c') + p(STAR(18, 7, 3.500), 'l') + p(STAR(21, 13.500, 2.400), 'l'),
+      ],
+    ],
+    [ // Tide Pusher
+      [ // Surge: Spring Tide, Long Swell, Heavy Surge
+        p('M1 17c3-5 6-5 9-2s6 3 13-3v10H1z', 'c') + p('M12 1l5.500 6h-3.500v5h-4V7H6.500z', 'l'),
+        s('M1 8c4-5 7-5 11-1s7 4 11-1', 'l', 3) + s('M1 17c4-5 7-5 11-1s7 4 11-1', 'c', 3.600),
+        p('M1 15c3-7 7-8 10-4l1.500 2V22H1z', 'c') + b(13.500, 8, 9.500, 14, 'l') + b(13.500, 8, 9.500, 3, 'd') + o(20.500, 16, 1.200, 'd') + s('M3.500 19c2-2 4-2 6 0', 'l', 1.800),
+      ],
+      [ // Gust: Quick Fins, Cold Spray, Quick Gust
+        p('M2 21C4 10 10 3 22 2c-5 5.500-6 11-4.500 19z', 'c') + s('M6 21c1.500-6 4.500-10.500 9-14', 'd', 1.800) + b(1, 20.500, 22, 2.500, 'l'),
+        p('M7 3c2 3 4 5 4 7.500a4 4 0 0 1-8 0C3 8 5 6 7 3z', 'c') + p('M17 1c1.500 2.500 3 4 3 6a3 3 0 0 1-6 0c0-2 1.500-3.500 3-6z', 'c') + s('M15.500 12.500v10M11 15l9 5M11 20l9-5', 'l', 2),
+        s('M1 7h12a3.500 3.500 0 1 0-3.500-3.500', 'c', 2.600) + s('M1 12.500h18a3.500 3.500 0 1 1-3.500 3.500', 'l', 2.600) + s('M1 18h8a2.500 2.500 0 1 1-2.500 2.500', 'c', 2.600),
+      ],
+    ],
+  ];
+
+  // ---- the six Overdrives --------------------------------------------------------
+  // name: what the button is called. Their rules are in sim.js, and units.js says in words what they do.
+  const DRIVES = [
+    { name: 'Flare', art: o(12, 12, 5, 'l') + s('M12 1v3.500M12 19.500V23M1 12h3.500M19.500 12H23M4.200 4.200l2.500 2.500M17.300 17.300l2.500 2.500M4.200 19.800l2.500-2.500M17.300 6.700l2.500-2.500', 'c', 2.600) },
+    { name: 'Shockwave', art: o(12, 12, 3.200, 'l') + s('M6.500 6.500a7.800 7.800 0 0 0 0 11M17.500 6.500a7.800 7.800 0 0 1 0 11', 'c', 2.600) + s('M3 3.500a12 12 0 0 0 0 17M21 3.500a12 12 0 0 1 0 17', 'c', 2.200) },
+    { name: 'Star Beam', art: p('M1 8.500l13 2v3l-13 2z', 'c') + p(STAR(17, 12, 7), 'l') },
+    { name: 'Barrage', art: s('M2 21C4 11 8 6 13 6', 'c', 2) + s('M8 22c1.500-7 4-10.500 8-11', 'c', 2) + s('M14 22c1-4 2.500-6 5.500-6.500', 'c', 2) + o(14.500, 5.500, 3, 'l') + o(17.500, 10.500, 2.600, 'l') + o(20.500, 15.500, 2.200, 'l') },
+    { name: 'Deep Freeze', art: s('M12 1.500v21M3 6.500l18 11M3 17.500l18-11', 'l', 2.600) + s('M9 3l3 3 3-3M9 21l3-3 3 3M2.500 10.500l4.200 1-1.200 4M21.500 13.500l-4.200-1 1.200-4', 'c', 2) },
+    { name: 'Riptide', art: p(WAVE, 'c') + p('M10 2L3 7l7 5V8.500h9v-3h-9z', 'l') },
+  ];
+
+  const tint = (art, type) => { const tone = TONES[type]; return art.replace(/\{([cld])\}/g, (all, key) => tone[key]); };
+  const sheet = (art, type, size) => '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true">' + tint(art, type) + '</svg>';
+
+  TD.art = {
+    TONES,
+    colourOf: (type) => TONES[type].c,
+    portrait: (type, size) => sheet(PORTRAITS[type], type, size),
+    upgrade: (type, path, tier, size) => sheet(UPGRADES[type][path][tier], type, size), // tier: 0 to 2
+    drive: (type, size) => sheet(DRIVES[type].art, type, size),
+    driveName: (type) => DRIVES[type].name,
+  };
+}());

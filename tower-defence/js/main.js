@@ -389,7 +389,7 @@
         sound.boss();
         banner('The Landlord is here', sim.wave === FINAL ? 'Two airships, and the last wave. Hold it and Tidewick is safe.' : 'His airship is packed with Doormen. Nobody can hold it, so shoot it down.');
       } else if (WAVE_TEXT[sim.wave]) announce(WAVE_TEXT[sim.wave]);
-      else if (early) announce('Wave ' + sim.wave + ', early! ' + (alone() ? 'You get' : 'Everyone gets') + ' ' + Sim.CALL_DP + ' DP and ' + Sim.CALL_GOLD + ' gold.');
+      else if (early) announce('Wave ' + sim.wave + ', early!' + (sim.called ? ' ' + (alone() ? 'You get' : 'Everyone gets') + ' ' + sim.called.dp + ' DP and ' + sim.called.gold + ' gold.' : ''));
     };
     for (const event of events) {
       const { type, id } = event;
@@ -506,7 +506,7 @@
         fullRings.add(tile);
         if (!session.mayTouch(mySlot(), unit)) continue;
         TD.sound.full();
-        tip('drive', 'Your ' + UNITS[unit.type].name + ' is charged! ' + (touchQuery.matches ? 'Tap' : 'Click') + ' its gold button at the bottom left, or the bolt over it.');
+        tip('drive', 'Your ' + UNITS[unit.type].name + ' is charged! ' + (touchQuery.matches ? 'Tap' : 'Click') + ' its glowing button at the bottom left, or the bolt over it.');
       }
     }
     for (const tile of fullRings) if (!session.unitAt(tile)) fullRings.delete(tile);
@@ -555,10 +555,10 @@
     const sim = session.sim, wave = sim.phase === 'wave', lost = sim.phase === 'lost', left = sim.left, bank = myBank(), purse = Math.floor(bank.gold), say = hasSay();
     if (paused && !(wave && alone())) paused = false;
     const boss = sim.boss, share = boss ? Math.ceil(boss.share * 200) / 200 : 0, count = session.counting ? Math.ceil(session.countdown) : 0;
-    const mine = session.countOf(mySlot()), pausing = session.holdLeft > 0 ? Math.ceil(session.holdLeft) : 0, calls = wave && say && sim.canCall;
+    const mine = session.countOf(mySlot()), pausing = session.holdLeft > 0 ? Math.ceil(session.holdLeft) : 0, calls = wave && say && sim.canCall, prize = calls ? sim.callPrize : null;
     const others = alone() ? [] : sim.here.filter((other) => other !== bank), ready = others.filter((other) => other.ready).length;
     const key = [sim.phase, sim.wave, sim.lives, sim.mostLives, left, sim.show, best, purse, mine, session.cap, session.sandbox, session.fast, session.auto,
-      paused, room.status, room.hosting, sim.clockUsed, story.done, boss && boss.name, share, count, pausing, session.holdBy, calls, others.length, ready, bank.ready, bank.paused, sim.bellReady, sim.heads,
+      paused, room.status, room.hosting, sim.clockUsed, story.done, boss && boss.name, share, count, pausing, session.holdBy, calls, prize && prize.gold, prize && prize.dp, others.length, ready, bank.ready, bank.paused, sim.bellReady, sim.heads,
       Object.values(session.rules)].join();
     if (key === warShown) return;
     warShown = key;
@@ -605,9 +605,9 @@
     const words = lost ? (say ? 'Try again' : 'Awards') : calls ? 'Call Early' : wave ? '' : say ? 'Wave ' + (sim.wave + 1) + (count ? ' in ' + count : '') : bank.ready ? 'Ready ✓' : 'Ready?';
     $('go').hidden = !words;
     setText($('go').querySelector('span'), words);
-    setText($('go').querySelector('small'), calls ? '+' + Sim.CALL_DP + ' DP +' + Sim.CALL_GOLD + '💰' : !wave && !lost && say && others.length ? ready + '/' + others.length + ' ready' : '');
-    $('go').setAttribute('aria-label', lost ? 'The run is over: what now?' : calls ? 'Call the next wave early, for 5 DP and 8 gold' : say ? 'Start ' + words.toLowerCase() : bank.ready ? 'You are ready. Press to take it back' : 'Say that you are ready');
-    $('go').title = calls ? 'Call the next wave early (G)' : say ? 'Open the doors (G)' : 'Ready (G)';
+    setText($('go').querySelector('small'), calls ? '+' + prize.gold + ' gold +' + prize.dp + ' DP' : !wave && !lost && say && others.length ? ready + '/' + others.length + ' ready' : '');
+    $('go').setAttribute('aria-label', lost ? 'The run is over: what now?' : calls ? 'Call the next wave early, for ' + prize.gold + ' gold and ' + prize.dp + ' DP. It pays less the fewer are left' : say ? 'Start ' + words.toLowerCase() : bank.ready ? 'You are ready. Press to take it back' : 'Say that you are ready');
+    $('go').title = calls ? 'Call the next wave early (G). The more of this one is still walking, the more it pays' : say ? 'Open the doors (G)' : 'Ready (G)';
     $('go').classList.toggle('calls', !!calls);
     $('go').classList.toggle('main', !(bank.ready && !say && !lost));
     $('auto').hidden = $('rate').hidden = !say;
@@ -875,12 +875,12 @@
     button.type = 'button';
     button.className = 'skill';
     button.hidden = true;
-    button.innerHTML = '<span></span><kbd>' + code.slice(-1) + '</kbd>';
+    button.innerHTML = '<span></span><kbd>' + code.slice(-1) + '</kbd><em></em>';
     button.addEventListener('click', () => { overdrive(seated(i)); toBoard(); });
     button.addEventListener('pointerenter', (event) => { const unit = seated(i); if (event.pointerType === 'mouse' && unit) hover = unit.tile; });
     button.addEventListener('pointerleave', () => { hover = null; });
     $('skills').insertBefore(button, skyClock); // the Sky Clock and the bell come last, so they move nobody when they appear
-    return { button, face: button.firstElementChild, type: -1, key: '' };
+    return { button, face: button.firstElementChild, word: button.lastElementChild, type: -1, key: '' };
   });
   function showSkills() {
     seatUnits();
@@ -896,16 +896,24 @@
       if (!unit) {
         skill.type = -1;
         skill.face.replaceChildren();
+        skill.word.textContent = '';
         skill.button.classList.remove('ready');
         skill.button.title = 'Empty. The next unit you place goes here.';
         skill.button.setAttribute('aria-label', 'Empty place for an Overdrive');
         return;
       }
       const { name, drive } = UNITS[unit.type];
-      if (skill.type !== unit.type) { skill.type = unit.type; skill.face.innerHTML = picture(PICTURES[unit.type], 26); skill.button.title = name + ': ' + drive; }
+      const called = TD.art.driveName(unit.type);
+      if (skill.type !== unit.type) {
+        skill.type = unit.type;
+        skill.face.innerHTML = TD.art.drive(unit.type, 30);
+        skill.word.textContent = called;
+        skill.button.style.setProperty('--c', TD.art.colourOf(unit.type));
+        skill.button.title = called + ' (' + name + '): ' + drive;
+      }
       skill.button.classList.toggle('ready', full);
       skill.button.style.setProperty('--charge', percent + '%');
-      skill.button.setAttribute('aria-label', name + ' Overdrive, ' + (full ? 'ready' : percent + ' percent charged'));
+      skill.button.setAttribute('aria-label', called + ', the ' + name + "'s Overdrive, " + (full ? 'ready' : percent + ' percent charged'));
     });
   }
 
@@ -929,9 +937,10 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'cut unit';
-    button.title = unit.who + ' the ' + unit.name + ', ' + unit.role + ' (' + unit.badge + '). ' + unit.say;
-    button.innerHTML = '<span class="role">' + picture(CLASSES[type], 17) + '</span><kbd>' + (type + 1) + '</kbd><span class="cost">' + unit.cost + '</span>'
-      + picture(PICTURES[type], 34) + '<b>' + unit.name + '</b><span class="cool" hidden></span>';
+    button.setAttribute('aria-label', unit.who + ' the ' + unit.name + ', ' + unit.role + ' (' + unit.badge + '). ' + unit.say);
+    button.style.setProperty('--c', TD.art.colourOf(type));
+    button.innerHTML = '<span class="role">' + picture(CLASSES[type], 15) + '</span><kbd>' + (type + 1) + '</kbd><span class="cost">' + unit.cost + '</span>'
+      + TD.art.portrait(type, 42) + '<b>' + unit.name + '</b><span class="cool" hidden></span>';
     $('dock').append(button);
     return { button, cost: button.querySelector('.cost'), cool: button.querySelector('.cool') };
   });
@@ -1133,6 +1142,45 @@
     });
   }
 
+  // ---- the card over the dock ---------------------------------------------------
+  // Everything about a unit before it is bought: who it is, what it does, its Overdrive and both of its
+  // paths, all three tiers of each. For a mouse over a card in the dock, or the keyboard on it. Not while
+  // a unit is in hand, and not while a drawer or a panel is in the way.
+  const card = $('unitCard');
+  let cardShown = '';
+  function showCard() {
+    const type = carry || atHome ? -1 : dockHover, body = document.body.classList;
+    const open = type >= 0 && !body.contains('panelled') && !(body.contains('drawer-open') && !drawer.classList.contains('left'));
+    const bank = myBank(), key = open ? [type, bank.sig, session.sandbox].join() : '';
+    if (key === cardShown) return;
+    cardShown = key;
+    card.hidden = !open;
+    if (!open) return;
+    const unit = UNITS[type], stats = TD.tuned(type, 0, null, bank), home = homeOf[type];
+    card.style.setProperty('--c', TD.art.colourOf(type));
+    card.querySelector('.face').innerHTML = TD.art.portrait(type, 40);
+    card.querySelector('h2').textContent = unit.name;
+    card.querySelector('.who').textContent = unit.who + ' · ' + unit.role + ' · ' + unit.badge;
+    card.querySelector('.cost').textContent = session.sandbox ? 'Free' : TD.costOf(type, bank) + ' DP';
+    card.querySelector('.say').textContent = unit.say;
+    card.querySelector('.stats').replaceChildren(...TD.badgesOf(type, stats).stats.map(([label, value]) => {
+      const el = document.createElement('span'), bold = document.createElement('b');
+      el.className = 'stat';
+      el.textContent = label + ' ';
+      bold.textContent = value;
+      el.append(bold);
+      return el;
+    }));
+    const drive = card.querySelector('.drive');
+    drive.firstElementChild.innerHTML = TD.art.drive(type, 26);
+    drive.querySelector('b').textContent = TD.art.driveName(type);
+    drive.querySelector('small').textContent = unit.drive;
+    card.querySelector('.ways').innerHTML = unit.paths.map((way, path) => '<div><em>' + way.name + '</em><span class="tiers">'
+      + way.up.map((up, tier) => '<i>' + TD.art.upgrade(type, path, tier, 24) + '</i>').join('') + '</span><small>' + way.up[2].name + '</small></div>').join('');
+    const perk = home ? TD.perkOf(type, home) : null;
+    card.querySelector('.bonus').textContent = perk && perk.helps ? 'Best in ' + story.district(home).name + ': ' + perk.text : '';
+  }
+
   // ---- the perk pill ---------------------------------------------------------
   // One line that says what a district does for a unit: over the tile it would stand on, or over the
   // dock, naming the district that suits it, while it is not over the board yet.
@@ -1147,7 +1195,7 @@
       if (carry && carry.tile) {
         tile = carry.tile;
         if (freeFor(type, tile)) at = rig.project([tile.c + 0.5, tile.height + 1.45, tile.r + 0.5]);
-      } else if (carry || !document.body.classList.contains('panelled')) {
+      } else if (carry) {
         const box = dock[type].button.getBoundingClientRect();
         tile = homeOf[type];
         lead = 'Bonus: ';
@@ -1184,7 +1232,19 @@
   // and between waves for any other tile, to say what it is or to read a page of the story.
   const drawer = $('drawer'), ups = [$('up0'), $('up1')];
   let aimedPath = -1; // the upgrade path that is pointed at, to show on the board what it would do
+  let peek = null;    // [path, tier] of the tier tile the mouse is over, to read about it before it is its turn
   ups.forEach((button, path) => {
+    button.querySelectorAll('.tiers i').forEach((tile, tier) => {
+      tile.addEventListener('pointerenter', (event) => { if (event.pointerType === 'mouse') peek = [path, tier]; });
+      tile.addEventListener('pointerleave', (event) => { if (event.pointerType === 'mouse' && peek && peek[0] === path && peek[1] === tier) peek = null; });
+      // A press on a tier that is not for sale yet shows what it is and buys nothing. That is how a finger reads ahead.
+      tile.addEventListener('click', (event) => {
+        const unit = chosenUnit(), next = unit ? TD.nextTier(unit.level, path) - 1 : -1;
+        if (tier === next) { peek = null; return; }
+        event.stopPropagation();
+        peek = peek && peek[0] === path && peek[1] === tier && event.detail !== 0 && !tile.matches(':hover') ? null : [path, tier];
+      });
+    });
     const leave = () => { if (aimedPath === path) aimedPath = -1; };
     button.addEventListener('pointerenter', (event) => { if (event.pointerType === 'mouse') aimedPath = path; });
     button.addEventListener('pointerleave', leave);
@@ -1226,18 +1286,33 @@
     return out;
   }
 
-  // One upgrade path: its name, three pips, and the next tier with its price.
+  // One upgrade path: its name, all three tiers as pictures, and the words and price of one of them: the
+  // tier the mouse is over, or else the next one to buy.
   function fillPath(unit, path, mine) {
     const button = ups[path], { name, up } = UNITS[unit.type].paths[path], got = TD.pathsOf(unit.level)[path], tier = TD.nextTier(unit.level, path);
     const next = tier && up[tier - 1], shut = !tier && got < 3; // the other path took the last tier
+    const looked = peek && peek[0] === path ? peek[1] : -1, at = looked >= 0 ? looked : next ? tier - 1 : Math.min(got, 2), shown = up[at];
+    const bought = at < got, locked = shut && at >= got, later = !bought && !locked && at !== tier - 1;
     button.querySelector('em').textContent = name;
-    button.querySelectorAll('.pips i').forEach((pip, i) => { pip.classList.toggle('on', i < got); pip.classList.toggle('shut', shut && i >= got); });
-    button.querySelector('.price').textContent = next && mine ? (session.sandbox ? 'Free' : next.cost) : '';
-    button.querySelector('b').textContent = next ? next.name : got ? up[got - 1].name : name;
-    button.querySelector('small').textContent = next ? next.say : shut ? 'Only one path can have all 3' : 'All 3 bought';
+    if (button.dataset.type !== String(unit.type)) {
+      button.dataset.type = unit.type;
+      button.querySelectorAll('.tiers i').forEach((tile, i) => { tile.innerHTML = TD.art.upgrade(unit.type, path, i, 28); });
+    }
+    button.querySelectorAll('.tiers i').forEach((tile, i) => {
+      tile.classList.toggle('got', i < got);
+      tile.classList.toggle('next', !!next && i === tier - 1);
+      tile.classList.toggle('shut', shut && i >= got);
+      tile.classList.toggle('seen', i === at);
+    });
+    button.querySelector('.price').textContent = bought || locked || !mine ? '' : session.sandbox ? 'Free' : shown.cost;
+    button.querySelector('.price').classList.toggle('later', later);
+    button.querySelector('b').textContent = shown.name;
+    button.querySelector('small').textContent = locked ? 'Locked: only one path can have all 3' : shown.say + (bought ? (looked >= 0 ? ' · bought' : '') : later ? ' · tier ' + (at + 1) : '');
     button.classList.toggle('done', !next || !mine);
     button.classList.toggle('poor', !!next && mine && !session.affords(mySlot(), next.cost));
     button.setAttribute('aria-disabled', String(!next || !mine));
+    button.setAttribute('aria-label', name + ', ' + got + ' of 3 bought. ' + (next ? 'Next: ' + next.name + ', ' + next.say + ', ' + next.cost + ' gold. ' : shut ? 'Locked: only one path can have all 3. ' : 'All 3 bought. ')
+      + 'The three tiers: ' + up.map((one) => one.name + ', ' + one.say).join('; ') + '.');
     button.title = next && mine ? (path ? 'I' : 'U') : '';
   }
 
@@ -1248,13 +1323,13 @@
     // The camera stays where the player left it. It only leans in to read a story page.
     rig.inspect(open && page ? tile : null);
     if (drawer.hidden === open) drawer.hidden = !open;
-    if (!open) { drawerShown = ''; return; }
+    if (!open) { drawerShown = ''; peek = null; return; }
     const mine = !!unit && isMine(unit);
     if (unit) {
       const most = session.sim.stats(unit).hp, full = unit.charge >= 1;
       setText($('unitHp'), Math.ceil(unit.hp) + '/' + most);
       setText($('unitPops'), String(unit.pops));
-      setText($('drive').querySelector('span'), full ? 'Overdrive!' : 'Overdrive ' + Math.floor(unit.charge * 100) + '%');
+      setText($('drive').querySelector('span'), TD.art.driveName(unit.type) + (full ? '!' : ' ' + Math.floor(unit.charge * 100) + '%'));
       $('drive').classList.toggle('main', full && mine);
       $('drive').style.setProperty('--charge', Math.floor(unit.charge * 100) + '%');
     } else if (gear) {
@@ -1263,7 +1338,7 @@
       $('work').disabled = !works;
       $('work').classList.toggle('main', works);
     }
-    const key = [tile.c, tile.r, fight, room.status, session.sandbox, mine, gear && tile.work >= 0 ? session.sim.built(board.works[tile.work].what) : '',
+    const key = [tile.c, tile.r, fight, room.status, session.sandbox, mine, peek ? peek.join('') : '', gear && tile.work >= 0 ? session.sim.built(board.works[tile.work].what) : '',
       unit ? [unit.type, unit.level, unit.aim, unit.paid, unit.slot, nameOf(unit.slot), session.sim.bankOf(unit.slot).sig, ...[0, 1].map((path) => {
         const tier = TD.nextTier(unit.level, path);
         return tier && session.affords(mySlot(), UNITS[unit.type].paths[path].up[tier - 1].cost);
@@ -1291,7 +1366,8 @@
       return;
     }
     const { name, role, who, picks, drive } = UNITS[unit.type];
-    $('unitIcon').innerHTML = picture(PICTURES[unit.type], 28);
+    $('unitIcon').innerHTML = TD.art.portrait(unit.type, 32);
+    drawer.style.setProperty('--c', TD.art.colourOf(unit.type));
     $('tileName').textContent = name;
     $('tilePlace').textContent = who + ' · ' + role + ' · ' + TD.pathsOf(unit.level).join('-') + (mine ? '' : ' · ' + nameOf(unit.slot) + "'s");
     $('tileStats').replaceChildren(...badgesFor(unit));
@@ -1300,7 +1376,7 @@
     aims.forEach((button, i) => button.setAttribute('aria-pressed', String(!!picks && unit.aim === i)));
     ups.forEach((button, path) => fillPath(unit, path, mine));
     for (const button of [$('turnLeft'), $('turnRight'), $('aimPrev'), $('aimNext'), $('drive'), $('take'), ...aims]) button.disabled = !mine;
-    $('drive').title = 'Overdrive: ' + drive;
+    $('drive').title = TD.art.driveName(unit.type) + ', its Overdrive: ' + drive;
     const gold = session.goldBack(unit), dp = session.dpBack(unit);
     $('take').querySelector('span').textContent = 'Retreat' + (dp ? ', +' + dp + ' DP' : '') + (gold ? ' +' + gold + ' gold' : '');
   }
@@ -1973,6 +2049,7 @@
     placeDrawer(now);
     ageWords(Math.min(ms, 250) / 1000);
     showPill();
+    showCard();
     drawWheel();
     const { sim } = session, myLight = colourOf(mySlot()).light;
     const units = crew().map((u) => Object.assign({}, u, { colour: colourOf(u.slot).light, crest: sim.bankOf(u.slot).crest, stats: sim.stats(u) }));

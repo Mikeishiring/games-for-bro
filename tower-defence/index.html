@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1016">
 <title>Tower Defence</title>
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body class="at-home">
 <canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom. 1 to 6 pick up a unit, R turns it, F puts it down. On a chosen unit R turns it, T changes its target, U and I upgrade it, E lets its Overdrive go, X retreats it. 7, 8, 9, 0, J, K, M and O let go of any unit's Overdrive. G starts the next wave, or says you are ready. N switches Auto-start, Space pauses, or pings in a room. P pauses, V changes the speed, Z stops the sky clock, H rings the flood bell, Y and then 1 to 4 shows an emote, B opens the story, L opens the look panel."></canvas>
@@ -140,8 +140,8 @@
         <span id="aimNote"></span>
       </div>
       <div id="paths">
-        <button id="up0" class="cut path" type="button"><span class="way"><em></em><span class="pips"><i></i><i></i><i></i></span><span class="price"></span></span><b></b><small></small></button>
-        <button id="up1" class="cut path" type="button"><span class="way"><em></em><span class="pips"><i></i><i></i><i></i></span><span class="price"></span></span><b></b><small></small></button>
+        <button id="up0" class="cut path" type="button"><span class="way"><em></em><span class="price"></span></span><span class="tiers"><i></i><i></i><i></i></span><span class="words"><b></b><small></small></span></button>
+        <button id="up1" class="cut path" type="button"><span class="way"><em></em><span class="price"></span></span><span class="tiers"><i></i><i></i><i></i></span><span class="words"><b></b><small></small></span></button>
       </div>
       <div id="tools">
         <button id="drive" class="cut small" type="button"><kbd>E</kbd><span></span></button>
@@ -158,6 +158,15 @@
     <div id="dpTick"><i></i></div>
     <div id="dock" role="group" aria-label="Units. Drag one onto the board"></div>
   </section>
+
+  <aside id="unitCard" class="cut" aria-hidden="true" hidden>
+    <div class="head"><i class="face"></i><div><h2></h2><span class="who"></span></div><b class="cost"></b></div>
+    <p class="say"></p>
+    <div class="stats"></div>
+    <p class="drive"><i></i><span><b></b><small></small></span></p>
+    <div class="ways"></div>
+    <p class="bonus"></p>
+  </aside>
 
   <p id="perk" aria-hidden="true" hidden><b></b><span></span></p>
   <p id="news" role="status" aria-live="polite"></p>
@@ -274,9 +283,10 @@
 <script src="js/board.js?v=12"></script>
 <script src="js/units.js?v=11"></script>
 <script src="js/relics.js?v=11"></script>
+<script src="js/art.js?v=1"></script>
 <script src="js/panels.js?v=11"></script>
 <script src="js/story.js?v=11"></script>
-<script src="js/sim.js?v=12"></script>
+<script src="js/sim.js?v=13"></script>
 <script src="js/session.js?v=11"></script>
 <script src="js/camera.js?v=11"></script>
 <script src="js/textures.js?v=3"></script>
@@ -290,6 +300,6 @@
 <script src="js/steady.js?v=2"></script>
 <script src="js/sound.js?v=11"></script>
 <script src="js/net.js?v=1"></script>
-<script src="js/main.js?v=12"></script>
+<script src="js/main.js?v=13"></script>
 </body>
 </html>

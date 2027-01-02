@@ -126,8 +126,9 @@ kbd {
 .controls button.icon { width: 44px; padding: 0; }
 #go { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 #go small { font-size: 12px; font-weight: 600; opacity: 0.85; }
+#go.calls small { font-size: 14px; opacity: 1; padding-left: 8px; border-left: 1.500px solid rgba(26, 18, 4, 0.35); } /* the prize, which shrinks as the wave does */
 #go small:empty { display: none; }
-#go.calls { animation: ready 0.6s ease-in-out infinite alternate; } /* this wave is nearly over: the next may be called */
+#go.calls { animation: calls 0.6s ease-in-out infinite alternate; } /* this wave is nearly over: the next may be called */
 #auto { color: var(--quiet); display: inline-flex; align-items: center; gap: 8px; }
 #auto::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; }
 #auto[aria-pressed="true"] { color: var(--amber-hot); }
@@ -204,7 +205,10 @@ kbd {
   position: relative; display: grid; justify-items: center; align-content: end; gap: 3px; padding: 26px 3px 8px; min-height: 104px; --edge: 8px;
   background: rgba(24, 35, 46, 0.95); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden;
 }
-.unit .role { position: absolute; left: 7px; top: 7px; color: var(--quiet); line-height: 0; }
+.unit::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--c, var(--quiet)); } /* its own colour, as on its upgrades */
+.unit > svg { filter: drop-shadow(0 2px 0 rgba(4, 7, 11, 0.55)); transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.4); }
+.unit:hover > svg, .unit:focus-visible > svg { transform: translateY(-3px) scale(1.08); }
+.unit .role { position: absolute; left: 7px; top: 8px; color: var(--quiet); line-height: 0; }
 .unit .cost { position: absolute; right: 0; top: 0; min-width: 28px; padding: 3px 5px 3px 6px; background: #e3eaf0; color: #10171f; font-size: 16px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .unit b { font-size: 12px; line-height: 1.1; white-space: normal; }
 .unit kbd { position: absolute; left: 27px; top: 7px; margin: 0; padding: 1px 3px; font-size: 12px; }
@@ -213,10 +217,42 @@ kbd {
   position: absolute; inset: 0; display: grid; place-items: center; font-size: 25px; font-weight: 700; font-variant-numeric: tabular-nums;
   background: conic-gradient(rgba(4, 7, 11, 0.4) var(--done, 0%), rgba(4, 7, 11, 0.84) 0);
 }
-.unit.poor > svg, .unit.poor b { opacity: 0.5; }
+.unit.poor > svg { opacity: 0.45; filter: grayscale(0.7); }
+.unit.poor b { opacity: 0.5; }
+.unit.poor::after { opacity: 0.35; }
 .unit.poor .cost { background: #6b7986; }
-.unit[aria-pressed="true"] { background: var(--amber); color: #1a1204; cursor: grabbing; }
-.unit[aria-pressed="true"] .role { color: inherit; }
+.unit[aria-pressed="true"] { background: #2d3d4d; box-shadow: inset 0 0 0 2px var(--c); cursor: grabbing; }
+.unit[aria-pressed="true"]::after { height: 6px; }
+
+/* The card over the dock: a unit before it is bought. */
+#unitCard {
+  position: fixed; right: calc(var(--gap) + var(--safe-r)); bottom: calc(var(--squad) + 10px + var(--safe-b)); z-index: 3; width: 306px; padding: 12px;
+  display: grid; gap: 8px; background: rgba(13, 20, 28, 0.97); pointer-events: none; box-shadow: inset 0 3px 0 var(--c);
+  animation: card-in 0.16s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+@keyframes card-in { from { opacity: 0; transform: translateY(8px); } }
+#unitCard .head { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+#unitCard .face { width: 48px; height: 48px; display: grid; place-items: center; background: var(--raised); }
+#unitCard h2 { font-size: 19px; }
+#unitCard .who { font-size: 13px; color: var(--quiet); }
+#unitCard .cost { padding: 4px 8px; background: #e3eaf0; color: #10171f; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#unitCard p { font-size: 14px; line-height: 1.35; color: var(--quiet); }
+#unitCard p:empty { display: none; }
+#unitCard .say { color: var(--ink); text-wrap: pretty; }
+#unitCard .stats { display: flex; flex-wrap: wrap; gap: 4px; font-size: 13px; line-height: 1; color: var(--quiet); }
+#unitCard .stats b { font-size: inherit; line-height: inherit; }
+#unitCard .drive { display: grid; grid-template-columns: auto 1fr; gap: 9px; align-items: center; padding: 6px 8px; background: #101820; }
+#unitCard .drive i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #1d2935; box-shadow: 0 0 0 2px var(--c); }
+#unitCard .drive b { display: block; color: var(--ink); font-size: 14px; line-height: 1.2; }
+#unitCard .drive small { font-size: 13px; }
+#unitCard .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#unitCard .ways div { display: grid; gap: 3px; padding: 6px 8px; background: #101820; }
+#unitCard .ways em { font-style: normal; font-size: 13px; color: var(--quiet); }
+#unitCard .ways small { font-size: 12px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#unitCard .tiers { display: flex; gap: 4px; }
+#unitCard .tiers i { display: grid; place-items: center; width: 34px; height: 34px; background: #1d2935; }
+#unitCard .bonus { color: #ffd98c; }
+@media (max-width: 640px), (max-height: 560px) { #unitCard { display: none; } }
 
 /* ---- Overdrives, bottom left: always one row, in the room the units leave. The buttons shrink to fit. ---- */
 #skills {
@@ -225,23 +261,33 @@ kbd {
   max-width: calc(100vw - var(--dock) - 3 * var(--gap) - var(--safe-l) - var(--safe-r));
 }
 .skill {
-  position: relative; flex: 0 1 auto; width: 54px; aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; pointer-events: auto;
-  color: var(--quiet); background: conic-gradient(var(--amber) var(--charge, 0%), #2b3946 0);
+  position: relative; flex: 0 1 auto; width: 60px; aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; pointer-events: auto;
+  color: var(--quiet); background: conic-gradient(var(--c, var(--amber)) var(--charge, 0%), #2b3946 0);
 }
 .skill::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: #121b24; }
 .skill span { display: grid; place-items: center; }
-.skill svg { position: relative; }
+.skill svg { position: relative; opacity: 0.55; transition: opacity 0.15s, transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.5); }
+.skill.clock svg, .skill.ready svg, .skill:hover svg { opacity: 1; }
+/* Its name, once it can be used: above the button, so the row never gets wider. */
+.skill em {
+  position: absolute; left: 50%; bottom: calc(100% + 5px); transform: translate(-50%, 4px); padding: 2px 7px; font-style: normal; font-size: 12px; line-height: 1.3; white-space: nowrap;
+  color: #10171f; background: var(--c, var(--amber)); opacity: 0; pointer-events: none; transition: opacity 0.15s, transform 0.15s;
+}
+.skill em:empty { display: none; }
+.skill.ready em, .skill:hover em, .skill:focus-visible em { opacity: 1; transform: translate(-50%, 0); }
 /* Its unit is gone. The place stays, so nobody else's key changes. */
 .skill.gone, .skill.gone:hover { background: #2b3946; }
 .skill.gone::before { background: #0c131a; }
 .skill kbd { position: absolute; right: -3px; bottom: -4px; margin: 0; padding: 2px 5px; font-size: 12px; background: #121b24; color: var(--ink); border-color: #51616f; opacity: 1; }
-.skill:hover { background: conic-gradient(var(--amber-hot) var(--charge, 0%), #3a4b5a 0); }
+.skill:hover { background: conic-gradient(var(--c, var(--amber-hot)) var(--charge, 0%), #3a4b5a 0); }
 .skill:focus-visible { box-shadow: 0 0 0 3px #7fd4ff; }
-.skill.ready { color: #1a1204; }
-.skill.ready::before { background: var(--amber); animation: ready 0.7s ease-in-out infinite alternate; }
+.skill.ready { color: #1a1204; box-shadow: 0 0 0 2px #121b24, 0 0 14px 2px var(--c, var(--amber)); }
+.skill.ready::before { background: #22303d; animation: ready 0.7s ease-in-out infinite alternate; }
+.skill.ready svg { transform: scale(1.12); }
 .skill.clock { background: #5fb8ff; color: #06131f; }
 .skill.clock::before { background: #9bd6ff; }
-@keyframes ready { to { background: #ffe0a3; } }
+@keyframes ready { to { background: #3a4d5e; } }
+@keyframes calls { to { background: #ffe0a3; } }
 
 /* ---- the drawer: a unit's upgrades, or what a tile is. Always on the side the tile is not. ---- */
 #drawer {
@@ -253,7 +299,7 @@ kbd {
 #drawer p { color: var(--quiet); font-size: 15px; line-height: 1.38; }
 #drawer p:empty { display: none; }
 .heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; }
-#unitIcon { width: 40px; height: 40px; display: grid; place-items: center; background: var(--raised); color: var(--amber-hot); }
+#unitIcon { width: 44px; height: 44px; display: grid; place-items: center; background: var(--raised); box-shadow: inset 0 -3px 0 var(--c, var(--amber)); }
 #unitIcon:empty { display: none; }
 #unitIcon:empty + div { grid-column: 1 / 3; }
 #tilePlace { display: block; font-size: 14px; line-height: 1.25; font-weight: 600; color: var(--quiet); }
@@ -288,16 +334,33 @@ kbd {
 #aimNote:empty { display: none; }
 #cycler.still > button, #cycler.still #aims { display: none; }
 #paths { display: grid; gap: 5px; }
-.path { display: grid; align-content: start; gap: 1px; min-height: 68px; padding: 7px 11px 8px; text-align: left; white-space: normal; line-height: 1.2; --edge: 7px; }
+.path { display: grid; grid-template-columns: auto 1fr; align-content: start; align-items: center; gap: 5px 10px; min-height: 84px; padding: 7px 10px 9px; text-align: left; white-space: normal; line-height: 1.2; --edge: 7px; }
+.path .way { grid-column: 1 / 3; }
+.path .words { display: grid; gap: 1px; min-width: 0; }
+.tiers { display: flex; gap: 4px; }
+.path .tiers i {
+  position: relative; display: grid; place-items: center; width: 38px; height: 38px; background: #0f161e; box-shadow: inset 0 0 0 1.500px #33424f;
+  transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.4), box-shadow 0.12s;
+}
+.path .tiers i svg { opacity: 0.38; filter: grayscale(0.8); transition: opacity 0.12s, filter 0.12s; }
+.path .tiers i.got { background: color-mix(in srgb, var(--c) 26%, #0f161e); box-shadow: inset 0 0 0 1.500px var(--c); }
+.path .tiers i.got svg, .path .tiers i.next svg, .path .tiers i.seen svg { opacity: 1; filter: none; }
+.path .tiers i.got::after { /* a small tick in the corner */
+  content: ""; position: absolute; right: 3px; bottom: 4px; width: 8px; height: 4px; border: solid var(--ink); border-width: 0 0 2px 2px; transform: rotate(-45deg);
+}
+.path .tiers i.next { box-shadow: inset 0 0 0 2px var(--amber); }
+.path:not(.poor):not(.done) .tiers i.next { animation: buyable 1.1s ease-in-out infinite alternate; }
+@keyframes buyable { to { box-shadow: inset 0 0 0 2px var(--amber-hot), 0 0 10px rgba(242, 169, 63, 0.55); } }
+.path .tiers i.shut { opacity: 0.45; }
+.path .tiers i.shut::before { content: ""; position: absolute; inset: 0; background: linear-gradient(to top right, transparent calc(50% - 1px), #8896a3 calc(50% - 1px), #8896a3 calc(50% + 1px), transparent calc(50% + 1px)); }
+.path .tiers i.seen { transform: translateY(-2px); }
+.path .price.later { color: var(--quiet); }
+@media (prefers-reduced-motion: reduce) { .path:not(.poor):not(.done) .tiers i.next, .skill.ready::before { animation: none; } #unitCard { animation: none; } }
 .path .way { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--quiet); font-weight: 400; }
 .path em { font-style: normal; }
 .path .price { margin-left: auto; color: var(--amber-hot); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .path .price:not(:empty)::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; background: currentColor; transform: rotate(45deg) scale(0.8); }
 .path small { font-size: 13px; font-weight: 400; color: var(--quiet); }
-.pips { display: inline-flex; gap: 3px; }
-.pips i { width: 13px; height: 9px; border: 1.500px solid #5d6f7f; }
-.pips i.on { background: var(--amber); border-color: var(--amber); }
-.pips i.shut { opacity: 0.35; }
 .path.poor b { color: var(--quiet); }
 .path.poor .price { color: #ff8a7a; }
 .path.done { cursor: default; background: #131c25; }
@@ -558,6 +621,7 @@ input:focus-visible { outline: none; border-color: #7fd4ff; }
   .turns button, #cycler > button, #aims button { min-height: 36px; }
   #aimNote { padding: 5px 4px; }
   .path { min-height: 56px; padding: 5px 9px 6px; }
+  .path .tiers i { width: 34px; height: 34px; }
   #tools { grid-template-columns: 1fr 1fr; }
   #tools button { font-size: 13px; }
 }
@@ -619,7 +683,9 @@ input:focus-visible { outline: none; border-color: #7fd4ff; }
   #paths { grid-template-columns: 1fr 1fr; }
   .path { padding: 7px 8px; }
   .path .way { gap: 6px; font-size: 12px; }
-  .pips i { width: 10px; }
+  .path { grid-template-columns: 1fr; gap: 4px; }
+  .path .way { grid-column: 1; }
+  .path .tiers i { width: 34px; height: 34px; }
   .path b { font-size: 15px; }
   #tools { grid-template-columns: 1fr 1fr; }
   #tools button { font-size: 14px; }

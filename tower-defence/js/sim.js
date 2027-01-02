@@ -16,7 +16,9 @@
   // DP: at the start, where it stays until wave 1 opens, the most there can be, and where it stops filling
   // up between waves.
   const DP_START = 28, DP_MOST = 99, DP_REST = 30;
-  const CALL_DP = 5, CALL_GOLD = 8, CALL_LEFT = 0.25; // for calling a wave early, and the share of the last one that may be left
+  // Calling the next wave while this one is still walking: the more of it is left, the more it pays.
+  // With all of it left it pays CALL_PAY times the wave's own gold, and CALL_DP on top of the DP everyone gets.
+  const CALL_DP = 5, CALL_MORE_DP = 10, CALL_PAY = 4;
   const RUSH = 1.3, FRESH = 3, BRINE = 0.8; // what falls out runs this much faster; brine slows the freshly split
   const STILL = 2;          // seconds the Sky Clock stops everyone
   const DRIVE_REACH = 7;    // a Lookout's Overdrive beam
@@ -318,7 +320,12 @@
     // Whether so little of this wave is left that the next one may be called. Never out of the last one.
     get canCall() {
       return !!this.rules.early && this.phase === 'wave' && !this.show && this.wave !== FINAL && this.next >= this.plan.length
-        && this.enemies.size > 0 && this.enemies.size <= Math.ceil(this.plan.length * CALL_LEFT);
+        && this.enemies.size > 0;
+    }
+    // What calling would pay each player right now. It shrinks as the stragglers are popped: the danger and the prize go together.
+    get callPrize() {
+      const share = this.plan.length ? Math.min(1, this.enemies.size / this.plan.length) : 0;
+      return { gold: Math.round(wavePay(this.wave) * CALL_PAY * share), dp: CALL_DP + Math.round(CALL_MORE_DP * share) };
     }
 
     // The biggest thing on the board, for the bar at the top: { name, share }, or null.
@@ -403,8 +410,10 @@
     // The next wave, while the stragglers of this one are still walking.
     call(heads) {
       if (!this.canCall) return false;
+      const prize = this.callPrize;
+      this.called = prize; // for the words on the screen
       this.pay();
-      for (const bank of this.here) { bank.dp = Math.min(DP_MOST, bank.dp + CALL_DP); bank.gold += CALL_GOLD; bank.paused = false; }
+      for (const bank of this.here) { bank.dp = Math.min(DP_MOST, bank.dp + prize.dp); bank.gold += prize.gold; bank.paused = false; }
       this.wave++;
       this.heads = heads;
       this.time = 0; this.next = 0;
@@ -1351,7 +1360,7 @@
   }
 
   Object.assign(Sim, {
-    FINAL, DP_MOST, DP_REST, BREATH, BOLT_SPEED, FLIGHT, FUSE, DRIVE_REACH, BURST_REACH, MAX, CALL_DP, CALL_GOLD, CHIP, SLUICE_DP, SLUICE_REST, BELL_WAVES, DRAFT_TIME, BEAM_HALF,
+    FINAL, DP_MOST, DP_REST, BREATH, BOLT_SPEED, FLIGHT, FUSE, DRIVE_REACH, BURST_REACH, MAX, CALL_DP, CHIP, SLUICE_DP, SLUICE_REST, BELL_WAVES, DRAFT_TIME, BEAM_HALF,
     KITE, isHuge, wavePay,
     FLAGS: { FAST, COLD, ICE, HELD, CAMO, IRON, REGROW, SEEN, CROWN },
     NAMES: KINDS.map((kind) => kind.name),
