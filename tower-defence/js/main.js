@@ -376,6 +376,31 @@
   const told = new Set(); // tips said once
   const tip = (key, text, say) => { if (!told.has(key)) { told.add(key); (say || toast)(text); } };
   const PLAIN_SOUNDS = new Set(['bolt', 'rail', 'jab', 'lob', 'pulse', 'heal', 'dew', 'wound', 'gust', 'splash', 'aim', 'assist']); // event and sound have the same name
+  const ABOUT_FOES = new Set(['pop', 'hurt', 'leak', 'clink', 'slip', 'shatter', 'freeze']); // events that carry an enemy instead of a place
+  // Where on the screen something is, from left to right, and how close: what is out of sight is further off.
+  function listenTo(x, y, z) {
+    const at = rig.project([x, y, z]);
+    if (!at) { TD.sound.from(0, 0.4); return; }
+    const across = at[0] / rig.w * 2 - 1, down = at[1] / rig.h * 2 - 1, out = Math.max(0, Math.abs(across) - 1, Math.abs(down) - 1);
+    TD.sound.from(Math.max(-1, Math.min(1, across)) * 0.7, Math.max(0.3, 1 - out * 0.7));
+  }
+  const listenToTile = (tile) => listenTo(tile.c + 0.5, tile.height + 0.5, tile.r + 0.5);
+  function listenToEvent(event) {
+    const foe = ABOUT_FOES.has(event.type) && renderer ? renderer.swarm.views.get(event.id) : null;
+    if (foe) listenTo(foe.x, foe.mid, foe.z);
+    else if (ABOUT_FOES.has(event.type)) TD.sound.from();
+    else if (event.tile) listenToTile(event.tile);
+    else if (event.x !== undefined) listenTo(event.x, 0.4, event.z);
+    else TD.sound.from();
+  }
+  // What the band should be playing.
+  function mood() {
+    const { sim } = session;
+    if (atHome) return 'home';
+    if (sim.phase !== 'wave' || sim.show) return 'calm';
+    if (sim.wave % 10 === 0) return 'boss'; // the Landlord's own waves
+    return sim.wave >= 8 || sim.lives <= sim.mostLives * 0.35 ? 'late' : 'wave';
+  }
   function hear(events) {
     const sim = session.sim, sound = TD.sound, me = mySlot();
     const shake = (much) => { if (!calmQuery.matches) rig.bump(much); };
@@ -393,14 +418,18 @@
     };
     for (const event of events) {
       const { type, id } = event;
+      listenToEvent(event);
       if (type === 'pop') {
         pops++;
         const huge = Sim.isHuge(event.kind);
-        if (event.kind === 1 && event.tier === 3) { sound.burst(); shake(0.004); } else sound.pop(event.tier, huge);
+        if (event.kind === 1 && event.tier === 3) { sound.burst(); shake(0.004); } else sound.pop(event.tier, huge, event.dead);
         if (huge && !calmQuery.matches) {
           shake(event.dead ? 0.02 : 0.009);
           if (TD.look.hitstop) hold = HITSTOP;
         }
+      } else if (type === 'hurt') { // not through yet: doors and big ones let you hear it
+        const foe = sim.enemies.get(id);
+        if (foe && (Sim.isHuge(foe.kind) || (foe.kind === 1 && foe.tier === 3))) sound.knock(foe.kind === 1);
       } else if (PLAIN_SOUNDS.has(type)) {
         sound[type]();
         if (type === 'aim') tip('aim2', 'The red arc shows whom an Ember Slinger is about to shoot: whoever was placed last.');
@@ -492,6 +521,7 @@
         setTimeout(() => { if (session.sim.phase === 'lost') openRecap('lost'); }, 1500);
       }
     }
+    TD.sound.from();
     if (session.sandbox) spoiled = true;
     // A slam into a crowd can just be felt.
     if (slams && pops >= 4) shake(Math.min(0.005, 0.0012 + pops * 0.0003));
@@ -538,7 +568,9 @@
     $('tags').append(el);
     for (let i = speech.length - 1; i >= 0; i--) if (speech[i].tile === unit.tile || i < speech.length - 2) { speech[i].el.remove(); speech.splice(i, 1); }
     speech.push({ tile: unit.tile, el, until: clock() + 2.3 });
+    listenToTile(unit.tile);
     TD.sound.voice(pitch, Math.min(5, 1 + line.split(' ').length));
+    TD.sound.from();
   }
   const greeted = new Map(); // tile -> the kind of unit that has said hello there
   function watchArrivals() {
@@ -799,7 +831,7 @@
     const unit = myChosen(), tier = unit ? TD.nextTier(unit.level, path) : 0;
     if (!tier) { if (unit) TD.sound.no(); return; }
     const { cost } = UNITS[unit.type].paths[path].up[tier - 1];
-    if (order('up', unit.tile, path * 4 + tier)) TD.sound.upgrade();
+    if (order('up', unit.tile, path * 4 + tier)) TD.sound.upgrade(tier);
     else { TD.sound.no(); toast('That costs ' + cost + ' gold. You have ' + Math.floor(myBank().gold) + '. Pop more layers first.'); }
   }
   function takeBack() {
@@ -1035,7 +1067,9 @@
     putAway();
     if (why || !order('place', tile, dir, type)) { TD.sound.no(); if (why) toast(why); return; }
     if (myTile()) choose(null);
-    TD.sound.place();
+    listenToTile(tile);
+    TD.sound.place(type);
+    TD.sound.from();
   }
   // The pointer that holds the unit moves: aims while the wheel is open, or takes the unit along. Dragging
   // well away from the wheel closes it, to pick another tile.
@@ -1659,10 +1693,7 @@
     rig.recenter();
     toBoard();
   });
-  const showSound = () => {
-    $('sound').textContent = TD.sound.on ? 'Sound on' : 'Sound off';
-    $('sound').setAttribute('aria-pressed', String(TD.sound.on));
-  };
+  const showSound = () => { $('sound').textContent = TD.sound.label; };
   $('sound').addEventListener('click', () => { TD.sound.toggle(); showSound(); });
   showSound();
 
@@ -2025,7 +2056,10 @@
     hold -= halt;
     const step = (dt - halt) * pace;
     beat += step;
-    TD.sound.hush(alone() ? (atHome ? 0 : slow) : session.holdLeft > 0 ? 1 : 0);
+    TD.sound.scene({
+      mood: mood(), fast: session.fast && session.sim.phase === 'wave', rain: TD.rainAt(now),
+      slow: alone() ? (atHome ? 0 : Math.max(slow, pace ? 0 : 0.45)) : session.holdLeft > 0 ? 1 : 0, // slow motion, and a little when it stands still
+    });
     march(now, pace, halt);
     const events = session.sim.events.splice(0);
     if (alone()) session.sim.shots = ''; // nobody to tell

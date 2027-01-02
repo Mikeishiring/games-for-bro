@@ -1,165 +1,273 @@
-// Small sounds made on the spot. Nothing starts until the player touches something.
+// The mixing desk: what is heard, how loud, from which side, and what makes room for what.
+// kit.js draws the samples and music.js is the band. Nothing starts until the player touches something.
 (function (root) {
-  const TD = root.TD = root.TD || {};
+  const TD = root.TD = root.TD || {}, kit = TD.kit;
   const KEY = 'tower-defence.sound';
   const OPEN = 19000, MUFFLED = 520; // the highest pitch that gets through, normally and in slow motion
-  let ctx = null, out = null, veil = null, hiss = null; // veil: what muffles everything in slow motion; hiss: a second of noise
-  let hushed = 0;
-  let on = true;
-  try { on = localStorage.getItem(KEY) !== 'off'; } catch (e) { /* private browsing */ }
+  const LABELS = { on: 'Sound on', quiet: 'Music off', off: 'Sound off' }, AFTER = { on: 'quiet', quiet: 'off', off: 'on' };
+  let mode = 'on';
+  try { const kept = localStorage.getItem(KEY); if (LABELS[kept]) mode = kept; } catch (e) { /* private browsing */ }
 
-  function ready() {
-    if (!on) return false;
+  // name: [decibels, the least milliseconds between two of them, where it goes]. Every sample is equally loud to
+  // begin with, so this table is the whole mix. world: on the board, muffled in slow motion. big: the same, with
+  // more echo, and the band ducks. front: under your finger, always clear.
+  const MIX = {
+    pop: [-5, 0, 'world'], crackle: [-3, 120, 'world'], spark: [-17, 55, 'world'], clay: [-11, 55, 'world'], drum: [-11, 60, 'world'], burst: [-5, 80, 'world'], bang: [-1, 130, 'big'], boom: [4, 250, 'big'],
+    clink: [-17, 70, 'world'], iron: [-11, 90, 'world'], leak: [0, 160, 'big'], slip: [-13, 260, 'world'],
+    bolt: [-17, 60, 'world'], rail: [-11, 110, 'world'], jab: [-14, 110, 'world'], slam: [-8, 110, 'world'], lob: [-12, 110, 'world'], blast: [-5, 90, 'world'], pulse: [-20, 220, 'world'], gust: [-14, 160, 'world'],
+    splash: [-5, 160, 'world'], aim: [-16, 260, 'world'], steam: [-8, 180, 'world'], shatter: [-9, 150, 'world'], freeze: [-10, 220, 'world'], solar: [-7, 180, 'world'],
+    wound: [-13, 140, 'world'], alert: [-8, 600, 'world'], fall: [-4, 200, 'world'], heal: [-20, 320, 'world'], dew: [-20, 260, 'world'], assist: [-16, 260, 'world'], save: [-8, 300, 'world'],
+    full: [-12, 200, 'world'], surge: [-7, 120, 'world'], thud: [-6, 120, 'world'], combo: [-12, 70, 'world'], drive: [1, 120, 'big'], link: [4, 0, 'big'], flare: [4, 0, 'big'],
+    breath: [-6, 0, 'world'], early: [-5, 0, 'world'], boss: [2, 0, 'big'], cleared: [-2, 0, 'big'], won: [1, 0, 'big'], lost: [0, 0, 'big'], bell: [1, 0, 'big'], sluice: [-6, 0, 'world'], clock: [-3, 0, 'big'],
+    tap: [-15, 40, 'front'], hop: [-14, 0, 'front'], lift: [-9, 0, 'front'], place: [-3, 0, 'front'], land: [-9, 0, 'front'], turn: [-13, 30, 'front'], lock: [-12, 0, 'front'], no: [-10, 150, 'front'], take: [-8, 0, 'front'],
+    upgrade: [-5, 0, 'front'], crest: [-5, 0, 'front'], coin: [-13, 60, 'front'], deal: [-7, 0, 'front'], reroll: [-8, 120, 'front'], haul: [-17, 25, 'front'], relic: [-6, 0, 'front'], emote: [-9, 120, 'front'], ping: [-9, 0, 'front'], page: [-9, 0, 'front'], pages: [-8, 0, 'front'], hello: [-9, 0, 'front'],
+  };
+  const LOUDEST = 1.1, BAND = 0.85, SEA = 0.07, RAIN = 0.11; // the whole lot, the band, and what the harbour does by itself
+  const VOICES = 44; // more at once than this and the small ones are left out
+  const SMALL = -7; // below this is small
+  const decibels = (db) => Math.pow(10, db / 20);
+  const any = (from, to) => from + Math.random() * (to - from);
+
+  // ---- samples -----------------------------------------------------------------------
+  // Drawn by a worker while the title is up. Whatever is wanted sooner is drawn on the spot, if it is short.
+  const drawn = new Map(), SLOW = new Set(['won', 'link', 'flare', 'boss', 'lost', 'cleared', 'boom', 'bell', 'drive', 'loop:sea', 'loop:rain']);
+  let drawing = true;
+  function keep(name, channels) {
+    if (drawn.has(name)) return;
+    const buffer = new AudioBuffer({ length: channels[0].length, numberOfChannels: channels.length, sampleRate: kit.RATE });
+    channels.forEach((d, i) => buffer.copyToChannel(d, i));
+    drawn.set(name, buffer);
+  }
+  function take(name) {
+    if (!drawn.has(name)) { if (drawing && SLOW.has(name.split('.')[0])) return null; keep(name, kit.render(name)); }
+    return drawn.get(name);
+  }
+  const SOON = ['hello', 'tap', 'place', 'lift', 'turn', 'marimba', 'keys', 'bass', 'drum', 'uke', 'pop', 'crackle', 'pan', 'bolt', 'jab', 'breath'];
+  function draw() {
+    const rank = (name) => { const at = SOON.indexOf(name.split(/[.:]/)[0]); return at < 0 ? SOON.length : at; };
+    const names = [...kit.names].sort((a, b) => rank(a) - rank(b));
+    const byHand = () => { // no workers here (a page opened from disk): one at a time, in between frames
+      const name = names.shift();
+      if (!name) { drawing = false; return; }
+      if (!drawn.has(name)) keep(name, kit.render(name));
+      setTimeout(byHand, 25);
+    };
     try {
-      if (!ctx) {
-        const Audio = root.AudioContext || root.webkitAudioContext;
-        if (!Audio) return false;
-        ctx = new Audio();
-        out = ctx.createGain();
-        out.gain.value = 0.22;
-        veil = ctx.createBiquadFilter();
-        veil.type = 'lowpass';
-        veil.frequency.value = OPEN;
-        veil.Q.value = 0.5;
-        out.connect(veil); veil.connect(ctx.destination);
-        hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-        const data = hiss.getChannelData(0);
-        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-      }
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-      return true;
-    } catch (e) { return false; }
+      const worker = new Worker(document.querySelector('script[src*="js/kit.js"]').src);
+      let left = names.length;
+      worker.onmessage = ({ data }) => { keep(data.name, data.channels); if (!--left) { drawing = false; worker.terminate(); } };
+      worker.onerror = (event) => { event.preventDefault(); worker.terminate(); byHand(); };
+      worker.postMessage(names);
+    } catch (e) { byHand(); }
+  }
+  if (root.AudioBuffer) { if (document.readyState === 'complete') setTimeout(draw, 300); else addEventListener('load', () => setTimeout(draw, 300)); }
+
+  // ---- the desk ------------------------------------------------------------------------
+  let ctx = null, touched = false, broken = false, live = 0, veil = null, duck = null, all = null, air = {};
+  const bus = {};
+  const fader = (value, to) => { const gain = ctx.createGain(); gain.gain.value = value; gain.connect(to); return gain; };
+  function build() {
+    const Audio = root.AudioContext || root.webkitAudioContext;
+    if (!Audio || !root.AudioBuffer) return false;
+    ctx = new Audio({ latencyHint: 'interactive' });
+    // A hundred pops and a bell at once still have to come out of two small speakers.
+    const lid = ctx.createDynamicsCompressor();
+    lid.threshold.value = -9; lid.knee.value = 8; lid.ratio.value = 14; lid.attack.value = 0.002; lid.release.value = 0.14;
+    // What still gets past it is rounded off below full, so nothing ever crackles. Anything quieter goes straight through.
+    const roof = ctx.createWaveShaper(), bend = new Float32Array(4097), STRAIGHT = 0.6, TOP = 0.86;
+    for (let i = 0; i < bend.length; i++) { const x = (i / 2048 - 1) * 4, much = Math.abs(x); bend[i] = Math.sign(x) * (much < STRAIGHT ? much : STRAIGHT + (TOP - STRAIGHT) * Math.tanh((much - STRAIGHT) / (TOP - STRAIGHT))); }
+    roof.curve = bend;
+    lid.connect(fader(0.25, roof)); // its curve reaches four times as far as the speakers do
+    roof.connect(ctx.destination);
+    // Less boom and more snap: most people hear this through a laptop or a phone.
+    let to = lid;
+    for (const [type, pitch, db] of [['highshelf', 3200, 4], ['lowshelf', 170, -6], ['highpass', 38, 0]]) {
+      const tilt = ctx.createBiquadFilter();
+      tilt.type = type; tilt.frequency.value = pitch; tilt.gain.value = db;
+      tilt.connect(to); to = tilt;
+    }
+    all = fader(LOUDEST, to);
+    veil = ctx.createBiquadFilter();
+    veil.type = 'lowpass'; veil.frequency.value = OPEN; veil.Q.value = 0.5;
+    veil.connect(all);
+    const room = ctx.createConvolver();
+    room.normalize = false;
+    const walls = kit.render('room'), echo = ctx.createBuffer(walls.length, walls[0].length, ctx.sampleRate); // an echo has to run at the sound card's own speed
+    walls.forEach((d, i) => echo.copyToChannel(d, i));
+    room.buffer = echo;
+    room.connect(veil);
+    bus.world = fader(1, veil); bus.world.connect(fader(0.16, room));
+    bus.big = fader(1, veil); bus.big.connect(fader(0.3, room));
+    bus.front = fader(1, all); bus.front.connect(fader(0.1, room));
+    duck = fader(1, veil);
+    bus.band = fader(BAND, duck); bus.band.connect(fader(0.07, room));
+    return true;
+  }
+  const running = () => mode !== 'off' && !broken && !!ctx && ctx.state === 'running';
+  // Browsers want a touch before they make a sound. Also brings it back after a phone call, or from another tab.
+  function wake() {
+    touched = true;
+    if (mode === 'off' || broken || document.hidden) return;
+    try {
+      if (!ctx && !build()) return;
+      if (ctx.state !== 'running') ctx.resume().catch(() => {});
+      if (mode === 'on') TD.band.begin(ctx, bus.band, take); else TD.band.stop();
+    } catch (error) { // no sound card, or none left: play on in silence
+      broken = true;
+      console.warn('No sound.', error);
+      TD.band.stop();
+    }
+  }
+  for (const type of ['pointerdown', 'pointerup', 'keydown']) addEventListener(type, () => { if (!touched || (ctx && ctx.state !== 'running')) wake(); }, true);
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) { if (touched) wake(); return; }
+    if (document.hidden) ctx.suspend().catch(() => {}); else if (touched) wake();
+  });
+  function ready() {
+    if (mode === 'off' || !touched || broken || document.hidden) return false;
+    if (!ctx) wake();
+    return !!ctx && !broken;
   }
 
-  function tone(from, to, length, wave, level, delay) {
-    const t = ctx.currentTime + (delay || 0);
-    const osc = ctx.createOscillator(), gain = ctx.createGain();
-    osc.type = wave;
-    osc.frequency.setValueAtTime(from, t);
-    osc.frequency.exponentialRampToValueAtTime(to, t + length);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(level, t + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    osc.connect(gain); gain.connect(out);
-    osc.start(t); osc.stop(t + length + 0.02);
-  }
-
-  // A burst of noise round one pitch that slides: cracks, thuds, steam and water.
-  function rush(from, to, length, narrow, level, delay) {
-    const t = ctx.currentTime + (delay || 0);
-    const source = ctx.createBufferSource(), band = ctx.createBiquadFilter(), gain = ctx.createGain();
-    source.buffer = hiss; source.loop = true;
-    band.type = 'bandpass'; band.Q.value = narrow;
-    band.frequency.setValueAtTime(from, t);
-    band.frequency.exponentialRampToValueAtTime(to, t + length);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(level, t + 0.006);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    source.connect(band); band.connect(gain); gain.connect(out);
-    source.start(t, Math.random() * 0.5); source.stop(t + length + 0.02);
-  }
-
+  let side = 0, near = 1; // where the thing being heard right now is: -1 left to 1 right, and how close
+  let busy = 0, busyAt = 0, frontAt = 0;
+  const last = {}, heard = {};
   // In a fight the same thing happens many times a second: let only so many be heard.
-  const heard = {};
   function often(what, gap) {
     const now = performance.now();
-    if (now - (heard[what] || 0) < gap || !ready()) return false;
+    if (now - (heard[what] || -1e9) < gap) return false;
     heard[what] = now;
     return true;
   }
+  function play(name, { as = name, db = 0, rate = 1, loose = 0.05, delay = 0, pan = null } = {}) {
+    if (!ready()) return;
+    const [level, gap, where] = MIX[as], loud = level + db, many = kit.many(name);
+    if (gap && !often(name, gap)) return;
+    if (live > VOICES && loud < SMALL) return;
+    let which = Math.floor(Math.random() * many);
+    if (many > 1 && which === last[name]) which = (which + 1) % many; // never the same one twice running
+    last[name] = which;
+    const buffer = take(name + '.' + which);
+    if (!buffer) return;
+    const now = ctx.currentTime, source = ctx.createBufferSource(), gain = ctx.createGain(), front = where === 'front';
+    // The more there is to hear, the less each small thing needs to shout.
+    busy = busy * Math.exp(-(now - busyAt) / 0.3) + 1; busyAt = now;
+    const crowd = front ? 1 : loud < SMALL + 4 ? Math.pow(1 + busy / 9, -0.45) : Math.pow(1 + Math.max(0, busy - 14) / 9, -0.5);
+    source.buffer = buffer;
+    source.playbackRate.value = rate * any(1 - loose, 1 + loose);
+    gain.gain.value = decibels(loud) * crowd * (front ? 1 : near);
+    source.connect(gain);
+    const at = pan === null ? (front ? side * 0.5 : side) : pan;
+    if (at && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = at; gain.connect(p); p.connect(bus[where]); } else gain.connect(bus[where]);
+    live++;
+    source.onended = () => { live--; };
+    source.start(now + delay);
+    if (front) frontAt = performance.now();
+  }
+  // The band steps back for a moment, so that something big can be heard over it.
+  function hush(db, seconds) {
+    if (!running()) return;
+    const now = ctx.currentTime;
+    duck.gain.cancelScheduledValues(now);
+    duck.gain.setTargetAtTime(decibels(db), now, 0.02);
+    duck.gain.setTargetAtTime(1, now + seconds, 0.3);
+  }
 
-  // Pops in quick succession climb a scale, and dance about at the top of it until there is a gap.
-  const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
-  let chain = 0, lastPop = 0;
+  // Pops in quick succession climb whatever chord the band is on, and dance about at the top until there is a gap.
+  const LAYER = [1, 1.1, 1, 0.91, 0.84]; // outer layers are a shade deeper
+  const FIVE = [0, 2, 4, 7, 9]; // five notes of F that always fit
+  let chain = 0, lastPop = 0, popAt = 0, missed = 0;
 
-  TD.sound = {
-    // A layer pops: a dry click and a round little note. The outer layers are a shade deeper.
-    pop(tier, big) {
+  // The harbour: the sea always, and rain when it rains.
+  function weather(name, level) {
+    const was = air[name];
+    if (!was) {
+      if (level < 0.002) return;
+      const buffer = take('loop:' + name);
+      if (!buffer) return;
+      const source = ctx.createBufferSource(), gain = fader(0, veil);
+      source.buffer = buffer; source.loop = true;
+      source.connect(gain); source.start();
+      air[name] = { gain, level: 0 };
+    } else if (Math.abs(was.level - level) > 0.004 || (!level && was.level)) { was.level = level; was.gain.gain.setTargetAtTime(level, ctx.currentTime, 0.6); }
+  }
+
+  let hushed = 0, mouthful = 0;
+  const S = TD.sound = {
+    // Where the next sounds come from. Nothing: from everywhere.
+    from(pan = 0, close = 1) { side = pan; near = close; },
+
+    // A layer pops. Many at once do not get louder, they turn into a crackle.
+    pop(tier, big, dead) {
+      if (!ready()) return;
       if (big) {
-        if (!often('big', 120)) return;
-        tone(210, 48, 0.4, 'triangle', 1);
-        tone(620, 90, 0.18, 'square', 0.14);
+        if (dead) { play('boom', { loose: 0.03 }); hush(-9, 1.2); } else { play('bang'); hush(-4, 0.25); }
         return;
       }
-      if (!often('pop', 36)) return;
-      const now = performance.now();
-      chain = now - lastPop < 420 ? chain + 1 : 0;
-      lastPop = now;
-      const step = chain < SCALE.length * 2 ? chain >> 1 : SCALE.length - 1 - [0, 2, 1, 3][chain % 4];
-      const base = 340 * [1, 1.06, 1, 0.94, 0.89][tier] * Math.pow(2, SCALE[step] / 12);
-      tone(base, base * 1.5, 0.055, 'triangle', 0.42);
-      tone(base * 4.2, base * 2, 0.014, 'square', 0.05);
-    },
-    // The Lamplighter's pole, a unit being hit, one going down, one being healed, and DP out of a lantern.
-    jab() { if (often('jab', 120)) tone(520, 240, 0.07, 'triangle', 0.26); },
-    wound() { if (often('wound', 160)) { tone(170, 90, 0.1, 'square', 0.1); tone(120, 60, 0.12, 'triangle', 0.35); } },
-    // Somebody is nearly down: two soft notes, falling.
-    alert() { if (often('alert', 600)) { tone(932, 930, 0.16, 'sine', 0.34); tone(698, 696, 0.26, 'sine', 0.3, 0.13); } },
-    fall() { if (often('fall', 200)) { tone(500, 90, 0.5, 'triangle', 0.6); tone(250, 45, 0.6, 'sawtooth', 0.14, 0.05); } },
-    heal() { if (often('heal', 320)) { tone(784, 790, 0.16, 'sine', 0.22); tone(1175, 1182, 0.22, 'sine', 0.18, 0.07); } },
-    dew() { if (often('dew', 260)) { tone(880, 1320, 0.08, 'sine', 0.2); tone(1760, 1770, 0.12, 'sine', 0.1, 0.06); } },
-    // The Landlord's airship: two long, low horns.
-    boss() { if (ready()) for (const at of [0, 0.62]) { tone(98, 92, 0.55, 'sawtooth', 0.34, at); tone(147, 139, 0.55, 'sawtooth', 0.22, at); } },
-    won() { if (ready()) [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((note, i) => tone(note, note * 1.003, i === 7 ? 1.2 : 0.3, 'triangle', 0.4, i * 0.12)); },
-    // A Doorman's door cracks like a dropped plate: two dry snaps, then the bits landing.
-    burst() {
-      if (!often('burst', 80)) return;
-      rush(3800, 1500, 0.07, 1.5, 0.9); rush(2600, 900, 0.1, 2, 0.6, 0.035);
-      tone(300, 55, 0.24, 'triangle', 0.5);
-      [3100, 2350, 3700].forEach((note, i) => tone(note, note * 0.97, 0.05, 'triangle', 0.13, 0.07 + i * 0.045));
-    },
-    bolt() { if (often('bolt', 75)) tone(1250, 520, 0.05, 'triangle', 0.13); },
-    rail() {
-      if (!often('rail', 110)) return;
-      tone(1900, 210, 0.2, 'sawtooth', 0.13);
-      tone(2600, 900, 0.12, 'sine', 0.16);
-    },
-    // The heavy ones are felt more than heard: a low thud with some grit in it.
-    slam() { if (often('slam', 110)) { tone(120, 36, 0.26, 'sine', 1); tone(210, 60, 0.09, 'triangle', 0.4); rush(320, 90, 0.14, 0.8, 0.7); } },
-    lob() { if (often('lob', 120)) { tone(180, 420, 0.14, 'sine', 0.34); rush(260, 700, 0.1, 1, 0.3); } },
-    blast() { if (often('blast', 90)) { tone(150, 32, 0.34, 'sine', 1); rush(900, 120, 0.22, 0.7, 0.9); tone(900, 180, 0.09, 'sawtooth', 0.08); } },
-    pulse() { if (often('pulse', 200)) tone(1480, 1180, 0.22, 'sine', 0.12); },
-    // A bolt off a Doorman's door, and off iron: notes that do not fit together, ringing on.
-    clink() { if (often('clink', 90)) tone(2300, 1900, 0.06, 'square', 0.05); },
-    iron() { if (often('clink', 90)) { [1870, 2793, 4217, 5340].forEach((note, i) => tone(note, note * 0.995, 0.26 - i * 0.045, 'sine', 0.2 - i * 0.035)); rush(5200, 4200, 0.02, 3, 0.4); } },
-    // The wheel opens on a tile: a latch, and a small chime.
-    lock() { if (ready()) { tone(1900, 1500, 0.02, 'square', 0.14); tone(1319, 1321, 0.28, 'sine', 0.3, 0.02); tone(1976, 1979, 0.34, 'sine', 0.2, 0.07); } },
-    gust() { if (often('gust', 160)) { rush(420, 1300, 0.22, 0.9, 0.6); tone(260, 520, 0.14, 'sine', 0.14); } },
-    splash() { if (often('splash', 160)) { rush(1600, 320, 0.4, 0.8, 0.8); tone(420, 90, 0.24, 'sine', 0.5); [700, 980, 860].forEach((note, i) => tone(note, note * 1.5, 0.05, 'sine', 0.16, 0.16 + i * 0.07)); } },
-    // An Ember Slinger takes aim: a fuse, hissing upwards.
-    aim() { if (often('aim', 260)) { rush(1800, 5200, 0.5, 3, 0.24); tone(620, 1240, 0.5, 'sawtooth', 0.05); } },
-    // Two elements meeting on one enemy.
-    steam() { if (often('steam', 180)) { rush(2400, 5600, 0.42, 0.8, 0.5); tone(160, 60, 0.2, 'sine', 0.6); } },
-    shatter() { if (often('shatter', 180)) [2637, 3520, 4186, 3136].forEach((note, i) => tone(note, note * 0.98, 0.14, 'triangle', 0.16, i * 0.028)); },
-    freeze() { if (often('freeze', 220)) { tone(2093, 1046, 0.3, 'sine', 0.22); tone(3136, 3130, 0.5, 'sine', 0.1, 0.05); rush(6000, 3000, 0.16, 2, 0.24); } },
-    // Two players did something together; then the same, but all at once and with everything in it.
-    assist() { if (often('assist', 260)) { tone(1047, 1049, 0.09, 'triangle', 0.2); tone(1568, 1571, 0.16, 'triangle', 0.2, 0.06); } },
-    link(many) {
-      if (!ready()) return;
-      const notes = [220, 277, 330, 440, 554, 659].slice(0, 3 + Math.min(3, many));
-      notes.forEach((note, i) => { tone(note, note * 1.002, 1.1, 'sawtooth', 0.13, i * 0.035); tone(note * 2, note * 2.004, 0.9, 'triangle', 0.16, i * 0.035); });
-      tone(70, 34, 0.7, 'sine', 1);
-    },
-    save() { if (often('save', 300)) [784, 988, 1319].forEach((note, i) => tone(note, note * 1.002, 0.24, 'sine', 0.3, i * 0.06)); },
-    // The Flood Bell, a sluice going over, something paid for, and the star's own last stand.
-    bell() { if (ready()) { [147, 294, 371, 523, 698].forEach((note, i) => tone(note, note * 0.996, 2.4 - i * 0.32, 'sine', 0.55 - i * 0.09)); rush(900, 300, 0.05, 1, 0.5); } },
-    sluice() { if (ready()) { for (let i = 0; i < 4; i++) tone(190 - i * 14, 120, 0.05, 'square', 0.14, i * 0.07); rush(300, 1100, 0.7, 0.7, 0.5, 0.18); } },
-    coin() { if (often('coin', 60)) { tone(1568, 1571, 0.06, 'square', 0.07); tone(2093, 2097, 0.18, 'triangle', 0.24, 0.05); } },
-    flare() { if (ready()) { tone(110, 1760, 0.5, 'sawtooth', 0.22); [1047, 1319, 1568, 2093].forEach((note, i) => tone(note, note * 1.004, 0.9, 'sine', 0.26, 0.3 + i * 0.04)); rush(300, 4000, 0.6, 0.6, 0.5); } },
-    // Three cards are dealt, and one of them is taken.
-    deal() { if (ready()) for (let i = 0; i < 3; i++) { rush(2200, 900, 0.07, 1, 0.5, i * 0.11); tone(523 * [1, 1.26, 1.5][i], 523 * [1, 1.26, 1.5][i], 0.3, 'sine', 0.2, i * 0.11); } },
-    relic() { if (ready()) [392, 587, 784, 1175].forEach((note, i) => tone(note, note * 1.003, 0.5, 'triangle', 0.3, i * 0.07)); },
-    early() { if (ready()) for (const at of [0, 0.16]) { tone(392, 396, 0.13, 'sawtooth', 0.16, at); tone(587, 592, 0.13, 'triangle', 0.3, at); } },
-    emote() { if (often('emote', 120)) { tone(660, 990, 0.08, 'triangle', 0.3); tone(990, 1320, 0.1, 'triangle', 0.24, 0.07); } },
-    // Somebody says something short. Not words: a few little vowels at their own pitch.
-    voice(pitch, parts) {
-      if (!often('voice', 500)) return;
-      for (let i = 0; i < parts; i++) {
-        const note = pitch * (1 + 0.16 * Math.sin(i * 2.3 + pitch)) * (i === parts - 1 ? 1.14 : 1);
-        tone(note, note * (i % 2 ? 0.9 : 1.1), 0.075, 'sawtooth', 0.07, i * 0.085);
-        tone(note * 2, note * (i % 2 ? 2.3 : 1.8), 0.07, 'triangle', 0.15, i * 0.085);
+      const ms = performance.now(), now = ctx.currentTime;
+      chain = ms - lastPop < 480 ? chain + 1 : 0;
+      lastPop = ms;
+      const at = Math.max(now, popAt + any(0.016, 0.034));
+      if (at > now + 0.08) {
+        if (++missed > 5 && often('crackling', 140)) { missed = 0; play('crackle', { rate: 1.05 }); }
+        return;
+      }
+      popAt = at;
+      play('pop', { delay: at - now, rate: (LAYER[tier] || 1) * any(0.93, 1.1) });
+      if (chain > 2 && chain % 2) {
+        const notes = TD.band.fitting(), step = chain >> 1, note = step < notes.length ? notes[step] : notes[notes.length - 1 - [0, 2, 1, 3][step % 4]];
+        play('spark', { rate: Math.pow(2, (note - 81) / 12), loose: 0, db: Math.min(5, step * 0.6), delay: at - now });
       }
     },
+    // Not through yet. A door knocks like a flowerpot, a Bailiff and the airship like a drum.
+    knock(door) { play(door ? 'clay' : 'drum', { loose: 0.07 }); },
+    burst() { play('burst'); },
+
+    bolt() { play('bolt', { loose: 0.08 }); },
+    fall() { play('fall'); hush(-5, 0.7); },
+    leak() { play('leak'); hush(-6, 0.5); },
+    slip() { play('slip'); },
+    drive() { play('drive', { loose: 0.02 }); hush(-7, 0.7); },
+    link(many) { play('link', { loose: 0, db: Math.min(3, many - 2) }); hush(-11, 1.9); },
+    flare() { play('flare', { loose: 0 }); hush(-12, 2); },
+    bell() { play('bell', { loose: 0 }); hush(-7, 2); },
+    clock() { play('clock', { loose: 0 }); hush(-12, 1.6); },
+
+    breath() { play('breath', { loose: 0 }); },
+    early() { play('early', { loose: 0 }); },
+    boss() { play('boss', { loose: 0 }); TD.band.rest(2.1); },
+    cleared() { play('cleared', { loose: 0 }); hush(-16, 1.5); },
+    won() { play('won', { loose: 0 }); TD.band.rest(5); },
+    lost() { play('lost', { loose: 0 }); TD.band.rest(4.6); },
+
+    // An upgrade is paid for and bolted on. The third of a path gets the brass out.
+    upgrade(tier) { play('coin'); play('upgrade', { loose: 0 }); if (tier > 2) { play('crest', { loose: 0 }); hush(-5, 0.9); } },
+    // It lands: the same thud for everyone, and something of its own on top.
+    place(type) { play('place'); if (type >= 0 && type < 6) play('land' + type, { as: 'land', delay: 0.05, loose: 0.02 }); },
+    page(all) { play(all ? 'pages' : 'page', { loose: 0 }); },
+    // A hop that lands higher on higher ground.
+    hop(height) { play('hop', { rate: 0.82 + height * 0.62, loose: 0.02 }); },
+    no() { play('no', { loose: 0.02 }); },
+
+    // Reactions in quick succession: one note each, up five steps and no further. And a wave's gold landing in the counter, coin by coin.
+    combo(step) { play('combo', { rate: Math.pow(2, (FIVE[Math.max(0, Math.min(4, step | 0))] - 4) / 12), loose: 0 }); },
+    haul(step) { const n = Math.max(0, Math.min(9, step | 0)); play('haul', { rate: Math.pow(2, (FIVE[n % 5] + 12 * Math.floor(n / 5) - 7) / 12), loose: 0 }); },
+
+    // Somebody says something short. Not words: a few little vowels at their own pitch.
+    voice(pitch, parts) {
+      if (!ready() || !often('voice', 500)) return;
+      for (let i = 0; i < parts; i++) {
+        mouthful = (mouthful * 5 + i + 3) % 97;
+        const source = ctx.createBufferSource(), gain = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+        source.buffer = take('vox:' + Math.round(pitch / 2) + ':' + mouthful % kit.MOUTHS);
+        source.playbackRate.value = (1 + 0.13 * Math.sin(i * 2.3 + pitch)) * (i === parts - 1 ? 1.16 : 1);
+        gain.gain.value = decibels(-9) * (i ? 0.85 : 1);
+        source.connect(gain);
+        if (p) { p.pan.value = side; gain.connect(p); p.connect(bus.world); } else gain.connect(bus.world);
+        source.start(ctx.currentTime + 0.12 + i * 0.105);
+      }
+    },
+
     // Everything sounds as if under water while time crawls. much: 0 to 1.
     hush(much) {
       const want = Math.round(much * 20) / 20;
@@ -167,84 +275,31 @@
       hushed = want;
       veil.frequency.setTargetAtTime(OPEN * Math.pow(MUFFLED / OPEN, want), ctx.currentTime, 0.05);
     },
-    slip() { if (often('slip', 260)) tone(420, 880, 0.12, 'triangle', 0.3); },
-    // A charge ring fills up; then it is let go.
-    full() { if (often('full', 200)) { tone(660, 664, 0.12, 'triangle', 0.3); tone(990, 996, 0.2, 'triangle', 0.3, 0.08); } },
-    drive() {
-      if (!often('drive', 120)) return;
-      tone(90, 620, 0.12, 'sawtooth', 0.25);
-      tone(760, 52, 0.55, 'sawtooth', 0.3, 0.1);
-      tone(1980, 500, 0.3, 'sine', 0.3, 0.1);
+    // Once a frame, what is going on. mood: what the band should play. slow: 0 to 1. rain: 0 to 1.
+    scene({ mood, slow = 0, fast = false, rain = 0 }) {
+      if (!running()) return;
+      S.hush(slow);
+      TD.band.follow(mood, fast);
+      weather('sea', SEA);
+      weather('rain', RAIN * rain);
     },
-    upgrade() { if (ready()) [494, 659, 988].forEach((note, i) => tone(note, note * 1.004, 0.2, 'triangle', 0.4, i * 0.06)); },
-    no() { if (often('no', 150)) tone(210, 160, 0.12, 'square', 0.1); },
-    // The Sky Clock stops: two ticks, then a long bell.
-    clock() {
-      if (!ready()) return;
-      tone(1700, 1500, 0.03, 'square', 0.2); tone(1300, 1200, 0.03, 'square', 0.2, 0.12);
-      tone(392, 390, 1.6, 'sine', 0.6, 0.24); tone(1176, 1170, 1.1, 'sine', 0.2, 0.24);
-    },
-    leak() { if (often('leak', 140)) { tone(330, 150, 0.32, 'square', 0.14); tone(196, 90, 0.4, 'triangle', 0.6); } },
-    // The doors breathe in.
-    breath() {
-      if (!ready()) return;
-      tone(58, 190, 1.6, 'sawtooth', 0.2);
-      tone(90, 420, 1.6, 'sine', 0.3);
-    },
-    cleared() { if (ready()) [523, 659, 784, 1047].forEach((note, i) => tone(note, note * 1.003, 0.4, 'triangle', 0.36, i * 0.09)); },
-    lost() { if (ready()) [440, 349, 262, 175].forEach((note, i) => tone(note, note * 0.97, 0.6, 'triangle', 0.5, i * 0.2)); },
-    get on() { return on; },
+
+    get on() { return mode !== 'off'; },
+    get label() { return LABELS[mode]; },
+    // On, then without the band, then nothing at all.
     toggle() {
-      on = !on;
-      try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch (e) { /* private browsing */ }
-      if (on) this.hop(0.3);
-      return on;
-    },
-    // A hop that lands higher on higher ground.
-    hop(height) {
-      if (!ready()) return;
-      const base = 300 + height * 420;
-      tone(base, base * 1.7, 0.11, 'triangle', 0.55);
-      tone(base * 2.6, base * 2.2, 0.06, 'sine', 0.28, 0.1);
-    },
-    // A unit lands (thunk, then its core lights up), turns, or is taken back.
-    place() {
-      if (!ready()) return;
-      tone(170, 62, 0.16, 'triangle', 0.9);
-      tone(420, 840, 0.2, 'sine', 0.35, 0.09);
-      tone(1260, 1280, 0.24, 'sine', 0.16, 0.2);
-    },
-    turn() {
-      if (!ready()) return;
-      tone(620, 480, 0.05, 'square', 0.12);
-      tone(740, 700, 0.06, 'triangle', 0.35, 0.05);
-    },
-    // A unit is lifted out of the tray: the town holds its breath.
-    lift() {
-      if (!ready()) return;
-      tone(520, 180, 0.34, 'sine', 0.4);
-      tone(300, 620, 0.1, 'triangle', 0.3);
-    },
-    take() {
-      if (!ready()) return;
-      tone(760, 240, 0.2, 'triangle', 0.45);
-    },
-    // A page of the story: paper flicked, then three glass notes. The last page gets two more.
-    page(last) {
-      if (!ready()) return;
-      tone(1900, 700, 0.05, 'square', 0.05);
-      const notes = last ? [523, 659, 784, 988, 1319] : [587, 740, 1109];
-      notes.forEach((note, i) => tone(note, note * 1.003, 0.6, 'sine', 0.34, 0.05 + i * 0.11));
-    },
-    ping() {
-      if (!ready()) return;
-      tone(880, 872, 0.5, 'sine', 0.5);
-      tone(1320, 1310, 0.42, 'sine', 0.28, 0.07);
-    },
-    hello() {
-      if (!ready()) return;
-      tone(520, 526, 0.16, 'triangle', 0.4);
-      tone(780, 788, 0.24, 'triangle', 0.4, 0.1);
+      mode = AFTER[mode];
+      try { localStorage.setItem(KEY, mode); } catch (e) { /* private browsing */ }
+      if (mode === 'off') { TD.band.stop(); if (ctx) ctx.suspend().catch(() => {}); } else { wake(); play('tap'); }
+      return mode !== 'off';
     },
   };
+  // The ones with nothing more to say than what is in the table.
+  for (const name of Object.keys(MIX)) if (!S[name] && name !== 'land') S[name] = () => play(name);
+  for (const name of ['lock', 'full', 'alert', 'assist', 'heal', 'save', 'deal', 'relic', 'ping', 'hello', 'take', 'freeze', 'pulse', 'solar', 'surge', 'reroll', 'aim']) S[name] = () => play(name, { loose: 0 }); // these are notes: always in tune
+
+  // Every button clicks, unless it already made a sound of its own.
+  document.addEventListener('click', (event) => {
+    if (event.target.closest && event.target.closest('button, summary, label, select') && performance.now() - frontAt > 60) play('tap');
+  });
 })(window);
