@@ -152,7 +152,9 @@ In the gear. Alone or as the host they can be changed; guests see them but canno
 - **Graphics** is the first choice in the Graphics panel: Balanced (normal), Fast (for older computers) or High. All draw every dot of the screen.
 - **Sandbox** is a tick near the top of the Graphics panel: everything free, no limit, no waiting. In a room only the host can switch it.
 - Choosing a tile or unit never moves the camera. It only leans in for a story page between waves.
-- Sound: bolts off iron ring and throw white-gold sparks, doors crack like a dropped plate, Mortars and Bulwarks thud low, a linked Overdrive is a whole chord.
+- **Sound** has the bounce of a balloon game: every layer is a rubbery pop, many at once turn into a crackle, and a run of pops climbs whatever chord the band is on. Doors knock like a flowerpot and crack like a dropped plate, bolts tink off iron and throw white-gold sparks, reactions that follow each other climb a few notes, Bailiffs and the airship thump like a drum, and the airship's last layer blows away like a balloon nobody tied. Each unit lands with a sound of its own. Everything comes from where it is on the screen. Every button clicks.
+- **Music** is one song that follows the battle: marimba and piano at the title and between waves, drums, bass and ukulele in a wave, brass from wave 8 or when the star is nearly lost, and the Landlord's own theme on waves 10 and 20. It steps back for big moments and goes under water with everything else in slow motion. The Sound button goes through Sound on, Music off and Sound off.
+- All of it is our own, made in code. Never add recordings from Bloons or any other game.
 
 ## Controls
 
@@ -230,7 +232,10 @@ Plain scripts sharing `window.TD`, loaded in order by index.html. When a file ch
 - `js/post.js`: `Post`. Smooths edges, bloom, then one last pass with sharpening, bloom, vignette and the miniature blur together.
 - `js/look.js`: the art-direction numbers and their panel.
 - `js/renderer.js`: `SceneRenderer`. Two shadow maps: `townShadow` (2048, drawn only when `baked` is false) and `quickShadow` (1024, what moves, every frame). Instanced shapes: block, drum and gem for the board, and plainer ones for the houses; `solid` lists stay, `moving` and `ghost` lists are refilled every frame. Unit models are the recipes near the top (`TD.assets.define`).
-- `js/sound.js`, `js/net.js` (relay connection), `js/main.js` (input, wheel, dock, drawer, Overdrive buttons, screens, rooms, frame loop).
+- `js/kit.js`: every sound and instrument as a recipe (`SOUNDS`, `DRUMS`, `PLAYS`), drawn into samples by a worker while the title is up. All come out equally loud.
+- `js/sound.js`: the mixing desk. `MIX` says how loud each sound is, how often it may be heard and where it goes. For a new sound add a recipe in kit.js and a row in `MIX`, and call `TD.sound.name()`. Notes stay in F, so they fit the music.
+- `js/music.js`: the band (`TD.band`). Tunes are text, 16 sixteenths to a bar. `mood()` in main.js picks what it plays.
+- `js/net.js` (relay connection), `js/main.js` (input, wheel, dock, drawer, Overdrive buttons, screens, rooms, frame loop).
 
 ## Online
 
@@ -239,7 +244,7 @@ Plain scripts sharing `window.TD`, loaded in order by index.html. When a file ch
 - If the host leaves, the next host carries on from the last state it saw, and can still offer Retry Wave.
 - The host brings their units and battle into the room; people joining get the room's. Leaving starts afresh on the title; after a dropped connection the board is kept, and everything on it is yours then.
 - Playing alone never connects. A dropped connection goes back to the title with a message, the board kept and the code filled in.
-- Saved keys: `tower-defence.name`, `tower-defence.sound`, `tower-defence.look`, `tower-defence.story`, `tower-defence.best`, `tower-defence.models`, `tower-defence.profile` (banner), `tower-defence.rules` (Match Settings), `tower-defence.told` (tips already said).
+- Saved keys: `tower-defence.name`, `tower-defence.sound` (on, quiet for no music, or off), `tower-defence.look`, `tower-defence.story`, `tower-defence.best`, `tower-defence.models`, `tower-defence.profile` (banner), `tower-defence.rules` (Match Settings), `tower-defence.told` (tips already said).
 
 ## Still wanted
 
