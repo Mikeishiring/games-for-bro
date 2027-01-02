@@ -2,6 +2,9 @@
 (function (root) {
   const TD = root.TD = root.TD || {};
   const HEAD = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
+  // Paint for props, as numbered in PAINT below.
+  TD.TINT = { brass: 1, verdigris: 2, rose: 3, cream: 4, teal: 5, violet: 6, copper: 7, ink: 8, ivory: 9,
+    brick: 10, oxblood: 11, lapis: 12, stone: 13, slate: 14, leaf: 15, ochre: 16, timber: 17 };
 
   // Shared by everything drawn to the screen: the slate backdrop the fog blends into,
   // and the film-style tone curve (ACES) with vignette and sRGB output.
@@ -88,7 +91,7 @@ void main() {
   gl_Position = uViewProj * vec4(vWorld, 1.0);
 }`;
 
-  const SCENE_FS = HEAD + `
+  const SCENE_FS = `
 precision highp sampler2D;
 precision highp sampler2DArray;
 precision highp sampler2DShadow;
@@ -124,16 +127,20 @@ uniform float uFog;
 uniform float uWet;
 uniform float uMute; // how far the town is drained to cool slate; 0 for units and markers
 uniform float uBusy; // 1 while a wave is on
+uniform float uNear; // 0 with the whole board in view, 1 close up: the blocks inside keep their detail for then
 out vec4 outColour;
 // Colours by district: 0 none, 1 kilns, 2 orchard, 3 market, 4 stargazers.
 const vec3 TRIM[5] = vec3[5](vec3(1.0), vec3(1.65, 0.78, 0.46), vec3(0.62, 1.30, 1.02), vec3(1.65, 1.18, 1.08), vec3(1.85, 1.22, 0.48));
 const vec3 ROAD[5] = vec3[5](vec3(1.0), vec3(1.45, 0.95, 0.80), vec3(0.75, 1.22, 1.08), vec3(1.40, 1.05, 1.20), vec3(0.95, 0.98, 1.65));
 const vec3 EARTH_A[5] = vec3[5](vec3(0.10), vec3(0.170, 0.055, 0.030), vec3(0.040, 0.105, 0.085), vec3(0.240, 0.125, 0.125), vec3(0.050, 0.055, 0.160));
 const vec3 EARTH_B[5] = vec3[5](vec3(0.05), vec3(0.050, 0.028, 0.034), vec3(0.135, 0.110, 0.055), vec3(0.095, 0.058, 0.105), vec3(0.150, 0.105, 0.210));
-// Paint for props: 1 brass, 2 verdigris, 3 rose, 4 cream, 5 teal, 6 violet, 7 copper, 8 ink, 9 ivory.
-const vec3 PAINT[10] = vec3[10](vec3(1.0), vec3(0.58, 0.35, 0.10), vec3(0.12, 0.34, 0.27), vec3(0.55, 0.14, 0.20),
+// Paint for props, in the order of TD.TINT. From brick on, mostly for the houses round the edge.
+const vec3 PAINT[18] = vec3[18](vec3(1.0), vec3(0.58, 0.35, 0.10), vec3(0.12, 0.34, 0.27), vec3(0.55, 0.14, 0.20),
   vec3(0.50, 0.40, 0.30), vec3(0.05, 0.26, 0.28), vec3(0.24, 0.13, 0.44), vec3(0.50, 0.20, 0.10),
-  vec3(0.020, 0.018, 0.030), vec3(0.44, 0.41, 0.36));
+  vec3(0.020, 0.018, 0.030), vec3(0.44, 0.41, 0.36),
+  vec3(0.36, 0.105, 0.055), vec3(0.21, 0.050, 0.045), vec3(0.060, 0.095, 0.30), vec3(0.50, 0.47, 0.44),
+  vec3(0.075, 0.090, 0.125), vec3(0.085, 0.19, 0.055), vec3(0.52, 0.29, 0.07), vec3(0.20, 0.095, 0.045));
+const vec3 WALLPAPER[4] = vec3[4](vec3(0.62, 0.34, 0.20), vec3(0.34, 0.44, 0.36), vec3(0.60, 0.47, 0.26), vec3(0.40, 0.30, 0.48));
 // How far each surface goes down, as a share of a tile, in the order of TD.LAYER (textures.js).
 const float DEEP[13] = float[13](0.014, 0.034, 0.022, 0.0, 0.0, 0.036, 0.055, 0.036, 0.050, 0.022, 0.045, 0.010, 0.014);
 ` + FINISH + `
@@ -205,20 +212,100 @@ vec3 quick(vec3 L, vec3 N, vec3 V, vec3 diffuse, vec3 f0, float tight, float pea
   return max(dot(N, L), 0.0) * (diffuse + f0 * peak * exp2(tight * (nh - 1.0)));
 }
 
+// A window of a house on the edge of the town, with the room behind it. w: where on the glass, h: half its
+// size, ray: the look into the room as (right, up, inwards) with 1 inwards, d: how far outside the glass.
+// Returns what shines, and how much of the spot is glass.
+vec4 window(vec2 w, vec2 h, float d, vec3 ray, vec3 lamp, vec2 panes, float seed, bool star, float px) {
+  float open = 1.0 - smoothstep(-0.006 - px * 0.5, -0.006 + px * 0.5, d);
+  // The bars between the panes. Thinner than a dot they fade into the glass.
+  vec2 cell = 2.0 * h / panes, in_ = (fract((w + h) / cell) - 0.5) * cell, off = cell * 0.5 - abs(in_);
+  off += vec2(step(panes.x, 1.5), step(panes.y, 1.5)) * 9.0;
+  float bar = 1.0 - smoothstep(0.0026, 0.0026 + px, min(off.x, off.y));
+  open *= 1.0 - bar * clamp(0.011 / px, 0.25, 1.0);
+  float on = max(lamp.r, max(lamp.g, lamp.b));
+  if (star) {
+    // The gate under the star: a tunnel of light with steps going up to it.
+    float t = min(0.9, min((h.x - w.x * sign(ray.x)) / max(abs(ray.x), 0.001), (w.y + h.y) / max(-ray.y, 0.001)));
+    vec3 at = vec3(w, 0.0) + ray * t;
+    float rib = 0.6 + 0.4 * step(0.18, fract(at.z * 9.0)), beat = 0.85 + 0.15 * sin(at.z * 9.0 - uTime * 1.6);
+    return vec4((lamp * (0.10 + 0.85 * at.z) + vec3(0.10, 0.16, 0.20) * at.z * at.z) * rib * beat, open);
+  }
+  if (uRich < 0.5) { // no room to look into: a lamp behind the glass, and curtains
+    vec2 to = vec2(w.x, w.y - h.y * 0.35);
+    float drawn = step(h.x * (0.45 + 0.5 * fract(seed * 53.1)), abs(w.x));
+    return vec4(lamp * (0.20 + 1.35 / (1.0 + 110.0 * dot(to, to))) * (1.0 - 0.45 * drawn) + vec3(0.016, 0.022, 0.036), open);
+  }
+  // Which wall of the room the look ends on. The room is a little wider than its window.
+  float wide = h.x + 0.05, low = -h.y - 0.05, high = h.y + 0.02, deep = 0.22;
+  float tx = (wide - w.x * sign(ray.x)) / max(abs(ray.x), 0.001), ty = (ray.y > 0.0 ? high - w.y : w.y - low) / max(abs(ray.y), 0.001);
+  float t = min(min(tx, ty), deep);
+  vec3 at = vec3(w, 0.0) + ray * t, tone = WALLPAPER[int(seed * 3.999)];
+  float lot = fract(seed * 17.31), fine = 1.0 - smoothstep(0.004, 0.011, px);
+  if (t == ty) { // floorboards, with a rug on them
+    tone = vec3(0.36, 0.20, 0.10) * (0.8 + 0.2 * step(0.12, fract(at.x * 22.0)));
+    vec2 rug = (at.xz - vec2(0.0, deep * 0.5)) / vec2(wide * 0.62, deep * 0.34);
+    float r = length(rug);
+    tone = mix(tone, mix(WALLPAPER[int(lot * 3.999)] * vec3(1.1, 0.5, 0.5), vec3(0.7, 0.55, 0.35), step(0.72, r) * step(r, 0.86)), 1.0 - step(1.0, r));
+  } else {
+    float along = t == tx ? at.z : at.x, up = (at.y - low) / (high - low);
+    tone *= up < 0.34 ? 0.55 : 0.92 + 0.08 * step(0.5, fract(along * 26.0)); // panelling below, paper above
+    if (lot > 0.45 && up > 0.30 && up < 0.86) { // shelves full of things
+      vec2 s = vec2(along * 46.0, (up - 0.30) * 7.2);
+      float book = fract(sin(floor(s.x) * 12.9898 + floor(s.y) * 78.233 + seed * 40.0) * 43758.5);
+      tone = mix(tone * 0.6, 0.25 + 0.5 * vec3(book, fract(book * 7.0), fract(book * 13.0)), 0.75 * fine * step(fract(s.y), 0.45 + 0.4 * book));
+      tone *= 1.0 - 0.5 * fine * step(0.88, fract(s.y));
+    }
+  }
+  // The lamp hangs in the middle of the room.
+  vec3 to = at - vec3(0.0, high - 0.05, deep * 0.5);
+  vec3 c = tone * lamp * (0.30 + 2.6 / (1.0 + 60.0 * dot(to, to)));
+  // Somebody at home, pacing about, in every third room with a light on.
+  float stand = deep * 0.45;
+  if (lot < 0.36 && t > stand) {
+    vec2 man = (vec3(w, 0.0) + ray * stand).xy - vec2(sin(uTime * (0.12 + 0.2 * lot) + seed * 47.0) * wide * 0.7, low);
+    float body = min(length(man - vec2(0.0, 0.168)) - 0.021, max(abs(man.x) - 0.030 + 0.07 * max(man.y - 0.10, 0.0), man.y - 0.145));
+    c = mix(c, WALLPAPER[int(fract(seed * 5.3) * 3.999)] * lamp * 0.16, 1.0 - smoothstep(0.0, px, body));
+  }
+  // Curtains, drawn back more or less, and a blind in some.
+  float pull = fract(seed * 29.7), cloth = pull > 0.35 ? smoothstep(-px, px, abs(w.x) - h.x * (0.45 + 0.5 * fract(seed * 53.1))) : pull < 0.1 ? smoothstep(-px, px, w.y - h.y * 0.1) : 0.0;
+  c = mix(c, (WALLPAPER[int(fract(seed * 11.9) * 3.999)] * 0.8 + 0.1) * lamp * (0.62 + 0.18 * sin(w.x * 330.0) * fine), cloth);
+  // With the light out there is only the evening in the glass.
+  vec3 sky = mix(vec3(0.030, 0.042, 0.070), vec3(0.010, 0.012, 0.022), smoothstep(-h.y, h.y, w.y - w.x * 0.6));
+  sky += vec3(0.05, 0.06, 0.08) * smoothstep(0.012, 0.0, abs(w.x + w.y * 0.5 - h.x * 0.3) - 0.012);
+  return vec4(c * 1.25 + sky * (on > 0.02 ? 0.3 : 1.0), open);
+}
+
 // How far below its top a surface lies here: 0 on the highest stone, 1 at the bottom of a joint.
 float sunk(vec2 spot, float layer, float far) { return 1.0 - textureLod(uRelief, vec3(spot, layer), far).r; }
 
 void main() {
-  float layer = vMat.x, kind = vMat.y, seed = vMat.z, edges = vMat.w;
-  if (kind > 6.5) {
-    // Under the slab: nothing but the void, darkest right against its edge, so the slab floats.
-    float d = length(max(abs(vWorld.xz - uBoard * 0.5) - uBoard * 0.5 - 0.25, 0.0));
-    vec3 c = backdrop() * (1.0 - 0.82 * exp(-d * 1.1)) * mix(0.75, 1.0, keyShadow());
+  // TOWN is fixed for each program, so everything that hangs on it is gone before it reaches the chip.
+  bool table = TOWN && vMat.y > 6.5 && vMat.y < 7.5, masonry = TOWN && vMat.y > 7.5 && vMat.y < 8.5, pane = TOWN && vMat.y > 8.5;
+  float layer = vMat.x, kind = TOWN ? 0.0 : vMat.y, seed = vMat.z, edges = vMat.w;
+  // A window of a house on the edge: how far outside its glass this spot is. With paint it has a surround of
+  // its own, round its arch too. The shapes end there (see paneShape): never use discard in here, it would stop
+  // the chip from skipping what is hidden, on every surface.
+  float ajar = 9.0, trim = vGlow.w > 0.5 ? 0.017 : 0.0;
+  if (pane) {
+    vec2 w = vLocal.xy, h = vSize.xy - trim;
+    ajar = max(abs(w.x) - h.x, abs(w.y) - h.y);
+    if (layer > 1.5 && layer < 2.5) ajar = length(w) - h.x;
+    else if (layer > 0.5 && w.y > h.y - h.x) ajar = length(vec2(w.x, w.y - h.y + h.x)) - h.x;
+
+  }
+  if (table) {
+    // Round the town: a pool of cool mist, wide enough to show behind the far roofs too, so the whole
+    // outline stands out against it. Dark only right at the foot of the quay.
+    float d = length(max(abs(vWorld.xz - uBoard * 0.5) - uBoard * 0.5 - 0.5, 0.0));
+    vec3 c = backdrop() + vec3(0.026, 0.037, 0.068) * exp(-d * d * 0.055) + vec3(0.050, 0.026, 0.012) * exp(-d * 1.5);
+    c *= (1.0 - 0.75 * exp(-d * 7.0)) * mix(1.0 - 0.4 * exp(-d * 1.1), 1.0, keyShadow());
     outColour = vec4(finish(c), 0.0);
     return;
   }
-  bool isTile = kind > 0.5 && kind < 5.5;
+  bool isTile = !TOWN && kind > 0.5 && kind < 5.5;
   bool prop = !isTile; // 6 is a unit: a prop with a lit outline
+  bool rim = TOWN;                      // it keeps its colours
+  bool inside = !TOWN && prop && edges > 0.5;    // hangs on a house inside: it steps back until you come close
   bool onTop = vFace.y > 0.9;
   // The spare glow number is the district on a tile and the paint on a prop.
   int zone = isTile ? int(vGlow.w + 0.5) : 0;
@@ -450,7 +537,7 @@ void main() {
           1.0 - smoothstep(0.0, px, max(abs(man.x) - 0.033, man.y - high * 0.46)));
         on *= 1.0 - 0.82 * body;
       }
-      emit = tint * glass * (1.0 - bars) * on * (0.46 - 0.16 * clamp(w.y / high, 0.0, 1.0)); // too faint to bloom
+      emit = tint * glass * (1.0 - bars) * on * (0.46 - 0.16 * clamp(w.y / high, 0.0, 1.0)) * mix(0.45, 1.0, uNear); // too faint to bloom
     }
   }
 
@@ -460,6 +547,8 @@ void main() {
   vec4 colour = textureGrad(uColour, vec3(uvA, layer), uvAX, uvAY);
   vec4 detail = textureGrad(uDetail, vec3(uvA, layer), uvAX, uvAY);
   vec2 slope = detail.rg - LEVEL;
+  // Plaster and dressed stone are smooth: the long strokes of the concrete would make planks of them.
+  if (rim && layer < 0.5) { colour.rgb = mix(textureLod(uColour, vec3(0.5, 0.5, layer), 9.0).rgb, colour.rgb, masonry && edges > 2.5 && edges < 3.5 ? 0.9 : 0.3); slope *= 0.25; }
   if (swapped) slope = slope.yx;
   // On three layers the last colour number is not how metallic it is (see textures.js).
   float spare = 0.0;
@@ -469,9 +558,10 @@ void main() {
   // Floors units stand on keep their pattern but say it quietly. Walls and bevels stay loud.
   bool deploy = top && kind < 2.5;
   if (deploy) {
-    colour.rgb = mix(textureLod(uColour, vec3(uvA, layer), 6.0).rgb, colour.rgb, 0.74);
+    // Quieter still with the whole board in view: what a floor is made of is for when you come closer.
+    colour.rgb = mix(textureLod(uColour, vec3(uvA, layer), 6.0).rgb, colour.rgb, mix(0.42, 0.82, uNear));
     colour.a *= 0.4;
-    slope *= 0.75;
+    slope *= mix(0.45, 0.8, uNear);
     selfLit *= 0.7;
   }
   if (lane) {
@@ -509,7 +599,7 @@ void main() {
   float painted = mark * (lane ? 0.95 : 0.7);
   base = mix(base, markTone, painted);
   metal *= 1.0 - painted;
-  if (deploy) base = mix(vec3(dot(base, vec3(0.30, 0.50, 0.20))), base, 0.7);
+  if (deploy) base = mix(vec3(dot(base, vec3(0.30, 0.50, 0.20))), base, 0.7) * mix(0.80, 1.0, uNear); // and darker, so the pale outline stays the palest line
   if (glass + bars + clad > 0.001) {
     base = mix(base, cladTone * (0.7 + 0.6 * colour.g), clad);
     base = mix(base, vec3(0.010, 0.014, 0.024), glass);
@@ -548,12 +638,59 @@ void main() {
     if (paint > 0) base = PAINT[paint] * (0.4 + 2.1 * dot(colour.rgb, vec3(0.333)));
     base *= 1.0 - 0.85 * min(power, 1.0);
   }
+  if (pane) {
+    // A window. Its rim is part of the frame.
+    slope = vec2(0.0);
+    form = 1.0; metal = 0.0;
+    emit = vec3(0.0);
+    base = vec3(0.10, 0.085, 0.07);
+    layer = vMat.x;
+    if (trim > 0.0) {
+      base = PAINT[paint] * 0.66 * (1.0 - 0.55 * stroke(ajar, 0.0, 0.0015, 0.004));
+      if (abs(vLocal.y) < vSize.y) slope = (ajar > trim * 0.5 ? -1.0 : 0.6) * 0.3 * (vLocal.y > vSize.y - vSize.x ? normalize(vec2(vLocal.x, vLocal.y - vSize.y + vSize.x)) : vec2(sign(vLocal.x), 0.0));
+    }
+    if (ajar < 0.004) {
+      vec3 across = turn(vec3(1.0, 0.0, 0.0)), ray = vec3(-dot(V, across), -V.y, max(dot(V, N0), 0.05));
+      float down = floor(edges / 8.0), px = max(length(fwidth(vLocal.xy)), 0.0004);
+      vec4 seen = window(vLocal.xy, vSize.xy - trim, ajar, ray / ray.z, vGlow.rgb, vec2(edges - down * 8.0, down), seed, layer > 2.5, px);
+      emit = seen.rgb * seen.a;
+      base = mix(vec3(0.10, 0.085, 0.07), vec3(0.012), seen.a);
+      slope = vec2(0.0);
+      rough = mix(0.7, 0.16, seen.a);
+    }
+  } else if (masonry) {
+    // A wall: 1 brick, 2 blocks of stone, 3 planks, 4 roof slates, 5 paving, 6 chequered tiles.
+    vec2 spot = edges > 4.5 && edges < 5.5 && onTop ? vWorld.xz : edges > 3.5 && edges < 4.5 ? vec2(vLocal.x, vLocal.y * 1.35)
+      : vec2(af.x > af.z ? vWorld.z * vTurn.x + vWorld.x * vTurn.y : vWorld.x * vTurn.x - vWorld.z * vTurn.y, vWorld.y + 0.93);
+    vec2 cell = edges < 0.5 ? vec2(9.0) : edges < 1.5 ? vec2(0.078, 0.031) : edges < 2.5 ? vec2(0.20, 0.0785) : edges < 3.5 ? vec2(0.036, 9.0)
+      : edges < 4.5 ? vec2(0.066, 0.042) : edges < 5.5 ? vec2(0.25, 0.25) : vec2(0.042);
+    vec2 g = spot / cell;
+    float odd = mod(floor(g.y), 2.0), px = max(length(fwidth(spot)), 0.0004), seen = (1.0 - smoothstep(0.22, 0.7, px / min(cell.x, cell.y))) * step(0.5, edges);
+    if (edges < 5.5) g.x += 0.5 * odd;
+    vec2 id = floor(g), f = fract(g) - 0.5, gap = (0.5 - abs(f)) * cell;
+    float lot = fract(sin(dot(id, vec2(12.9898, 78.233)) + seed * 91.0) * 43758.5453);
+    float joint = (1.0 - smoothstep(0.0016, 0.0016 + px, min(gap.x, gap.y))) * seen;
+    base *= 1.0 + (lot - 0.5) * (edges < 1.5 ? 0.85 : 0.42) * seen;
+    if (edges > 5.5) base = mix(base, vec3(0.46, 0.42, 0.36), mod(id.x + id.y, 2.0) * max(seen, 0.5));
+    if (edges > 3.5 && edges < 4.5) base *= mix(1.0, smoothstep(-0.5, 0.1, f.y) * 0.55 + 0.5, seen); // each slate lies under the next
+    base *= 1.0 - (edges < 1.5 ? 0.45 : 0.62) * joint;
+    slope -= sign(f) * smoothstep(0.34, 0.5, abs(f)) * 0.16 * seen;
+    rough = max(rough, 0.72);
+    // Everything out here is a shade dustier than the enemies, the shots and the ranges on the board.
+    if (edges < 0.5) base = mix(vec3(dot(base, vec3(0.30, 0.50, 0.20))), base, 0.74);
+    base *= edges > 3.5 && edges < 4.5 ? 0.55 : 0.84;
+    // Rain has run down the wall, and the street has splashed up against it.
+    if (vFace.y < 0.1) base *= 0.80 + 0.20 * smoothstep(0.0, 0.35, vWorld.y + 0.93) + 0.10 * (colour.g - 0.2);
+    if (edges > 4.5 && edges < 5.5 && onTop) base *= 1.0 - 0.55 * exp(-max(max(abs(vWorld.x - uBoard.x * 0.5) - uBoard.x * 0.5, abs(vWorld.z - uBoard.y * 0.5) - uBoard.y * 0.5) - 0.02, 0.0) * 16.0);
+  }
   // The town is cool slate, so that enemies, shots and ranges are the only strong colours.
   // The painted arrows dim in a wave: by then the lane belongs to whoever is walking on it.
   // The cut-away walls and bevels keep nearly all of theirs, and so does the paint on the lanes.
   if (kind > 2.5 && kind < 3.5) emit *= 1.0 - 0.8 * uBusy;
   float mute = uMute;
-  if (isTile && !onTop) mute *= 0.12;
+  if (isTile && !onTop) mute *= mix(0.45, 0.12, uNear);
+  if (rim) mute *= 0.12;
+  if (inside) { mute = max(mute, 0.9 - 0.7 * uNear); base *= 0.75 + 0.25 * uNear; }
   if (lane) mute *= 1.0 - max(0.85 * mark, 0.4 * inlay);
   base = mix(base, dot(base, vec3(0.30, 0.50, 0.20)) * vec3(0.82, 0.97, 1.14), mute);
   selfLit *= 1.0 - 0.7 * mute;
@@ -642,16 +779,18 @@ void main() {
   float a4 = min(r4.x * r4.x, exp2(-9.28 * nv)) * r4.x + r4.y;
   vec2 ab = vec2(-1.04, 1.04) * a4 + r4.zw;
   light += surroundings(mirror, rough) * (f0 * ab.x + ab.y) * ao * (1.0 - 0.9 * matte) * 1.4;
+  // The street lamps along the quay, warm on the lower half of the houses.
+  if (rim && vWorld.y < 0.2) light += diffuse * vec3(1.0, 0.56, 0.26) * 0.85 * exp(-max(vWorld.y + 0.93, 0.0) * 2.3) * (0.55 + 0.45 * abs(N.x + N.z));
   light += glowing(emit, 0.75) * form;
   // A pale edge cuts units out from whatever they stand in front of.
-  if (kind > 5.5) {
-    float rim = 1.0 - max(dot(N0, V), 0.0);
-    light += vec3(0.62, 0.72, 0.90) * (rim * rim * rim * 0.55 + smoothstep(0.55, 0.78, rim) * 0.3);
+  if (kind > 5.5 && kind < 6.5) {
+    float side = 1.0 - max(dot(N0, V), 0.0);
+    light += vec3(0.62, 0.72, 0.90) * (side * side * side * 0.55 + smoothstep(0.55, 0.78, side) * 0.3);
   }
 
   // Exponential fog: thickens with depth, and in the mist under the board.
   float deep = max(dot(vWorld - uEye, uForward) - (uFocus - 3.0), 0.0) * 0.042;
-  float low = max(-0.55 - vWorld.y, 0.0) * 0.55;
+  float low = max(-1.0 - vWorld.y, 0.0) * 0.9;
   float fog = 1.0 - exp(-(deep * deep + low) * uFog);
   float shine = max(emit.r, max(emit.g, emit.b)) * (1.0 - fog) * uExposure / 1.12;
   outColour = vec4(finish(mix(light, backdrop(), fog)), clamp(shine * 0.25, 0.0, 1.0));
@@ -710,7 +849,7 @@ void main() {
   vec2 s = aQuad * gSize.xy;
   vec3 o;
   if (gPos.w < 0.5) o = uRight * s.x + uUp * s.y;
-  else if (gPos.w > 8.5 || (gPos.w > 5.5 && gPos.w < 6.5)) o = vec3(s.x * gMore.z - s.y * gMore.w, 0.0, s.x * gMore.w + s.y * gMore.z);
+  else if ((gPos.w > 8.5 && gPos.w < 10.5) || (gPos.w > 5.5 && gPos.w < 6.5)) o = vec3(s.x * gMore.z - s.y * gMore.w, 0.0, s.x * gMore.w + s.y * gMore.z);
   else if (gPos.w < 1.5 || gPos.w > 3.5) o = vec3(s.x, 0.0, s.y);
   else if (gPos.w < 2.5) o = uRight * s.x + vec3(0.0, s.y + gSize.y, 0.0);
   else o = gSize.z > 0.5 ? vec3(s.x, s.y, 0.0) : vec3(0.0, s.y, s.x);
@@ -775,6 +914,14 @@ void main() {
     float tail = (1.0 - smoothstep(0.05, 0.12, abs(vQ.y))) * step(vQ.x, 0.2) * (1.0 + vQ.x);
     a = cut * (line(vee - 0.45, 0.13, veeAa) + 0.45 * line(vee + 0.05, 0.07, veeAa)) + 0.5 * max(tail, 0.0);
     shine = a * 0.4;
+  } else if (vType.x > 10.5) {
+    // One tile of a plan: a clean pane with a fine grid in it, and a firm line where the whole of it ends.
+    vec2 q = vQ * 0.485, aq = abs(q);
+    float e = min(min(outer(1.0, q.y + 0.485), outer(2.0, 0.485 - q.x)), min(outer(4.0, 0.485 - q.y), outer(8.0, q.x + 0.485)));
+    float rim = 1.0 - smoothstep(0.034, 0.034 + aa, e);
+    float cells = max(line(aq.x - 0.16, 0.004, aa), line(aq.y - 0.16, 0.004, aa));
+    a = 0.34 + 0.22 * cells + 0.9 * rim;
+    shine = 0.14 * rim;
   } else if (vType.x > 9.5) {
     float side = 1.0 - abs(vQ.y), behind = fract(vType.y + vQ.x * vType.w / 7.0 - uTime * 0.34);
     a = side * (0.14 + 0.95 * pow(behind, 5.0));
@@ -896,7 +1043,9 @@ void main() {
     holo: [SCENE_VS, HOLO_FS],
     speck: (spots) => [SPECK_VS.split('SPOTS').join(String(spots)), SPECK_FS],
     shadow: [SHADOW_VS, SHADOW_FS],
-    scene: (lamps) => [SCENE_VS, SCENE_FS.split('LAMPS').join(String(lamps))],
+    // The houses round the edge have a program of their own, out of the same text: each is much quicker for not
+    // having to carry what only the other needs.
+    scene: (lamps, town) => [SCENE_VS, HEAD + '#define TOWN ' + (town ? 'true' : 'false') + '\n' + SCENE_FS.split('LAMPS').join(String(lamps))],
     back: [BACK_VS, BACK_FS],
     glow: [GLOW_VS, GLOW_FS],
   };

@@ -2,7 +2,8 @@
 (function () {
   const TD = window.TD;
   const $ = (id) => document.getElementById(id);
-  const NAME_KEY = 'tower-defence.name', BEST_KEY = 'tower-defence.best';
+  const NAME_KEY = 'tower-defence.name', BEST_KEY = 'tower-defence.best', TOLD_KEY = 'tower-defence.told';
+  const AGAIN = ['slow', 'crowd']; // tips that are about this visit, not about how to play
   const canvas = $('stage'), dialog = $('rooms'), book = $('storyBook'), recap = $('summary'), banners = $('profile');
   const story = TD.story, UNITS = TD.UNITS, Sim = TD.Sim, FLAGS = Sim.FLAGS, FINAL = Sim.FINAL, PING = TD.Session.PING;
   const { COLOURS, picture } = TD;
@@ -41,14 +42,6 @@
     'M2 14l12-8 3 5-12 7zM16 4l2-1 4 7-2 1zM9 17h3l4 6h-3l-2-3-2 3H6z',
     'M1 8c4-5 8-5 11-1s6 4 11-1v5c-5 5-8 4-11 0S5 8 1 13zM1 17c4-5 8-5 11-1s6 4 11-1v5c-5 5-8 4-11 0s-7-3-11 2z',
   ];
-  const CLASSES = [ // what each one is for: a flag, a shield, a crosshair, a burst, a cross, an arrow that pushes
-    'M4 1h3v22H4zM8 3h13l-4 5 4 5H8z',
-    'M12 1l9 3v8c0 5-4 9-9 11-5-2-9-6-9-11V4z',
-    'M10.500 1h3v4h-3zM10.500 19h3v4h-3zM1 10.500h4v3H1zM19 10.500h4v3h-4zM12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12zM12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6z',
-    'M12 0l3 7 7-3-3 8 3 8-7-3-3 7-3-7-7 3 3-8-3-8 7 3z',
-    'M9 2h6v7h7v6h-7v7H9v-7H2V9h7z',
-    'M2 3h4v18H2zM8 9h6V3l9 9-9 9v-6H8z',
-  ];
   const FOES = [ // the enemies, in the preview and the legend
     'M12 4a7 7 0 0 1 0 14a7 7 0 0 1 0-14zM7 18h4v3H7zM13 18h4v3h-4zM9 9h2v3H9zM13 9h2v3h-2z',
     'M5 8a7 6 0 0 1 14 0v14H5zM14 13h2v3h-2zM8 9h8v2H8z',
@@ -64,16 +57,29 @@
     [FLAGS.CROWN]: ['Crowned, and it carries a relic', '#ffd24a', 'M4 20L2 6l6 5 4-8 4 8 6-5-2 14z'],
   };
   const TIER_CSS = ['', '#ff5a9c', '#8df03e', '#ff9d35', '#a673ff'];
+  const FOE_TEXT = [ // in the same order as the enemies: armour, and the one thing to know
+    ['', 'Small and quick.'], ['Door in front', 'The door stops bolts. Three Scamps hide behind it.'], ['Flies', 'Passes over lane units. Lookouts hit it.'],
+    ['Coats', 'Every coat he loses drops four Scamps.'], ['Hull', 'Nobody can hold it, and it is full of Doormen.'], ['Shoots', 'Aims at whoever you placed last.'],
+  ];
+  const TRAIT_TEXT = {
+    [FLAGS.CAMO]: 'Only a Stargazer, Night Eyes or a flare shows it. Bursts still hurt it.', [FLAGS.IRON]: 'Bolts bounce off. Shells, slams and beams break it.',
+    [FLAGS.REGROW]: 'Gets a layer back every 3 seconds it is left alone.', [FLAGS.CROWN]: 'Three times as tough. Beat it to pick a relic.',
+  };
 
-  const session = new TD.Session(TD.keptRules());
+  // The title always begins on the first map. The rest of the Match Settings are as this player left them.
+  let soloMap = 0;
+  const myRules = () => Object.assign(TD.keptRules(), { map: soloMap });
+  const session = new TD.Session(myRules());
   let board = session.board; // always session.board; a new one comes with another map, see takeBoard()
   const rig = new TD.CameraRig(board);
   let renderer = null;
-  let atHome = true, hover = null;
+  let atHome = true, hover = null, boltHover = null; // boltHover: the tile whose gold bolt is pointed at, here or at the bottom left
   let dirty = false, lastSent = 0, lastChoice = -10, lastPing = -10;
   let waitingPings = [];
   let waitingOrders = [], lastOrder = -10; // things done to units, on their way to the host
-  let wantsLink = false; // show the share sheet once the room opens
+  // In a room: between coming in and hearing from the host what is going on there, and whether the room was
+  // still in its lobby a moment ago.
+  let arriving = false, wasStaging = false;
 
   let myName = 'Player';
   try { myName = TD.Session.cleanName(localStorage.getItem(NAME_KEY)); } catch (e) { /* private browsing */ }
@@ -88,6 +94,7 @@
         // A host brings along their units, their purse, and a battle that is under way.
         session.add(room.me, myName, old && old.slot);
         for (const peer of peers) session.add(peer.id, peer.name);
+        openLobby();
       } else {
         // A guest gets the room's.
         session.sim.banks.clear();
@@ -96,26 +103,22 @@
         session.add(room.me, myName);
       }
       session.lead = room.host;
+      arriving = !room.hosting;
+      wasStaging = false;
       takeBoard();
       session.look(room.me, tile && [tile.c, tile.r]);
       session.sim.shots = '';
       waitingPings = []; waitingOrders = []; lastOrder = -10; dirty = true; lastChoice = clock();
       paused = false;
-      startPlaying();
       TD.sound.hello();
-      if (wantsLink) { if (!dialog.open) dialog.showModal(); }
-      else {
-        if (dialog.open) dialog.close();
-        toast(peers.length ? "You're in! Your units, gold and DP are your own. Gifts are allowed." : "You're in. Nobody else is here yet.");
-      }
-      drawRooms('');
+      showRooms(arriving ? 'Joining...' : '');
     },
     join(id, name) {
       if (room.hosting) session.add(id, name); // everyone else hears it from the host
       dirty = true;
-      toast(TD.Session.cleanName(name) + ' joined');
+      if (!dialog.open) toast(TD.Session.cleanName(name) + ' joined');
       TD.sound.hello();
-      if (room.hosting && session.players.size >= CROWD && session.next.map !== BIG_MAP) {
+      if (room.hosting && !session.staging && session.players.size >= CROWD && session.next.map !== BIG_MAP) {
         tip('crowd', 'There are ' + session.players.size + ' of you! The Dry Harbour is made for that. Pick it under Match Settings in the gear.', announce);
       }
       drawRooms();
@@ -125,8 +128,9 @@
       session.remove(id);
       session.lead = room.host;
       dirty = true;
-      if (gone) toast(gone.name + ' left' + (nowHosting ? '. The room carries on from your screen.' : ''));
-      drawRooms();
+      if (nowHosting && arriving) { arriving = false; openLobby(); } // whoever had the answer is gone
+      if (gone && !dialog.open) toast(gone.name + ' left' + (nowHosting ? '. The room carries on from your screen.' : ''));
+      drawRooms(nowHosting ? '' : undefined);
     },
     data(from, data) {
       const now = clock();
@@ -150,16 +154,22 @@
         session.lead = room.host;
         takeBoard();
         if (fresh) TD.sound.ping();
+        if (arriving) {
+          arriving = false;
+          drawRooms('');
+          if (!session.staging) { enterMatch(); toast('You\'re in! Your units, gold and DP are your own.'); }
+        }
       } else return;
       drawRooms();
     },
     closed(wasOpen) {
+      const code = room.code;
+      arriving = false;
       goSolo();
-      const text = wasOpen
-        ? 'The connection dropped. You can carry on alone, or join again.'
-        : "Couldn't reach that room. Check your internet, or it may be full.";
-      drawRooms(text);
-      if (!dialog.open) toast(text);
+      if (session.untouched) freshSolo();
+      $('code').value = code;
+      showRooms(!wasOpen ? "Couldn't reach that room. Check your internet, or it may be full."
+        : session.untouched ? 'The connection dropped.' : 'The connection dropped. Join again, or close this and carry on alone.');
     },
   });
   const CROWD = 4, BIG_MAP = TD.MAPS.findIndex((map) => map.id === 'harbour'); // from this many players on, this map is the one to recommend
@@ -185,13 +195,53 @@
     waitingOrders = [];
   }
 
-  function connect(code, makeLink) {
-    wantsLink = makeLink;
+  // Alone, and nothing of the room is left: what "Leave room" comes down to.
+  function freshSolo() {
+    session.clear();
+    session.sim.banks.clear();
+    session.sandbox = session.fast = session.auto = false;
+    session.next = TD.Session.cleanRules(myRules());
+    session.restart();
+    session.sim.banks.clear();
+    session.add(0, myName);
+    session.lead = 0;
+    waitingPings = []; waitingOrders = []; paused = false;
+    takeBoard();
+    putAway();
+    dress();
+  }
+
+  function connect(code, mine) {
     // Keep the chosen tile under id 0 so it survives moving between rooms.
     goSolo();
     room.open(code, myName);
-    if (room.status === 'connecting') drawRooms(makeLink ? 'Making your room...' : 'Joining...');
+    if (room.status === 'connecting') showRooms(mine ? 'Making your room...' : 'Joining...');
   }
+  // I am the host of a room that nobody plays in yet. The co-op map is the one to begin with, unless I bring
+  // a battle along.
+  function openLobby() {
+    session.staging = true;
+    session.lead = room.host;
+    if (session.untouched) session.setRules(Object.assign({}, session.next, { map: BIG_MAP }));
+  }
+  // From the lobby onto the board.
+  function enterMatch() {
+    if (dialog.open) dialog.close();
+    if (atHome) startPlaying();
+  }
+  // Everyone goes along when the host starts, wherever on the title they were.
+  function watchLobby() {
+    const staging = !alone() && !arriving && session.staging;
+    if (wasStaging && !staging && !alone()) {
+      enterMatch();
+      if (session.untouched) announce('Everyone is here. Place your units.');
+      tip('calls', touchQuery.matches ? 'Press the ping button, then a tile, to call something out.' : 'Alt+click a tile to call something out.');
+    }
+    if (calling && alone()) closeCalls();
+    wasStaging = staging;
+  }
+  // A battle that somebody would lose by leaving.
+  const underWay = () => !session.staging && !session.untouched;
 
   // What is in my hand, for the others to see.
   const myGhost = () => (carry && carry.tile && freeFor(carry.type, carry.tile) ? [carry.tile.c, carry.tile.r, carry.type, carry.dir] : null);
@@ -240,6 +290,7 @@
   function setRules(change) {
     if (!hasSay()) return;
     session.setRules(Object.assign({}, session.next, change));
+    if (alone() && change.map !== undefined) soloMap = change.map;
     TD.keepRules(session.next);
     takeBoard();
     dirty = true;
@@ -250,20 +301,19 @@
     if (session.changing && session.next.map !== session.rules.map && !atHome) toast(TD.MAPS[map].name + ' is next. It starts with the next run.');
   };
   const showMaps = ['homeMaps', 'matchMaps', 'roomMaps'].map((id) => TD.mapPicker($(id), pickMap));
-  const showMatch = TD.matchPanel($('matchRows'), (key, value) => setRules({ [key]: value }));
+  const showMatch = ['matchRows', 'lobbyRows'].map((id) => TD.matchPanel($(id), (key, value) => setRules({ [key]: value })));
   let rulesShown = '';
   function drawRules() {
     const next = session.next, locked = !hasSay(), crowd = session.players.size >= CROWD, other = next.map !== session.rules.map;
-    const key = [Object.values(next), locked, crowd, session.changing, other, session.untouched].join();
+    const key = [Object.values(next), locked, crowd, session.changing, other, session.untouched, session.staging].join();
     if (key === rulesShown) return;
     rulesShown = key;
     for (const show of showMaps) show(next.map, locked, crowd ? BIG_MAP : -1);
-    showMatch(next, locked);
-    $('matchNote').textContent = locked ? 'Only the host can change these.' : session.changing ? 'These count from the next run.'
-      : session.untouched ? 'They count right away, until the first wave.' : 'Changes count from the next run.';
+    for (const show of showMatch) show(next, locked);
+    $('matchNote').textContent = locked ? 'Only the host can change these.' : session.untouched ? '' : 'Changes count from the next run.';
     $('matchStart').hidden = locked || !session.changing;
-    $('roomMapNote').textContent = locked ? 'The host picks the map.' : other ? 'It starts with the next run.' : crowd && next.map !== BIG_MAP ? 'With this many friends, try The Dry Harbour.' : '';
-    $('play').textContent = session.untouched ? 'Play' : other && !locked ? 'New run' : 'Carry on';
+    $('lobbyBrief').textContent = TD.rulesBrief(next);
+    $('play').textContent = session.staging ? 'Back to the lobby' : session.untouched ? 'Play' : other && !locked ? 'New run' : 'Carry on';
   }
   // After anything that clears the board.
   function afresh(text) {
@@ -295,6 +345,7 @@
   // How fast the battle runs right now. Alone it waits while paused, in the menu, while a window is open or
   // while there is a relic to pick, and slows while a unit is in hand. In a room only a called pause stops it.
   function tempo() {
+    if (session.staging || arriving) return 0;
     if (alone()) { if (paused || atHome || windowOpen() || popOpen() || myBank().draft) return 0; } else if (session.holdLeft > 0) return 0;
     return (alone() ? 1 - (1 - SLOWEST) * slow : 1) * (session.fast ? 2 : 1);
   }
@@ -322,11 +373,13 @@
   let againAt = -10;
   // The gold button at the top, and G: the next wave, calling it early, being ready, or what now after a loss.
   function go() {
-    const { sim } = session;
+    const { sim } = session, { ready } = myBank();
     if (sim.phase === 'lost') { openRecap('lost'); return; }
-    if (!hasSay()) { if (sim.phase === 'calm') command('ready', myBank().ready ? 0 : 1); }
-    else if (sim.phase === 'wave') { if (sim.canCall) command('call'); }
-    else if (clock() - againAt > 0.7) command('go');
+    if (sim.phase === 'wave') { if (sim.canCall && hasSay()) command('call'); }
+    else if (clock() - againAt < 0.7) { /* the same press twice */ }
+    else if (hasSay() && (alone() || sim.here.length < 2)) command('go');
+    else if (!ready || !hasSay()) { againAt = clock() - 0.3; command('ready', ready ? 0 : 1); }
+    else command('rush', session.lift ? 0 : 1);
     toBoard();
   }
   function parade() {
@@ -373,8 +426,19 @@
   // Sound, shaking and messages for what just happened. The picture gets the same list. Waves and what is
   // new in them are announced at the top; everything that passes is a small toast low down, so a toast can
   // never push an announcement away.
-  const told = new Set(); // tips said once
-  const tip = (key, text, say) => { if (!told.has(key)) { told.add(key); (say || toast)(text); } };
+  const told = new Set(); // tips said once, on this computer
+  try { for (const key of JSON.parse(localStorage.getItem(TOLD_KEY)) || []) told.add(key); } catch (e) { /* private browsing */ }
+  const tip = (key, text, say) => {
+    if (told.has(key)) return;
+    told.add(key);
+    (say || toast)(text, key);
+    try { localStorage.setItem(TOLD_KEY, JSON.stringify([...told].filter((one) => !AGAIN.includes(one)))); } catch (e) { /* private browsing */ }
+  };
+  // Somebody just did what a tip is about: it has done its work, and goes away at once.
+  function learned(...keys) {
+    if (keys.includes(news.key)) news.left = 0;
+    if (keys.includes(toastKey)) { clearTimeout(toastTimer); $('toast').classList.remove('show'); toastKey = ''; }
+  }
   const PLAIN_SOUNDS = new Set(['bolt', 'rail', 'jab', 'lob', 'pulse', 'heal', 'dew', 'wound', 'gust', 'splash', 'aim', 'assist']); // event and sound have the same name
   function hear(events) {
     const sim = session.sim, sound = TD.sound, me = mySlot();
@@ -388,7 +452,7 @@
       if (sim.wave % 10 === 0) {
         sound.boss();
         banner('The Landlord is here', sim.wave === FINAL ? 'Two airships, and the last wave. Hold it and Tidewick is safe.' : 'His airship is packed with Doormen. Nobody can hold it, so shoot it down.');
-      } else if (WAVE_TEXT[sim.wave]) announce(WAVE_TEXT[sim.wave]);
+      } else if (WAVE_TEXT[sim.wave] && (sim.wave !== 2 || !told.has('spend'))) announce(WAVE_TEXT[sim.wave], sim.wave === 2 ? 'spend' : '');
       else if (early) announce('Wave ' + sim.wave + ', early!' + (sim.called ? ' ' + (alone() ? 'You get' : 'Everyone gets') + ' ' + sim.called.dp + ' DP and ' + sim.called.gold + ' gold.' : ''));
     };
     for (const event of events) {
@@ -550,15 +614,17 @@
 
   const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
   const PAUSE_ICON = 'M5 3h5v18H5zM14 3h5v18h-5z', PLAY_ICON = 'M6 3l15 9-15 9z';
+  let hintFor = null; // what the small card is about right now
   let warShown = '', previewShown = '', doorsAhead = [], kitesAhead = false; // doorsAhead: the gates the next wave comes out of
   function showWar() {
     const sim = session.sim, wave = sim.phase === 'wave', lost = sim.phase === 'lost', left = sim.left, bank = myBank(), purse = Math.floor(bank.gold), say = hasSay();
     if (paused && !(wave && alone())) paused = false;
     const boss = sim.boss, share = boss ? Math.ceil(boss.share * 200) / 200 : 0, count = session.counting ? Math.ceil(session.countdown) : 0;
     const mine = session.countOf(mySlot()), pausing = session.holdLeft > 0 ? Math.ceil(session.holdLeft) : 0, calls = wave && say && sim.canCall, prize = calls ? sim.callPrize : null;
-    const others = alone() ? [] : sim.here.filter((other) => other !== bank), ready = others.filter((other) => other.ready).length;
+    // In a room everybody opens the doors together: see go().
+    const here = alone() ? 1 : sim.here.length, ready = here > 1 ? sim.here.filter((other) => other.ready).length : 0, lift = session.lift ? Math.ceil(session.lift) : 0;
     const key = [sim.phase, sim.wave, sim.lives, sim.mostLives, left, sim.show, best, purse, mine, session.cap, session.sandbox, session.fast, session.auto,
-      paused, room.status, room.hosting, sim.clockUsed, story.done, boss && boss.name, share, count, pausing, session.holdBy, calls, prize && prize.gold, prize && prize.dp, others.length, ready, bank.ready, bank.paused, sim.bellReady, sim.heads,
+      paused, room.status, room.hosting, sim.clockUsed, story.done, boss && boss.name, share, count, pausing, session.holdBy, calls, prize && prize.gold, prize && prize.dp, here, ready, lift, bank.ready, bank.paused, sim.bellReady, sim.heads,
       Object.values(session.rules)].join();
     if (key === warShown) return;
     warShown = key;
@@ -577,47 +643,31 @@
       setText($('bossName'), boss.name);
       $('bossBar').style.transform = 'scaleX(' + share + ')';
     }
-    const next = lost ? 1 : sim.wave + 1, ahead = wave ? 'fight' : [next, sim.heads, Object.values(session.rules)].join();
-    if (ahead !== previewShown) {
-      previewShown = ahead;
-      // The line stays as tall as it was while a wave is on, so the board does not jump.
-      if (wave) $('preview').replaceChildren();
-      else {
-        const gates = board.ofKind('gate'), { kinds, traits, doors } = sim.forecast(next);
-        doorsAhead = doors.map((i) => gates[i]).filter(Boolean);
-        kitesAhead = kinds.some(({ kind }) => kind === Sim.KITE);
-        const chipOf = (colour, path, text, title) => {
-          const chip = document.createElement('span');
-          chip.className = 'chip';
-          chip.style.color = colour;
-          chip.title = title;
-          chip.innerHTML = picture(path, 16);
-          chip.append(text);
-          return chip;
-        };
-        const chips = kinds.map(({ kind, tier, count: many }) => chipOf(TIER_CSS[tier], FOES[kind], String(many),
-          many + ' ' + Sim.NAMES[kind] + (many === 1 ? '' : 's') + ', up to ' + tier + (tier === 1 ? ' layer' : ' layers')));
-        for (const [flag, [name, css, path]] of Object.entries(TRAITS)) if (traits & flag) chips.push(chipOf(css, path, '', 'Some of them: ' + name));
-        $('preview').replaceChildren('Next', ...chips);
-      }
-    }
-    // For whoever decides it opens the doors, or calls the next wave while this one is nearly over. For a guest it says they are ready.
-    const words = lost ? (say ? 'Try again' : 'Awards') : calls ? 'Call Early' : wave ? '' : say ? 'Wave ' + (sim.wave + 1) + (count ? ' in ' + count : '') : bank.ready ? 'Ready ✓' : 'Ready?';
-    $('go').hidden = !words;
-    setText($('go').querySelector('span'), words);
-    setText($('go').querySelector('small'), calls ? '+' + prize.gold + ' gold +' + prize.dp + ' DP' : !wave && !lost && say && others.length ? ready + '/' + others.length + ' ready' : '');
-    $('go').setAttribute('aria-label', lost ? 'The run is over: what now?' : calls ? 'Call the next wave early, for ' + prize.gold + ' gold and ' + prize.dp + ' DP. It pays less the fewer are left' : say ? 'Start ' + words.toLowerCase() : bank.ready ? 'You are ready. Press to take it back' : 'Say that you are ready');
-    $('go').title = calls ? 'Call the next wave early (G). The more of this one is still walking, the more it pays' : say ? 'Open the doors (G)' : 'Ready (G)';
-    $('go').classList.toggle('calls', !!calls);
-    $('go').classList.toggle('main', !(bank.ready && !say && !lost));
+    showAhead(wave, lost ? 1 : sim.wave + 1);
+    // One button in one place, always as wide. It opens the doors, or calls the next wave while this one is
+    // nearly over. With friends it says that you are ready, and the doors open once everyone is; whoever is
+    // the host can then start a countdown for the rest.
+    const waveWord = 'Wave ' + (sim.wave + (wave ? 0 : 1)), shared = !wave && !lost && here > 1, hurries = shared && say && bank.ready, button = $('go');
+    const words = lost ? (say ? 'Try again' : 'Awards') : wave ? (sim.show ? 'Parade' : session.rules.early && sim.wave !== FINAL ? 'Call Early' : waveWord)
+      : lift || count ? waveWord + ' in ' + (lift || count) : hurries ? 'Start anyway' : shared && bank.ready ? 'Ready ' + ready + '/' + here : waveWord;
+    setText(button.querySelector('span'), words);
+    button.querySelector('small').innerHTML = calls ? TD.art.coin('gold', 12) + prize.gold + ' ' + TD.art.coin('dp', 12) + prize.dp : shared && (hurries || lift || !bank.ready) ? (ready ? ready + '/' + here + ' ready' : '') : '';
+    button.disabled = wave && !calls;
+    button.setAttribute('aria-label', lost ? 'The run is over: what now?' : calls ? 'Call the next wave early, for ' + prize.gold + ' gold and ' + prize.dp + ' DP. It pays less the fewer are left'
+      : hurries ? (lift ? 'Stop the countdown' : 'Start the wave in 5 seconds, ready or not') : shared ? (bank.ready ? 'You are ready. Press to take it back' : 'Say that you are ready for ' + waveWord.toLowerCase()) : wave ? words : 'Start ' + words.toLowerCase());
+    button.title = calls ? 'Call the next wave early (G). The more of this one is still walking, the more it pays' : wave ? (session.rules.early && sim.wave !== FINAL ? 'Once all of this wave is out, the next one can be called early' : '')
+      : hurries ? (lift ? 'Stop the countdown (G)' : 'Start in 5 seconds (G)') : shared ? 'Ready (G)' : lost ? '' : 'Open the doors (G)';
+    button.classList.toggle('calls', !!calls);
+    button.classList.toggle('main', !wave && !(shared && bank.ready) || !!calls);
+    // Every other button keeps its place, and is only dimmed while it has nothing to do.
     $('auto').hidden = $('rate').hidden = !say;
     $('auto').setAttribute('aria-pressed', String(session.auto));
     const waits = session.auto && (lost || (!wave && !sim.wave));
     $('auto').classList.toggle('waits', waits);
     $('auto').title = waits ? 'Auto-start waits until you open wave 1 (N)' : 'Auto-start: the next wave comes by itself (N)';
-    $('pause').hidden = !wave || !(alone() || mayHold());
+    $('pause').disabled = !wave || !(alone() || mayHold());
     $('pause').querySelector('path').setAttribute('d', paused || pausing ? PLAY_ICON : PAUSE_ICON);
-    $('pause').setAttribute('aria-label', paused || pausing ? 'Go on' : 'Pause');
+    $('pause').setAttribute('aria-label', paused || pausing ? 'Resume' : 'Pause');
     $('pause').title = alone() ? 'Pause (Space)' : 'Your pause: ten seconds, once in every wave (P)';
     $('pause').classList.toggle('main', paused || !!pausing);
     setText($('rate'), session.fast ? '2×' : '1×');
@@ -630,6 +680,90 @@
     $('restart').disabled = !say;
     setText($('bestWave'), !say ? 'Only the host can restart.' : best ? 'Best wave held: ' + best : 'Alone, the battle waits for you.');
   }
+
+  // What comes next, or what this wave is made of while it is on, and the landmarks further along.
+  function showAhead(wave, next) {
+    const { sim } = session, n = wave ? sim.wave : next, ahead = [wave, sim.show, n, sim.heads, Object.values(session.rules)].join();
+    if (ahead === previewShown) return;
+    previewShown = ahead;
+    const gates = board.ofKind('gate'), { kinds, traits, doors } = sim.forecast(n);
+    if (!wave) {
+      doorsAhead = doors.map((i) => gates[i]).filter(Boolean);
+      kitesAhead = kinds.some(({ kind }) => kind === Sim.KITE);
+    }
+    const chipOf = (css, path, count, label, card) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.style.color = css;
+      chip.innerHTML = picture(path, 17);
+      chip.append(count);
+      chip.setAttribute('aria-label', label);
+      hintOn(chip, () => card);
+      return chip;
+    };
+    const chips = sim.show && wave ? [] : kinds.map(({ kind, tier, count }) => {
+      const name = Sim.NAMES[kind], layers = 'Up to ' + tier + (tier === 1 ? ' layer' : ' layers'), [armour, text] = FOE_TEXT[kind];
+      return chipOf(TIER_CSS[tier], FOES[kind], wave ? '' : String(count), (wave ? '' : count + ' ') + name + '. ' + layers + '. ' + text,
+        { title: name, tags: [[layers, TIER_CSS[tier]], ...(armour ? [[armour, '#c3cfda']] : [])], text });
+    });
+    if (chips.length) for (const [flag, [name, css, path]] of Object.entries(TRAITS)) {
+      if (traits & flag) chips.push(chipOf(css, path, '', name + '. ' + TRAIT_TEXT[flag], { title: name.split(',')[0], tags: [['Some of them', css]], text: TRAIT_TEXT[flag] }));
+    }
+    $('preview').replaceChildren(...(wave || !chips.length ? [] : ['Next']), ...chips);
+
+    // Twenty waves as twenty small marks: a diamond pays a relic, a tall red one brings a boss.
+    const from = n > FINAL ? n - ((n - 1) % FINAL) : 1, marks = [], soon = [];
+    for (let i = from; i < from + FINAL; i++) {
+      const { relic, boss } = sim.markOf(i), mark = document.createElement('i');
+      mark.className = (relic ? 'relic-wave ' : '') + (boss ? 'boss-wave ' : '') + (i < n ? 'past' : i === n ? 'now' : '');
+      marks.push(mark);
+      if (i >= n && relic && !soon.some((one) => one[1] === 'relic')) soon.push([i, 'relic', 'Relic pick']);
+      if (i >= n && boss && !soon.some((one) => one[1] === 'boss')) soon.push([i, 'boss', boss]);
+    }
+    const words = soon.map(([i, , what]) => 'Wave ' + i + ': ' + what);
+    $('rail').replaceChildren(...marks);
+    $('rail').setAttribute('aria-label', 'Coming up. ' + words.join('. '));
+    railCard = { title: 'Coming up', tags: soon.map(([i, sort, what]) => ['Wave ' + i + ' · ' + what, sort === 'relic' ? '#c9b6ff' : '#ff8a7a']), text: '' };
+  }
+  let railCard = null;
+  hintOn($('rail'), () => railCard);
+
+  // ---- a small card for whatever is pointed at ---------------------------------
+  // For a mouse it is there at once, and for the keyboard; a finger taps to open it and taps again to close it.
+  // about() gives { title, tags: [[words, colour, icon]], text }.
+  function hintOn(el, about) {
+    el.addEventListener('pointerenter', (event) => { if (event.pointerType === 'mouse') openHint(el, about()); });
+    el.addEventListener('pointerleave', (event) => { if (event.pointerType === 'mouse') closeHint(el); });
+    el.addEventListener('focus', () => { if (el.matches(':focus-visible')) openHint(el, about()); });
+    el.addEventListener('blur', () => closeHint(el));
+    el.addEventListener('click', () => { if (!touchQuery.matches || hintFor !== el) openHint(el, about()); else closeHint(el); });
+  }
+  function openHint(el, about) {
+    if (!about) return;
+    const card = $('hint'), { title, tags, text } = about;
+    hintFor = el;
+    card.querySelector('b').textContent = title;
+    card.querySelector('.tags').replaceChildren(...tags.map(([words, css, icon]) => {
+      const tag = document.createElement('span');
+      if (icon) tag.innerHTML = picture(icon, 12);
+      tag.append(words);
+      tag.style.setProperty('--who', css);
+      return tag;
+    }));
+    card.querySelector('p').textContent = text;
+    card.hidden = false;
+    const at = el.getBoundingClientRect(), { width, height } = card.getBoundingClientRect();
+    const x = Math.max(8, Math.min(innerWidth - width - 8, at.left + at.width / 2 - width / 2)), under = at.bottom + 8;
+    card.style.left = x + 'px';
+    card.style.top = (under + height < innerHeight - 8 ? under : at.top - height - 8) + 'px';
+  }
+  function closeHint(el) {
+    if (!hintFor || (el && el !== hintFor)) return;
+    hintFor = null;
+    $('hint').hidden = true;
+  }
+  addEventListener('pointerdown', (event) => { if (hintFor && !hintFor.contains(event.target)) closeHint(); }, true);
 
   // ---- choosing tiles ------------------------------------------------------
   function choose(tile) {
@@ -665,7 +799,7 @@
     if (atHome || !tile || now - lastPing < 0.25) return;
     lastPing = now;
     if (hasSay()) {
-      if (session.ping(myId(), [tile.c, tile.r], now, kind)) { if (kind === undefined) TD.sound.ping(); else TD.sound.emote(); }
+      if (session.ping(myId(), [tile.c, tile.r], now, kind)) { if (kind === undefined || kind >= PING.call) TD.sound.ping(); else TD.sound.emote(); }
       dirty = true;
     } else waitingPings.push(kind === undefined ? [tile.c, tile.r] : [tile.c, tile.r, kind]);
   }
@@ -679,59 +813,114 @@
 
   // ---- the team, and my relics ---------------------------------------------------
   const team = new TD.TeamStrip($('teamRows'), (slot, dp) => { command('gift', slot, dp); toBoard(); });
-  let teamOpen = innerWidth > 640, sideShown = '', relicsShown = '';
+  // Lines for a few players; only crests and counts from five on, or on a phone. Null: nobody chose yet.
+  let teamLines = null, sideShown = '', relicsShown = '';
+  const linesNow = () => (teamLines === null ? innerWidth > 640 && session.sim.here.length < 5 : teamLines);
   function showSide(now) {
-    const together = !alone(), bank = myBank(), { sim } = session;
+    const together = !alone() && !session.staging, bank = myBank(), { sim } = session, lines = together && linesNow();
     if (together) {
       const banks = [bank, ...sim.here.filter((other) => other !== bank)];
-      if (teamOpen) team.show(banks, bank.slot, bank, sim.phase === 'calm');
-      setText($('teamToggle').firstElementChild, 'Team of ' + banks.length);
+      team.show(banks, bank.slot, bank, sim.phase === 'calm', (slot) => session.countOf(slot), session.sandbox ? '' : session.cap);
     }
-    const emotes = together ? teamOpen : emoting > now, have = bank.relics.join(), key = [together, teamOpen, emotes, emoting > now].join();
+    const touch = touchQuery.matches, emotes = together ? lines : emoting > now, have = bank.relics.join(), key = [together, lines, emotes, emoting > now, touch].join();
     if (have !== relicsShown) {
       relicsShown = have;
-      $('relics').replaceChildren(...bank.relics.map((i) => TD.relicChip(i, toast)));
+      $('relics').replaceChildren(...bank.relics.map((i) => TD.relicChip(i, hintOn)));
       $('relics').hidden = !bank.relics.length;
     }
     if (key === sideShown) return;
     sideShown = key;
     $('team').hidden = !together;
-    $('teamRows').hidden = !teamOpen;
-    $('teamToggle').setAttribute('aria-expanded', String(teamOpen));
+    $('team').classList.toggle('pills', !lines);
+    $('teamToggle').setAttribute('aria-expanded', String(lines));
+    $('pingMode').hidden = !(together && touch);
     $('emotes').hidden = !emotes;
     $('emotes').classList.toggle('waiting', emoting > now);
-    document.body.classList.toggle('side-open', together && teamOpen);
+    document.body.classList.toggle('side-open', lines);
   }
-  $('teamToggle').addEventListener('click', () => { teamOpen = !teamOpen; toBoard(); });
+  $('teamToggle').addEventListener('click', () => { teamLines = !linesNow(); toBoard(); });
 
-  // Three cards, once the town or a Crowned Elite hands them out.
-  let draftShown = '', picked = '';
+  // ---- calls: four words to put on a tile, in a room ---------------------------------
+  // Alt and a press opens them round the pointer; a finger presses the ping button first. Drag towards one
+  // and let go, or let go and then press one.
+  const wheelOf = $('calls'), petals = [...wheelOf.children], PULL = 26; // pixels from the middle until one is meant
+  let calling = null; // { tile, pointer, where it was pressed: x, y, and when the finger left it: up }
+  const pingMode = (on) => $('pingMode').setAttribute('aria-pressed', String(on)), pinging = () => $('pingMode').getAttribute('aria-pressed') === 'true';
+  function openCalls(event, tile) {
+    const side = 112, x = Math.max(side, Math.min(innerWidth - side, event.clientX)), y = Math.max(barDown + 74, Math.min(innerHeight - 74, event.clientY));
+    calling = { tile, x: event.clientX, y: event.clientY, pointer: event.pointerId };
+    wheelOf.style.left = x + 'px';
+    wheelOf.style.top = y + 'px';
+    wheelOf.hidden = false;
+    pingMode(false);
+    TD.sound.lock();
+  }
+  function closeCalls() {
+    if (!calling) return;
+    calling = null;
+    wheelOf.hidden = true;
+    for (const petal of petals) petal.classList.remove('on');
+  }
+  // Up, right, down, left, in the order of the buttons, or -1 in the middle.
+  function calledAt(event) {
+    const dx = event.clientX - calling.x, dy = event.clientY - calling.y;
+    return Math.hypot(dx, dy) < PULL ? -1 : Math.abs(dx) > Math.abs(dy) * 1.6 ? (dx > 0 ? 1 : 3) : dy < 0 ? 0 : 2;
+  }
+  function makeCall(n) {
+    const { tile } = calling;
+    closeCalls();
+    signal(tile, PING.call + n);
+    learned('calls');
+    toBoard();
+  }
+  // A tap's own click comes right after the finger leaves, and must not press a word that just opened under it.
+  petals.forEach((petal, n) => petal.addEventListener('click', () => { if (calling && !(clock() - calling.up < 0.12)) makeCall(n); }));
+  $('pingMode').addEventListener('click', () => { pingMode(!pinging()); toBoard(); });
+  addEventListener('pointermove', (event) => {
+    if (calling && calling.pointer === event.pointerId) { const n = calledAt(event); petals.forEach((petal, i) => petal.classList.toggle('on', i === n)); }
+  });
+  addEventListener('pointerup', (event) => {
+    if (!calling || calling.pointer !== event.pointerId) return;
+    const n = calledAt(event);
+    if (n >= 0) makeCall(n); else { calling.pointer = null; calling.up = clock(); }
+  });
+  addEventListener('pointerdown', (event) => { if (calling && event.target !== canvas && !wheelOf.contains(event.target)) closeCalls(); }, true);
+
+  // Three cards, once the town or a Crowned Elite hands them out. Alone the battle waits behind a dim, soft
+  // board; in a room it goes on, so there it is only dimmed. Presses count once the cards have landed.
+  const DEAL = 0.3, SETTLE = 150; // seconds until a card can be taken; ms from the press until it is
+  let draftShown = '', picked = '', dealtAt = 0;
   function showDraft() {
     const bank = myBank(), draft = atHome ? null : bank.draft, key = draft ? draft.join() + '|' + bank.relics.length : '';
     if (key !== draftShown) {
       draftShown = key;
       picked = '';
-      $('draft').hidden = !draft;
+      $('draft').hidden = $('scrim').hidden = !draft;
       $('draft').classList.toggle('online', !alone());
       document.body.classList.toggle('drafting', !!draft);
+      document.body.classList.toggle('waits', !!draft && alone());
+      document.body.classList.toggle('fast', TD.look.graphics === 'fast' || !!(renderer && renderer.software)); // no soft focus there
       if (draft) {
         if (alone()) { putAway(); popUp(null); }
         if (myTile()) choose(null);
-        $('draftCards').replaceChildren(...draft.map((i, n) => TD.relicCard(i, n, pickRelic)));
+        closeHint(); closeCalls();
+        dealtAt = clock();
+        const mine = [...session.units.values()].filter(isMine);
+        $('draftCards').replaceChildren(...draft.map((i, n) => TD.relicCard(i, n, pickRelic, bank.relics, TD.boosts(i, mine, bank))));
         TD.sound.deal();
-      }
+      } else if (waiting) { const [text, tipKey] = waiting; waiting = null; toast(text, tipKey); }
     }
-    if (draft) setText($('draftTime'), alone() ? 'The battle waits for you' : Math.ceil(bank.left) + ' seconds');
+    if (!draft) return;
+    setText($('draftTime'), alone() ? '' : Math.ceil(bank.left) + ' s');
+    $('draft').classList.toggle('busy', !alone() && session.sim.phase === 'wave'); // there the number keys pick up units
   }
   function pickRelic(n) {
     const { draft } = myBank();
-    if (!draft || draft[n] === undefined || picked === draftShown) return;
-    const { name, say } = TD.RELICS[draft[n]];
-    picked = draftShown;
-    command('relic', n);
-    for (const card of $('draftCards').children) card.disabled = true;
+    if (!draft || draft[n] === undefined || picked === draftShown || clock() - dealtAt < DEAL) return;
+    const now = picked = draftShown;
+    [...$('draftCards').children].forEach((card, i) => { card.disabled = true; card.classList.add(i === n ? 'taken' : 'left'); });
     TD.sound.relic();
-    toast(name + '. ' + say + '.');
+    setTimeout(() => { if (draftShown === now && picked === now) command('relic', n); }, SETTLE);
     toBoard();
   }
 
@@ -747,12 +936,12 @@
     held.clear(); putAway(); popUp(null);
     TD.summary($('summaryBody'), crew, together);
     $('summaryTitle').textContent = won ? 'Tidewick holds!' : 'They took the star';
+    recap.querySelector('.body').scrollTop = 0;
     $('summaryNote').textContent = won ? 'All ' + FINAL + ' waves on ' + board.map.name + '. Close this to carry on in freeplay.'
       : 'Wave ' + sim.wave + ' on ' + board.map.name + '. ' + (say ? 'Try that wave again with everything you had before it, or start over.' : 'The host picks: that wave again, or a new run.');
     $('retryWave').hidden = won || !say || !session.kept;
     $('newRun').hidden = !say;
     if (!recap.open) recap.showModal();
-    recap.scrollTop = 0;
   }
   function watchRecap() {
     const { phase } = session.sim;
@@ -799,7 +988,7 @@
     const unit = myChosen(), tier = unit ? TD.nextTier(unit.level, path) : 0;
     if (!tier) { if (unit) TD.sound.no(); return; }
     const { cost } = UNITS[unit.type].paths[path].up[tier - 1];
-    if (order('up', unit.tile, path * 4 + tier)) TD.sound.upgrade();
+    if (order('up', unit.tile, path * 4 + tier)) { TD.sound.upgrade(); told.add('spend'); learned('spend'); }
     else { TD.sound.no(); toast('That costs ' + cost + ' gold. You have ' + Math.floor(myBank().gold) + '. Pop more layers first.'); }
   }
   function takeBack() {
@@ -814,7 +1003,9 @@
     if (unit.charge < 1) { toast('Not charged yet. Every hit fills it a little.'); return; }
     if (session.sim.phase !== 'wave') { toast('Save it for the wave!'); return; }
     // Out of the slow motion, to watch it land. Somebody else's drawer stays as it is.
-    if (command('drive', unit.tile.c, unit.tile.r) && alone() && chosenUnit() === unit) choose(null);
+    if (!command('drive', unit.tile.c, unit.tile.r)) return;
+    learned('drive');
+    if (alone() && chosenUnit() === unit) choose(null);
   }
 
   // ---- sluices and the team's landmarks ------------------------------------------
@@ -877,8 +1068,8 @@
     button.hidden = true;
     button.innerHTML = '<span></span><kbd>' + code.slice(-1) + '</kbd><em></em>';
     button.addEventListener('click', () => { overdrive(seated(i)); toBoard(); });
-    button.addEventListener('pointerenter', (event) => { const unit = seated(i); if (event.pointerType === 'mouse' && unit) hover = unit.tile; });
-    button.addEventListener('pointerleave', () => { hover = null; });
+    button.addEventListener('pointerenter', (event) => { const unit = seated(i); if (event.pointerType === 'mouse' && unit) hover = boltHover = unit.tile; });
+    button.addEventListener('pointerleave', () => { hover = boltHover = null; });
     $('skills').insertBefore(button, skyClock); // the Sky Clock and the bell come last, so they move nobody when they appear
     return { button, face: button.firstElementChild, word: button.lastElementChild, type: -1, key: '' };
   });
@@ -939,10 +1130,10 @@
     button.className = 'cut unit';
     button.setAttribute('aria-label', unit.who + ' the ' + unit.name + ', ' + unit.role + ' (' + unit.badge + '). ' + unit.say);
     button.style.setProperty('--c', TD.art.colourOf(type));
-    button.innerHTML = '<span class="role">' + picture(CLASSES[type], 15) + '</span><kbd>' + (type + 1) + '</kbd><span class="cost">' + unit.cost + '</span>'
+    button.innerHTML = '<span class="stands">' + unit.stands.map((kind) => TD.art.ground(kind, 15)).join('') + '</span><kbd>' + (type + 1) + '</kbd><span class="cost">' + TD.art.coin('dp', 11) + '<span>' + unit.cost + '</span></span>'
       + TD.art.portrait(type, 42) + '<b>' + unit.name + '</b><span class="cool" hidden></span>';
     $('dock').append(button);
-    return { button, cost: button.querySelector('.cost'), cool: button.querySelector('.cool') };
+    return { button, cost: button.querySelector('.cost span'), cool: button.querySelector('.cool') };
   });
   let dockShown = '', dpShown = '';
   function showDock() {
@@ -1036,6 +1227,7 @@
     if (why || !order('place', tile, dir, type)) { TD.sound.no(); if (why) toast(why); return; }
     if (myTile()) choose(null);
     TD.sound.place();
+    learned('start', 'press', 'aim', 'wheel', 'keys');
   }
   // The pointer that holds the unit moves: aims while the wheel is open, or takes the unit along. Dragging
   // well away from the wheel closes it, to pick another tile.
@@ -1093,6 +1285,7 @@
     });
     button.addEventListener('pointermove', (event) => {
       if (!carry || carry.pointer !== event.pointerId) return;
+      if (event.buttons & 2) { putAway(); return; } // the other button as well: never mind
       const x = event.clientX, y = above(event);
       if (!carry.moved && Math.hypot(x - carry.fromX, event.clientY - carry.fromY) < 10) return;
       dragCarry(x, y);
@@ -1108,11 +1301,11 @@
     });
     button.addEventListener('pointercancel', (event) => { if (carry && carry.pointer === event.pointerId) putAway(); });
     button.addEventListener('click', (event) => { if (event.detail === 0) pickUpByKey(type); }); // Enter or Space on the button
-    button.addEventListener('contextmenu', (event) => event.preventDefault());
-    button.addEventListener('pointerenter', (event) => { if (event.pointerType === 'mouse') dockHover = type; });
-    button.addEventListener('pointerleave', () => { if (dockHover === type) dockHover = -1; });
-    button.addEventListener('focus', () => { if (button.matches(':focus-visible')) dockHover = type; });
-    button.addEventListener('blur', () => { if (dockHover === type) dockHover = -1; });
+    const point = () => { if (dockHover !== type) { dockHover = type; dockSince = clock(); } }, leave = () => { if (dockHover === type) dockHover = -1; };
+    button.addEventListener('pointerenter', (event) => { if (event.pointerType === 'mouse') point(); });
+    button.addEventListener('pointerleave', leave);
+    button.addEventListener('focus', () => { if (button.matches(':focus-visible')) point(); });
+    button.addEventListener('blur', leave);
   });
 
   // The wheel: a diamond in four pieces that lies flat over the tile, one piece for each way to face.
@@ -1142,15 +1335,33 @@
     });
   }
 
-  // ---- the card over the dock ---------------------------------------------------
+  // ---- the line and the card over the dock ----------------------------------------
+  // One line on whoever is pointed at or in the hand: name, role, where it stands, what it is for, its price.
+  const strip = $('strip');
+  let stripShown = '';
+  function showStrip() {
+    const type = atHome ? -1 : carry ? carry.type : dockHover, open = type >= 0 && !document.body.classList.contains('panelled');
+    const key = open ? [type, myBank().sig, session.sandbox].join() : '';
+    if (strip.hidden === (open && card.hidden)) {
+      strip.hidden = !(open && card.hidden);
+      document.body.classList.toggle('stripped', !strip.hidden); // a toast moves up for it
+    }
+    if (key === stripShown || !open) return;
+    stripShown = key;
+    const { name, role, place, trait, stands } = UNITS[type];
+    strip.style.setProperty('--c', TD.art.colourOf(type));
+    strip.innerHTML = '<b>' + name + '</b><span>' + role + '</span><span class="where">' + stands.map((kind) => TD.art.ground(kind, 13)).join('') + place + '</span><span class="trait">' + trait + '</span><span class="cost">'
+      + (session.sandbox ? 'Free' : TD.art.coin('dp', 12) + TD.costOf(type, myBank())) + '</span>';
+  }
+
   // Everything about a unit before it is bought: who it is, what it does, its Overdrive and both of its
-  // paths, all three tiers of each. For a mouse over a card in the dock, or the keyboard on it. Not while
-  // a unit is in hand, and not while a drawer or a panel is in the way.
-  const card = $('unitCard');
-  let cardShown = '';
+  // paths, all three tiers of each. The line unfolds into it for a mouse that rests on a card in the dock, or
+  // the keyboard on it. Not while a unit is in hand, and not while a drawer or a panel is in the way.
+  const card = $('unitCard'), REST_FOR = 0.65;
+  let cardShown = '', dockSince = 0;
   function showCard() {
-    const type = carry || atHome ? -1 : dockHover, body = document.body.classList;
-    const open = type >= 0 && !body.contains('panelled') && !(body.contains('drawer-open') && !drawer.classList.contains('left'));
+    const type = carry || atHome || clock() - dockSince < REST_FOR ? -1 : dockHover, body = document.body.classList;
+    const open = type >= 0 && innerWidth > 640 && innerHeight > 560 && !body.contains('panelled') && !(body.contains('drawer-open') && !drawer.classList.contains('left'));
     const bank = myBank(), key = open ? [type, bank.sig, session.sandbox].join() : '';
     if (key === cardShown) return;
     cardShown = key;
@@ -1161,7 +1372,7 @@
     card.querySelector('.face').innerHTML = TD.art.portrait(type, 40);
     card.querySelector('h2').textContent = unit.name;
     card.querySelector('.who').textContent = unit.who + ' · ' + unit.role + ' · ' + unit.badge;
-    card.querySelector('.cost').textContent = session.sandbox ? 'Free' : TD.costOf(type, bank) + ' DP';
+    card.querySelector('.cost').innerHTML = session.sandbox ? 'Free' : TD.art.coin('dp', 13) + TD.costOf(type, bank);
     card.querySelector('.say').textContent = unit.say;
     card.querySelector('.stats').replaceChildren(...TD.badgesOf(type, stats).stats.map(([label, value]) => {
       const el = document.createElement('span'), bold = document.createElement('b');
@@ -1182,34 +1393,22 @@
   }
 
   // ---- the perk pill ---------------------------------------------------------
-  // One line that says what a district does for a unit: over the tile it would stand on, or over the
-  // dock, naming the district that suits it, while it is not over the board yet.
+  // One line that says what a district does for a unit, over the tile it would stand on.
   let dockHover = -1;
   let pillShown = '', pillHalf = 0;
   const homesOn = (map) => UNITS.map((unit, type) => map.tiles.find((tile) => tile.zone === unit.home && TD.fits(type, tile)));
   let homeOf = homesOn(board);
   function showPill() {
-    const pill = $('perk'), type = carry ? carry.type : dockHover;
-    let tile = null, at = null, lead = '';
-    if (!atHome && type >= 0) {
-      if (carry && carry.tile) {
-        tile = carry.tile;
-        if (freeFor(type, tile)) at = rig.project([tile.c + 0.5, tile.height + 1.45, tile.r + 0.5]);
-      } else if (carry) {
-        const box = dock[type].button.getBoundingClientRect();
-        tile = homeOf[type];
-        lead = 'Bonus: ';
-        if (box.height && tile) at = [box.left + box.width / 2, innerHeight - floorUp - 4];
-      }
-    }
-    const key = at ? [type, tile.zone, tile.kind, lead].join() : '';
+    const pill = $('perk'), { type, tile } = !atHome && carry ? carry : { type: -1, tile: null };
+    const at = tile && freeFor(type, tile) ? rig.project([tile.c + 0.5, tile.height + 1.45, tile.r + 0.5]) : null;
+    const key = at ? [type, tile.zone, tile.kind].join() : '';
     if (key !== pillShown) {
       pillShown = key;
       pill.hidden = !at;
       if (at) {
         const perk = TD.perkOf(type, tile), { name, css } = story.district(tile);
         pill.classList.toggle('idle', !perk.helps);
-        pill.firstElementChild.textContent = lead + perk.text;
+        pill.firstElementChild.textContent = perk.text;
         pill.lastElementChild.textContent = ' · ' + name.replace(/^The /, '');
         pill.lastElementChild.style.color = css;
         pillHalf = pill.offsetWidth / 2;
@@ -1251,6 +1450,8 @@
     button.addEventListener('focus', () => { if (button.matches(':focus-visible')) aimedPath = path; });
     button.addEventListener('blur', leave);
   });
+  // A level with one path moved to a tier, to tell what that tier changes.
+  const levelWith = (level, path, tier) => level - (TD.pathsOf(level)[path] - tier) * (path ? 1 : 4);
   // The numbers the chosen unit would have with the upgrade that is pointed at, or null.
   function previewOf(unit) {
     if (!unit || aimedPath < 0 || drawer.hidden || !TD.nextTier(unit.level, aimedPath)) return null;
@@ -1292,7 +1493,10 @@
     const button = ups[path], { name, up } = UNITS[unit.type].paths[path], got = TD.pathsOf(unit.level)[path], tier = TD.nextTier(unit.level, path);
     const next = tier && up[tier - 1], shut = !tier && got < 3; // the other path took the last tier
     const looked = peek && peek[0] === path ? peek[1] : -1, at = looked >= 0 ? looked : next ? tier - 1 : Math.min(got, 2), shown = up[at];
-    const bought = at < got, locked = shut && at >= got, later = !bought && !locked && at !== tier - 1;
+    // Only one path can have its third tier: it is shut as soon as the other has it, and threatens to be
+    // while the other one's is pointed at.
+    const shutAt = TD.pathsOf(unit.level)[1 - path] === 3 ? 2 : 3, closing = mine && shutAt === 3 && got < 3 && aimedPath === 1 - path && TD.nextTier(unit.level, 1 - path) === 3;
+    const bought = at < got, locked = at >= shutAt && at >= got, later = !bought && !locked && at !== tier - 1, short = next && mine && !session.affords(mySlot(), next.cost);
     button.querySelector('em').textContent = name;
     if (button.dataset.type !== String(unit.type)) {
       button.dataset.type = unit.type;
@@ -1301,15 +1505,22 @@
     button.querySelectorAll('.tiers i').forEach((tile, i) => {
       tile.classList.toggle('got', i < got);
       tile.classList.toggle('next', !!next && i === tier - 1);
-      tile.classList.toggle('shut', shut && i >= got);
+      tile.classList.toggle('shut', i >= shutAt && i >= got);
+      tile.classList.toggle('closing', closing && i === 2);
       tile.classList.toggle('seen', i === at);
     });
-    button.querySelector('.price').textContent = bought || locked || !mine ? '' : session.sandbox ? 'Free' : shown.cost;
+    button.querySelector('kbd').hidden = !next || !mine;
+    button.querySelector('.need').textContent = short && !later && !bought && !locked && !session.sandbox ? 'Need ' + Math.ceil(next.cost - myBank().gold) + ' more' : '';
+    button.querySelector('.price').innerHTML = bought || locked || !mine ? '' : session.sandbox ? 'Free' : TD.art.coin('gold', 14) + shown.cost;
     button.querySelector('.price').classList.toggle('later', later);
     button.querySelector('b').textContent = shown.name;
-    button.querySelector('small').textContent = locked ? 'Locked: only one path can have all 3' : shown.say + (bought ? (looked >= 0 ? ' · bought' : '') : later ? ' · tier ' + (at + 1) : '');
+    // What it changes, in numbers, on this tile and with this player's relics.
+    const bank = session.sim.bankOf(unit.slot), numbers = (level) => TD.tuned(unit.type, level, unit.tile, bank);
+    const gains = locked ? ['Only one path can have all 3'] : TD.gainsOf(unit.type, numbers(levelWith(unit.level, path, at)), numbers(levelWith(unit.level, path, at + 1)));
+    button.querySelector('small').replaceChildren(...gains.map((text) => Object.assign(document.createElement('span'), { textContent: text })));
+    button.querySelector('small').classList.toggle('plain', locked);
     button.classList.toggle('done', !next || !mine);
-    button.classList.toggle('poor', !!next && mine && !session.affords(mySlot(), next.cost));
+    button.classList.toggle('poor', !!short);
     button.setAttribute('aria-disabled', String(!next || !mine));
     button.setAttribute('aria-label', name + ', ' + got + ' of 3 bought. ' + (next ? 'Next: ' + next.name + ', ' + next.say + ', ' + next.cost + ' gold. ' : shut ? 'Locked: only one path can have all 3. ' : 'All 3 bought. ')
       + 'The three tiers: ' + up.map((one) => one.name + ', ' + one.say).join('; ') + '.');
@@ -1338,10 +1549,10 @@
       $('work').disabled = !works;
       $('work').classList.toggle('main', works);
     }
-    const key = [tile.c, tile.r, fight, room.status, session.sandbox, mine, peek ? peek.join('') : '', gear && tile.work >= 0 ? session.sim.built(board.works[tile.work].what) : '',
+    const key = [tile.c, tile.r, fight, room.status, session.sandbox, mine, peek ? peek.join('') : '', aimedPath, gear && tile.work >= 0 ? session.sim.built(board.works[tile.work].what) : '',
       unit ? [unit.type, unit.level, unit.aim, unit.paid, unit.slot, nameOf(unit.slot), session.sim.bankOf(unit.slot).sig, ...[0, 1].map((path) => {
         const tier = TD.nextTier(unit.level, path);
-        return tier && session.affords(mySlot(), UNITS[unit.type].paths[path].up[tier - 1].cost);
+        return tier && Math.max(0, Math.ceil(UNITS[unit.type].paths[path].up[tier - 1].cost - myBank().gold)); // what is still missing
       })].join() : ''].join('|');
     if (key === drawerShown) return;
     drawerShown = key;
@@ -1369,7 +1580,15 @@
     $('unitIcon').innerHTML = TD.art.portrait(unit.type, 32);
     drawer.style.setProperty('--c', TD.art.colourOf(unit.type));
     $('tileName').textContent = name;
-    $('tilePlace').textContent = who + ' · ' + role + ' · ' + TD.pathsOf(unit.level).join('-') + (mine ? '' : ' · ' + nameOf(unit.slot) + "'s");
+    $('tilePlace').textContent = who + ' · ' + role + ' · ' + TD.pathsOf(unit.level).join('-');
+    drawer.classList.toggle('theirs', !mine); // somebody else's: to look at only
+    $('owner').hidden = mine;
+    if (!mine) {
+      const { crest } = session.sim.bankOf(unit.slot);
+      $('owner').style.setProperty('--who', colourOf(unit.slot).css);
+      $('owner').innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="' + TD.CRESTS[crest].path + '" fill="currentColor"/></svg><span></span>';
+      $('owner').lastElementChild.textContent = 'Owned by ' + nameOf(unit.slot);
+    }
     $('tileStats').replaceChildren(...badgesFor(unit));
     $('cycler').classList.toggle('still', !picks);
     $('aimNote').textContent = picks ? '' : unit.type === TD.TYPE.stargazer ? 'Heals whoever is worst off' : unit.type === TD.TYPE.tide ? 'Shoves everyone in front of it' : 'Hits whoever it holds';
@@ -1378,7 +1597,7 @@
     for (const button of [$('turnLeft'), $('turnRight'), $('aimPrev'), $('aimNext'), $('drive'), $('take'), ...aims]) button.disabled = !mine;
     $('drive').title = TD.art.driveName(unit.type) + ', its Overdrive: ' + drive;
     const gold = session.goldBack(unit), dp = session.dpBack(unit);
-    $('take').querySelector('span').textContent = 'Retreat' + (dp ? ', +' + dp + ' DP' : '') + (gold ? ' +' + gold + ' gold' : '');
+    $('take').querySelector('span').innerHTML = 'Retreat' + (dp ? ' <small>+' + dp + TD.art.coin('dp', 12) + '</small>' : '') + (gold ? ' <small>+' + gold + TD.art.coin('gold', 12) + '</small>' : '');
   }
 
   // The drawer sits on the side of the screen its tile is not on, and changes sides if the tile is
@@ -1447,9 +1666,10 @@
   // ---- screens -------------------------------------------------------------
   // Three places for words: announce() at the top for waves and what is new in them, banner() in the
   // middle for the big moments, toast() small and low down for errors, hints and everything that passes.
-  let toastTimer = 0;
-  const news = { el: $('news'), left: 0 }, big = { el: $('banner'), left: 0 }; // left: seconds still to show
-  function announce(text) {
+  let toastTimer = 0, toastKey = ''; // toastKey: the tip it is, if it is one (see tip and learned)
+  const news = { el: $('news'), left: 0, key: '' }, big = { el: $('banner'), left: 0 }; // left: seconds still to show
+  function announce(text, key) {
+    news.key = key || '';
     news.el.textContent = text;
     news.left = 3 + text.length * 0.03;
   }
@@ -1460,15 +1680,18 @@
   }
   // Announcements wait, instead of running out, while a window or (on an upright phone) a panel is over them.
   function ageWords(seconds) {
-    const covered = windowOpen() || (innerWidth <= 640 && document.body.classList.contains('panelled'));
+    const covered = windowOpen() || !$('draft').hidden || (innerWidth <= 640 && document.body.classList.contains('panelled'));
     for (const words of [news, big]) {
       if (atHome) words.left = 0;
       if (words.left > 0 && !covered) words.left -= seconds;
       words.el.classList.toggle('show', words.left > 0 && !covered);
     }
   }
-  function toast(text) {
+  let waiting = null; // what came up while there were relics to pick from
+  function toast(text, key) {
+    if (!$('draft').hidden) { waiting = [text, key]; return; }
     const el = $('toast');
+    toastKey = key || '';
     el.textContent = text;
     el.classList.add('show');
     clearTimeout(toastTimer);
@@ -1476,7 +1699,7 @@
   }
 
   // The menu, the legend and the Match Settings: one at a time, or null for none. Opening one closes the Look
-  // panel and the drawer too, and opening those closes these (see showLook).
+  // panel and the drawer too, and opening those closes these (see showLook). The title has the Match Settings too.
   let restartAsked = false;
   const markPanels = () => document.body.classList.toggle('panelled', popOpen() || !$('look').hidden);
   function popUp(id) {
@@ -1484,6 +1707,7 @@
     for (const pop of POPS) $(pop).hidden = id !== pop;
     markPanels();
     $('menu').setAttribute('aria-expanded', String(id === 'menuPop'));
+    $('homeMatch').setAttribute('aria-expanded', String(id === 'match'));
     restartAsked = false;
     $('restart').textContent = 'Restart';
     $('restart').classList.remove('asked');
@@ -1538,39 +1762,89 @@
     return url.href;
   }
 
-  let roomsShown = '';
+  // One window for everything online. Before a room: my name, and making or joining one. Then the lobby: who is
+  // here, the map and the Match Settings. During a match only the link and the people are left.
+  let roomsShown = '', leaveAsked = false;
   function drawRooms(note) {
     if (note !== undefined) $('roomNote').textContent = note;
-    const open = room.status === 'open', busy = room.status === 'connecting';
-    const people = open ? [...session.players.values()] : [];
-    const label = open ? 'Room ' + room.code + ' (' + people.length + ')' : 'Online';
-    const key = room.status + label + people.map((p) => p.id + p.name + p.slot + '.' + session.hueOf(p.slot)).join('|');
+    const open = room.status === 'open', busy = room.status === 'connecting' || arriving, { staging } = session, say = hasSay();
+    const people = open && !arriving ? [...session.players.values()].map((p) => ({ p, bank: session.sim.bankOf(p.slot) })) : [];
+    const label = open ? 'Room ' + room.code + (people.length ? ' (' + people.length + ')' : '') : 'Online';
+    const key = [room.status, arriving, label, staging, say, leaveAsked, session.lead, underWay(), session.untouched, TD.profile.look,
+      ...people.map(({ p, bank }) => [p.id, p.name, bank.hue, bank.crest, bank.doctrine, bank.ready])].join('|');
     if (key === roomsShown) return;
     roomsShown = key;
     $('online').textContent = open ? 'Room (' + people.length + ')' : label;
     $('homeOnline').textContent = label;
-    $('outside').hidden = open;
-    $('inside').hidden = !open;
-    for (const id of ['make', 'join', 'code']) $(id).disabled = busy;
+    $('roomsTitle').textContent = open ? 'Room' : 'Online';
+    $('outside').hidden = open || busy;
+    $('invite').hidden = !open;
+    $('lobby').hidden = !(open && staging && !arriving);
+    $('roomFoot').hidden = !open;
+    if (!open) $('link').hidden = true;
+    // Me first, then everyone else: crest, name, doctrine, and who is ready.
+    const others = people.filter(({ p }) => p.id !== room.me), ready = others.filter(({ bank }) => bank.ready).length;
+    const state = (el, p, bank) => {
+      const host = p.id === session.lead;
+      el.textContent = host ? 'Host' : !staging ? '' : bank.ready ? '✓ Ready' : 'Not ready';
+      el.classList.toggle('yes', !host && staging && bank.ready);
+    };
+    const doctrine = (i) => (TD.DOCTRINES[i] || { name: '' }).name;
+    const mine = people.find(({ p }) => p.id === room.me), look = mine ? mine.bank : TD.profile;
+    $('me').style.setProperty('--who', COLOURS[look.hue].css);
+    $('myCrest').innerHTML = picture(TD.CRESTS[look.crest].path, 24);
+    $('me').querySelector('small').textContent = doctrine(mine && mine.bank.doctrine >= 0 ? mine.bank.doctrine : TD.profile.doctrine);
+    if (mine) state($('me').querySelector('.state'), mine.p, mine.bank); else $('me').querySelector('.state').textContent = '';
+    $('people').replaceChildren(...others.map(({ p, bank }) => {
+      const li = document.createElement('li'), crest = document.createElement('i'), names = document.createElement('span'), name = document.createElement('b'), small = document.createElement('small'), tick = document.createElement('span');
+      li.className = 'member';
+      li.style.setProperty('--who', COLOURS[bank.hue].css);
+      crest.className = 'crest';
+      crest.innerHTML = picture(TD.CRESTS[bank.crest].path, 24);
+      names.className = 'names';
+      name.textContent = p.name;
+      small.textContent = doctrine(bank.doctrine);
+      tick.className = 'state';
+      state(tick, p, bank);
+      names.append(name, small);
+      li.append(crest, names, tick);
+      return li;
+    }));
     if (!open) return;
     $('roomCode').textContent = room.code;
     $('link').value = roomLink();
-    $('people').replaceChildren(...people.map((p) => {
-      const li = document.createElement('li');
-      li.textContent = p.name + (p.id === room.me ? ' (you)' : '');
-      li.style.setProperty('--who', colourOf(p.slot).css);
-      return li;
-    }));
+    $('leave').textContent = leaveAsked ? 'Leave this match?' : 'Leave room';
+    $('leave').classList.toggle('asked', leaveAsked);
+    const begin = $('begin'), mineReady = !!mine && mine.bank.ready;
+    begin.hidden = arriving || !staging;
+    begin.querySelector('span').textContent = !say ? (mineReady ? 'Ready ✓' : 'Ready') : session.untouched ? 'Start Match' : 'Carry on';
+    begin.querySelector('small').textContent = say && others.length ? ready + '/' + others.length + ' ready' : '';
+    begin.classList.toggle('main', say || !mineReady);
+    if (say) begin.removeAttribute('aria-pressed'); else begin.setAttribute('aria-pressed', String(mineReady));
+    $('anew').hidden = !staging || !say || session.untouched || arriving;
   }
 
-  function openRooms() {
+  // Opens the window, over the title unless a match is being played.
+  function showRooms(note) {
     held.clear();
     putAway();
     popUp(null);
-    if (room.status === 'idle') $('roomNote').textContent = '';
-    drawRooms();
+    leaveAsked = false;
+    if (!atHome && (alone() || arriving || session.staging)) goHome();
+    drawRooms(note);
     drawRules();
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) { dialog.showModal(); dialog.focus({ preventScroll: true }); } // not on Close, which would be first
+  }
+  const openRooms = () => showRooms(room.status === 'idle' ? '' : undefined);
+  function leaveRoom() {
+    room.leave();
+    arriving = false;
+    freshSolo();
+    if (dialog.open) dialog.close();
+    if (!atHome) goHome();
+    drawRooms('');
+    drawRules();
+    $('play').focus({ preventScroll: true });
   }
   function openProfile() {
     held.clear();
@@ -1580,6 +1854,7 @@
   }
 
   $('play').addEventListener('click', () => {
+    if (session.staging || arriving) { openRooms(); return; }
     if (hasSay() && !session.untouched && session.next.map !== session.rules.map) { session.restart(); takeBoard(); dirty = true; }
     startPlaying();
   });
@@ -1591,7 +1866,9 @@
   banners.addEventListener('close', () => { if (!atHome) toBoard(); });
   // My colour and crest at once, my doctrine as soon as the rules allow. A guest's go along with their input.
   function dress() { if (hasSay()) session.dress(myId(), TD.profile.look); }
-  TD.profilePanel(() => { dress(); dirty = true; });
+  TD.profilePanel(() => { dress(); dirty = true; drawRooms(); });
+  $('homeMatch').addEventListener('click', () => { drawRules(); popUp($('match').hidden ? 'match' : null); if (!$('match').hidden) $('matchClose').focus({ preventScroll: true }); });
+  $('myCrest').addEventListener('click', openProfile);
   // The gear closes whatever is open under it, and opens the menu when nothing is.
   $('menu').addEventListener('click', () => {
     putAway();
@@ -1612,14 +1889,17 @@
   });
   $('toTitle').addEventListener('click', goHome);
   $('matchOpen').addEventListener('click', () => { drawRules(); popUp('match'); });
-  $('matchClose').addEventListener('click', () => { popUp(null); toBoard(); });
+  const closePop = () => { popUp(null); if (atHome) $('homeMatch').focus({ preventScroll: true }); else toBoard(); };
+  $('matchClose').addEventListener('click', closePop);
   $('matchStart').addEventListener('click', () => {
     if (!hasSay()) return;
+    if (atHome) { session.restart(); takeBoard(); dirty = true; startPlaying(); return; }
     session.restart();
     afresh('A new run on ' + session.board.map.name + '. Hold for ' + FINAL + ' waves!');
   });
   $('legendOpen').addEventListener('click', () => popUp('legend'));
   $('legendClose').addEventListener('click', () => { popUp(null); toBoard(); });
+  for (const el of document.querySelectorAll('[data-coin]')) el.innerHTML = TD.art.coin(el.dataset.coin, el.dataset.size);
   for (const el of document.querySelectorAll('[data-foe]')) el.innerHTML = picture(FOES[el.dataset.foe], 24);
   for (const el of document.querySelectorAll('[data-trait]')) { const [, css, path] = TRAITS[el.dataset.trait]; el.innerHTML = picture(path, 24); el.style.color = css; }
 
@@ -1676,6 +1956,7 @@
     drawRooms();
   };
   $('name').addEventListener('change', takeName);
+  $('name').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); $('name').blur(); } });
   $('make').addEventListener('click', () => { takeName(); connect(TD.newCode(), true); });
   $('joinForm').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1688,18 +1969,24 @@
   });
   $('copy').addEventListener('click', async () => {
     const link = $('link');
+    link.hidden = false;
     link.select();
     let copied = false;
     try { await navigator.clipboard.writeText(link.value); copied = true; } catch (e) {
       try { copied = document.execCommand('copy'); } catch (e2) { /* select it by hand */ }
     }
-    $('roomNote').textContent = copied ? 'Link copied. Send it to your friends.' : 'Press and hold the link to copy it.';
+    link.hidden = copied; // only to be copied by hand when the button may not
+    $('copy').textContent = copied ? 'Copied ✓' : 'Copy Link';
+    if (copied) setTimeout(() => { $('copy').textContent = 'Copy Link'; }, 1800); else link.select();
   });
   $('leave').addEventListener('click', () => {
-    room.leave();
-    goSolo();
-    drawRooms('You left the room.');
+    if (underWay() && !arriving && !leaveAsked) { leaveAsked = true; drawRooms(); return; }
+    leaveRoom();
   });
+  $('begin').addEventListener('click', () => {
+    if (hasSay()) command('begin'); else command('ready', myBank().ready ? 0 : 1);
+  });
+  $('anew').addEventListener('click', () => { if (hasSay()) { session.restart(); takeBoard(); command('begin'); } });
   $('closeRooms').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => { takeName(); if (!atHome) toBoard(); });
   addEventListener('pagehide', () => room.leave());
@@ -1711,9 +1998,31 @@
     const [a, b] = [...pointers.values()];
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, gap: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), tilt: Math.atan2(b.y - a.y, b.x - a.x) };
   }
+  // The unit whose body, or plinth, is under the pointer. A unit is a capsule on the screen, from its feet to
+  // its head, and a bit slimmer at the top, so the tiles round it stay free to be pressed. Of two the nearer
+  // one counts, and none behind a roof.
+  const TALL = 0.82;
+  const unitUnder = (event) => {
+    if (!renderer || !session.units.size) return null;
+    const x = event.clientX, y = event.clientY, { origin, dir } = rig.ray(x, y), wall = {}, least = event.pointerType === 'mouse' ? 9 : 16;
+    board.raycast(origin, dir, null, wall);
+    let best = null, near = Infinity;
+    for (const unit of session.units.values()) {
+      const px = unit.tile.c + 0.5, py = unit.tile.height, pz = unit.tile.r + 0.5;
+      const foot = rig.project([px, py, pz]), head = rig.project([px, py + TALL, pz]), side = rig.project([px + rig.right[0] * 0.5, py, pz + rig.right[2] * 0.5]);
+      if (!foot || !head || !side) continue;
+      const dx = head[0] - foot[0], dy = head[1] - foot[1], up = Math.max(0, Math.min(1, ((x - foot[0]) * dx + (y - foot[1]) * dy) / (dx * dx + dy * dy || 1)));
+      const gap = Math.hypot(x - foot[0] - dx * up, y - foot[1] - dy * up), tile = Math.hypot(side[0] - foot[0], side[1] - foot[1]) * 2;
+      if (gap > Math.max(least, tile * (0.34 - 0.14 * up))) continue;
+      const away = (px - origin[0]) * dir[0] + (py + TALL * up - origin[1]) * dir[1] + (pz - origin[2]) * dir[2];
+      if (wall.tile !== unit.tile && wall.t < away - 0.7) continue;
+      if (away < near) { near = away; best = unit; }
+    }
+    return best;
+  };
   const tileUnder = (event) => {
-    // A loose page floats well above its tile, so it can be tapped itself, and so can a tall unit.
-    const raised = new Map([...session.units.keys()].map((tile) => [tile, 1.05]));
+    // A loose page floats well above its tile, so it can be tapped itself.
+    const raised = new Map();
     let best = null, near = 20;
     for (const { tile, age } of renderer ? story.loose(board, clock()) : []) {
       if (age < 0) raised.set(tile, TD.clearOf(tile) + 0.26);
@@ -1722,6 +2031,8 @@
       if (gap < near) { near = gap; best = tile; }
     }
     if (best) return best;
+    const unit = unitUnder(event);
+    if (unit) return unit.tile;
     for (const { tile } of board.sluices) raised.set(tile, 1.2); // the wheel that floats over it can be tapped too
     for (const tile of board.ofKind('pit')) raised.set(tile, 0.9); // up to just over the rim: high ground in front hides most of a pit
     const { origin, dir } = rig.ray(event.clientX, event.clientY);
@@ -1734,16 +2045,23 @@
       if (unit.charge < 1 || !isMine(unit)) continue;
       const { spot, half } = renderer.badgeAt(unit.tile), at = rig.project(spot);
       const gap = at ? Math.hypot(at[0] - event.clientX, at[1] - event.clientY) : Infinity;
-      if (gap < Math.max(22, half) && gap < near) { near = gap; best = unit; }
+      if (gap < (event.pointerType === 'mouse' ? Math.max(12, half * 1.1) : Math.max(22, half)) && gap < near) { near = gap; best = unit; }
     }
     return best;
   };
 
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
   canvas.addEventListener('pointerdown', (event) => {
-    if (atHome) return;
+    if (atHome) { popUp(null); return; }
     toBoard();
     popUp(null);
+    if (calling) { closeCalls(); return; }
+    if (!alone() && !carry && !pointers.size && event.button === 0 && (event.altKey || pinging())) {
+      const tile = tileUnder(event);
+      if (tile) openCalls(event, tile);
+      event.preventDefault();
+      return;
+    }
     try { canvas.setPointerCapture(event.pointerId); } catch (e) { /* pointer already gone */ }
     const x = event.clientX, y = event.clientY;
     // spent: pressed with a unit in hand, so whatever becomes of that unit, this finger never moves the view.
@@ -1774,14 +2092,16 @@
     if (atHome) return;
     const p = pointers.get(event.pointerId);
     if (!p) {
-      if (event.pointerType !== 'mouse') return;
+      if (event.pointerType !== 'mouse' || calling) return;
       const ready = carry ? null : boltUnder(event);
-      canvas.classList.toggle('pointing', !!ready);
+      boltHover = ready ? ready.tile : null;
       if (!carry) hover = ready ? ready.tile : tileUnder(event);
-      else if (carry.pointer === null) { if (carry.pinned) aimAt(event.clientX, event.clientY); else carryTo(event.clientX, event.clientY); }
+      canvas.classList.toggle('pointing', !carry && !!session.unitAt(hover));
+      if (carry && carry.pointer === null) { if (carry.pinned) aimAt(event.clientX, event.clientY); else carryTo(event.clientX, event.clientY); }
       return;
     }
     if (carry && carry.pointer === event.pointerId) {
+      if (event.buttons & 2) { putAway(); return; } // the other button as well: never mind
       p.x = event.clientX; p.y = event.clientY;
       dragCarry(p.x, p.y - (carry.lifted && event.pointerType !== 'mouse' ? LIFT : 0));
       return;
@@ -1822,15 +2142,16 @@
     if (carry) { putAway(); return; } // a click with the other button puts it back
     if (p.button !== 0) return;
     const ready = boltUnder(event);
-    if (ready) { canvas.classList.remove('pointing'); overdrive(ready); return; }
+    if (ready) { canvas.classList.remove('pointing'); boltHover = null; overdrive(ready); return; }
     const tile = tileUnder(event), unit = session.unitAt(tile), again = !!tile && tile === myTile();
     if (!again) choose(tile);
     else if (!unit && !alone() && !isGear(tile)) signal(tile);
-    else choose(null); // tapping it again closes its drawer
+    else if (!unit) choose(null); // tapping a tile again closes its drawer; a unit's stays
   }
   canvas.addEventListener('pointerup', (event) => release(event, true));
   canvas.addEventListener('pointercancel', (event) => release(event, false));
-  canvas.addEventListener('pointerleave', () => { hover = null; canvas.classList.remove('pointing'); });
+  canvas.addEventListener('pointerleave', () => { hover = boltHover = null; canvas.classList.remove('pointing'); });
+  $('hud').addEventListener('contextmenu', (event) => event.preventDefault());
   // One notch of a mouse wheel counts in full. A trackpad sends dozens of uneven little ones, so the more
   // has come in just now, the less the next one counts.
   const spin = { heat: 0, at: 0 };
@@ -1864,6 +2185,7 @@
   UNITS.forEach((unit, type) => { ONCE['Digit' + (type + 1)] = () => pickUpByKey(type); });
   SKILL_KEYS.forEach((code, i) => { ONCE[code] = () => overdrive(seated(i)); });
   addEventListener('keydown', (event) => {
+    if (atHome && event.code === 'Escape' && popOpen() && !windowOpen()) { closePop(); event.preventDefault(); return; }
     if (atHome || windowOpen() || event.ctrlKey || event.metaKey || event.altKey) return;
     const from = event.target instanceof Element ? event.target : null;
     // In the Look panel the keys belong to its sliders.
@@ -1872,7 +2194,8 @@
       return;
     }
     if (event.code === 'Escape') {
-      if (popOpen()) { popUp(null); toBoard(); }
+      if (calling || pinging()) { closeCalls(); pingMode(false); }
+      else if (popOpen()) { popUp(null); toBoard(); }
       else if (carry) putAway();
       else choose(null);
       event.preventDefault();
@@ -1883,7 +2206,15 @@
     if (digit && !event.repeat) {
       const n = Number(digit[1]) - 1;
       if (emoting > clock()) { emote(n); event.preventDefault(); return; }
-      if (alone() && myBank().draft) { pickRelic(n); event.preventDefault(); return; } // the battle waits, so these keys are free
+      if (myBank().draft && n < 3 && (alone() || session.sim.phase === 'calm')) { pickRelic(n); event.preventDefault(); return; }
+    }
+    // From one unit to the next, while one is chosen and the focus is on the board. Escape lets Tab go again.
+    if (event.code === 'Tab' && !carry && chosenUnit() && (!from || from === canvas || from === document.body)) {
+      const all = [...session.units.values()], mine = all.filter(isMine), line = isMine(chosenUnit()) ? mine : all;
+      const at = line.indexOf(chosenUnit()), next = line[(at + (event.shiftKey ? line.length - 1 : 1)) % line.length];
+      if (next && next !== line[at]) choose(next.tile);
+      event.preventDefault();
+      return;
     }
     const unit = carry ? null : chosenUnit();
     if (event.code === 'KeyE' && unit) { if (!event.repeat) overdrive(unit); }
@@ -1981,13 +2312,9 @@
     const count = rate + ' frames a second, ' + (renderer ? renderer.drawCalls : 0) + ' draw calls, '
       + crowd + (crowd === 1 ? ' enemy' : ' enemies') + (steady.grade ? ', fewer extras' + (steady.now.scale < 1 ? ', picture at ' + Math.round(steady.now.scale * 100) + '%' : '') : '');
     if (!$('look').hidden) $('speed').textContent = count;
-    // The small counter: when switched on, and always while the parade is out. It is in the top bar and over
-    // the units; style.css shows whichever there is room for.
-    const brief = rate + ' fps · ' + (renderer ? renderer.drawCalls : 0) + ' draws · ' + crowd + (crowd === 1 ? ' enemy' : ' enemies') + (steady.grade ? ' · lite' : '');
-    for (const el of document.querySelectorAll('.counter')) {
-      el.hidden = !(TD.look.counter || (session.sim.show && session.sim.phase === 'wave'));
-      el.textContent = brief;
-    }
+    // The small counter under the corner of the top bar: when switched on, and always while the parade is out.
+    $('meter').hidden = !(TD.look.meter || (session.sim.show && session.sim.phase === 'wave'));
+    $('meter').textContent = rate + ' fps · ' + (renderer ? renderer.drawCalls : 0) + ' draws' + (innerWidth > 640 ? ' · ' + crowd + (crowd === 1 ? ' enemy' : ' enemies') : '') + (steady.grade ? ' · lite' : '');
     frames = 0; spent = 0;
   }
 
@@ -2003,7 +2330,7 @@
     $('homeOnline').disabled = true;
   }
 
-  let last = performance.now(), dressAt = 0;
+  let last = performance.now(), dressAt = 0, cssShown = '';
   function frame(stamp) {
     requestAnimationFrame(frame);
     const ms = Math.max(0, stamp - last);
@@ -2042,14 +2369,20 @@
       TD.sound.lock();
       tip('wheel', 'Drag towards a corner of the wheel and let go. Drag further away to pick another tile.');
     }
+    watchLobby();
     drawRules();
+    if (dialog.open || atHome) drawRooms();
     showDraft();
     if (!atHome) { showWar(); showDock(); showSkills(); showSide(now); }
+    if (hintFor && (!hintFor.isConnected || atHome)) closeHint();
+    const mineCss = colourOf(mySlot()).css;
+    if (mineCss !== cssShown) { cssShown = mineCss; document.body.style.setProperty('--mine', mineCss); } // the colour of my units, and of the tiles they fit on
     showDrawer();
     placeDrawer(now);
     ageWords(Math.min(ms, 250) / 1000);
     showPill();
     showCard();
+    showStrip();
     drawWheel();
     const { sim } = session, myLight = colourOf(mySlot()).light;
     const units = crew().map((u) => Object.assign({}, u, { colour: colourOf(u.slot).light, crest: sim.bankOf(u.slot).crest, stats: sim.stats(u) }));
@@ -2074,7 +2407,8 @@
         units, ghosts,
         plan: plan ? outline(chosen) : null,
         preview: previewOf(plan), // its numbers with the upgrade that is pointed at
-        hover: atHome || carry || !hover || hover === chosen ? null : outline(hover),
+        bolt: atHome || carry ? null : boltHover,
+        hover: atHome || carry ? null : calling ? outline(calling.tile) : !hover || hover === chosen ? null : outline(hover),
         carry: carry && {
           type: carry.type, tile: carry.tile, dir: carry.dir, spot: carry.spot, pinned: carry.pinned, colour: myLight,
           stats: freshStats(carry.type, carry.tile),
@@ -2114,7 +2448,7 @@
   if (renderer) {
     const asked = new URLSearchParams(location.search);
     const code = TD.tidyCode(asked.get('room'));
-    if (code) { startPlaying(); toast('Joining room ' + code + '...'); connect(code, false); }
-    else if (asked.get('host') === '1') { startPlaying(); toast('Making your room...'); connect(TD.newCode(), true); }
+    if (code) connect(code, false);
+    else if (asked.get('host') === '1') connect(TD.newCode(), true);
   }
 })();

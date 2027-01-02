@@ -37,9 +37,9 @@
   const LEAF = [0.25, 1, 0.45], SEA = [0.14, 0.55, 1], NIGHT = [0.5, 0.3, 1], STEAM = [0.8, 0.86, 0.95];
   const { FAST, COLD, ICE, HELD, CAMO, IRON, REGROW, SEEN, CROWN } = TD.Sim.FLAGS;
   // What a ping says, by its number (see PING in session.js). Emotes are signs of their own.
-  const PINGS = ['BUILD HERE!', 'HEAL!', 'FOCUS!', 'SOS', 'FIRE', 'CLAP', 'SKULL', 'LOOK!'];
+  const PINGS = ['BUILD HERE!', 'HEAL!', 'FOCUS!', 'SOS', 'FIRE', 'CLAP', 'SKULL', 'LOOK!', 'HOLD HERE!', 'CAMO!', 'COMBO!', 'NEED DP!'];
   const WORDS = ['BREAK!', 'CLINK', 'SLIPPED!', 'OVERDRIVE', 'DOWN!', 'DP', 'STEAM BURST!', 'SHATTER!', 'DEEP FREEZE!', 'ASSIST', 'SAVED!',
-    'STAR FLARE!', 'LINKED!', 'SPLASH!', 'BUILD HERE!', 'HEAL!', 'FOCUS!', 'LOOK!'];
+    'STAR FLARE!', 'LINKED!', 'SPLASH!', 'BUILD HERE!', 'HEAL!', 'FOCUS!', 'LOOK!', 'HOLD HERE!', 'CAMO!', 'COMBO!', 'NEED DP!'];
 
   // ---- programs ------------------------------------------------------------
   // iChunk: which chunk of the models to draw, and 1 if its limbs are wings, plus 2 for Camo, 4 for iron
@@ -984,7 +984,7 @@ void main() {
     // Crosses on the landmarks while a unit is carried, leaves over Regrow enemies, bars and pips under
     // units, a red ring round whoever is nearly down, and a gold bolt over every unit with a full ring,
     // beating, with a halo spreading out of it. Quieter between waves, when it cannot be used yet.
-    signs({ units, time, sim, plan, carry, pings, together }) {
+    signs({ units, time, sim, plan, carry, pings, together, bolt }) {
       const fight = sim.phase === 'wave', held = sim.holding();
       for (const s of this.board.sluices) {
         const bob = this.calm ? 0 : Math.sin(time * 2 + s.k) * 0.04;
@@ -1025,17 +1025,25 @@ void main() {
         const spot = this.badgeSpot(tile), t = (time * (fight ? 1.1 : 0.6) + tile.seed) % 1;
         if (!this.calm) this.sign('HALO', spot, this.badge * (0.9 + 0.9 * t), (1 - t) * (fight ? 1 : 0.6));
         const beat = this.calm ? 0 : 0.5 + 0.5 * Math.sin((time * 1.1 + tile.seed) * Math.PI * 2);
-        this.sign('READY', spot, this.badge * (1 + (fight ? 0.16 : 0.06) * beat), fight ? 1 : 0.8);
+        // Pointed at, it jumps up and a ring closes round it.
+        if (tile === bolt) {
+          if (this.boltTile !== tile) { this.boltTile = tile; this.boltAt = time; }
+          const grow = this.calm ? 1 : Math.min(1, (time - this.boltAt) / 0.13), up = grow * (1 + 0.5 * Math.sin(grow * Math.PI));
+          this.sign('HALO', spot, this.badge * (2.5 - 0.7 * grow), grow);
+          this.sign('READY', spot, this.badge * (1 + 0.32 * up), 1);
+        } else this.sign('READY', spot, this.badge * (1 + (fight ? 0.16 : 0.06) * beat), fight ? 1 : 0.8);
       }
+      if (!bolt) this.boltTile = null;
       // What pings say, and emotes, which jump up, wag about and fade.
       for (const { tile, at, kind, colour, crest } of pings) {
-        const emote = kind >= 3 && kind < 7, life = emote ? TD.Session.EMOTE_LIFE : TD.Session.PING_LIFE, age = time - at, t = age / life;
+        const emote = kind >= 3 && kind < 7, life = TD.Session.lifeOf(kind), age = time - at, t = age / life;
         if (t < 0 || t >= 1) continue;
         const jump = this.calm ? 1 : Math.min(1, age / 0.16), pop = jump * (1 + 0.5 * Math.sin(Math.min(1, age / 0.34) * Math.PI)), fade = Math.min(1, (1 - t) * 4);
         const up = tile.height + TD.clearOf(tile) + 0.75 + (emote && !this.calm ? Math.abs(Math.sin(age * 7)) * 0.16 * (1 - t) : 0);
         const spot = [tile.c + 0.5, up, tile.r + 0.5], size = Math.max(emote ? 0.85 : 0.42, this.pixel * (emote ? 52 : 24)) * pop;
         this.sign(PINGS[kind], spot, size, fade, emote ? WHITE : onLetters(colour));
         if (emote) this.sign('CREST' + crest, spot, size * 0.45, fade, onLetters(colour), 1.6, undefined, true); // whose it is
+        else if (kind >= TD.Session.PING.call) this.sign('CREST' + crest, [spot[0], up + size * 1.1, spot[2]], size, fade, onLetters(colour), 0, undefined, true);
       }
     }
 

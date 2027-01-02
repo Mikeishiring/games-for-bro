@@ -5,7 +5,16 @@
   const TD = root.TD = root.TD || {};
   const T = TD.TYPE, EL = TD.EL;
   const HELI = 4, RISK = 5; // two more sorts, after the four elements
-  const SORTS = [...TD.ELEMENTS, { name: 'Helidrop', css: '#ffd34d' }, { name: 'Contract', css: '#ff6f7f' }];
+  // One small picture for each sort, 24 by 24: a flame, a cut gem, a drop, a star, a parachute and a paper.
+  const ICONS = [
+    'M12 1c1 4 7 7 7 13.500C19 20 16 23 12 23s-7-3-7-8.500c0-3 1.500-5 3-6.500 0 2 .5 3 1.500 3.500C9 8 10 4 12 1z',
+    'M7 3h10l5 6-10 13L2 9zM8 9.500l4 7.500 4-7.500z',
+    'M12 1c4 6 7.500 9.500 7.500 14a7.500 7.500 0 0 1-15 0C4.500 10.500 8 7 12 1z',
+    'M12 0l3 9 9 3-9 3-3 9-3-9-9-3 9-3z',
+    'M1 10a11 9 0 0 1 22 0l-8.500 7h-5zM9 18.500h6V23H9z',
+    'M4 1h12l4 4v18H4zM7 8v2.200h10V8zM7 12v2.200h10V12zM7 16v2.200h6V16z',
+  ];
+  const SORTS = [...TD.ELEMENTS, { name: 'Helidrop', css: '#ffd34d' }, { name: 'Contract', css: '#ff6f7f' }].map((sort, i) => Object.assign({ icon: ICONS[i] }, sort));
 
   // tune(s, type) changes the numbers of every unit its owner has; s is a fresh copy. What cannot be said
   // that way is looked up by id in sim.js and session.js.
@@ -82,6 +91,23 @@
     if (mine.length) draw(mine);
     while (out.length < 3 && left.length) draw(left);
     return out;
+  };
+
+  // Which kinds of unit among `units` this relic does something for, for the words on its card. One that is
+  // about a reaction only counts when both of its elements are on the board.
+  const PAIRS = { steam: [EL.brine, EL.ember], edge: [EL.star, EL.glass], snap: [EL.brine, EL.star] };
+  TD.boosts = (i, units, bank) => {
+    const { id, tune } = RELICS[i], pair = PAIRS[id], out = new Set();
+    const now = units.map((unit) => TD.tuned(unit.type, unit.level, unit.tile, bank)), elements = new Set(now.map((s) => s.element));
+    if (pair && !pair.every((element) => elements.has(element))) return [];
+    units.forEach((unit, n) => {
+      if (pair) { if (pair.includes(now[n].element)) out.add(unit.type); return; }
+      if (!tune) return;
+      const then = Object.assign({}, now[n]);
+      tune(then, unit.type);
+      if (Object.keys(then).some((key) => then[key] !== now[n][key])) out.add(unit.type);
+    });
+    return [...out].sort((a, b) => a - b);
   };
 
   TD.RELICS = RELICS;

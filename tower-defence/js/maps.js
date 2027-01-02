@@ -17,7 +17,7 @@
 
   TD.MAPS = [
     {
-      id: 'tidewick', name: 'Tidewick', size: '12 × 8', crew: 'Classic, 1 to 4 players', story: true,
+      id: 'tidewick', name: 'Tidewick', size: '12 × 8', crew: 'Classic, 1–4 players', story: true,
       say: 'Two red doors, and nine pages to find.',
       rows: [
         'XHHGGHHHGGHX',
@@ -46,7 +46,7 @@
       ],
     },
     {
-      id: 'harbour', name: 'The Dry Harbour', size: '16 × 10', crew: 'Co-op, 2 to 8 players', story: false,
+      id: 'harbour', name: 'The Dry Harbour', size: '16 × 10', crew: 'Co-op, 2–8 players', story: false,
       say: 'Three red doors, two sluices, and a citadel in the middle.',
       rows: [
         'HHHHXHHGHHGHHXHH',

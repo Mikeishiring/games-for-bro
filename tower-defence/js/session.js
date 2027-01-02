@@ -4,7 +4,9 @@
 (function (root) {
   const TD = root.TD = root.TD || {};
   const MAX_PLAYERS = 16;
-  const PING_LIFE = 1.8, EMOTE_LIFE = 2.6; // seconds
+  const PING_LIFE = 1.8, EMOTE_LIFE = 2.6, CALL_LIFE = 3; // seconds
+  const CALLS = 3;       // tactical calls one player may have on the board at once
+  const LIFT = 5;        // seconds the host's countdown gives whoever is not ready
   const CAPS = [6, 6, 4, 3, 3];  // units each player may have, by how many play; 2 from five players on
   const REFUND = 0.7;    // share of the gold in a unit's upgrades that comes back when it leaves
   const DP_BACK = 0.5;   // share of its DP that comes back when it is called back (not when it is beaten)
@@ -13,7 +15,7 @@
   const HOLD = 10;       // seconds of one pause in a room
   const CATCH_UP = 0.65; // share of the others' average purse a late joiner starts with
   const GIFTS = [10, 5]; // gold, DP
-  const LEAD_ONLY = ['go', 'call', 'again', 'retry', 'show', 'fast', 'auto'];
+  const LEAD_ONLY = ['go', 'call', 'again', 'retry', 'show', 'fast', 'auto', 'begin', 'rush'];
 
   // What can be set for a run. lives: 10 or 20. pace: 1 for quicker enemies. cap: more or fewer units each.
   // The last three are the Party Mutators. They go over the network in this order: add new ones at the end.
@@ -33,8 +35,10 @@
   const readRules = (row) => cleanRules(Object.fromEntries(RULE_KEYS.map((key, i) => [key, row[i]])));
   const same = (a, b) => RULE_KEYS.every((key) => a[key] === b[key]);
 
-  // What a ping says, by number. 0 to 2 and 7 come out of Space, 3 to 6 are emotes.
-  const PING = { build: 0, heal: 1, focus: 2, emote: 3, plain: 7 };
+  // What a ping says, by number. 0 to 2 and 7 come out of Space, 3 to 6 are emotes, 8 to 11 are the calls
+  // on the ping wheel: hold here, Camo, combo, need DP.
+  const PING = { build: 0, heal: 1, focus: 2, emote: 3, plain: 7, call: 8, last: 11 };
+  const lifeOf = (kind) => (kind >= PING.call ? CALL_LIFE : kind >= PING.emote && kind < PING.plain ? EMOTE_LIFE : PING_LIFE);
 
   const cleanName = (name) =>
     String(name == null ? '' : name).replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 14) || 'Player';
@@ -60,6 +64,8 @@
       this.rest = 0;         // seconds since the last wave, while Auto-start is counting
       this.holdLeft = 0;     // seconds left of somebody's pause in a room, and whose it is
       this.holdBy = 0;
+      this.staging = false;  // a room that is still in its lobby: nobody is on the board yet, and nothing moves
+      this.lift = 0;         // seconds left of the host's countdown to the next wave, or 0
       this.kept = null;      // everything as it was before this wave, to try it again
       this.rules = cleanRules(rules); // of this run
       this.next = this.rules;         // of the next one
@@ -69,7 +75,7 @@
 
     // Forgets the people, not the units: those stay on the board between rooms.
     clear() {
-      this.players.clear(); this.pings = []; this.pingSeq = 0; this.holdLeft = 0;
+      this.players.clear(); this.pings = []; this.pingSeq = 0; this.holdLeft = this.lift = 0; this.staging = false;
       for (const bank of this.sim.banks.values()) bank.on = false;
     }
     wipe() { this.units.clear(); this.cool.clear(); }
@@ -79,7 +85,7 @@
       const moved = TD.MAPS[rules.map] !== this.board.map;
       if (moved || !keepUnits) this.wipe();
       this.rules = this.next = rules;
-      this.kept = null; this.rest = 0; this.holdLeft = 0;
+      this.kept = null; this.rest = 0; this.holdLeft = this.lift = 0;
       if (moved) {
         this.board = TD.createBoard(rules.map);
         this.pings = [];
@@ -156,7 +162,7 @@
     get countdown() { return Math.max(0, REST - this.rest); }
 
     open(what) {
-      this.rest = 0;
+      this.rest = this.lift = 0;
       if (this.sim.phase === 'wave') return false;
       this.sim.heads = Math.max(1, this.players.size);
       if (what === 'go') this.keep();
@@ -168,13 +174,21 @@
     // Without a tile: ['go'] for the next wave, ['call'] for the one after this while it is not quite over,
     // ['again'] and ['retry'] after a loss, ['show'] for the parade, ['clock'] for the Sky Clock, ['fast', 0 or 1],
     // ['auto', 0 or 1], ['ready', 0 or 1], ['gift', to, 0 gold or 1 DP], ['relic', which of the three],
-    // ['hold'] for a pause in a room, ['fund', k], ['sluice', k] and ['bell'].
+    // ['hold'] for a pause in a room, ['fund', k], ['sluice', k] and ['bell']. ['begin'] takes a room out of
+    // its lobby, and ['rush', 0 or 1] is the host's countdown for whoever is not ready.
     // Returns true when it changed something.
     order(id, row) {
       const player = this.players.get(id);
       if (!player || !Array.isArray(row)) return false;
       const [what, c, r, value, type] = row, { sim } = this, { slot } = player, bank = sim.bankOf(slot);
       if (LEAD_ONLY.includes(what) && id !== this.lead) return false;
+      if (what === 'begin') return this.leaveLobby();
+      if (this.staging && what !== 'ready') return false;
+      if (what === 'rush') {
+        if (sim.phase !== 'calm') return false;
+        this.lift = c ? LIFT : 0;
+        return true;
+      }
       if (what === 'again' || (what === 'go' && sim.phase === 'lost')) return this.again();
       if (what === 'retry') return this.retry();
       if (what === 'show') {
@@ -190,7 +204,7 @@
       if (what === 'clock') return sim.freeze();
       if (what === 'fast') { this.fast = !!c; return true; }
       if (what === 'auto') { this.auto = !!c; this.rest = 0; return true; }
-      if (what === 'ready') { bank.ready = !!c; return true; }
+      if (what === 'ready') { bank.ready = !!c && !bank.draft; return true; }
       if (what === 'relic') return whole(c, 0, 2) && sim.takeRelic(bank, c);
       if (what === 'fund') return whole(c, 0, 9) && sim.fund(slot, c, this.sandbox);
       if (what === 'sluice') return whole(c, 0, 9) && sim.throwSluice(slot, c, this.sandbox);
@@ -238,6 +252,25 @@
       return true;
     }
 
+    // Everybody onto the board. Being ready in the lobby does not count as being ready for a wave.
+    leaveLobby() {
+      if (!this.staging) return false;
+      this.staging = false;
+      this.sim.heads = Math.max(1, this.players.size);
+      for (const bank of this.sim.banks.values()) bank.ready = false;
+      return true;
+    }
+
+    // Between waves in a room, in real seconds: the doors open once everyone is ready, or when the host's
+    // countdown is over. Never while somebody is still picking a relic (that has its own limit, see hurry).
+    muster(seconds, deciding) {
+      const { sim } = this, { here } = sim;
+      if (this.staging || sim.phase !== 'calm' || here.length < 2) { this.lift = 0; return; }
+      if (this.lift) this.lift = Math.max(0.01, this.lift - seconds);
+      if (!deciding || sim.picking) return;
+      if (this.lift === 0.01 || here.every((bank) => bank.ready)) this.open('go');
+    }
+
     // The wave that was called early can be tried again too, without the stragglers of the one before.
     keepCalled() { this.keep(); this.kept.sim.wave--; }
 
@@ -264,6 +297,7 @@
       this.holdLeft = this.sim.phase === 'wave' ? Math.max(0, this.holdLeft - seconds) : 0;
       if (deciding) this.sim.hurry(seconds);
       else for (const bank of this.sim.banks.values()) if (bank.draft) bank.left = Math.max(0, bank.left - seconds);
+      this.muster(seconds, deciding);
     }
 
     // Time passing, on the battle's own clock. coasting: someone else decides, so only guess ahead.
@@ -276,7 +310,7 @@
       this.rest = this.counting ? this.rest + seconds : 0;
       if (coasting) { sim.coast(seconds); return; }
       if (sim.phase !== 'wave') sim.heads = Math.max(1, this.players.size);
-      if (this.counting && this.rest >= REST) this.open('go');
+      if (this.counting && this.rest >= REST && !sim.picking) this.open('go');
       sim.advance(seconds, this.units);
       // Beaten off the board: the upgrades pay back as usual, the DP is gone.
       for (const unit of sim.fallen.splice(0)) {
@@ -359,11 +393,13 @@
       player.ghost = this.validGhost(ghost);
     }
 
-    // kind: an emote, or nothing to let the place decide what is meant.
+    // kind: an emote or a call, or nothing to let the place decide what is meant.
     ping(id, spot, now, kind) {
       const tile = this.validTile(spot);
       if (!tile || !this.players.has(id) || this.pings.length >= 24) return false;
-      if (!whole(kind, PING.emote, PING.emote + 3)) kind = this.meant(tile);
+      if (whole(kind, PING.call, PING.last)) {
+        if (this.pings.filter((ping) => ping.id === id && ping.kind >= PING.call).length >= CALLS) return false;
+      } else if (!whole(kind, PING.emote, PING.emote + 3)) kind = this.meant(tile);
       this.pings.push({ seq: ++this.pingSeq, id, tile, kind, at: now });
       return true;
     }
@@ -374,7 +410,7 @@
       return TD.fitting(tile).length ? PING.build : PING.plain;
     }
 
-    expire(now) { this.pings = this.pings.filter((ping) => now - ping.at < (ping.kind >= PING.emote && ping.kind < PING.plain ? EMOTE_LIFE : PING_LIFE)); }
+    expire(now) { this.pings = this.pings.filter((ping) => now - ping.at < lifeOf(ping.kind)); }
 
     snapshot() {
       return {
@@ -382,7 +418,7 @@
         s: this.pingSeq, // so a later host keeps counting from here
         q: this.seq,
         r: [packRules(this.rules), packRules(this.next)],
-        h: [Math.ceil(this.holdLeft), this.holdBy],
+        h: [Math.ceil(this.holdLeft), this.holdBy, Math.ceil(this.lift), this.staging ? 1 : 0],
         p: [...this.players.values()].map((p) => [p.id, p.name, p.slot, p.tile ? p.tile.c : -1, p.tile ? p.tile.r : -1, p.ghost || 0]),
         g: this.pings.map((g) => [g.seq, g.id, g.tile.c, g.tile.r, g.kind]),
         u: [...this.units.values()].map((u) => [u.tile.c, u.tile.r, u.dir, u.slot, u.type, u.level, u.aim, Math.floor(u.charge * 100), u.shots, u.paid,
@@ -421,6 +457,9 @@
       this.players = players;
       if (Number.isInteger(snap.q)) this.seq = Math.max(this.seq, snap.q);
       if (Array.isArray(snap.h) && Number.isFinite(snap.h[0])) { this.holdLeft = Math.max(0, Math.min(HOLD, snap.h[0])); this.holdBy = whole(snap.h[1], 0, 15) ? snap.h[1] : 0; }
+      const lift = Array.isArray(snap.h) && whole(snap.h[2], 0, LIFT) ? snap.h[2] : 0;
+      if (!lift || !this.lift || Math.abs(lift - this.lift) > 1) this.lift = lift; // it runs smoothly here in between
+      this.staging = Array.isArray(snap.h) && !!snap.h[3];
       if (Array.isArray(snap.o)) { this.sandbox = !!snap.o[0]; this.fast = !!snap.o[1]; this.auto = !!snap.o[2]; }
 
       const sim = this.sim, mine = players.get(me), purse = mine && sim.banks.get(mine.slot), { gold, dp } = purse || {}; // as they were before the snapshot
@@ -461,13 +500,13 @@
         if (!Array.isArray(row) || !Number.isInteger(row[0]) || row[0] <= this.pingSeq) continue;
         const tile = this.validTile([row[2], row[3]]);
         this.pingSeq = row[0];
-        if (tile) { this.pings.push({ seq: row[0], id: row[1], tile, kind: whole(row[4], 0, 7) ? row[4] : PING.plain, at: now }); fresh++; }
+        if (tile) { this.pings.push({ seq: row[0], id: row[1], tile, kind: whole(row[4], 0, PING.last) ? row[4] : PING.plain, at: now }); fresh++; }
       }
       if (Number.isInteger(snap.s)) this.pingSeq = Math.max(this.pingSeq, snap.s);
       return fresh;
     }
   }
 
-  Object.assign(Session, { PING_LIFE, EMOTE_LIFE, PING, GIFTS, HOLD, cleanName, cleanRules });
+  Object.assign(Session, { lifeOf, PING, GIFTS, HOLD, LIFT, cleanName, cleanRules });
   TD.Session = Session;
 })(window);

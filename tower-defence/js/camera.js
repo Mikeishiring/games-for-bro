@@ -57,7 +57,7 @@
       this.goal = { x: this.home[0], z: this.home[1], zoom: 1, inspect: 0, fx: this.home[0], fz: this.home[1], sx: 0, sy: 0, sway: 0, yaw: 0 };
       this.azimuth = 45 * RAD;
       this.now = Object.assign({}, this.goal);
-      this.w = 1; this.h = 1; this.aspect = 1; this.fit = 25;
+      this.w = 1; this.h = 1; this.aspect = 1; this.fit = 25; this.middle = 0;
       this.pad = { top: 0, bottom: 0 };
       this.jolt = 0;
       this.update(0, 0);
@@ -82,11 +82,26 @@
       this.aspect = this.w / this.h;
       // pad: pixels along the top and bottom that the bars take up. The board goes in between.
       const clear = Math.max(0.4, 1 - (this.pad.top + this.pad.bottom) / this.h);
-      // Seen from its corner, a board is as wide as both its sides together, cut by the 45 degrees, and
-      // as tall as that tilted 35 degrees; the rest is the tray, and what stands on the board.
-      const across = (this.board.cols + this.board.rows) * Math.SQRT1_2, wide = across + 1.46, tall = across * 0.5736 + 2.9;
-      this.fit = Math.max(wide / 2 / (this.lens * this.aspect), tall / 2 / this.lens / clear);
-      this.minZoom = Math.min(0.9, 9 / this.fit);
+      // The outline is that of the quay round the houses, and at the back of what stands on the roofs. What is
+      // nearer looks bigger, so there is no neat formula: step back until all of it is in the clear part.
+      const { cols, rows } = this.board, { wide, foot } = TD.QUAY;
+      const edge = [[-wide, foot, rows + wide], [cols + wide, foot, -wide], [cols + wide, foot, rows + wide], [0, 1.5, 0]].map(([x, y, z]) => {
+        const a = (x - cols / 2) * Math.SQRT1_2, b = (z - rows / 2) * Math.SQRT1_2, sin = Math.sin(35 * RAD), cos = Math.cos(35 * RAD);
+        return { x: a - b, y: y * cos - (a + b) * sin, near: y * sin + (a + b) * cos };
+      });
+      const seen = (dist) => {
+        const ups = edge.map((p) => p.y / (dist - p.near) / this.lens), low = Math.min(...ups), high = Math.max(...ups);
+        return { low, high, side: Math.max(...edge.map((p) => Math.abs(p.x) / (dist - p.near) / this.lens / this.aspect)) };
+      };
+      let near = 5, far = 200;
+      for (let i = 0; i < 30; i++) {
+        const dist = (near + far) / 2, { low, high, side } = seen(dist);
+        if (side > 0.985 || (high - low) / 2 > clear * 0.985) near = dist; else far = dist;
+      }
+      const { low, high } = seen(far);
+      this.fit = far;
+      this.middle = -(low + high) / 2; // how far up the picture moves, in half screens, to have the same room above and below
+      this.minZoom = Math.min(0.9, 6.5 / this.fit); // close enough to look in at the windows
       this.goal.zoom = clamp(this.goal.zoom, this.minZoom, 1.2);
     }
 
@@ -152,7 +167,8 @@
       this.right = b.right; this.up = b.up; this.fwd = b.fwd;
 
       const proj = M.perspective(this.fov, this.aspect, Math.max(0.5, this.dist - 20), this.dist + 50);
-      proj[8] = -now.sx; proj[9] = -now.sy; // lens shift: slides the picture without turning the camera
+      this.lift = now.sy + this.middle * Math.min(1, now.zoom);
+      proj[8] = -now.sx; proj[9] = -this.lift; // lens shift: slides the picture without turning the camera
       this.jolt *= Math.exp(-dt * 8);
       proj[8] += Math.sin(time * 71) * this.jolt; proj[9] += Math.cos(time * 83) * this.jolt;
       this.proj = proj;
@@ -162,7 +178,7 @@
 
     ray(px, py) {
       const nx = (px / this.w * 2 - 1 - this.now.sx) * this.lens * this.aspect;
-      const ny = (1 - py / this.h * 2 - this.now.sy) * this.lens;
+      const ny = (1 - py / this.h * 2 - this.lift) * this.lens;
       const dir = M.norm([0, 1, 2].map((i) => this.fwd[i] + this.right[i] * nx + this.up[i] * ny));
       return { origin: this.eye, dir };
     }
