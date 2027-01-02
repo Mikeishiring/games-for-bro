@@ -11,19 +11,19 @@
     high: 'Bricks from the first year. They are still warm.',
     ground: 'Mind the coals. The potters never put them out.',
     lane: 'Soot has settled in the old tram plates.',
-    perk: 'Shells thrown from here burst 15% wider, and other Ember units hit 15% harder.',
+    perk: 'Mortar shells from here burst 15% wider. Other Ember units hit 15% harder.',
   }, {
     name: 'The Glass Orchard', css: '#5fd3ae',
     high: 'Every roof here was glazed to match the trees.',
     ground: 'The moss flowers all year. It has no idea what month it is.',
     lane: 'Moss is winning against the steel.',
-    perk: 'Units on high ground here reach 1 tile further.',
+    perk: 'Units on high ground here reach 1 more tile.',
   }, {
     name: 'The Salt Market', css: '#f29aa6',
     high: 'Each stall painted its own floor, and they all copied each other.',
     ground: 'This was the harbour. Someone still rakes it into waves.',
     lane: 'The last tide left its salt on the plates.',
-    perk: 'Brine on the lanes slows freshly split enemies by 20%.',
+    perk: 'The lanes here are still wet with brine. Enemies that have just split walk 20% slower.',
   }, {
     name: "Stargazers' Row", css: '#a99bff',
     high: 'The moons in the floor are how people here remember nights.',

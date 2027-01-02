@@ -162,18 +162,21 @@
       return Math.max(1, (many < CAPS.length ? CAPS[many] : 2) + this.rules.cap);
     }
     capOf(slot) { return this.sandbox ? Infinity : this.share + this.sim.bankOf(slot).places; }
-    // How many more places this player may still buy, and the gold the next one costs.
+    // How many more places this player may still buy.
     placesLeft(slot) {
       const many = this.players.size;
       return this.sandbox ? 0 : Math.max(0, (many < ROOM.length ? ROOM[many] : 2) - this.sim.bankOf(slot).places);
     }
-    placeCost(slot) { return placeCost(this.sim.bankOf(slot).places); }
-    buyPlace(slot) {
-      const bank = this.sim.bankOf(slot), cost = this.placeCost(slot);
-      if (this.sim.phase === 'lost' || this.placesLeft(slot) < 1 || bank.gold < cost) return false;
-      bank.gold -= cost;
-      bank.places++;
-      return true;
+    // Places are never bought on their own: placing a unit that has none pays for it. lacking: how many are
+    // missing for one more unit, which is more than one only when friends came in and everybody's share shrank.
+    lacking(slot) { return Math.max(0, this.countOf(slot) + 1 - this.capOf(slot)); }
+    // The gold one more unit takes on top of its DP: 0 while there is a free place, Infinity when there is no more room to be had.
+    roomCost(slot) {
+      const missing = this.lacking(slot), { places } = this.sim.bankOf(slot);
+      if (missing > this.placesLeft(slot)) return Infinity;
+      let cost = 0;
+      for (let i = 0; i < missing; i++) cost += placeCost(places + i);
+      return cost;
     }
     waitFor(slot, type) { return this.sandbox ? 0 : this.cool.get(slot * KINDS + type) || 0; }
     goldBack(unit) { return Math.floor(unit.paid * REFUND); }
@@ -182,12 +185,13 @@
     // A unit belongs to whoever placed it. When they are gone, anyone may look after it.
     mayTouch(slot, unit) { return unit.slot === slot || !this.sim.bankOf(unit.slot).on; }
 
-    // Why this player cannot place one right now: '', 'full', 'wait' or 'cost'.
+    // Why this player cannot place one right now: '', 'full', 'gold' (for the place), 'wait' or 'cost' (the DP).
     snag(slot, type) {
       if (this.sandbox) return '';
-      if (this.countOf(slot) >= this.capOf(slot)) return 'full';
+      const room = this.roomCost(slot), bank = this.sim.bankOf(slot);
+      if (room === Infinity) return 'full';
+      if (bank.gold < room) return 'gold';
       if (this.waitFor(slot, type) > 0) return 'wait';
-      const bank = this.sim.bankOf(slot);
       return bank.dp < TD.costOf(type, bank) ? 'cost' : '';
     }
     affords(slot, cost) { return this.sandbox || this.sim.bankOf(slot).gold >= cost; }
@@ -214,8 +218,7 @@
     // Without a tile: ['go'] for the next wave, ['call'] for the one after this while it is not quite over,
     // ['again'] and ['retry'] after a loss, ['show'] for the parade, ['clock'] for the Sky Clock, ['fast', 0 or 1],
     // ['auto', 0 or 1], ['dare', 0 or 1] for the next wave, ['ready', 0 or 1], ['gift', to, 0 gold or 1 DP], ['relic', which of the three], ['reroll'],
-    // ['hold'] for a pause in a room, ['fund', k], ['sluice', k], ['bell'], and ['slot'] to buy room for one
-    // more unit. ['begin'] takes a room out of
+    // ['hold'] for a pause in a room, ['fund', k], ['sluice', k] and ['bell']. ['begin'] takes a room out of
     // its lobby, and ['rush', 0 or 1] is the host's countdown for whoever is not ready.
     // Returns true when it changed something.
     order(id, row) {
@@ -252,7 +255,6 @@
       if (what === 'fund') return whole(c, 0, 9) && sim.fund(slot, c, this.sandbox);
       if (what === 'sluice') return whole(c, 0, 9) && sim.throwSluice(slot, c, this.sandbox);
       if (what === 'bell') return sim.ring(slot);
-      if (what === 'slot') return this.buyPlace(slot);
       if (what === 'hold') return this.holdOn(player);
       if (what === 'gift') {
         const key = r ? 'dp' : 'gold', much = GIFTS[r ? 1 : 0];
@@ -273,7 +275,12 @@
       }
       if (what === 'place') {
         if (!tile || unit || !whole(value, 0, 3) || !isKind(type) || !TD.fits(type, tile) || this.snag(slot, type)) return false;
-        if (!this.sandbox) bank.dp -= TD.costOf(type, bank);
+        if (!this.sandbox) {
+          bank.dp -= TD.costOf(type, bank);
+          const missing = this.lacking(slot); // room for it, if there was none left, for the rest of the run
+          bank.gold -= this.roomCost(slot);
+          bank.places += missing;
+        }
         const fresh = { tile, type, dir: value, slot, level: 0, aim: 0, charge: TD.chargeOf(bank), shots: 0, paid: 0, hp: 0, pops: 0, seq: ++this.seq, rush: TD.rushOf(bank), surge: 0 };
         fresh.hp = sim.stats(fresh).hp;
         this.units.set(tile, fresh);
@@ -516,7 +523,7 @@
       this.staging = Array.isArray(snap.h) && !!snap.h[3];
       if (Array.isArray(snap.o)) { this.sandbox = !!snap.o[0]; this.fast = !!snap.o[1]; this.auto = !!snap.o[2]; }
 
-      const sim = this.sim, mine = players.get(me), purse = mine && sim.banks.get(mine.slot), { gold, dp } = purse || {}; // as they were before the snapshot
+      const sim = this.sim, mine = players.get(me), purse = mine && sim.banks.get(mine.slot), { gold, dp, places } = purse || {}; // as they were before the snapshot
       const was = sim.phase, wave = sim.wave;
       // Whoever becomes the host in the middle of this wave must be able to offer it again.
       if (was !== 'wave' && snap.b && Array.isArray(snap.b.s) && snap.b.s[0] === 1) this.keep();
@@ -525,7 +532,7 @@
       if (sim.phase === 'calm' && !sim.wave) this.kept = null;
       if (keepUnits) { // what was just spent is not back yet
         const bank = mine && sim.banks.get(mine.slot);
-        if (bank && purse) { bank.gold = Math.min(gold, bank.gold); bank.dp = Math.min(dp, bank.dp); }
+        if (bank && purse) { bank.gold = Math.min(gold, bank.gold); bank.dp = Math.min(dp, bank.dp); bank.places = Math.max(places, bank.places); }
       } else {
         if (Array.isArray(snap.u)) {
           const units = new Map();

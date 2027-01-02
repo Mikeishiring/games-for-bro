@@ -12,27 +12,27 @@
 
   const TILE_TEXT = { // what it is called, what it does, and for some a big word above and a note below
     high: 'High ground', ground: 'Low ground',
-    lane: ['Lane', 'Enemies follow the arrows along here. A Lamplighter, a Bulwark or a Tide Pusher can stand right in their way.'],
-    gate: ['Enemy gate', 'Enemies come out of here. It breathes in first.'],
-    goal: ['The core', 'This is the star. Do not let them reach it.'],
-    blocked: ['Landmark', 'Nothing can be built here.'],
-    pit: ['Pit', 'Put a Tide Pusher across the lane, facing this pit. Whoever it shoves off the edge falls in, all layers at once.', 'SPLASH!',
-      'Doors and Bailiffs need Heavy Surge. Crowned Elites never fall.'],
+    lane: ['Lane', 'Enemies walk here, the way the arrows point. Put a Lamplighter, Bulwark or Tide Pusher in their path to hold them up.'],
+    gate: ['Enemy gate', 'Enemies come out of this door. Listen for it: it breathes in first.'],
+    goal: ['The core', 'The star lives here. Every enemy that reaches it costs it health.'],
+    blocked: ['Landmark', 'Nothing can stand here.'],
+    pit: ['Pit', 'Put a Tide Pusher across the lane, facing the pit. Anyone it shoves over the edge is gone, layers and all.', 'SPLASH!',
+      'Doormen and Bailiffs are too heavy without Heavy Surge. Crowned Elites never fall.'],
   };
   const WORK_TEXT = {
-    lighthouse: 'Once it is lit, its beam shows every Camo enemy it sweeps over, and units in its light charge 25% faster.',
-    bell: 'Once it hangs, anyone can ring it, once every ' + Sim.BELL_WAVES + ' waves. Every enemy walks half as fast for 3 seconds.',
+    lighthouse: 'Light it, and its beam shows every Camo enemy it passes over. Units in the beam charge 25% faster.',
+    bell: 'Hang it, and anyone can ring it once every ' + Sim.BELL_WAVES + ' waves. Every enemy then walks at half speed for 3 seconds.',
   };
   // Said as the doors open, the first time something new comes out.
   const WAVE_TEXT = {
-    1: 'Scamps! Their colour says how many layers they have left. Pink is the last one.',
+    1: 'Scamps! Their colour tells you how many layers are left. Pink is the last.',
     2: 'Every layer you pop pays 1 gold. ' + (touchQuery.matches ? 'Tap' : 'Click') + ' a unit to spend it on upgrades.',
     3: 'Doormen block frontal bolts. Shoot from the side, or bring shells, slams and beams.',
-    4: 'Kites fly over the roofs, and over your lane units. Lookouts hit them, Stargazers slow them.',
-    5: 'Camo needs a Stargazer nearby, Night Eyes or a flare. And Ember Slingers shoot whoever you placed last!',
-    7: 'The Bailiff is here about the star. Every coat he loses has four Scamps in it.',
-    8: 'Iron! Bolts clink right off it. Mortar shells, slams and beams break it.',
-    9: 'Regrow! Leave the leafy ones alone for 3 seconds and they get a layer back.',
+    4: 'Kites! They fly over your lane units. Only Lookouts can hit them, and Stargazers slow them down.',
+    5: 'Most units cannot see Camo. A Stargazer, Night Eyes or a flare shows it. And Ember Slingers shoot whoever you placed last!',
+    7: 'The Bailiff has come about the star. Every coat he loses drops four Scamps.',
+    8: 'Iron! Bolts bounce off it. Shells, slams and beams break it.',
+    9: 'Regrow! Leave the leafy ones alone for 3 seconds and they grow a layer back.',
   };
   const FOES = [ // the enemies, in the preview and the legend
     'M12 4a7 7 0 0 1 0 14a7 7 0 0 1 0-14zM7 18h4v3H7zM13 18h4v3h-4zM9 9h2v3H9zM13 9h2v3h-2z',
@@ -50,12 +50,12 @@
   };
   const TIER_CSS = ['', '#ff5a9c', '#8df03e', '#ff9d35', '#a673ff'];
   const FOE_TEXT = [ // in the same order as the enemies: armour, and the one thing to know
-    ['', 'Small and quick.'], ['Door in front', 'The door stops bolts. Three Scamps hide behind it.'], ['Flies', 'Passes over lane units. Lookouts hit it.'],
-    ['Coats', 'Every coat he loses drops four Scamps.'], ['Hull', 'Nobody can hold it, and it is full of Doormen.'], ['Shoots', 'Aims at whoever you placed last.'],
+    ['', 'Small and quick.'], ['Door in front', 'The door stops bolts from the front. Three Scamps wait behind it.'], ['Flies', 'Passes over your lane units. Only Lookouts can hit it.'],
+    ['Coats', 'Every coat he loses drops four Scamps.'], ['Hull', 'Full of Doormen, and nobody can hold it. Shoot it down.'], ['Shoots', 'Shoots the unit you placed last, if it is in reach.'],
   ];
   const TRAIT_TEXT = {
-    [FLAGS.CAMO]: 'Only a Stargazer, Night Eyes or a flare shows it. Bursts still hurt it.', [FLAGS.IRON]: 'Bolts bounce off. Shells, slams and beams break it.',
-    [FLAGS.REGROW]: 'Gets a layer back every 3 seconds it is left alone.', [FLAGS.CROWN]: 'Three times as tough. Beat it to pick a relic.',
+    [FLAGS.CAMO]: 'Most units cannot see it. A Stargazer, Night Eyes or a flare shows it. Bursts hurt it anyway.', [FLAGS.IRON]: 'Bolts bounce off. Shells, slams and beams break it.',
+    [FLAGS.REGROW]: 'Grows a layer back every 3 seconds you leave it alone.', [FLAGS.CROWN]: 'Three times as tough. Beat it to pick a relic.',
   };
 
   // The title always begins on the first map. The rest of the Match Settings are as this player left them.
@@ -518,7 +518,7 @@
         else if (type === 'assist') tip('assist', 'Assist! Slow, show up or heal for each other, and both of you get gold and charge.');
       } else if (type === 'slam') { sound.slam(); slams++; }
       else if (type === 'blast') { sound.blast(); slams++; }
-      else if (type === 'spring') { sound.spring(id >> 6, !(id & 63)); tip('trap', 'A trap leaves its element on whoever walks over it. A unit of another element sets it off.'); }
+      else if (type === 'spring') { sound.spring(id >> 6, !(id & 63)); tip('trap', 'A trap leaves its element on whoever walks over it. Hit them with a different element and the two react.'); }
       else if (type === 'steam') { reacted('steam', 'steam', 'Steam Burst! Ember and Brine on one enemy hurt everyone round it.'); shake(0.002); }
       else if (type === 'shatter') reacted('shatter', 'shatter', 'Shatter! Glass hits harder on whoever stands in a Stargazer\'s light.');
       else if (type === 'freeze') reacted('freeze', 'freeze', 'Deep Freeze! Brine and Starlight together stop an enemy cold.');
@@ -572,7 +572,7 @@
         const foe = sim.enemies.get(id);
         if (foe && foe.iron) sound.iron(); else sound.clink();
         tip('clink', 'Clink! Doors stop bolts from the front, and iron stops them all. Use shells, slams or beams.');
-      } else if (type === 'slip') { sound.slip(); tip('slip', 'One slipped past! A lane unit only holds so many. Peel them earlier, or slow them down.'); }
+      } else if (type === 'slip') { sound.slip(); tip('slip', 'One slipped past! Each lane unit holds only a few. Pop more of them sooner, or slow them down.'); }
       else if (type === 'clock') { sound.clock(); toast('The Sky Clock stops. So does everyone else.'); }
       else if (type === 'leak') {
         sound.leak();
@@ -704,10 +704,10 @@
     const sim = session.sim, wave = sim.phase === 'wave', lost = sim.phase === 'lost', left = sim.left, bank = myBank(), purse = Math.max(0, Math.floor(bank.gold) - incoming), say = hasSay();
     if (paused && !(wave && alone())) paused = false;
     const boss = sim.boss, share = boss ? Math.ceil(boss.share * 200) / 200 : 0, count = session.counting ? Math.ceil(session.countdown) : 0;
-    const mine = session.countOf(mySlot()), cap = session.capOf(mySlot()), spare = session.placesLeft(mySlot()), dearer = session.placeCost(mySlot()), pausing = session.holdLeft > 0 ? Math.ceil(session.holdLeft) : 0, calls = wave && say && sim.canCall, prize = calls ? sim.callPrize : null;
+    const mine = session.countOf(mySlot()), cap = session.capOf(mySlot()), dearer = session.roomCost(mySlot()), pausing = session.holdLeft > 0 ? Math.ceil(session.holdLeft) : 0, calls = wave && say && sim.canCall, prize = calls ? sim.callPrize : null;
     // In a room everybody opens the doors together: see go().
     const here = alone() ? 1 : sim.here.length, ready = here > 1 ? sim.here.filter((other) => other.ready).length : 0, lift = session.lift ? Math.ceil(session.lift) : 0;
-    const key = [sim.phase, sim.wave, sim.lives, sim.mostLives, left, sim.show, best, purse, mine, cap, spare, session.sandbox, session.fast, session.auto,
+    const key = [sim.phase, sim.wave, sim.lives, sim.mostLives, left, sim.show, best, purse, mine, cap, dearer, session.sandbox, session.fast, session.auto,
       paused, room.status, room.hosting, sim.clockUsed, sim.clockAt, bank.dp >= sim.clockCost, story.done, boss && boss.name, share, count, pausing, session.holdBy, calls, prize && prize.gold, prize && prize.dp, here, ready, lift, bank.ready, bank.paused, sim.bellReady, sim.heads, sim.dare, sim.daring,
       Object.values(session.rules)].join();
     if (key === warShown) return;
@@ -717,18 +717,14 @@
     setText($('warLives'), String(sim.lives));
     $('warLives').parentNode.classList.toggle('low', sim.lives <= 5);
     setText($('warCoins'), session.sandbox ? 'Free' : String(purse));
-    // How many units stand and how many may. While another place can be had, the count is the button that
-    // buys it: it beats once every place is taken and the gold is there.
-    const sells = spare > 0 && !lost, can = sells && purse >= dearer, tally = $('warUnits');
+    // How many units stand and how many may. Once every place is taken, the gold the next unit takes on top of
+    // its DP stands beside it. Nothing is bought here: placing the unit pays. Pressing it says so.
+    const costs = dearer > 0 && dearer < Infinity && !lost, tally = $('warUnits');
     setText($('unitCount'), mine + (session.sandbox ? '' : '/' + cap));
-    tally.disabled = !sells;
-    tally.lastElementChild.hidden = !sells;
-    tally.classList.toggle('can', can);
-    tally.classList.toggle('full', can && mine >= cap);
-    if (sells) {
-      setText($('placeCost'), String(dearer));
-      tally.setAttribute('aria-label', mine + ' of ' + cap + ' units. Room for one more: ' + dearer + ' gold' + (can ? '' : ', you have ' + purse));
-    } else tally.removeAttribute('aria-label');
+    tally.lastElementChild.hidden = !costs;
+    tally.classList.toggle('can', costs && purse >= dearer);
+    if (costs) setText($('placeCost'), String(dearer));
+    tally.setAttribute('aria-label', mine + (session.sandbox ? '' : ' of ' + cap) + ' units' + (costs ? '. The next one takes ' + dearer + ' gold as well as its DP' : ''));
     const which = 'Wave ' + sim.wave + (sim.wave > FINAL ? ', freeplay' : '/' + FINAL);
     setText($('warWave'), lost ? 'The star is gone' : wave ? (sim.show ? 'Parade' : which + (sim.dare ? ' · Dare' : '')) + ' · ' + (pausing ? nameOf(session.holdBy) + "'s pause: " + pausing : paused ? 'paused' : left + ' left')
       : sim.wave ? which + ' held' : 'Hold for ' + FINAL + ' waves');
@@ -868,6 +864,16 @@
   }
   let railCard = null;
   hintOn($('rail'), () => railCard);
+  // What the count over the units means, and what one more costs.
+  hintOn($('warUnits'), () => {
+    const slot = mySlot(), cost = session.roomCost(slot), many = session.countOf(slot);
+    if (session.sandbox) return { title: many + (many === 1 ? ' unit' : ' units'), tags: [], text: 'In the sandbox you can place as many as you like.' };
+    return {
+      title: many + ' of ' + session.capOf(slot) + ' units', tags: cost > 0 && cost < Infinity ? [['Next unit: +' + cost + ' gold', '#ffcf5a']] : [],
+      text: !session.placesLeft(slot) ? session.capOf(slot) + ' is the most you can have. Retreat one to make room for another.'
+        : 'Your first ' + session.share + ' cost only DP. After that, each extra unit also takes gold, and a little more every time. The place stays yours for the run.',
+    };
+  });
 
   // ---- a small card for whatever is pointed at ---------------------------------
   // For a mouse it is there at once, and for the keyboard; a finger taps to open it and taps again to close it.
@@ -896,7 +902,7 @@
     const at = el.getBoundingClientRect(), { width, height } = card.getBoundingClientRect();
     const x = Math.max(8, Math.min(innerWidth - width - 8, at.left + at.width / 2 - width / 2)), under = at.bottom + 8;
     card.style.left = x + 'px';
-    card.style.top = (under + height < innerHeight - 8 ? under : at.top - height - 8) + 'px';
+    card.style.top = (under + height < innerHeight - 8 && !$('squad').contains(el) ? under : at.top - height - 8) + 'px'; // never over the units
   }
   function closeHint(el) {
     if (!hintFor || (el && el !== hintFor)) return;
@@ -1221,7 +1227,7 @@
     seats.forEach((tile, i) => { const unit = tile && session.unitAt(tile); if (tile && !(unit && isMine(unit))) seats[i] = null; });
     for (const [tile, unit] of session.units) {
       if (seats.includes(tile) || !isMine(unit)) continue;
-      // More units than places, once somebody has bought room for a ninth: the rest have the gold bolt and the drawer.
+      // More units than places in the row, from a ninth one on: the rest have the gold bolt and the drawer.
       const free = seats.indexOf(null);
       if (free >= 0) seats[free] = tile;
     }
@@ -1380,19 +1386,17 @@
       return session.sandbox || dp >= cost ? '' : name + ': ' + cost + ' DP. You have ' + Math.floor(dp) + (session.sim.wave ? ', and it fills up by itself.' : '. More comes once wave 1 is open.');
     }
     const slot = mySlot(), snag = session.snag(slot, type), { name } = UNITS[type], bank = myBank();
-    return snag === 'full' ? 'All ' + session.capOf(slot) + ' of your places are taken. ' + (session.placesLeft(slot) ? 'One more costs ' + session.placeCost(slot) + ' gold.' : 'Retreat somebody first.')
+    return snag === 'full' ? 'You cannot have more than ' + session.countOf(slot) + ' units. Retreat one to make room.'
+      : snag === 'gold' ? 'An extra unit takes ' + session.roomCost(slot) + ' gold as well as its DP. You have ' + Math.floor(bank.gold) + '.'
       : snag === 'wait' ? 'The next ' + name + ' is ready in ' + Math.ceil(session.waitFor(slot, type)) + ' seconds.'
         : snag === 'cost' ? 'A ' + name + ' costs ' + TD.costOf(type, bank) + ' DP. You have ' + Math.floor(bank.dp) + (session.sim.wave ? ', and it fills up by itself.' : '. More comes once wave 1 is open.') : '';
   }
-  // Room for one more unit, for gold. The price climbs with every place bought (placeCost in session.js).
-  function buyPlace() {
-    const slot = mySlot(), cost = session.placeCost(slot), gold = Math.floor(myBank().gold);
-    if (session.placesLeft(slot) < 1 || session.sim.phase === 'lost') return;
-    if (gold < cost) { TD.sound.no(); toast('One more place costs ' + cost + ' gold. You have ' + gold + '.'); }
-    else if (command('slot')) TD.sound.upgrade(1);
-    toBoard();
+  // What a unit takes right now: its DP, and the gold for an extra place when every one is taken.
+  function priceOf(type, size) {
+    if (session.sandbox) return 'Free';
+    const room = session.roomCost(mySlot());
+    return TD.art.coin('dp', size) + TD.costOf(type, myBank()) + (room > 0 && room < Infinity ? TD.art.coin('gold', size) + room : '');
   }
-  $('warUnits').addEventListener('click', buyPlace);
   function putAway() { carry = null; }
   function pickUp(type, pointer, x, y) {
     if (atHome || !renderer) return;
@@ -1452,7 +1456,7 @@
     const { type, tile, dir } = carry;
     if (!tile) return;
     if (!freeFor(type, tile)) { missed(); return; }
-    const why = whyNot(type), kind = trapOf(type);
+    const why = whyNot(type), kind = trapOf(type), room = kind < 0 ? session.roomCost(mySlot()) : 0; // gold for an extra place
     putAway();
     if (why || !(kind < 0 ? order('place', tile, dir, type) : order('lay', tile, kind))) { TD.sound.no(); if (why) toast(why); return; }
     if (myTile()) choose(null);
@@ -1467,6 +1471,9 @@
     TD.sound.place(type);
     TD.sound.from();
     learned('start', 'press', 'aim', 'wheel', 'keys');
+    const next = session.roomCost(mySlot());
+    if (room > 0) { TD.sound.coin(); toast('You paid ' + room + ' gold for an extra place. It stays yours for this run.'); }
+    else if (next > 0 && next < Infinity) tip('room', 'You can still add units. From here each one takes gold as well as DP: ' + next + ' for the next.');
   }
   // The pointer that holds the unit moves: aims while the wheel is open, or takes the unit along. Dragging
   // well away from the wheel closes it, to pick another tile.
@@ -1585,7 +1592,7 @@
   let stripShown = '';
   function showStrip() {
     const type = atHome ? -1 : carry ? carry.type : dockHover, open = type >= 0 && !document.body.classList.contains('panelled');
-    const key = open ? [type, myBank().sig, session.sandbox].join() : '';
+    const key = open ? [type, myBank().sig, session.sandbox, session.roomCost(mySlot())].join() : '';
     if (strip.hidden === (open && card.hidden)) {
       strip.hidden = !(open && card.hidden);
       document.body.classList.toggle('stripped', !strip.hidden); // a toast moves up for it
@@ -1601,8 +1608,7 @@
     }
     const { name, role, place, trait, stands } = UNITS[type];
     strip.style.setProperty('--c', TD.art.colourOf(type));
-    strip.innerHTML = '<b>' + name + '</b>' + elementOf(TD.tuned(type, 0, null, myBank()).element, 13, true) + '<span>' + role + '</span><span class="where">' + stands.map((kind) => TD.art.ground(kind, 13)).join('') + place + '</span><span class="trait">' + trait + '</span><span class="cost">'
-      + (session.sandbox ? 'Free' : TD.art.coin('dp', 12) + TD.costOf(type, myBank())) + '</span>';
+    strip.innerHTML = '<b>' + name + '</b>' + elementOf(TD.tuned(type, 0, null, myBank()).element, 13, true) + '<span>' + role + '</span><span class="where">' + stands.map((kind) => TD.art.ground(kind, 13)).join('') + place + '</span><span class="trait">' + trait + '</span><span class="cost">' + priceOf(type, 12) + '</span>';
   }
 
   // Everything about a unit before it is bought: who it is, what it does, its Overdrive and both of its
@@ -1613,7 +1619,7 @@
   function showCard() {
     const type = carry || atHome || clock() - dockSince < REST_FOR || trapOf(dockHover) >= 0 ? -1 : dockHover, body = document.body.classList;
     const open = type >= 0 && innerWidth > 640 && innerHeight > 560 && !body.contains('panelled') && !(body.contains('drawer-open') && !drawer.classList.contains('left'));
-    const bank = myBank(), key = open ? [type, bank.sig, session.sandbox].join() : '';
+    const bank = myBank(), key = open ? [type, bank.sig, session.sandbox, session.roomCost(mySlot())].join() : '';
     if (key === cardShown) return;
     cardShown = key;
     card.hidden = !open;
@@ -1623,7 +1629,7 @@
     card.querySelector('.face').innerHTML = TD.art.portrait(type, 40);
     card.querySelector('h2').textContent = unit.name;
     card.querySelector('.who').textContent = unit.who + ' · ' + unit.role + ' · ' + unit.badge;
-    card.querySelector('.cost').innerHTML = session.sandbox ? 'Free' : TD.art.coin('dp', 13) + TD.costOf(type, bank);
+    card.querySelector('.cost').innerHTML = priceOf(type, 13);
     card.querySelector('.say').textContent = unit.say;
     card.querySelector('.stats').replaceChildren(...TD.badgesOf(type, stats).stats.map(([label, value]) => {
       const el = document.createElement('span'), bold = document.createElement('b');
@@ -1752,7 +1758,7 @@
     button.querySelector('em').textContent = name;
     if (button.dataset.type !== String(unit.type)) {
       button.dataset.type = unit.type;
-      button.querySelectorAll('.tiers i').forEach((tile, i) => { tile.innerHTML = TD.art.upgrade(unit.type, path, i, 28); });
+      button.querySelectorAll('.tiers i').forEach((tile, i) => { tile.innerHTML = TD.art.upgrade(unit.type, path, i, 28); tile.title = up[i].name + ': ' + up[i].say; });
     }
     button.querySelectorAll('.tiers i').forEach((tile, i) => {
       tile.classList.toggle('got', i < got);
@@ -1831,8 +1837,8 @@
       $('tilePlace').textContent = district.name;
       $('tileStory').textContent = page ? page.text : (!plain && words[2]) || '';
       $('tileText').textContent = work ? WORK_TEXT[work.what] + ' The whole team pays for it.'
-        : sluice ? 'Turns this lane the other way for everyone who has not got here yet. Anyone can do it. Then both sluices rest for ' + Sim.SLUICE_REST + ' seconds.'
-          : plain ? 'Free for a ' + TD.fitting(tile).map((u) => u.name).join(', ').replace(/, ([^,]*)$/, ' or $1') + '.' : page ? '' : words[1];
+        : sluice ? 'Throw it, and every enemy who has not got this far goes the other way. Anyone can throw it. Then both sluices rest for ' + Sim.SLUICE_REST + ' seconds.'
+          : plain ? 'A ' + TD.fitting(tile).map((u) => u.name).join(', ').replace(/, ([^,]*)$/, ' or $1') + ' can stand here.' : page ? '' : words[1];
       $('tilePerk').textContent = plain || (tile.kind === 'lane' && tile.zone > 2 && !sluice) ? district.perk : words[3] || '';
       return;
     }
@@ -1855,7 +1861,7 @@
     aims.forEach((button, i) => button.setAttribute('aria-pressed', String(!!picks && unit.aim === i)));
     ups.forEach((button, path) => fillPath(unit, path, mine));
     for (const button of [$('turnLeft'), $('turnRight'), $('aimPrev'), $('aimNext'), $('drive'), $('take'), ...aims]) button.disabled = !mine;
-    $('drive').title = TD.art.driveName(unit.type) + ', its Overdrive: ' + drive;
+    $('drive').title = TD.art.driveName(unit.type) + ' (Overdrive): ' + drive;
     const gold = session.goldBack(unit), dp = session.dpBack(unit);
     $('take').querySelector('span').innerHTML = 'Retreat' + (dp ? ' <small>+' + dp + TD.art.coin('dp', 12) + '</small>' : '') + (gold ? ' <small>+' + gold + TD.art.coin('gold', 12) + '</small>' : '');
   }
@@ -1994,7 +2000,7 @@
     requestAnimationFrame(resize);
     toBoard();
     if (renderer.software && !told.has('slow')) tip('slow', 'Your browser is drawing this without your graphics card, so it will be slow. Turn on "hardware acceleration" in its settings and restart it.', announce);
-    else if (!session.units.size && alone()) tip('start', 'Drag a Lamplighter onto the lane to hold them up, and a Lookout onto high ground to shoot.', announce);
+    else if (!session.units.size && alone()) tip('start', 'Drag a Lamplighter onto the lane to hold enemies up. Then put a Lookout on high ground to shoot them.', announce);
   }
 
   function goHome() {

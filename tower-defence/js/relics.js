@@ -19,34 +19,34 @@
   // tune(s, type) changes the numbers of every unit its owner has; s is a fresh copy. What cannot be said
   // that way is looked up by id in sim.js and session.js.
   const RELICS = [
-    { id: 'coals', sort: EL.ember, name: 'Banked Coals', say: 'Mortar bursts are 20% wider', tune(s, type) { if (type === T.mortar) s.blast *= 1.2; } },
+    { id: 'coals', sort: EL.ember, name: 'Banked Coals', say: 'Mortar shells burst 20% wider', tune(s, type) { if (type === T.mortar) s.blast *= 1.2; } },
     { id: 'steam', sort: EL.ember, name: 'Cinder Heart', say: 'Steam Bursts reach further and hit for 2 more' },
-    { id: 'hearth', sort: EL.ember, name: 'Hearthstone', say: 'Every Mortar shell leaves burning coals', tune(s, type) { if (type === T.mortar) s.embers = Math.max(s.embers || 0, 2); } },
-    { id: 'wick', sort: EL.ember, name: 'Everburning Wick', say: 'Lamplighters burn iron, and hit for 1 more', tune(s, type) { if (type === T.lamplighter) { s.sharp = false; s.hit++; s.element = EL.ember; } } },
+    { id: 'hearth', sort: EL.ember, name: 'Hearthstone', say: 'Mortar shells leave coals burning where they land', tune(s, type) { if (type === T.mortar) s.embers = Math.max(s.embers || 0, 2); } },
+    { id: 'wick', sort: EL.ember, name: 'Everburning Wick', say: 'Lamplighters burn through iron and hit for 1 more', tune(s, type) { if (type === T.lamplighter) { s.sharp = false; s.hit++; s.element = EL.ember; } } },
     { id: 'lens', sort: EL.glass, name: 'Facet Lens', say: 'Lookout beams hit for 3 more', tune(s, type) { if (type === T.lookout) s.beam += 3; } },
     { id: 'edge', sort: EL.glass, name: 'Glass Edge', say: 'Shatters hit twice as hard' },
     { id: 'glazing', sort: EL.glass, name: 'Double Glazing', say: 'Lookouts shoot 15% faster', tune(s, type) { if (type === T.lookout) s.wait *= 0.87; } },
-    { id: 'orchard', sort: EL.glass, name: 'Long Orchard', say: 'Lookouts see a tile further', tune(s, type) { if (type === T.lookout) { s.deep++; s.beamReach++; } } },
+    { id: 'orchard', sort: EL.glass, name: 'Long Orchard', say: 'Lookouts reach 1 tile further', tune(s, type) { if (type === T.lookout) { s.deep++; s.beamReach++; } } },
     { id: 'salt', sort: EL.brine, name: 'Salt Line', say: 'Lane units have 30% more health', tune(s) { if (s.block) s.hp *= 1.3; } },
     { id: 'undertow', sort: EL.brine, name: 'Undertow', say: 'Tide Pushers shove half a tile further', tune(s, type) { if (type === T.tide) s.push += 0.5; } },
-    { id: 'anchor', sort: EL.brine, name: 'Deep Anchor', say: 'Bulwarks hold 1 more', tune(s, type) { if (type === T.bulwark) s.block++; } },
+    { id: 'anchor', sort: EL.brine, name: 'Deep Anchor', say: 'Bulwarks hold 1 more enemy', tune(s, type) { if (type === T.bulwark) s.block++; } },
     { id: 'snap', sort: EL.brine, name: 'Cold Snap', say: 'Deep Freezes last 0.8 seconds longer' },
     { id: 'reader', sort: EL.star, name: 'Night Reader', say: 'Overdrives charge 25% faster', tune(s) { s.gain *= 1.25; } },
-    { id: 'pears', sort: EL.star, name: 'Spare Pears', say: 'Stargazers heal 5 more', tune(s, type) { if (type === T.stargazer) s.heal += 5; } },
+    { id: 'pears', sort: EL.star, name: 'Spare Pears', say: 'Stargazers heal 5 more each time', tune(s, type) { if (type === T.stargazer) s.heal += 5; } },
     { id: 'eyes', sort: EL.star, name: 'Borrowed Night', say: 'All your units see Camo', tune(s) { s.camo = true; } },
-    { id: 'falling', sort: EL.star, name: 'Falling Star', say: 'Your DP fills 25% faster' },
-    { id: 'helidrop', sort: HELI, name: 'Helidrop', say: 'Fresh units work 60% faster for 4 seconds' },
-    { id: 'landing', sort: HELI, name: 'Soft Landing', say: 'Units are ready again 35% sooner' },
-    { id: 'glassdeal', sort: RISK, name: 'Glass Contract', say: '40% more damage, 30% less health. Bring a medic', tune(s) { s.power *= 1.4; s.hp *= 0.7; } },
-    { id: 'toll', sort: RISK, name: "Landlord's Toll", say: 'Pops pay 50% more, but units cost 2 DP more' },
+    { id: 'falling', sort: EL.star, name: 'Falling Star', say: 'Your DP comes in 25% faster' },
+    { id: 'helidrop', sort: HELI, name: 'Helidrop', say: 'Units work 60% faster for 4 seconds after they land' },
+    { id: 'landing', sort: HELI, name: 'Soft Landing', say: 'Units that leave are ready to return 35% sooner' },
+    { id: 'glassdeal', sort: RISK, name: 'Glass Contract', say: 'Your units hit 40% harder but have 30% less health. Bring a medic', tune(s) { s.power *= 1.4; s.hp *= 0.7; } },
+    { id: 'toll', sort: RISK, name: "Landlord's Toll", say: 'Pops pay 50% more gold, but every unit costs 2 more DP' },
   ];
 
   const DOCTRINES = [
-    { name: 'Ember', sort: EL.ember, say: 'Mortar shells leave coals, and burst 10% wider', tune(s, type) { if (type === T.mortar) { s.blast *= 1.1; s.embers = Math.max(s.embers || 0, 1); } } },
+    { name: 'Ember', sort: EL.ember, say: 'Mortar shells burst 10% wider and leave coals burning', tune(s, type) { if (type === T.mortar) { s.blast *= 1.1; s.embers = Math.max(s.embers || 0, 1); } } },
     { name: 'Glass', sort: EL.glass, say: 'Lookouts shoot 12% faster, and every 4th shot is a beam', tune(s, type) { if (type === T.lookout) { s.wait *= 0.88; s.every = Math.min(s.every, 4); } } },
     { name: 'Brine', sort: EL.brine, say: 'Lane units have 20% more health, and soak whoever they hold in Brine', tune(s) { if (s.block) s.hp *= 1.2; } },
     { name: 'Starlight', sort: EL.star, say: 'Overdrives charge 25% faster, and start each wave at 20%', tune(s) { s.gain *= 1.25; } },
-    { name: 'Helidrop Tactician', sort: HELI, say: 'Fresh units work 60% faster for 3 seconds, and land with 30% charge' },
+    { name: 'Helidrop Tactician', sort: HELI, say: 'Units land with 30% charge and work 60% faster for 3 seconds' },
   ];
   // Resonance: 2 of one sort, relics and the doctrine together, add this. 3 make it half as strong again.
   // Contracts have none. The numbers are at the top of sim.js.

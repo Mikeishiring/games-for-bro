@@ -30,38 +30,38 @@
   const UNITS = [
     {
       id: 'lamplighter', name: 'Lamplighter', role: 'Vanguard', cost: 8, redeploy: 8, stands: ['lane'], badge: 'Lane', home: 4,
-      needs: 'a lane tile, in their way',
-      say: 'Cheap and quick. Stands on the lane, holds 2, and makes DP during a wave.',
-      drive: 'a flare: DP at once, and every Camo enemy shows',
+      needs: 'a lane tile',
+      say: 'Stands in the lane and holds 2 enemies. Earns you DP all through a wave, so place this one first.',
+      drive: 'Pays DP at once and lights up every Camo enemy',
       base: { near: 1, deep: 1, wide: 0, climb: 0.3, wait: 0.8, aim: 0.12, air: false, full: 18, hp: 45, hit: 1, hits: 2, block: 2, sharp: true, dp: 2, dpWait: 6, flare: 12 },
       paths: [
         { name: 'Lamp oil', up: [
-          { name: 'Full Oil Can', cost: 25, say: 'Makes 3 DP each time', set: { dp: 3 } },
-          { name: 'Penny Wick', cost: 70, say: 'Makes DP every 4 seconds, and 2 gold with it', set: { dpWait: 4, coin: 2 } },
-          { name: 'Lantern Night', cost: 120, say: 'Makes 5 DP each time, and its flare gives 25', set: { dp: 5, flare: 25 } },
+          { name: 'Full Oil Can', cost: 25, say: 'Pays 3 DP each time instead of 2', set: { dp: 3 } },
+          { name: 'Penny Wick', cost: 70, say: 'Pays every 4 seconds instead of 6, with 2 gold on top', set: { dpWait: 4, coin: 2 } },
+          { name: 'Lantern Night', cost: 120, say: 'Pays 5 DP each time, and the Flare pays 25', set: { dp: 5, flare: 25 } },
         ] },
         { name: 'Lamp pole', up: [
           { name: 'Weighted Pole', cost: 25, say: 'Hits for 1 more', plus: { hit: 1 } },
-          { name: 'Stout Boots', cost: 50, say: 'Holds 3, with 35 more health', plus: { block: 1, hits: 1, hp: 35 } },
-          { name: 'Open Flame', cost: 130, say: 'Burns everyone 2 tiles ahead, iron and Camo too', set: { deep: 2, hits: 99, sharp: false, camo: true }, plus: { hit: 1 } },
+          { name: 'Stout Boots', cost: 50, say: 'Holds 3 enemies and has 35 more health', plus: { block: 1, hits: 1, hp: 35 } },
+          { name: 'Open Flame', cost: 130, say: 'Burns everyone up to 2 tiles ahead, iron and Camo too', set: { deep: 2, hits: 99, sharp: false, camo: true }, plus: { hit: 1 } },
         ] },
       ],
     },
     {
       id: 'bulwark', name: 'Bulwark', role: 'Defender', cost: 16, redeploy: 18, stands: ['lane'], badge: 'Lane', home: 3,
-      needs: 'a lane tile, in their way',
-      say: 'A wall on the lane. Holds 3, takes a beating, and slams everyone round it.',
-      drive: 'a wave that throws everyone back',
+      needs: 'a lane tile',
+      say: 'A wall in the lane. Holds 3 enemies, takes the blows, and slams everyone nearby.',
+      drive: 'Hits everyone ahead and throws them back',
       base: { near: 1, deep: 1, wide: 1, climb: 0.3, wait: 1.3, aim: 0.17, air: false, full: 26, hp: 120, hit: 1, block: 3, numb: 0, mend: 0 },
       paths: [
         { name: 'Wall', up: [
           { name: 'Thick Plate', cost: 30, say: '60 more health', plus: { hp: 60 } },
-          { name: 'Bastion', cost: 65, say: 'Holds 5', plus: { block: 2 } },
-          { name: 'Living Wall', cost: 160, say: '100 more health, and mends 5 a second', set: { mend: 5 }, plus: { hp: 100 } },
+          { name: 'Bastion', cost: 65, say: 'Holds 5 enemies', plus: { block: 2 } },
+          { name: 'Living Wall', cost: 160, say: '100 more health, and heals itself for 5 a second', set: { mend: 5 }, plus: { hp: 100 } },
         ] },
         { name: 'Slam', up: [
           { name: 'Heavy Slam', cost: 35, say: 'Slams for 1 more', plus: { hit: 1 } },
-          { name: 'Quake Slam', cost: 70, say: 'Slams 2 tiles deep, and slows', set: { deep: 2, numb: 1.1 } },
+          { name: 'Quake Slam', cost: 70, say: 'Slams reach 2 tiles ahead and slow whoever they hit', set: { deep: 2, numb: 1.1 } },
           { name: 'Hammerfall', cost: 170, say: 'Slams for 5, almost twice as often', set: { hit: 5 }, times: { wait: 0.55 } },
         ] },
       ],
@@ -69,77 +69,77 @@
     {
       id: 'lookout', name: 'Lookout', role: 'Sniper', cost: 12, redeploy: 14, stands: ['high'], badge: 'High', home: 2, picks: true,
       needs: 'high ground, with the metal frame',
-      say: 'Fast bolts, Kites too. Every 5th shot is a beam through everyone in line, iron and all.',
-      drive: 'one huge beam straight ahead',
+      say: 'Shoots fast and hits Kites. Every 5th shot is a beam that goes through everyone in line, iron and all.',
+      drive: 'Fires one huge beam straight ahead',
       base: { near: 1, deep: 3, wide: 1, climb: 9, wait: 0.5, aim: 0.1, air: true, full: 34, hp: 30, hit: 1, sharp: true, bolts: 1, every: 5, beam: 3, beamReach: 3.6, beamWide: 0.27 },
       paths: [
         { name: 'Spyglass', up: [
           { name: 'Quick Hands', cost: 30, say: 'Shoots a third faster', times: { wait: 0.72 } },
-          { name: 'Night Eyes', cost: 60, say: 'Sees Camo, and a tile further', set: { camo: true }, plus: { deep: 1, beamReach: 1 } },
+          { name: 'Night Eyes', cost: 60, say: 'Sees Camo, and sees 1 tile further', set: { camo: true }, plus: { deep: 1, beamReach: 1 } },
           { name: 'Scatter Volley', cost: 160, say: 'Shoots 3 enemies at once', set: { bolts: 3 } },
         ] },
         { name: 'Rail', up: [
           { name: 'Long Barrel', cost: 30, say: 'Beams hit for 2 more', plus: { beam: 2 } },
           { name: 'Rail Piercer', cost: 70, say: 'Every 3rd shot is a longer, wider beam', set: { every: 3, beamWide: 0.34 }, plus: { beamReach: 1.6 } },
-          { name: 'Star Lance', cost: 180, say: 'Beams hit for 10, and bolts go through iron and doors', set: { sharp: false, beam: 10 }, plus: { hit: 1 } },
+          { name: 'Star Lance', cost: 180, say: 'Beams hit for 10. Bolts go through iron and doors', set: { sharp: false, beam: 10 }, plus: { hit: 1 } },
         ] },
       ],
     },
     {
       id: 'mortar', name: 'Kiln Mortar', role: 'Artillery', cost: 18, redeploy: 18, stands: ['high'], badge: 'High', home: 1, picks: true,
       needs: 'high ground, with the metal frame',
-      say: 'Slow shells that burst over a crowd and break iron. Cannot hit Kites or the tile next to it.',
-      drive: 'six shells in a row',
+      say: 'Lobs slow shells that burst over a crowd and break iron. Cannot hit Kites or the tile next to it.',
+      drive: 'Throws six shells in a row',
       base: { near: 2, deep: 4, wide: 1, climb: 9, wait: 2.1, aim: 0.25, air: false, full: 30, hp: 30, hit: 1, blast: 0.75 },
       paths: [
         { name: 'Clay', up: [
           { name: 'Hot Clay', cost: 35, say: 'Shells hit for 1 more', plus: { hit: 1 } },
           { name: 'Big Pots', cost: 65, say: 'Bursts 30% wider', times: { blast: 1.3 } },
-          { name: 'Ember Pool', cost: 160, say: 'Hits for 2 more and leaves burning coals', set: { embers: 3 }, plus: { hit: 2 } },
+          { name: 'Ember Pool', cost: 160, say: 'Shells hit for 2 more and leave coals burning', set: { embers: 3 }, plus: { hit: 2 } },
         ] },
         { name: 'Fuse', up: [
-          { name: 'Quick Fuse', cost: 35, say: 'Throws a quarter faster', times: { wait: 0.75 } },
-          { name: 'Cluster Pots', cost: 80, say: 'Each shell breaks into 3 more', set: { split: 3 } },
-          { name: 'Clay Storm', cost: 180, say: 'Breaks into 6, and hits for 1 more', set: { split: 6 }, plus: { hit: 1 } },
+          { name: 'Quick Fuse', cost: 35, say: 'Throws a third more often', times: { wait: 0.75 } },
+          { name: 'Cluster Pots', cost: 80, say: 'Each shell breaks into 3 smaller ones', set: { split: 3 } },
+          { name: 'Clay Storm', cost: 180, say: 'Each shell breaks into 6 and hits for 1 more', set: { split: 6 }, plus: { hit: 1 } },
         ] },
       ],
     },
     {
       id: 'stargazer', name: 'Stargazer', role: 'Medic', cost: 14, redeploy: 14, stands: ['high', 'ground'], badge: 'High/Low', home: 2,
       needs: 'high or low ground',
-      say: 'Orchard medic. Heals lane units in its cone, shows Camo there, and slows everyone in it.',
-      drive: 'freezes its cone solid and heals everyone in it',
+      say: 'Shines a cone of cold light. It heals your lane units, slows enemies, and shows Camo.',
+      drive: 'Freezes every enemy in the cone and heals your units there',
       base: { near: 1, deep: 2, wide: 1, climb: 9, wait: 1.4, aim: 0.2, air: true, full: 30, hp: 30, slow: 0.25, strip: 4, heal: 6, healAll: false, camo: true },
       paths: [
         { name: 'Pear light', up: [
-          { name: 'Ripe Pears', cost: 30, say: 'Heals 4 more', plus: { heal: 4 } },
-          { name: 'Orchard Bloom', cost: 65, say: 'Heals everyone in its cone at once', set: { healAll: true } },
-          { name: 'Night Harvest', cost: 150, say: 'Heals 10 more, a tile further', plus: { heal: 10, deep: 1 } },
+          { name: 'Ripe Pears', cost: 30, say: 'Heals 4 more each time', plus: { heal: 4 } },
+          { name: 'Orchard Bloom', cost: 65, say: 'Heals everyone in the cone, not just the worst hurt', set: { healAll: true } },
+          { name: 'Night Harvest', cost: 150, say: 'Heals 10 more each time, and reaches 1 tile further', plus: { heal: 10, deep: 1 } },
         ] },
         { name: 'Cold light', up: [
-          { name: 'Colder Light', cost: 30, say: 'Slows by 40%', set: { slow: 0.4 } },
+          { name: 'Colder Light', cost: 30, say: 'Enemies in the cone walk 40% slower', set: { slow: 0.4 } },
           { name: 'Glass Breaker', cost: 75, say: 'Slowed enemies take 1 more from every hit', set: { brittle: 1 } },
-          { name: 'Long Night', cost: 160, say: 'Slows by 60%, a tile further, and strips 8', set: { slow: 0.6, strip: 8 }, plus: { deep: 1 } },
+          { name: 'Long Night', cost: 160, say: 'Slows by 60%, reaches 1 tile further, and strips doors twice as fast', set: { slow: 0.6, strip: 8 }, plus: { deep: 1 } },
         ] },
       ],
     },
     {
       id: 'tide', name: 'Tide Pusher', role: 'Specialist', cost: 12, redeploy: 14, stands: ['lane', 'high'], badge: 'Lane/High', home: 3,
       needs: 'a lane tile or high ground',
-      say: 'Shoves everyone ahead back down the lane, and into a pit if there is one behind them. Holds 1 on the lane.',
-      drive: 'a tidal sweep that washes a whole stretch of lane back',
+      say: 'Shoves enemies back the way they came, or into a pit if one is behind them. Holds 1 on the lane.',
+      drive: 'Washes back everyone in a stretch three tiles wide',
       // push: tiles they go back. heavy: moves doors and heavy coats too. stun: seconds they stand still after it.
       base: { near: 1, deep: 2, wide: 0, climb: 9, wait: 2.7, aim: 0.22, air: false, full: 20, hp: 60, hit: 1, block: 1, push: 0.8, heavy: false, stun: 0, numb: 0 },
       paths: [
         { name: 'Surge', up: [
           { name: 'Spring Tide', cost: 30, say: 'Shoves half a tile further', plus: { push: 0.5 } },
-          { name: 'Long Swell', cost: 65, say: 'Reaches a tile further, hits for 1 more', plus: { deep: 1, hit: 1 } },
-          { name: 'Heavy Surge', cost: 160, say: 'Shoves Doormen and Bailiffs too, and stuns', set: { heavy: true, stun: 0.6 } },
+          { name: 'Long Swell', cost: 65, say: 'Reaches 1 tile further and hits for 1 more', plus: { deep: 1, hit: 1 } },
+          { name: 'Heavy Surge', cost: 160, say: 'Shoves Doormen and Bailiffs too, and stuns for a moment', set: { heavy: true, stun: 0.6 } },
         ] },
         { name: 'Gust', up: [
-          { name: 'Quick Fins', cost: 30, say: 'Shoves a quarter faster', times: { wait: 0.75 } },
-          { name: 'Cold Spray', cost: 70, say: 'Whoever is shoved walks slower for a while', set: { numb: 1.5 } },
-          { name: 'Quick Gust', cost: 160, say: 'Shoves in quick bursts, and slows for longer', set: { numb: 2.5 }, times: { wait: 0.7 } },
+          { name: 'Quick Fins', cost: 30, say: 'Shoves a third more often', times: { wait: 0.75 } },
+          { name: 'Cold Spray', cost: 70, say: 'Whoever is shoved walks slower for 1.5 seconds', set: { numb: 1.5 } },
+          { name: 'Quick Gust', cost: 160, say: 'Shoves even more often, and slows for 2.5 seconds', set: { numb: 2.5 }, times: { wait: 0.7 } },
         ] },
       ],
     },
@@ -151,8 +151,8 @@
   const PRIORITY = ['First', 'Strong', 'Close', 'Last'];
   // Where each may stand, and the one thing to know about it, for the line over the dock.
   const IN_SHORT = [
-    ['Lane', 'Holds 2 · Makes DP'], ['Lane', 'Holds 3 · Slams'], ['High Ground', 'Range 3 · Hits Kites'],
-    ['High Ground', 'Range 2–4 · Splash'], ['High/Low Ground', 'Heals · Shows Camo'], ['Lane/High Ground', 'Shoves back'],
+    ['Lane', 'Holds 2 · Earns DP'], ['Lane', 'Holds 3 · Hits all near'], ['High Ground', 'Range 3 · Hits Kites'],
+    ['High Ground', 'Range 2–4 · Hits crowds'], ['High/Low Ground', 'Heals · Shows Camo'], ['Lane/High Ground', 'Shoves them back'],
   ];
   UNITS.forEach((unit, type) => { [unit.place, unit.trait] = IN_SHORT[type]; });
 
@@ -316,9 +316,9 @@
   // heavy: only for those who are no Scamps, who run over it without touching it.
   // They go over the network as numbers: add new ones at the end.
   const TRAPS = [
-    { name: 'Coal Bed', short: 'Coals', element: EL.ember, cost: 5, uses: 8, hit: 1, does: '−1' },
-    { name: 'Brine Slick', short: 'Slick', element: EL.brine, cost: 4, uses: 12, hit: 0, slow: 0.4, time: 2.5, does: 'Slows' },
-    { name: 'Glass Caltrops', short: 'Caltrops', element: EL.glass, cost: 6, uses: 5, hit: 6, heavy: true, does: '−6, not Scamps' },
+    { name: 'Coal Bed', short: 'Coals', element: EL.ember, cost: 5, uses: 8, hit: 1, does: 'Burns 1 off' },
+    { name: 'Brine Slick', short: 'Slick', element: EL.brine, cost: 4, uses: 12, hit: 0, slow: 0.4, time: 2.5, does: 'Slows by 40%' },
+    { name: 'Glass Caltrops', short: 'Caltrops', element: EL.glass, cost: 6, uses: 5, hit: 6, heavy: true, does: 'Cuts 6 off, misses Scamps' },
   ];
   TD.TRAPS = TRAPS;
   // A trap needs a lane tile of its own: no sluice in it, and nothing else to step on but the road.

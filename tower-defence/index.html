@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1016">
 <title>Jorg Defence</title>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body class="at-home">
 <canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom. 1 to 6 pick up a unit, R turns it, F puts it down. Shift and 1 to 3 pick up a trap, F lays it on a lane tile. On a chosen unit R turns it, T changes its target, U and I upgrade it, E lets its Overdrive go, F surges it, X retreats it. 7, 8, 9, 0, J, K, M and O let go of any unit's Overdrive. G starts the next wave, or says you are ready. N switches Auto-start, Space pauses, or pings in a room, where Alt and a click offers four calls. P pauses, V changes the speed, Z stops the sky clock, H rings the flood bell, Y and then 1 to 4 shows an emote, B opens the story, L opens the graphics panel."></canvas>
@@ -14,7 +14,7 @@
 
 <main id="home">
   <h1>Jorg Defence</h1>
-  <p id="pitch">A star fell on Tidewick, and the sun stopped to look. Then the red doors opened to take it back. Put your units in their way, pop whatever comes out, layer by layer, and hold for 20 waves, alone or with friends.</p>
+  <p id="pitch">A star fell on Tidewick, and the sun stopped to look. Now red doors have opened, and something wants it back. Place your units, pop whatever comes out, layer by layer, and hold for 20 waves, alone or with friends.</p>
   <div id="homeMaps" class="maps" role="group" aria-label="Which map"></div>
   <button id="play" class="cut main" type="button">Play</button>
   <div class="row">
@@ -29,7 +29,7 @@
   <header id="top">
     <div class="stats">
       <span class="lives" title="The star's health"><svg viewBox="0 0 24 24" width="20" height="20" role="img" aria-label="Star health"><path d="M12 21L3 12a5.5 5.5 0 0 1 9-7a5.5 5.5 0 0 1 9 7z" fill="currentColor"/></svg><b id="warLives"></b></span>
-      <span class="purse" title="Gold: 1 for every layer your units pop. It buys upgrades"><i data-coin="gold" data-size="19"></i><b id="warCoins" aria-label="Gold"></b></span>
+      <span class="purse" title="Gold: you earn 1 for each layer your units pop. Spend it on upgrades and extra units"><i data-coin="gold" data-size="19"></i><b id="warCoins" aria-label="Gold"></b></span>
     </div>
     <div id="mid">
       <strong id="warWave"></strong>
@@ -79,21 +79,21 @@
   <section id="legend" class="cut pop long" aria-labelledby="legendTitle" hidden>
     <div class="body">
     <h2 id="legendTitle">Who is who</h2>
-    <p>An enemy's colour says how many layers it has left.</p>
+    <p>An enemy's colour tells you how many layers it has left.</p>
     <ul class="layers">
       <li style="--tier:#ff5a9c">Pink: 1</li><li style="--tier:#8df03e">Lime: 2</li>
       <li style="--tier:#ff9d35">Orange: 3</li><li style="--tier:#a673ff">Violet: 4</li>
     </ul>
     <ul class="foes">
       <li><i data-foe="0"></i><span><b>Scamp</b> Small and quick.</span></li>
-      <li><i data-foe="1"></i><span><b>Doorman</b> Doormen block frontal bolts. 3 Scamps hide behind each door.</span></li>
-      <li><i data-foe="2"></i><span><b>Kite</b> Flies over your lane units. Only Lookouts hit it.</span></li>
-      <li><i data-foe="5"></i><span><b>Ember Slinger</b> A red arc shows whom it shoots: always the unit placed last in its reach.</span></li>
-      <li><i data-foe="3"></i><span><b>Bailiff</b> Every coat he loses drops 4 Scamps. Takes 2 places.</span></li>
-      <li><i data-foe="4"></i><span><b>The Landlord</b> An airship, on waves 10 and 20. Nobody can hold it, and it is full of Doormen.</span></li>
-      <li><i data-trait="16"></i><span><b>Camo</b> Half there. Needs a Stargazer's cone, Night Eyes, a flare or the Lighthouse. Bursts still hurt it.</span></li>
-      <li><i data-trait="32"></i><span><b>Iron</b> Bolts and poles clink off. Shells, slams and beams break it.</span></li>
-      <li><i data-trait="64"></i><span><b>Regrow</b> Gets a layer back every 3 seconds it is left alone.</span></li>
+      <li><i data-foe="1"></i><span><b>Doorman</b> Doormen block frontal bolts. 3 Scamps wait behind each door.</span></li>
+      <li><i data-foe="2"></i><span><b>Kite</b> Flies over your lane units. Only Lookouts can hit it.</span></li>
+      <li><i data-foe="5"></i><span><b>Ember Slinger</b> Shoots the unit you placed last, if it is in reach. A red arc warns you first.</span></li>
+      <li><i data-foe="3"></i><span><b>Bailiff</b> Drops 4 Scamps with every coat he loses. Holding him takes up 2 places on a unit.</span></li>
+      <li><i data-foe="4"></i><span><b>The Landlord</b> Comes by airship on waves 10 and 20, with a crew of Doormen. Nobody can hold him.</span></li>
+      <li><i data-trait="16"></i><span><b>Camo</b> Most units cannot see it. A Stargazer, Night Eyes, a flare or the Lighthouse shows it. Bursts hurt it anyway.</span></li>
+      <li><i data-trait="32"></i><span><b>Iron</b> Bolts and poles bounce off. Shells, slams and beams break it.</span></li>
+      <li><i data-trait="64"></i><span><b>Regrow</b> Grows a layer back every 3 seconds you leave it alone.</span></li>
       <li><i data-trait="256"></i><span><b>Crowned</b> Three times as tough. Beat it and everyone picks a relic.</span></li>
     </ul>
     <h3>When two elements meet</h3>
@@ -152,7 +152,7 @@
   <div id="skills" role="group" aria-label="Overdrives"></div>
 
   <section id="squad" aria-label="Units">
-    <div id="dpLine"><span id="traps" role="group" aria-label="Traps. Drag one onto a lane tile"></span><button type="button" id="warUnits" disabled><span><span id="unitCount"></span><span class="word"> units</span></span><span class="more" hidden>+1<i data-coin="gold" data-size="13"></i><b id="placeCost"></b></span></button><strong title="DP places units. From wave 1 on it fills up by itself"><i data-coin="dp" data-size="20"></i><b id="dp"></b><small>DP</small></strong></div>
+    <div id="dpLine"><span id="traps" role="group" aria-label="Traps. Drag one onto a lane tile"></span><button type="button" id="warUnits"><span><span id="unitCount"></span><span class="word"> units</span></span><span class="more" hidden>+1<i data-coin="gold" data-size="13"></i><b id="placeCost"></b></span></button><strong title="DP pays for units and traps. Once wave 1 opens, it comes in by itself"><i data-coin="dp" data-size="20"></i><b id="dp"></b><small>DP</small></strong></div>
     <div id="dpTick"><i></i></div>
     <div id="dock" role="group" aria-label="Units. Drag one onto the board"></div>
   </section>
@@ -278,7 +278,7 @@
   <div id="crests" role="group" aria-label="Crest"></div>
   <h3>Starting doctrine</h3>
   <div id="doctrines" role="group" aria-label="Starting doctrine"></div>
-  <p>Your first relic of every pick comes from your doctrine. Once wave 1 is out, a new doctrine waits for the next run.</p>
+  <p>Your doctrine lasts the whole run and adds one of its own relics to each pick. If you change it after wave 1 opens, the new one starts with your next run.</p>
   </div>
   <div class="foot"><button id="closeProfile" class="cut" type="button">Close</button></div>
 </dialog>
@@ -314,13 +314,13 @@
 
 <script src="js/maps.js?v=12"></script>
 <script src="js/board.js?v=13"></script>
-<script src="js/units.js?v=15"></script>
-<script src="js/relics.js?v=13"></script>
+<script src="js/units.js?v=16"></script>
+<script src="js/relics.js?v=14"></script>
 <script src="js/art.js?v=4"></script>
 <script src="js/panels.js?v=14"></script>
-<script src="js/story.js?v=12"></script>
+<script src="js/story.js?v=13"></script>
 <script src="js/sim.js?v=17"></script>
-<script src="js/session.js?v=15"></script>
+<script src="js/session.js?v=16"></script>
 <script src="js/camera.js?v=12"></script>
 <script src="js/textures.js?v=13"></script>
 <script src="js/shaders.js?v=15"></script>
@@ -336,6 +336,6 @@
 <script src="js/music.js?v=2"></script>
 <script src="js/sound.js?v=14"></script>
 <script src="js/net.js?v=1"></script>
-<script src="js/main.js?v=18"></script>
+<script src="js/main.js?v=19"></script>
 </body>
 </html>
