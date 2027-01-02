@@ -131,6 +131,15 @@ kbd {
 .chip svg { transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.5); }
 .chip:hover { background: none; }
 .chip:hover svg, .chip:focus-visible svg { transform: translateY(-1px) scale(1.22); }
+/* The dare, beside the wave it is about: an outline until it is armed, then filled. */
+.dare { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 22px; margin-left: 3px; padding: 0 8px; color: #ffb4a4; background: none; box-shadow: inset 0 0 0 1px #8a4035; font-size: 13px; font-weight: 700; line-height: 1; letter-spacing: 0.02em; transition: background 0.14s, color 0.14s, transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.5); }
+button.dare::after { content: ""; position: absolute; inset: -9px -4px; }
+button.dare:hover:not(:disabled) { background: #3b1b16; transform: translateY(-1px); }
+button.dare:active:not(:disabled) { transform: scale(0.95); }
+.dare.on, button.dare.on:disabled { color: #200a05; background: #ff8466; box-shadow: none; opacity: 1; }
+button.dare.on:hover:not(:disabled) { background: #ff9a80; }
+.dare.on .coin.gold { color: inherit; }
+button.dare:focus-visible { box-shadow: 0 0 0 2px #7fd4ff; }
 #rail { position: relative; display: flex; align-items: center; gap: 3px; min-height: 9px; height: 9px; margin-top: 1px; padding: 0; background: none; }
 #rail::after { content: ""; position: absolute; inset: -3px -8px -7px; }
 #rail i { width: 6px; height: 3px; background: #4b5d6d; transition: transform 0.16s; }

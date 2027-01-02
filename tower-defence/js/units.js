@@ -37,7 +37,7 @@
       paths: [
         { name: 'Lamp oil', up: [
           { name: 'Full Oil Can', cost: 25, say: 'Makes 3 DP each time', set: { dp: 3 } },
-          { name: 'Long Wick', cost: 50, say: 'Makes DP every 4 seconds', set: { dpWait: 4 } },
+          { name: 'Penny Wick', cost: 70, say: 'Makes DP every 4 seconds, and 2 gold with it', set: { dpWait: 4, coin: 2 } },
           { name: 'Lantern Night', cost: 120, say: 'Makes 5 DP each time, and its flare gives 25', set: { dp: 5, flare: 25 } },
         ] },
         { name: 'Lamp pole', up: [
@@ -200,7 +200,7 @@
     const holds = ['Holds', String(s.block), 'Enemies it stops on its tile'];
     if (type === TYPE.lamplighter) {
       return {
-        stats: [holds, ['Hits', String(s.hit), 'Taken off each enemy it hits'], ['Makes', s.dp + ' DP every ' + s.dpWait + ' s', 'During a wave']],
+        stats: [holds, ['Hits', String(s.hit), 'Taken off each enemy it hits'], ['Makes', s.dp + ' DP' + (s.coin ? ' + ' + s.coin + ' gold' : '') + ' every ' + s.dpWait + ' s', 'During a wave, while it stands']],
         note: s.sharp ? 'Bounces off iron' : 'Burns iron and Camo',
       };
     }
@@ -248,6 +248,7 @@
     if (type === TYPE.lookout) { if (changed('wait')) out.push(round(1 / now.wait) + '/s → ' + round(1 / then.wait) + '/s'); }
     step('dp', '', ' DP');
     step('dpWait', 'Every', ' s');
+    plus('coin', 'gold each time');
     step('flare', 'Flare', ' DP');
     step('bolts', 'Bolts');
     step('beam', 'Beam');

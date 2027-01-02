@@ -61,9 +61,9 @@
   // ---- the thirty-six upgrades: [unit][path][tier] ------------------------------
   const UPGRADES = [
     [ // Lamplighter
-      [ // Lamp oil: Full Oil Can, Long Wick, Lantern Night
+      [ // Lamp oil: Full Oil Can, Penny Wick, Lantern Night
         p('M4 10h11v11H4z', 'c') + p('M15 12.500l6-4.500v3.500l-6 5z', 'c') + b(7, 6, 5, 4, 'd') + b(6, 13, 7, 2, 'l') + p('M20.500 14c1 1.500 1.800 2.300 1.800 3.500a1.800 1.800 0 0 1-3.600 0c0-1.200.8-2 1.800-3.500z', 'l'),
-        b(10, 11, 4, 12, 'c') + b(10, 11, 4, 2.500, 'd') + p('M12 0' + FLAME, 'l'),
+        b(5, 11, 4, 12, 'c') + b(5, 11, 4, 2.500, 'd') + p('M7 0' + FLAME, 'l') + o(16.500, 16.500, 5.500, 'l') + o(16.500, 16.500, 3.400, 'c') + b(15.600, 14.300, 1.800, 4.400, 'd'),
         p('M6 9l2.500-2.500h5L16 9v9l-2 2.500H8L6 18z', 'c') + b(8, 10.500, 6, 6, 'd') + p('M11 10.500c1.200 1.800 2 2.600 2 4a2 2 0 0 1-4 0c0-1.400.8-2.200 2-4z', 'l') + p('M19 1a5 5 0 1 0 4 7.500A4.500 4.500 0 0 1 19 1z', 'l'),
       ],
       [ // Lamp pole: Weighted Pole, Stout Boots, Open Flame

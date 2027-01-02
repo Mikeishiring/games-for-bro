@@ -486,7 +486,7 @@
     let pops = 0, slams = 0;
     const doors = (early) => {
       sound.breath();
-      if (early) sound.early();
+      if (early || sim.dare) sound.early();
       if (sim.show) { announce('A parade of 360! They only want to look at the star.'); return; }
       if (!session.units.size) toast('Nobody is guarding the star! Drag a unit out of the row at the bottom.');
       if (sim.wave % 10 === 0) {
@@ -494,6 +494,7 @@
         banner('The Landlord is here', sim.wave === FINAL ? 'Two airships, and the last wave. Hold it and Tidewick is safe.' : 'His airship is packed with Doormen. Nobody can hold it, so shoot it down.');
       } else if (WAVE_TEXT[sim.wave] && (sim.wave !== 2 || !told.has('spend'))) announce(WAVE_TEXT[sim.wave], sim.wave === 2 ? 'spend' : '');
       else if (early) announce('Wave ' + sim.wave + ', early!' + (sim.called ? ' ' + (alone() ? 'You get' : 'Everyone gets') + ' ' + sim.called.dp + ' DP and ' + sim.called.gold + ' gold.' : ''));
+      else if (sim.dare) announce('Wave ' + sim.wave + ', dared! Every pop pays double.');
     };
     for (const event of events) {
       const { type, id } = event;
@@ -706,7 +707,7 @@
     // In a room everybody opens the doors together: see go().
     const here = alone() ? 1 : sim.here.length, ready = here > 1 ? sim.here.filter((other) => other.ready).length : 0, lift = session.lift ? Math.ceil(session.lift) : 0;
     const key = [sim.phase, sim.wave, sim.lives, sim.mostLives, left, sim.show, best, purse, mine, session.cap, session.sandbox, session.fast, session.auto,
-      paused, room.status, room.hosting, sim.clockUsed, sim.clockAt, bank.dp >= sim.clockCost, story.done, boss && boss.name, share, count, pausing, session.holdBy, calls, prize && prize.gold, prize && prize.dp, here, ready, lift, bank.ready, bank.paused, sim.bellReady, sim.heads,
+      paused, room.status, room.hosting, sim.clockUsed, sim.clockAt, bank.dp >= sim.clockCost, story.done, boss && boss.name, share, count, pausing, session.holdBy, calls, prize && prize.gold, prize && prize.dp, here, ready, lift, bank.ready, bank.paused, sim.bellReady, sim.heads, sim.dare, sim.daring,
       Object.values(session.rules)].join();
     if (key === warShown) return;
     warShown = key;
@@ -717,7 +718,7 @@
     setText($('warCoins'), session.sandbox ? 'Free' : String(purse));
     setText($('warUnits'), mine + (session.sandbox ? '' : '/' + session.cap) + ' units');
     const which = 'Wave ' + sim.wave + (sim.wave > FINAL ? ', freeplay' : '/' + FINAL);
-    setText($('warWave'), lost ? 'The star is gone' : wave ? (sim.show ? 'Parade' : which) + ' · ' + (pausing ? nameOf(session.holdBy) + "'s pause: " + pausing : paused ? 'paused' : left + ' left')
+    setText($('warWave'), lost ? 'The star is gone' : wave ? (sim.show ? 'Parade' : which + (sim.dare ? ' · Dare' : '')) + ' · ' + (pausing ? nameOf(session.holdBy) + "'s pause: " + pausing : paused ? 'paused' : left + ' left')
       : sim.wave ? which + ' held' : 'Hold for ' + FINAL + ' waves');
     $('boss').hidden = !boss;
     $('preview').hidden = !!boss;
@@ -730,14 +731,14 @@
     // nearly over. With friends it says that you are ready, and the doors open once everyone is; whoever is
     // the host can then start a countdown for the rest.
     const waveWord = 'Wave ' + (sim.wave + (wave ? 0 : 1)), shared = !wave && !lost && here > 1, hurries = shared && say && bank.ready, button = $('go');
-    const words = lost ? (say ? 'Try again' : 'Awards') : wave ? (sim.show ? 'Parade' : session.rules.early && sim.wave !== FINAL ? 'Call Early' : waveWord)
+    const words = lost ? (say ? 'Try again' : 'Awards') : wave ? (sim.show ? 'Parade' : session.rules.early && sim.wave !== FINAL && !sim.dare ? 'Call Early' : waveWord)
       : lift || count ? waveWord + ' in ' + (lift || count) : hurries ? 'Start anyway' : shared && bank.ready ? 'Ready ' + ready + '/' + here : waveWord;
     setText(button.querySelector('span'), words);
     button.querySelector('small').innerHTML = calls ? TD.art.coin('gold', 12) + prize.gold + ' ' + TD.art.coin('dp', 12) + prize.dp : shared && (hurries || lift || !bank.ready) ? (ready ? ready + '/' + here + ' ready' : '') : '';
     button.disabled = wave && !calls;
     button.setAttribute('aria-label', lost ? 'The run is over: what now?' : calls ? 'Call the next wave early, for ' + prize.gold + ' gold and ' + prize.dp + ' DP. It pays less the fewer are left'
       : hurries ? (lift ? 'Stop the countdown' : 'Start the wave in 5 seconds, ready or not') : shared ? (bank.ready ? 'You are ready. Press to take it back' : 'Say that you are ready for ' + waveWord.toLowerCase()) : wave ? words : 'Start ' + words.toLowerCase());
-    button.title = calls ? 'Call the next wave early (G). The more of this one is still walking, the more it pays' : wave ? (session.rules.early && sim.wave !== FINAL ? 'Once most of this wave is out, the next one can be called early' : '')
+    button.title = calls ? 'Call the next wave early (G). The more of this one is still walking, the more it pays' : wave ? (session.rules.early && sim.wave !== FINAL && !sim.dare ? 'Once most of this wave is out, the next one can be called early' : '')
       : hurries ? (lift ? 'Stop the countdown (G)' : 'Start in 5 seconds (G)') : shared ? 'Ready (G)' : lost ? '' : 'Open the doors (G)';
     button.classList.toggle('calls', !!calls);
     button.classList.toggle('main', !wave && !(shared && bank.ready) || !!calls);
@@ -770,9 +771,45 @@
     setText($('bestWave'), !say ? 'Only the host can restart.' : best ? 'Best wave held: ' + best : 'Alone, the battle waits for you.');
   }
 
+  // The dare sits with what is coming, so the danger and the prize are read together. Whoever starts the
+  // waves arms it, for one wave; everyone else sees that it is armed.
+  const DARE_CARD = { title: 'Dare', tags: [['+50% enemies', '#ff8a7a'], ['+25% speed', '#ff8a7a'], ['Pops pay ×2', '#ffd166']], text: '' };
+  function dare() {
+    const { sim } = session;
+    if (sim.phase !== 'calm' || !hasSay()) return;
+    const on = !sim.daring;
+    closeHint($('dare'));
+    if (command('dare', on ? 1 : 0) && on) announce('Dare: half as many again, a quarter faster. Every pop pays double.');
+  }
+  function dareChip(wave, any) {
+    const { sim } = session, words = 'Dare ' + TD.art.coin('gold', 12) + '×2';
+    if (wave) {
+      if (!sim.dare) return [];
+      const tag = document.createElement('span');
+      tag.className = 'dare on';
+      tag.innerHTML = words;
+      return [tag];
+    }
+    if (!any || sim.phase !== 'calm' || !(hasSay() || sim.daring)) return [];
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.id = 'dare';
+    chip.className = 'dare' + (sim.daring ? ' on' : '');
+    chip.innerHTML = words;
+    chip.disabled = !hasSay();
+    chip.setAttribute('aria-pressed', String(sim.daring));
+    chip.setAttribute('aria-label', 'Dare the next wave: half as many again and a quarter faster, and every pop pays double');
+    chip.addEventListener('pointerenter', (event) => { if (event.pointerType === 'mouse') openHint(chip, DARE_CARD); });
+    chip.addEventListener('pointerleave', () => closeHint(chip));
+    chip.addEventListener('focus', () => { if (chip.matches(':focus-visible')) openHint(chip, DARE_CARD); });
+    chip.addEventListener('blur', () => closeHint(chip));
+    chip.addEventListener('click', dare);
+    return [chip];
+  }
+
   // What comes next, or what this wave is made of while it is on, and the landmarks further along.
   function showAhead(wave, next) {
-    const { sim } = session, n = wave ? sim.wave : next, ahead = [wave, sim.show, n, sim.heads, Object.values(session.rules)].join();
+    const { sim } = session, n = wave ? sim.wave : next, ahead = [wave, sim.show, n, sim.heads, sim.phase, sim.dare, sim.daring, hasSay(), Object.values(session.rules)].join();
     if (ahead === previewShown) return;
     previewShown = ahead;
     const gates = board.ofKind('gate'), { kinds, traits, doors } = sim.forecast(n);
@@ -799,7 +836,9 @@
     if (chips.length) for (const [flag, [name, css, path]] of Object.entries(TRAITS)) {
       if (traits & flag) chips.push(chipOf(css, path, '', name + '. ' + TRAIT_TEXT[flag], { title: name.split(',')[0], tags: [['Some of them', css]], text: TRAIT_TEXT[flag] }));
     }
-    $('preview').replaceChildren(...(wave || !chips.length ? [] : ['Next']), ...chips);
+    const held = document.activeElement === $('dare');
+    $('preview').replaceChildren(...(wave || !chips.length ? [] : ['Next']), ...chips, ...dareChip(wave, chips.length));
+    if (held && $('dare')) $('dare').focus({ preventScroll: true });
 
     // Twenty waves as twenty small marks: a diamond pays a relic, a tall red one brings a boss.
     const from = n > FINAL ? n - ((n - 1) % FINAL) : 1, marks = [], soon = [];

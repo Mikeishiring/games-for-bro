@@ -778,7 +778,7 @@ void main() {
         this.shatter(x, y + 0.5, z, y, done ? 40 : 10, 1.4, event.type === 'sluice' ? [0.6, 0.9, 1] : GOLD);
       } else if (event.type === 'clock') {
         for (let i = 0; i < 4; i++) this.ring(this.board.cols / 2, 0.5, this.board.rows / 2, 5 + i * 1.6, 1.3, i % 2 ? GOLD : FROST, 0, 1.3, i * 0.12);
-      } else if (event.type === 'wound' || event.type === 'heal' || event.type === 'dew' || event.type === 'fall') {
+      } else if (event.type === 'wound' || event.type === 'heal' || event.type === 'dew' || event.type === 'coin' || event.type === 'fall') {
         // Things that happen to a unit itself.
         const { tile } = event, x = tile.c + 0.5, z = tile.r + 0.5, y = tile.height;
         if (event.type === 'wound') {
@@ -787,6 +787,8 @@ void main() {
         } else if (event.type === 'heal') {
           this.number(x, y + 1.05, z, event.id, HEAL, 0.32, '+');
           this.ring(x, y + 0.06, z, 0.75, 0.5, LEAF, 0, 1);
+        } else if (event.type === 'coin') {
+          this.number(x + 0.35, y + 1.05, z, event.id, GOLD, 0.34, '+');
         } else if (event.type === 'dew') {
           this.number(x, y + 1.35, z, event.id, DEW, 0.38, '+');
           this.ring(x, y + 1, z, 0.5, 0.25, WARM, 2, 1.4);

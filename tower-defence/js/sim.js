@@ -24,6 +24,9 @@
   const SURGE_DP = 15, SURGE_REST = 8, SURGE_TIME = 2, SURGE_CHARGE = 0.4;
   const REWIND_DP = 25, REWIND_WAVES = 5;
   const WARM = 0.2;         // the charge every unit of a Starlight player has at least as the doors open
+  // A dared wave: this many times the small enemies, this much faster, and every pop pays this many times.
+  // Together about three times the gold of the same wave undared. Bosses and Crowned ones are not multiplied.
+  const DARE_MORE = 1.5, DARE_PACE = 1.25, DARE_PAY = 2;
   const RUSH = 1.3, FRESH = 3, BRINE = 0.8; // what falls out runs this much faster; brine slows the freshly split
   const STILL = 2;          // seconds the Sky Clock stops everyone
   const DRIVE_REACH = 7;    // a Lookout's Overdrive beam
@@ -123,9 +126,9 @@
 
   // Everything one wave sends, in order: when, what, through which gate, and with which traits.
   // heads: how many players it is for. gates: how many doors the map has. rules: see RULES in session.js.
-  function planWave(n, show, heads, gates, rules) {
+  function planWave(n, show, heads, gates, rules, dare) {
     let rows = [];
-    const extra = show ? 0 : Math.min(8, heads) - 1, many = 1 + 0.22 * extra, few = 1 + 0.1 * extra;
+    const extra = show ? 0 : Math.min(8, heads) - 1, many = (1 + 0.22 * extra) * (dare && !show ? DARE_MORE : 1), few = 1 + 0.1 * extra;
     // gate: 0 from the top down, -1 all in turn
     const add = (kind, tier, count, from, gap, gate, traits) => {
       const k = isHuge(kind) || (traits & CROWN) ? few : many, total = Math.round(count * k), space = gap / k;
@@ -208,7 +211,7 @@
     b: 'bolt', r: 'rail', s: 'slam', p: 'pulse', o: 'drive', c: 'clink', l: 'slip', z: 'clock', m: 'lob', k: 'blast', e: 'ember',
     j: 'jab', h: 'wound', x: 'fall', d: 'dew', i: 'heal',
     w: 'gust', g: 'aim', t: 'steam', n: 'shatter', q: 'freeze', y: 'splash', a: 'assist', v: 'save', u: 'starflare',
-    L: 'link', B: 'bell', W: 'sluice', D: 'built', R: 'crown',
+    L: 'link', B: 'bell', W: 'sluice', D: 'built', R: 'crown', C: 'coin',
     G: 'gift', P: 'timeout', // no place of their own: the number says who, and to whom
   };
   const SPOTTED = 'mketyfT', SIZED = 'ketyfT';
@@ -297,6 +300,8 @@
     }
     newRun() {
       this.wave = 0;
+      this.dare = false;        // this wave was dared
+      this.daring = false;      // the next one will be
       this.mostLives = this.lives = this.rules.lives;
       this.clockUsed = false;
       this.clockAt = 0;         // the first wave the Sky Clock may be wound up again in
@@ -314,10 +319,10 @@
     // Small things may be dropped in a crush, but never the start or end of a wave.
     emit(event) { if (this.events.length < 400 || event.id === undefined) this.events.push(event); }
 
-    planOf(n) { return planWave(n, false, this.heads, this.gates, this.rules); }
+    planOf(n) { return planWave(n, false, this.heads, this.gates, this.rules, this.phase === 'wave' ? n === this.wave && this.dare : n === this.wave + 1 && this.daring); }
     get plan() {
-      const key = (this.show ? 'show' : this.wave) + ',' + this.heads + ',' + (this.rules.ironclad ? 1 : 0);
-      if (this.planKey !== key) { this.planKey = key; this.planned = planWave(this.wave, this.show, this.heads, this.gates, this.rules); }
+      const key = (this.show ? 'show' : this.wave) + ',' + this.heads + ',' + (this.rules.ironclad ? 1 : 0) + ',' + (this.dare ? 1 : 0);
+      if (this.planKey !== key) { this.planKey = key; this.planned = planWave(this.wave, this.show, this.heads, this.gates, this.rules, this.dare); }
       return this.planned;
     }
     // What a wave brings, for the preview: kinds is [{ kind, tier, count }], tier being the thickest one,
@@ -345,9 +350,9 @@
     // Enemies still to be dealt with in this wave.
     get left() { return this.enemies.size + (this.phase === 'wave' ? Math.max(0, this.plan.length - this.next) + this.late : 0); }
     // Whether so much of this wave is out that the next one may be called. Never out of the last one, and
-    // never three at once.
+    // never three at once. Never out of a dared one either: one prize at a time.
     get canCall() {
-      return !!this.rules.early && this.phase === 'wave' && !this.show && this.wave !== FINAL && !this.late
+      return !!this.rules.early && !this.dare && this.phase === 'wave' && !this.show && this.wave !== FINAL && !this.late
         && this.next >= Math.ceil(this.plan.length * CALL_FROM) && this.left > 0;
     }
     // What calling would pay each player right now. It shrinks with every one that is popped: the danger and the prize go together.
@@ -402,7 +407,7 @@
     paceOf(e) {
       if (this.still > 0 || e.ice > 0 || e.hold >= 0) return 0;
       const { speed, air, big } = KINDS[e.kind];
-      let v = speed * (0.92 + 0.08 * e.tier) * (this.show ? 1 : (1 + Math.min(0.6, this.wave * 0.014)) * (this.rules.pace ? 1.25 : 1));
+      let v = speed * (0.92 + 0.08 * e.tier) * (this.show ? 1 : (1 + Math.min(0.6, this.wave * 0.014)) * (this.rules.pace ? 1.25 : 1) * (this.dare ? DARE_PACE : 1));
       if (e.fast) v *= RUSH;
       if (e.chill > 0) v *= 1 - e.cold * (big ? 0.5 : 1);
       if (e.fresh > 0 && !air) {
@@ -426,6 +431,8 @@
       if (this.phase === 'lost') this.newRun();
       this.show = what === 'show';
       if (!this.show) this.wave++;
+      this.dare = !this.show && this.daring;
+      this.daring = false;
       this.phase = 'wave';
       this.time = 0; this.next = 0; this.debt = 0;
       this.enemies.clear();
@@ -437,6 +444,13 @@
     }
     // A Starlight player's units have some charge in them as the doors open.
     warm() { for (const unit of this.crew.values()) if (TD.warmOf(this.bankOf(unit.slot))) unit.charge = Math.max(unit.charge, WARM); }
+
+    // Arm the next wave as a dare, or take that back. Only between waves, and it holds for one wave.
+    setDare(on) {
+      if (this.phase !== 'calm' || this.daring === !!on) return false;
+      this.daring = !!on;
+      return true;
+    }
 
     // The next wave, while this one is still walking. Whoever of it is behind the doors comes out as well.
     call(heads) {
@@ -593,6 +607,7 @@
       this.burst();
       if (this.next >= plan.length && !this.late && !this.enemies.size) {
         this.phase = 'calm';
+        this.dare = false;
         const fallen = this.fallen;
         this.tidy();
         this.fallen = fallen;
@@ -833,6 +848,11 @@
       bank.dp = Math.min(DP_MOST, bank.dp + amount);
       this.fire('d', this.indexOf(unit.tile), amount);
     }
+    // Gold a unit makes by itself, for whoever placed it.
+    coin(amount, unit) {
+      this.bankOf(unit.slot).gold += amount;
+      this.fire('C', this.indexOf(unit.tile), amount);
+    }
 
     // Two players' units did something together: gold and a bit of charge for both, but not too often.
     assist(one, two) {
@@ -858,7 +878,7 @@
       if (s.mend && unit.hp < s.hp) unit.hp = Math.min(s.hp, unit.hp + s.mend * TICK);
       if (s.dp && !this.show) {
         gun.lamp += TICK;
-        if (gun.lamp >= s.dpWait) { gun.lamp = 0; this.earn(s.dp, unit); }
+        if (gun.lamp >= s.dpWait) { gun.lamp = 0; this.earn(s.dp, unit); if (s.coin) this.coin(s.coin, unit); }
       }
       if (gun.wait && !s.slow) return;
       const cover = this.coverOf(unit, s), all = [];
@@ -1282,7 +1302,7 @@
       unit.pops += popped;
       if (this.show) return;
       bank.pops += popped;
-      if (fresh > 0) { bank.gold += fresh * POP_PAY * (this.rules.splits ? 2 : 1) * (TD.hasRelic(bank, 'toll') ? 1.5 : 1); e.low -= fresh; }
+      if (fresh > 0) { bank.gold += fresh * POP_PAY * (this.rules.splits ? 2 : 1) * (this.dare ? DARE_PAY : 1) * (TD.hasRelic(bank, 'toll') ? 1.5 : 1); e.low -= fresh; }
       // Somebody else showed it up, or slowed it down.
       if (e.traits & CAMO && e.seen > 0 && e.seenBy) this.assist(e.seenBy, unit);
       else if (e.chill > 0) this.assist(e.chillBy, unit);
@@ -1364,6 +1384,7 @@
     load(kept) {
       this.phase = 'calm';
       this.show = false;
+      this.dare = this.daring = false; // trying a wave again is always the plain one
       this.time = 0; this.next = 0; this.debt = 0;
       this.enemies.clear();
       this.tidy();
@@ -1403,7 +1424,7 @@
       const f = this.shots;
       this.shots = '';
       return {
-        s: [PHASES.indexOf(this.phase), this.wave, Number(this.time.toFixed(2)), this.next, this.lives, this.show ? 1 : 0, this.heads,
+        s: [PHASES.indexOf(this.phase), this.wave, Number(this.time.toFixed(2)), this.next, this.lives, (this.show ? 1 : 0) | (this.dare ? 2 : 0) | (this.daring ? 4 : 0), this.heads,
           this.clockUsed ? 1 : 0, Number(this.still.toFixed(2)), this.flared ? 1 : 0, this.sluice, Math.ceil(this.sluiceWait), this.bellAt, Number(this.sweep.toFixed(2)), ...this.works],
         m: [...this.banks.values()].map(bankRow),
         t: [this.late, Number(this.shift.toFixed(2)), this.clockAt],
@@ -1418,7 +1439,7 @@
       if (!PHASES[phase] || ![wave, next, lives, heads].every((v) => Number.isInteger(v) && v >= 0) || !Number.isFinite(time)) return;
       const was = this.phase, before = this.enemies, last = this.wave, shown = this.show;
       this.phase = PHASES[phase];
-      this.wave = Math.min(9999, wave); this.time = time; this.next = next; this.lives = Math.min(this.mostLives, lives); this.show = !!show;
+      this.wave = Math.min(9999, wave); this.time = time; this.next = next; this.lives = Math.min(this.mostLives, lives); this.show = !!(show & 1); this.dare = !!(show & 2); this.daring = !!(show & 4);
       this.heads = Math.max(1, Math.min(16, heads));
       this.clockUsed = !!used; this.flared = !!flared;
       const [late, shift, clockAt] = Array.isArray(snap.t) ? snap.t : [];
@@ -1485,7 +1506,7 @@
 
   Object.assign(Sim, {
     FINAL, DP_MOST, DP_REST, DP_RATE, SURGE_DP, SURGE_REST, SURGE_TIME, SURGE_CHARGE, REWIND_DP, REWIND_WAVES, REROLL, MENDS, BREATH, BOLT_SPEED, FLIGHT, FUSE, DRIVE_REACH, BURST_REACH, MAX, CALL_DP, CHIP, SLUICE_DP, SLUICE_REST, BELL_WAVES, DRAFT_TIME, BEAM_HALF,
-    KITE, AIRSHIP, isHuge, wavePay,
+    KITE, AIRSHIP, isHuge, wavePay, DARE_MORE, DARE_PACE, DARE_PAY,
     FLAGS: { FAST, COLD, ICE, HELD, CAMO, IRON, REGROW, SEEN, CROWN, PRIME },
     NAMES: KINDS.map((kind) => kind.name),
     COSTS: KINDS.map((kind) => kind.cost),

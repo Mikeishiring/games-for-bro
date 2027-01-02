@@ -15,7 +15,7 @@
   const HOLD = 10;       // seconds of one pause in a room
   const CATCH_UP = 0.65; // share of the others' average purse a late joiner starts with
   const GIFTS = [10, 5]; // gold, DP
-  const LEAD_ONLY = ['go', 'call', 'again', 'retry', 'show', 'fast', 'auto', 'begin', 'rush'];
+  const LEAD_ONLY = ['go', 'call', 'again', 'retry', 'show', 'fast', 'auto', 'begin', 'rush', 'dare'];
 
   // What can be set for a run. lives: 10 or 20. pace: 1 for quicker enemies. cap: more or fewer units each.
   // The last three are the Party Mutators. They go over the network in this order: add new ones at the end.
@@ -174,7 +174,7 @@
     // up (value: path * 4 + the tier to buy), aim (who to go for), drive (let its charge go) or surge.
     // Without a tile: ['go'] for the next wave, ['call'] for the one after this while it is not quite over,
     // ['again'] and ['retry'] after a loss, ['show'] for the parade, ['clock'] for the Sky Clock, ['fast', 0 or 1],
-    // ['auto', 0 or 1], ['ready', 0 or 1], ['gift', to, 0 gold or 1 DP], ['relic', which of the three], ['reroll'],
+    // ['auto', 0 or 1], ['dare', 0 or 1] for the next wave, ['ready', 0 or 1], ['gift', to, 0 gold or 1 DP], ['relic', which of the three], ['reroll'],
     // ['hold'] for a pause in a room, ['fund', k], ['sluice', k] and ['bell']. ['begin'] takes a room out of
     // its lobby, and ['rush', 0 or 1] is the host's countdown for whoever is not ready.
     // Returns true when it changed something.
@@ -202,6 +202,7 @@
         this.keepCalled();
         return true;
       }
+      if (what === 'dare') return sim.setDare(!!c);
       if (what === 'clock') return sim.freeze(slot, this.sandbox);
       if (what === 'fast') { this.fast = !!c; return true; }
       if (what === 'auto') { this.auto = !!c; this.rest = 0; return true; }
