@@ -236,7 +236,7 @@
   const underWay = () => !session.staging && !session.untouched;
 
   // What is in my hand, for the others to see.
-  const myGhost = () => (carry && carry.tile && freeFor(carry.type, carry.tile) ? [carry.tile.c, carry.tile.r, carry.type, carry.dir] : null);
+  const myGhost = () => (carry && carry.tile && freeFor(carry.type, carry.tile) ? [carry.tile.c, carry.tile.r, trapOf(carry.type) < 0 ? carry.type : TD.Session.IN_HAND + trapOf(carry.type), carry.dir] : null);
   let ghostTold = '';
 
   // Runs about 15 times a second while in a room.
@@ -518,6 +518,7 @@
         else if (type === 'assist') tip('assist', 'Assist! Slow, show up or heal for each other, and both of you get gold and charge.');
       } else if (type === 'slam') { sound.slam(); slams++; }
       else if (type === 'blast') { sound.blast(); slams++; }
+      else if (type === 'spring') { sound.spring(id >> 6, !(id & 63)); tip('trap', 'A trap leaves its element on whoever walks over it. A unit of another element sets it off.'); }
       else if (type === 'steam') { reacted('steam', 'steam', 'Steam Burst! Ember and Brine on one enemy hurt everyone round it.'); shake(0.002); }
       else if (type === 'shatter') reacted('shatter', 'shatter', 'Shatter! Glass hits harder on whoever stands in a Stargazer\'s light.');
       else if (type === 'freeze') reacted('freeze', 'freeze', 'Deep Freeze! Brine and Starlight together stop an enemy cold.');
@@ -703,10 +704,10 @@
     const sim = session.sim, wave = sim.phase === 'wave', lost = sim.phase === 'lost', left = sim.left, bank = myBank(), purse = Math.max(0, Math.floor(bank.gold) - incoming), say = hasSay();
     if (paused && !(wave && alone())) paused = false;
     const boss = sim.boss, share = boss ? Math.ceil(boss.share * 200) / 200 : 0, count = session.counting ? Math.ceil(session.countdown) : 0;
-    const mine = session.countOf(mySlot()), pausing = session.holdLeft > 0 ? Math.ceil(session.holdLeft) : 0, calls = wave && say && sim.canCall, prize = calls ? sim.callPrize : null;
+    const mine = session.countOf(mySlot()), cap = session.capOf(mySlot()), spare = session.placesLeft(mySlot()), dearer = session.placeCost(mySlot()), pausing = session.holdLeft > 0 ? Math.ceil(session.holdLeft) : 0, calls = wave && say && sim.canCall, prize = calls ? sim.callPrize : null;
     // In a room everybody opens the doors together: see go().
     const here = alone() ? 1 : sim.here.length, ready = here > 1 ? sim.here.filter((other) => other.ready).length : 0, lift = session.lift ? Math.ceil(session.lift) : 0;
-    const key = [sim.phase, sim.wave, sim.lives, sim.mostLives, left, sim.show, best, purse, mine, session.cap, session.sandbox, session.fast, session.auto,
+    const key = [sim.phase, sim.wave, sim.lives, sim.mostLives, left, sim.show, best, purse, mine, cap, spare, session.sandbox, session.fast, session.auto,
       paused, room.status, room.hosting, sim.clockUsed, sim.clockAt, bank.dp >= sim.clockCost, story.done, boss && boss.name, share, count, pausing, session.holdBy, calls, prize && prize.gold, prize && prize.dp, here, ready, lift, bank.ready, bank.paused, sim.bellReady, sim.heads, sim.dare, sim.daring,
       Object.values(session.rules)].join();
     if (key === warShown) return;
@@ -716,7 +717,18 @@
     setText($('warLives'), String(sim.lives));
     $('warLives').parentNode.classList.toggle('low', sim.lives <= 5);
     setText($('warCoins'), session.sandbox ? 'Free' : String(purse));
-    setText($('warUnits'), mine + (session.sandbox ? '' : '/' + session.cap) + ' units');
+    // How many units stand and how many may. While another place can be had, the count is the button that
+    // buys it: it beats once every place is taken and the gold is there.
+    const sells = spare > 0 && !lost, can = sells && purse >= dearer, tally = $('warUnits');
+    setText($('unitCount'), mine + (session.sandbox ? '' : '/' + cap));
+    tally.disabled = !sells;
+    tally.lastElementChild.hidden = !sells;
+    tally.classList.toggle('can', can);
+    tally.classList.toggle('full', can && mine >= cap);
+    if (sells) {
+      setText($('placeCost'), String(dearer));
+      tally.setAttribute('aria-label', mine + ' of ' + cap + ' units. Room for one more: ' + dearer + ' gold' + (can ? '' : ', you have ' + purse));
+    } else tally.removeAttribute('aria-label');
     const which = 'Wave ' + sim.wave + (sim.wave > FINAL ? ', freeplay' : '/' + FINAL);
     setText($('warWave'), lost ? 'The star is gone' : wave ? (sim.show ? 'Parade' : which + (sim.dare ? ' · Dare' : '')) + ' · ' + (pausing ? nameOf(session.holdBy) + "'s pause: " + pausing : paused ? 'paused' : left + ' left')
       : sim.wave ? which + ' held' : 'Hold for ' + FINAL + ' waves');
@@ -948,7 +960,7 @@
     const together = !alone() && !session.staging, bank = myBank(), { sim } = session, lines = together && linesNow();
     if (together) {
       const banks = [bank, ...sim.here.filter((other) => other !== bank)];
-      team.show(banks, bank.slot, bank, sim.phase === 'calm', (slot) => session.countOf(slot), session.sandbox ? '' : session.cap);
+      team.show(banks, bank.slot, bank, sim.phase === 'calm', (slot) => session.countOf(slot), (slot) => (session.sandbox ? '' : session.capOf(slot)));
     }
     const touch = touchQuery.matches, emotes = together ? lines : emoting > now, key = [together, lines, emotes, emoting > now, touch].join();
     if (bank.sig !== relicsShown) {
@@ -1209,7 +1221,7 @@
     seats.forEach((tile, i) => { const unit = tile && session.unitAt(tile); if (tile && !(unit && isMine(unit))) seats[i] = null; });
     for (const [tile, unit] of session.units) {
       if (seats.includes(tile) || !isMine(unit)) continue;
-      // More units than places, which only the sandbox can have: the rest have the gold bolt and the drawer.
+      // More units than places, once somebody has bought room for a ninth: the rest have the gold bolt and the drawer.
       const free = seats.indexOf(null);
       if (free >= 0) seats[free] = tile;
     }
@@ -1290,8 +1302,12 @@
   let carry = null;
   const DWELL = 0.3, LET_GO = 2.3; // seconds over a tile until the wheel opens; tiles away until it closes again
   const LIFT = 48;                 // pixels a unit hangs above a finger, which hides what is under it
-  const freeFor = (type, tile) => TD.fits(type, tile) && !session.unitAt(tile);
-  const freshStats = (type, tile) => TD.tuned(type, 0, tile, myBank());
+  // A trap in the hand is carried the same way, with a type from TRAP0 on. It has no way to face, so it goes
+  // down as soon as it is let go of over a lane tile: no wheel.
+  const TRAPS = TD.TRAPS, TRAP0 = UNITS.length;
+  const trapOf = (type) => (type >= TRAP0 ? type - TRAP0 : -1);
+  const freeFor = (type, tile) => (trapOf(type) < 0 ? TD.fits(type, tile) && !session.unitAt(tile) : !!tile && session.trapSnag(mySlot(), trapOf(type), tile) !== 'spot');
+  const freshStats = (type, tile) => (trapOf(type) < 0 ? TD.tuned(type, 0, tile, myBank()) : null);
 
   const dock = UNITS.map((unit, type) => {
     const button = document.createElement('button');
@@ -1303,6 +1319,17 @@
       + TD.art.portrait(type, 42) + '<i class="element"></i><b>' + unit.name + '</b><span class="cool" hidden></span>';
     $('dock').append(button);
     return { button, cost: button.querySelector('.cost span'), cool: button.querySelector('.cool'), element: button.querySelector('.element') };
+  });
+  // The traps sit in the DP line, beside what pays for them: a drawing in its element's colour, and a price.
+  const snares = TRAPS.map((trap, kind) => {
+    const button = document.createElement('button'), element = TD.ELEMENTS[trap.element];
+    button.type = 'button';
+    button.className = 'cut trap';
+    button.setAttribute('aria-label', trap.name + ', a trap for a lane tile. ' + element.name + '. ' + trap.does + '. Lasts ' + trap.uses + ' walkers. ' + trap.cost + ' DP. Shift and ' + (kind + 1));
+    button.style.setProperty('--c', element.css);
+    button.innerHTML = TD.art.trap(kind, 26) + '<span class="cost">' + TD.art.coin('dp', 9) + '<span>' + trap.cost + '</span></span>';
+    $('traps').append(button);
+    return { button, cost: button.querySelector('.cost span') };
   });
   // The sign of an element in its colour; named: with its name.
   const elementOf = (k, size, named) => '<i class="element" style="color:' + TD.ELEMENTS[k].css + '" title="' + TD.ELEMENTS[k].name + '">' + TD.iconOf(k, size) + (named ? '<span>' + TD.ELEMENTS[k].name + '</span>' : '') + '</i>';
@@ -1326,9 +1353,14 @@
       $('dpTick').firstElementChild.style.transform = 'scaleX(' + Math.max(0, line).toFixed(3) + ')';
     }
     const waits = UNITS.map((unit, type) => session.waitFor(slot, type));
-    const key = [carry ? carry.type : -1, session.sandbox, bank.sig, UNITS.map((u, type) => session.snag(slot, type)), waits.map((left) => Math.round(left * 12))].join();
+    const key = [carry ? carry.type : -1, session.sandbox, bank.sig, UNITS.map((u, type) => session.snag(slot, type)), waits.map((left) => Math.round(left * 12)), TRAPS.map((trap) => bank.dp >= trap.cost)].join();
     if (key === dockShown) return;
     dockShown = key;
+    snares.forEach(({ button, cost }, kind) => {
+      button.setAttribute('aria-pressed', String(!!carry && carry.type === TRAP0 + kind));
+      button.classList.toggle('poor', !session.sandbox && bank.dp < TRAPS[kind].cost);
+      setText(cost, session.sandbox ? '0' : String(TRAPS[kind].cost));
+    });
     dock.forEach(({ button, cost, cool, element }, type) => {
       const left = waits[type];
       showElement(element, TD.tuned(type, 0, null, bank).element, 13);
@@ -1343,11 +1375,24 @@
   }
 
   function whyNot(type) {
+    if (trapOf(type) >= 0) {
+      const { name, cost } = TRAPS[trapOf(type)], dp = myBank().dp;
+      return session.sandbox || dp >= cost ? '' : name + ': ' + cost + ' DP. You have ' + Math.floor(dp) + (session.sim.wave ? ', and it fills up by itself.' : '. More comes once wave 1 is open.');
+    }
     const slot = mySlot(), snag = session.snag(slot, type), { name } = UNITS[type], bank = myBank();
-    return snag === 'full' ? 'All ' + session.cap + ' of your places are taken. Retreat somebody first.'
+    return snag === 'full' ? 'All ' + session.capOf(slot) + ' of your places are taken. ' + (session.placesLeft(slot) ? 'One more costs ' + session.placeCost(slot) + ' gold.' : 'Retreat somebody first.')
       : snag === 'wait' ? 'The next ' + name + ' is ready in ' + Math.ceil(session.waitFor(slot, type)) + ' seconds.'
         : snag === 'cost' ? 'A ' + name + ' costs ' + TD.costOf(type, bank) + ' DP. You have ' + Math.floor(bank.dp) + (session.sim.wave ? ', and it fills up by itself.' : '. More comes once wave 1 is open.') : '';
   }
+  // Room for one more unit, for gold. The price climbs with every place bought (placeCost in session.js).
+  function buyPlace() {
+    const slot = mySlot(), cost = session.placeCost(slot), gold = Math.floor(myBank().gold);
+    if (session.placesLeft(slot) < 1 || session.sim.phase === 'lost') return;
+    if (gold < cost) { TD.sound.no(); toast('One more place costs ' + cost + ' gold. You have ' + gold + '.'); }
+    else if (command('slot')) TD.sound.upgrade(1);
+    toBoard();
+  }
+  $('warUnits').addEventListener('click', buyPlace);
   function putAway() { carry = null; }
   function pickUp(type, pointer, x, y) {
     if (atHome || !renderer) return;
@@ -1364,7 +1409,7 @@
     carry.tile = tile;
     carry.since = clock();
     carry.pinned = false;
-    if (freeFor(carry.type, tile)) carry.dir = carry.auto = board.bestFacing(tile, freshStats(carry.type, tile));
+    if (trapOf(carry.type) < 0 && freeFor(carry.type, tile)) carry.dir = carry.auto = board.bestFacing(tile, freshStats(carry.type, tile));
   }
   // Follows the pointer. Only the board itself counts, not the panels over it.
   function carryTo(x, y) {
@@ -1394,6 +1439,12 @@
   function missed() {
     const { type, tile } = carry;
     TD.sound.no();
+    if (trapOf(type) >= 0) {
+      const old = session.trapAt(tile);
+      toast(session.unitAt(tile) ? 'Somebody is already standing there.' : tile.sluice >= 0 ? 'The sluice needs that tile to itself.' : !TD.trapFits(tile) ? 'A trap needs a lane tile.'
+        : old && old.slot !== mySlot() ? 'That one is ' + nameOf(old.slot) + "'s." : 'A fresh one lies there already.');
+      return;
+    }
     toast(session.unitAt(tile) ? 'Somebody is already standing there.' : tile.sluice >= 0 ? 'The sluice needs that tile to itself.' : 'A ' + UNITS[type].name + ' needs ' + UNITS[type].needs + '.');
   }
   // Puts it down where it is, facing the way it faces.
@@ -1401,10 +1452,17 @@
     const { type, tile, dir } = carry;
     if (!tile) return;
     if (!freeFor(type, tile)) { missed(); return; }
-    const why = whyNot(type);
+    const why = whyNot(type), kind = trapOf(type);
     putAway();
-    if (why || !order('place', tile, dir, type)) { TD.sound.no(); if (why) toast(why); return; }
+    if (why || !(kind < 0 ? order('place', tile, dir, type) : order('lay', tile, kind))) { TD.sound.no(); if (why) toast(why); return; }
     if (myTile()) choose(null);
+    if (kind >= 0) {
+      listenToTile(tile);
+      TD.sound.lay(kind);
+      TD.sound.from();
+      learned('lay', 'trapkeys');
+      return;
+    }
     listenToTile(tile);
     TD.sound.place(type);
     TD.sound.from();
@@ -1427,7 +1485,10 @@
   function dropCarry() {
     carry.pointer = null;
     carry.lifted = false;
-    if (carry.pinned) {
+    if (trapOf(carry.type) >= 0) { // a trap has no way to face: down it goes, or back
+      if (carry.tile) deploy();
+      if (carry) putAway();
+    } else if (carry.pinned) {
       deploy();
       if (carry) putAway();
     } else if (freeFor(carry.type, carry.tile)) {
@@ -1447,15 +1508,16 @@
     if (!carry) return;
     // Somewhere useful to begin: the chosen tile, the middle of a lane, or the first tile that covers some lane.
     const free = board.tiles.filter((tile) => freeFor(type, tile));
-    const useful = UNITS[type].base.block ? free.find((tile) => tile.toGoal === 8)
+    const useful = trapOf(type) >= 0 || UNITS[type].base.block ? free.find((tile) => tile.toGoal === 8)
       : free.find((tile) => board.reach(tile, board.bestFacing(tile, freshStats(type, tile)), freshStats(type, tile)).some((t) => t.kind === 'lane'));
     carryOver(freeFor(type, start) ? start : useful || free[0] || null);
     if (start) choose(null);
-    tip('keys', 'Arrows move it, R turns it, F puts it down. Or use the mouse: press a tile and drag to aim.');
+    if (trapOf(type) >= 0) tip('trapkeys', 'Arrows move it, F lays it down.');
+    else tip('keys', 'Arrows move it, R turns it, F puts it down. Or use the mouse: press a tile and drag to aim.');
     toBoard();
   }
 
-  dock.forEach(({ button }, type) => {
+  [...dock, ...snares].forEach(({ button }, type) => {
     const above = (event) => event.clientY - (event.pointerType === 'mouse' ? 0 : LIFT);
     button.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
@@ -1476,7 +1538,8 @@
       if (carry.moved) dropCarry();
       else {
         carry.pointer = null; // only tapped: it waits for a tile
-        tip('press', 'Press a lit tile, drag to aim, and let go. A quick tap aims for you.');
+        if (trapOf(type) >= 0) tip('lay', 'Now press a lit lane tile.');
+        else tip('press', 'Press a lit tile, drag to aim, and let go. A quick tap aims for you.');
       }
       toBoard();
     });
@@ -1529,6 +1592,13 @@
     }
     if (key === stripShown || !open) return;
     stripShown = key;
+    if (trapOf(type) >= 0) { // a trap: its name, its element, what it does, how long it lasts, its price
+      const trap = TRAPS[trapOf(type)];
+      strip.style.setProperty('--c', TD.ELEMENTS[trap.element].css);
+      strip.innerHTML = '<b>' + trap.name + '</b>' + elementOf(trap.element, 13, true) + '<span class="trait">' + trap.does + '</span><span class="where">' + TD.art.ground('lane', 13) + trap.uses + ' walkers</span><span class="cost">'
+        + (session.sandbox ? 'Free' : TD.art.coin('dp', 12) + trap.cost) + '</span>';
+      return;
+    }
     const { name, role, place, trait, stands } = UNITS[type];
     strip.style.setProperty('--c', TD.art.colourOf(type));
     strip.innerHTML = '<b>' + name + '</b>' + elementOf(TD.tuned(type, 0, null, myBank()).element, 13, true) + '<span>' + role + '</span><span class="where">' + stands.map((kind) => TD.art.ground(kind, 13)).join('') + place + '</span><span class="trait">' + trait + '</span><span class="cost">'
@@ -1541,7 +1611,7 @@
   const card = $('unitCard'), REST_FOR = 0.65;
   let cardShown = '', dockSince = 0;
   function showCard() {
-    const type = carry || atHome || clock() - dockSince < REST_FOR ? -1 : dockHover, body = document.body.classList;
+    const type = carry || atHome || clock() - dockSince < REST_FOR || trapOf(dockHover) >= 0 ? -1 : dockHover, body = document.body.classList;
     const open = type >= 0 && innerWidth > 640 && innerHeight > 560 && !body.contains('panelled') && !(body.contains('drawer-open') && !drawer.classList.contains('left'));
     const bank = myBank(), key = open ? [type, bank.sig, session.sandbox].join() : '';
     if (key === cardShown) return;
@@ -1582,7 +1652,7 @@
   let homeOf = homesOn(board);
   function showPill() {
     const pill = $('perk'), { type, tile } = !atHome && carry ? carry : { type: -1, tile: null };
-    const at = tile && freeFor(type, tile) ? rig.project([tile.c + 0.5, tile.height + 1.45, tile.r + 0.5]) : null;
+    const at = tile && trapOf(type) < 0 && freeFor(type, tile) ? rig.project([tile.c + 0.5, tile.height + 1.45, tile.r + 0.5]) : null;
     const key = at ? [type, tile.zone, tile.kind, myBank().sig].join() : '';
     if (key !== pillShown) {
       pillShown = key;
@@ -2189,7 +2259,7 @@
   // The unit whose body, or plinth, is under the pointer. A unit is a capsule on the screen, from its feet to
   // its head, and a bit slimmer at the top, so the tiles round it stay free to be pressed. Of two the nearer
   // one counts, and none behind a roof.
-  const TALL = 0.82;
+  const TALL = 0.92;
   const unitUnder = (event) => {
     if (!renderer || !session.units.size) return null;
     const x = event.clientX, y = event.clientY, { origin, dir } = rig.ray(x, y), wall = {}, least = event.pointerType === 'mouse' ? 9 : 16;
@@ -2264,7 +2334,7 @@
         if (!carry.near && !board.raycast(origin, dir)) putAway(); // well beside the board
       } else {
         carryTo(x, y);
-        carry.pinned = carry.near = freeFor(carry.type, carry.tile);
+        carry.pinned = carry.near = trapOf(carry.type) < 0 && freeFor(carry.type, carry.tile);
         if (carry.pinned) { aimAt(x, y); TD.sound.lock(); }
       }
       if (carry) { carry.pointer = event.pointerId; carry.moved = false; carry.lifted = false; }
@@ -2424,8 +2494,9 @@
     } else if (event.code === 'KeyR') {
       if (event.repeat) return;
       const by = event.shiftKey ? -1 : 1;
-      if (carry) { carry.dir = (carry.dir + by + 4) % 4; TD.sound.turn(); } else turn(by);
-    } else if (ONCE[event.code]) { if (!event.repeat) ONCE[event.code](); }
+      if (!carry) turn(by); else if (trapOf(carry.type) < 0) { carry.dir = (carry.dir + by + 4) % 4; TD.sound.turn(); }
+    } else if (event.shiftKey && /^Digit[1-3]$/.test(event.code)) { if (!event.repeat) pickUpByKey(TRAP0 + Number(event.code.slice(5)) - 1); }
+    else if (ONCE[event.code]) { if (!event.repeat) ONCE[event.code](); }
     else if (event.key === '+' || event.key === '=') rig.zoomBy(0.85);
     else if (event.key === '-' || event.key === '_') rig.zoomBy(1 / 0.85);
     else if (event.code === 'KeyC') rig.recenter();
@@ -2558,7 +2629,7 @@
     if (carry && !freeFor(carry.type, carry.tile)) {
       // Somebody else may have taken the tile a unit was meant for.
       if (carry.pinned) { carry.pinned = false; carry.pointer = null; }
-    } else if (carry && !carry.pinned && carry.pointer !== null && carry.moved && now - carry.since > DWELL) {
+    } else if (carry && !carry.pinned && carry.pointer !== null && carry.moved && now - carry.since > DWELL && trapOf(carry.type) < 0) {
       carry.pinned = carry.near = true; // held still over a tile: the wheel opens under the pointer
       TD.sound.lock();
       tip('wheel', 'Drag towards a corner of the wheel and let go. Drag further away to pick another tile.');
@@ -2579,13 +2650,14 @@
     showStrip();
     drawWheel();
     const { sim } = session, myLight = colourOf(mySlot()).light;
-    const units = crew().map((u) => Object.assign({}, u, { colour: colourOf(u.slot).light, crest: sim.bankOf(u.slot).crest, stats: sim.stats(u) }));
+    // glow: in a room a unit shines in its owner's colour, by yourself in its own.
+    const units = crew().map((u) => Object.assign({}, u, { colour: colourOf(u.slot).light, glow: alone() ? null : colourOf(u.slot).light, crest: sim.bankOf(u.slot).crest, stats: sim.stats(u) }));
     // What the renderer needs to know about a tile someone points at or has chosen.
     const outline = (tile) => units.find((u) => u.tile === tile) || { tile, colour: myLight };
     const chosen = myTile(), plan = !atHome && !carry ? session.unitAt(chosen) : null;
     const ghosts = atHome || alone() ? [] : [...session.players.values()].filter((p) => p.ghost && p.id !== room.me).map((p) => {
-      const [c, r, type, dir] = p.ghost, tile = board.at(c, r);
-      return { type, tile, dir, colour: colourOf(p.slot).light, stats: TD.tuned(type, 0, tile, sim.bankOf(p.slot)) };
+      const [c, r, type, dir] = p.ghost, tile = board.at(c, r), trap = type >= TD.Session.IN_HAND ? type - TD.Session.IN_HAND : -1;
+      return { type, trap, tile, dir, colour: colourOf(p.slot).light, stats: trap < 0 ? TD.tuned(type, 0, tile, sim.bankOf(p.slot)) : null };
     }).filter((ghost) => ghost.tile && !session.unitAt(ghost.tile));
     try {
       renderer.render(rig, {
@@ -2599,14 +2671,15 @@
         together: !alone(), // in a room every unit wears its owner's crest
         sim, events, // the battle, and what happened in it since the last frame
         units, ghosts,
+        traps: atHome ? [] : [...session.traps.values()].map((t) => ({ tile: t.tile, kind: t.kind, left: t.left, colour: colourOf(t.slot).light })),
         plan: plan ? outline(chosen) : null,
         preview: previewOf(plan), // its numbers with the upgrade that is pointed at
         bolt: atHome || carry ? null : boltHover,
         hover: atHome || carry ? null : calling ? outline(calling.tile) : !hover || hover === chosen ? null : outline(hover),
         carry: carry && {
-          type: carry.type, tile: carry.tile, dir: carry.dir, spot: carry.spot, pinned: carry.pinned, colour: myLight,
+          type: carry.type, trap: trapOf(carry.type), tile: carry.tile, dir: carry.dir, spot: carry.spot, pinned: carry.pinned, colour: myLight,
           stats: freshStats(carry.type, carry.tile),
-          ok: freeFor(carry.type, carry.tile), match: !!carry.tile && TD.perkOf(carry.type, carry.tile, freshStats(carry.type, carry.tile)).helps, tiles: board.tiles.filter((tile) => freeFor(carry.type, tile)),
+          ok: freeFor(carry.type, carry.tile), match: !!carry.tile && trapOf(carry.type) < 0 && TD.perkOf(carry.type, carry.tile, freshStats(carry.type, carry.tile)).helps, tiles: board.tiles.filter((tile) => freeFor(carry.type, tile)),
         },
         players: atHome ? [] : [...session.players.values()].map((p) => ({ id: p.id, tile: p.tile, colour: colourOf(p.slot).light })),
         pings: atHome ? [] : session.pings.map((g) => {

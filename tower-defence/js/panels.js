@@ -221,7 +221,7 @@
       return { li, line, more, crest, name, count, points, state, pops, purse, gold, dp, relics, look: '', have: '', said: '' };
     }
     // banks: everybody's purse, mine first. calm: between waves, when being ready matters. units: how many
-    // each has on the board, by slot, and cap: how many they may have ('' for no limit).
+    // each has on the board, by slot, and cap: how many each may have, by slot ('' for no limit).
     show(banks, me, purse, calm, units, cap) {
       for (const bank of banks) {
         let row = this.rows.get(bank.slot);
@@ -237,7 +237,7 @@
           row.gold.setAttribute('aria-label', 'Give ' + bank.name + ' 10 gold');
           row.dp.setAttribute('aria-label', 'Give ' + bank.name + ' 5 DP');
         }
-        const many = units(bank.slot) + (cap ? '/' + cap : ''), picks = !!bank.draft, ready = calm && bank.ready && !picks, points = Math.floor(bank.dp), gold = Math.floor(bank.gold), said = [many, picks, ready, points, gold, Math.round(bank.pops)].join();
+        const most = cap(bank.slot), many = units(bank.slot) + (most ? '/' + most : ''), picks = !!bank.draft, ready = calm && bank.ready && !picks, points = Math.floor(bank.dp), gold = Math.floor(bank.gold), said = [many, picks, ready, points, gold, Math.round(bank.pops)].join();
         if (said !== row.said) {
           row.said = said;
           setText(row.count, many);

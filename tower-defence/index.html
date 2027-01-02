@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1016">
 <title>Tower Defence</title>
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body class="at-home">
-<canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom. 1 to 6 pick up a unit, R turns it, F puts it down. On a chosen unit R turns it, T changes its target, U and I upgrade it, E lets its Overdrive go, F surges it, X retreats it. 7, 8, 9, 0, J, K, M and O let go of any unit's Overdrive. G starts the next wave, or says you are ready. N switches Auto-start, Space pauses, or pings in a room, where Alt and a click offers four calls. P pauses, V changes the speed, Z stops the sky clock, H rings the flood bell, Y and then 1 to 4 shows an emote, B opens the story, L opens the graphics panel."></canvas>
+<canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom. 1 to 6 pick up a unit, R turns it, F puts it down. Shift and 1 to 3 pick up a trap, F lays it on a lane tile. On a chosen unit R turns it, T changes its target, U and I upgrade it, E lets its Overdrive go, F surges it, X retreats it. 7, 8, 9, 0, J, K, M and O let go of any unit's Overdrive. G starts the next wave, or says you are ready. N switches Auto-start, Space pauses, or pings in a room, where Alt and a click offers four calls. P pauses, V changes the speed, Z stops the sky clock, H rings the flood bell, Y and then 1 to 4 shows an emote, B opens the story, L opens the graphics panel."></canvas>
 <div id="tags" aria-hidden="true"></div>
 <svg id="wheel" aria-hidden="true"></svg>
 
@@ -152,7 +152,7 @@
   <div id="skills" role="group" aria-label="Overdrives"></div>
 
   <section id="squad" aria-label="Units">
-    <div id="dpLine"><span id="warUnits"></span><strong title="DP places units. From wave 1 on it fills up by itself"><i data-coin="dp" data-size="20"></i><b id="dp"></b><small>DP</small></strong></div>
+    <div id="dpLine"><span id="traps" role="group" aria-label="Traps. Drag one onto a lane tile"></span><button type="button" id="warUnits" disabled><span><span id="unitCount"></span><span class="word"> units</span></span><span class="more" hidden>+1<i data-coin="gold" data-size="13"></i><b id="placeCost"></b></span></button><strong title="DP places units. From wave 1 on it fills up by itself"><i data-coin="dp" data-size="20"></i><b id="dp"></b><small>DP</small></strong></div>
     <div id="dpTick"><i></i></div>
     <div id="dock" role="group" aria-label="Units. Drag one onto the board"></div>
   </section>
@@ -314,28 +314,28 @@
 
 <script src="js/maps.js?v=12"></script>
 <script src="js/board.js?v=13"></script>
-<script src="js/units.js?v=14"></script>
+<script src="js/units.js?v=15"></script>
 <script src="js/relics.js?v=13"></script>
-<script src="js/art.js?v=3"></script>
-<script src="js/panels.js?v=13"></script>
+<script src="js/art.js?v=4"></script>
+<script src="js/panels.js?v=14"></script>
 <script src="js/story.js?v=12"></script>
-<script src="js/sim.js?v=16"></script>
-<script src="js/session.js?v=14"></script>
+<script src="js/sim.js?v=17"></script>
+<script src="js/session.js?v=15"></script>
 <script src="js/camera.js?v=12"></script>
 <script src="js/textures.js?v=13"></script>
-<script src="js/shaders.js?v=14"></script>
+<script src="js/shaders.js?v=15"></script>
 <script src="js/creatures.js?v=11"></script>
-<script src="js/swarm.js?v=14"></script>
+<script src="js/swarm.js?v=15"></script>
 <script src="js/post.js?v=11"></script>
 <script src="js/look.js?v=15"></script>
 <script src="js/assets.js?v=5"></script>
 <script src="js/town.js?v=1"></script>
-<script src="js/renderer.js?v=15"></script>
+<script src="js/renderer.js?v=16"></script>
 <script src="js/steady.js?v=2"></script>
-<script src="js/kit.js?v=1"></script>
-<script src="js/music.js?v=1"></script>
-<script src="js/sound.js?v=13"></script>
+<script src="js/kit.js?v=2"></script>
+<script src="js/music.js?v=2"></script>
+<script src="js/sound.js?v=14"></script>
 <script src="js/net.js?v=1"></script>
-<script src="js/main.js?v=17"></script>
+<script src="js/main.js?v=18"></script>
 </body>
 </html>

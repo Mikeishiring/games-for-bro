@@ -19,6 +19,7 @@
     wound: [-13, 140, 'world'], alert: [-8, 600, 'world'], fall: [-4, 200, 'world'], heal: [-20, 320, 'world'], dew: [-20, 260, 'world'], assist: [-16, 260, 'world'], save: [-8, 300, 'world'],
     full: [-12, 200, 'world'], surge: [-7, 120, 'world'], thud: [-6, 120, 'world'], combo: [-12, 70, 'world'], drive: [1, 120, 'big'], link: [4, 0, 'big'], flare: [4, 0, 'big'],
     breath: [-6, 0, 'world'], early: [-5, 0, 'world'], boss: [2, 0, 'big'], cleared: [-2, 0, 'big'], won: [1, 0, 'big'], lost: [0, 0, 'big'], bell: [1, 0, 'big'], sluice: [-6, 0, 'world'], clock: [-3, 0, 'big'],
+    lay: [-7, 0, 'front'], trap: [-15, 70, 'world'], worn: [-12, 150, 'world'],
     tap: [-15, 40, 'front'], hop: [-14, 0, 'front'], lift: [-9, 0, 'front'], place: [-3, 0, 'front'], land: [-9, 0, 'front'], turn: [-13, 30, 'front'], lock: [-12, 0, 'front'], no: [-10, 150, 'front'], take: [-8, 0, 'front'],
     upgrade: [-5, 0, 'front'], crest: [-5, 0, 'front'], coin: [-13, 60, 'front'], deal: [-7, 0, 'front'], reroll: [-8, 120, 'front'], haul: [-17, 25, 'front'], relic: [-6, 0, 'front'], emote: [-9, 120, 'front'], ping: [-9, 0, 'front'], page: [-9, 0, 'front'], pages: [-8, 0, 'front'], hello: [-9, 0, 'front'],
   };
@@ -244,6 +245,9 @@
     upgrade(tier) { play('coin'); play('upgrade', { loose: 0 }); if (tier > 2) { play('crest', { loose: 0 }); hush(-5, 0.9); } },
     // It lands: the same thud for everyone, and something of its own on top.
     place(type) { play('place'); if (type >= 0 && type < 6) play('land' + type, { as: 'land', delay: 0.05, loose: 0.02 }); },
+    // A trap is laid, and later goes off under somebody; the last of it leaves with a sweep.
+    lay(kind) { play('lay' + kind, { as: 'lay', loose: 0.03 }); },
+    spring(kind, last) { play('trap' + kind, { as: 'trap' }); if (last) play('worn', { delay: 0.06 }); },
     page(all) { play(all ? 'pages' : 'page', { loose: 0 }); },
     // A hop that lands higher on higher ground.
     hop(height) { play('hop', { rate: 0.82 + height * 0.62, loose: 0.02 }); },
@@ -295,7 +299,7 @@
     },
   };
   // The ones with nothing more to say than what is in the table.
-  for (const name of Object.keys(MIX)) if (!S[name] && name !== 'land') S[name] = () => play(name);
+  for (const name of Object.keys(MIX)) if (!S[name] && name !== 'land' && name !== 'trap') S[name] = () => play(name);
   for (const name of ['lock', 'full', 'alert', 'assist', 'heal', 'save', 'deal', 'relic', 'ping', 'hello', 'take', 'freeze', 'pulse', 'solar', 'surge', 'reroll', 'aim']) S[name] = () => play(name, { loose: 0 }); // these are notes: always in tune
 
   // Every button clicks, unless it already made a sound of its own.

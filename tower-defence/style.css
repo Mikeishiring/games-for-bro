@@ -336,13 +336,50 @@ button.relic:hover svg, button.relic:focus-visible svg { transform: scale(1.25);
   position: fixed; right: calc(var(--gap) + var(--safe-r)); bottom: calc(var(--gap) + var(--safe-b)); z-index: 2; pointer-events: none;
 }
 #dpLine { display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding: 0 2px 2px; text-shadow: 0 1px 4px var(--slate), 0 0 2px var(--slate); }
-#warUnits { flex: none; white-space: nowrap; color: var(--quiet); font-size: 14px; font-variant-numeric: tabular-nums; }
+/* How many units stand, and the button for room for one more: the count itself is pressed. */
+#warUnits {
+  position: relative; flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 0; padding: 0; background: none; pointer-events: auto;
+  color: var(--quiet); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; text-shadow: inherit;
+}
+#warUnits::before { content: ""; position: absolute; inset: -9px -6px; } /* as tall as a finger */
+#warUnits:disabled { opacity: 1; pointer-events: none; }
+#warUnits:hover { background: none; }
+#warUnits:focus-visible { box-shadow: none; }
+#warUnits .more {
+  display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px 5px 7px; background: var(--raised); color: var(--quiet); font-weight: 600; line-height: 1;
+  text-shadow: none; box-shadow: inset 0 0 0 1.5px #34424f; transition: background-color 0.12s, color 0.12s;
+}
+#warUnits .more i { display: inline-flex; margin-left: 3px; }
+#warUnits .more svg { transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.4); }
+#warUnits .more b { color: var(--gold); font-weight: 600; }
+#warUnits:not(.can) .more b { color: inherit; }
+#warUnits:not(.can) .more svg { opacity: 0.55; filter: grayscale(0.6); }
+#warUnits.can .more { color: var(--ink); box-shadow: inset 0 0 0 2px var(--amber); }
+#warUnits.full .more { animation: buyable 1.1s ease-in-out infinite alternate; }
+#warUnits:hover .more, #warUnits:focus-visible .more { background: var(--raised-hot); color: var(--ink); }
+#warUnits:hover .more svg, #warUnits:focus-visible .more svg { transform: translateY(-2px) scale(1.18) rotate(-12deg); }
+#warUnits:focus-visible .more { box-shadow: inset 0 0 0 3px #7fd4ff; }
 #dpLine strong { flex: none;font-weight: 700; font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
 #dpLine strong { display: inline-flex; align-items: center; gap: 6px; color: var(--dp); }
 #dpLine small { font-size: 14px; color: var(--quiet); }
 #dpTick { height: 4px; margin-bottom: 5px; background: rgba(127, 220, 255, 0.2); }
 #dpTick i { display: block; height: 100%; background: var(--dp); transform-origin: 0 50%; transform: scaleX(0); }
 #dpTick.idle i { opacity: 0.45; }
+/* The traps, in the DP line beside the purse that pays for them: a drawing in its element's colour, and a price. */
+#traps { display: flex; gap: 5px; margin-right: auto; pointer-events: auto; text-shadow: none; }
+.trap {
+  position: relative; display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 8px 3px 7px; --edge: 7px;
+  background: rgba(24, 35, 46, 0.95); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.trap::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--c); }
+.trap > svg { filter: drop-shadow(0 2px 0 rgba(4, 7, 11, 0.55)); transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.4); }
+.trap:hover > svg, .trap:focus-visible > svg { transform: translateY(-2px) scale(1.12); }
+.trap .cost { display: inline-flex; align-items: center; gap: 3px; color: #d9f4ff; font-size: 15px; line-height: 1; font-variant-numeric: tabular-nums; }
+.trap.poor > svg { opacity: 0.45; filter: grayscale(0.7); }
+.trap.poor::after { opacity: 0.35; }
+.trap.poor .cost { color: var(--quiet); }
+.trap.poor .cost .coin { opacity: 0.55; }
+.trap[aria-pressed="true"] { background: #2d3d4d; box-shadow: inset 0 0 0 2px var(--c); cursor: grabbing; }
 #dock { display: grid; grid-template-columns: repeat(6, 74px); gap: 5px; pointer-events: auto; }
 .unit {
   position: relative; display: grid; justify-items: center; align-content: end; gap: 3px; padding: 26px 3px 8px; min-height: 104px; --edge: 8px;
@@ -867,6 +904,12 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
   #mid { min-width: 150px; gap: 0; }
   #warWave { font-size: 14px; }
   #dock { grid-template-columns: repeat(6, 50px); gap: 4px; }
+  #dpLine { gap: 8px; }
+  #traps { gap: 3px; }
+  .trap { min-height: 34px; padding: 0 5px 3px 4px; gap: 2px; }
+  .trap > svg { width: 20px; height: 20px; }
+  .trap .cost { font-size: 13px; gap: 1px; }
+  .trap .cost .coin { width: 8px; }
   .unit kbd { display: none; }
   .unit { min-height: 62px; padding: 22px 2px 5px; }
   .unit b { display: none; }
@@ -924,6 +967,14 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
   #draftCards { grid-template-columns: 1fr; gap: 6px; }
   .card { min-height: 0; padding: 7px 12px 8px; gap: 1px; }
   #dock { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+  /* Traps, count, price and purse in one line: the words go, their signs stay. */
+  #dpLine { gap: 7px; }
+  #dpLine small, #warUnits .word { display: none; }
+  #warUnits { gap: 5px; }
+  #warUnits .more { padding: 5px 6px 5px 5px; gap: 3px; }
+  #traps { gap: 3px; }
+  .trap { min-height: 44px; padding: 0 4px 3px 3px; gap: 2px; }
+  .trap > svg { width: 22px; height: 22px; }
   .unit { min-height: 92px; padding: 24px 0 6px; --edge: 6px; }
   .unit b { font-size: 11px; letter-spacing: -0.03em; }
   .unit kbd { display: none; }
@@ -961,4 +1012,6 @@ button.crest:hover svg, button.crest:focus-visible svg { transform: scale(1.18) 
   #tools { grid-template-columns: 1fr 1fr; }
   #tools button { font-size: 14px; }
 }
+/* On the narrowest phones the traps get a row of their own over the count and the purse. */
+@media (max-width: 349px) { #dpLine { flex-wrap: wrap; row-gap: 4px; } #traps { flex: 0 0 100%; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

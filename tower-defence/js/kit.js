@@ -327,6 +327,17 @@
     land3: [1, 0.6, (d) => { ring(d, 0, [[300, 0.9, 0.06], [655, 0.6, 0.05], [1210, 0.4, 0.03]]); noise(d, { at: 0.05, a: 0.5, up: 0.02, tau: 0.07, low: 900 }); }],
     land4: [1, 1.4, (d) => [84, 89, 93].forEach((note, i) => tone(d, { at: 0.03 + i * 0.05, f: hz(note), a: 0.4, up: 0.008, tau: 0.25, ratio: 2.01, index: 0.6, fade: 0.2 }))],
     land5: [1, 0.9, (d, r) => { noise(d, { a: 0.8, up: 0.03, tau: 0.1, low: 3600, to: 800, slide: 0.12 }); bubbles(d, r, 0.05, 7, 0.3, 0.5); }, true],
+
+    // Traps, by sort. Laying one: coals tipped out and settling, brine poured, glass scattered on stone.
+    lay0: [2, 0.7, (d, r, v) => { thump(d, 0, 150 - v * 10, 55, 0.7, 0.05); bits(d, r, { many: 9, long: 0.22, low: 500, high: 1700, a: 0.45, tau: 0.014 }); noise(d, { at: 0.08, a: 0.45, up: 0.05, hold: 0.1, tau: 0.16, high: 3200 }); }],
+    lay1: [2, 0.8, (d, r) => { noise(d, { a: 0.8, up: 0.02, hold: 0.05, tau: 0.12, low: 3000, to: 700, slide: 0.16 }); bubbles(d, r, 0.06, 6, 0.3, 0.45); }, true],
+    lay2: [2, 0.6, (d, r) => { bits(d, r, { many: 11, long: 0.3, low: 2600, high: 7200, a: 0.45, tau: 0.03 }); ring(d, 0.02, [[2960, 0.35, 0.05], [4410, 0.25, 0.035]]); }],
+    // One goes off under somebody: a coal spits, a foot slaps the wet, a spike snaps.
+    trap0: [3, 0.4, (d, r, v) => { noise(d, { a: 0.9, up: 0.002, hold: 0.02, tau: 0.07, high: 2400, to: 5200, slide: 0.1 }); bits(d, r, { many: 4, long: 0.1, low: 900, high: 2400, a: 0.4, tau: 0.01 }); thump(d, 0, 170 - v * 12, 70, 0.4, 0.03); }],
+    trap1: [3, 0.45, (d, r, v) => { thump(d, 0, 230 - v * 15, 95, 0.55, 0.035); noise(d, { a: 0.8, up: 0.003, tau: 0.06, low: 3400, to: 1100, slide: 0.08 }); bubbles(d, r, 0.03, 3, 0.12, 0.4); }],
+    trap2: [3, 0.35, (d, r, v) => { noise(d, { a: 0.8, up: 0.0004, tau: 0.006, high: 4200 }); ring(d, 0, [[3140 + v * 260, 0.5, 0.03], [5020 + v * 300, 0.3, 0.02]]); bits(d, r, { many: 5, long: 0.12, low: 3000, high: 8000, a: 0.35, tau: 0.02 }); }],
+    // The last of one is used up, and what is left of it is swept away.
+    worn: [2, 0.5, (d) => { noise(d, { a: 0.6, up: 0.03, tau: 0.12, band: 1500, to: 500, slide: 0.2, q: 0.7 }); tone(d, { at: 0.02, f: 520, to: 260, slide: 0.12, a: 0.25, up: 0.01, tau: 0.1, wave: 'tri' }); }],
   };
 
   // Loops, longer than they need to be: the end is faded into the beginning, so nobody hears the seam.

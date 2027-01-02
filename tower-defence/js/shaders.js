@@ -4,7 +4,8 @@
   const HEAD = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
   // Paint for props, as numbered in PAINT below.
   TD.TINT = { brass: 1, verdigris: 2, rose: 3, cream: 4, teal: 5, violet: 6, copper: 7, ink: 8, ivory: 9,
-    brick: 10, oxblood: 11, lapis: 12, stone: 13, slate: 14, leaf: 15, ochre: 16, timber: 17 };
+    brick: 10, oxblood: 11, lapis: 12, stone: 13, slate: 14, leaf: 15, ochre: 16, timber: 17,
+    own: 18, light: 24 }; // the enamel of the six units in the order of TD.TYPE, as in art.js, and the light tone of each
 
   // Shared by everything drawn to the screen: the slate backdrop the fog blends into,
   // and the film-style tone curve (ACES) with vignette and sRGB output.
@@ -135,11 +136,17 @@ const vec3 ROAD[5] = vec3[5](vec3(1.0), vec3(1.45, 0.95, 0.80), vec3(0.75, 1.22,
 const vec3 EARTH_A[5] = vec3[5](vec3(0.10), vec3(0.170, 0.055, 0.030), vec3(0.040, 0.105, 0.085), vec3(0.240, 0.125, 0.125), vec3(0.050, 0.055, 0.160));
 const vec3 EARTH_B[5] = vec3[5](vec3(0.05), vec3(0.050, 0.028, 0.034), vec3(0.135, 0.110, 0.055), vec3(0.095, 0.058, 0.105), vec3(0.150, 0.105, 0.210));
 // Paint for props, in the order of TD.TINT. From brick on, mostly for the houses round the edge.
-const vec3 PAINT[18] = vec3[18](vec3(1.0), vec3(0.58, 0.35, 0.10), vec3(0.12, 0.34, 0.27), vec3(0.55, 0.14, 0.20),
+const vec3 PAINT[30] = vec3[30](vec3(1.0), vec3(0.58, 0.35, 0.10), vec3(0.12, 0.34, 0.27), vec3(0.55, 0.14, 0.20),
   vec3(0.50, 0.40, 0.30), vec3(0.05, 0.26, 0.28), vec3(0.24, 0.13, 0.44), vec3(0.50, 0.20, 0.10),
   vec3(0.020, 0.018, 0.030), vec3(0.44, 0.41, 0.36),
   vec3(0.36, 0.105, 0.055), vec3(0.21, 0.050, 0.045), vec3(0.060, 0.095, 0.30), vec3(0.50, 0.47, 0.44),
-  vec3(0.075, 0.090, 0.125), vec3(0.085, 0.19, 0.055), vec3(0.52, 0.29, 0.07), vec3(0.20, 0.095, 0.045));
+  vec3(0.075, 0.090, 0.125), vec3(0.085, 0.19, 0.055), vec3(0.52, 0.29, 0.07), vec3(0.20, 0.095, 0.045),
+  vec3(0.60, 0.215, 0.008), vec3(0.020, 0.095, 0.46), vec3(0.006, 0.30, 0.115), vec3(0.56, 0.050, 0.010), vec3(0.135, 0.045, 0.52), vec3(0.004, 0.27, 0.46),
+  vec3(0.72, 0.50, 0.19), vec3(0.28, 0.42, 0.66), vec3(0.27, 0.60, 0.42), vec3(0.70, 0.36, 0.21), vec3(0.45, 0.36, 0.70), vec3(0.27, 0.58, 0.68));
+const vec3 PAVING = vec3(0.175, 0.105, 0.058), KERB = vec3(1.0, 0.80, 0.52); // the road and its edge
+const vec3 SLAB[5] = vec3[5](vec3(0.4), vec3(1.12, 0.94, 1.02), vec3(0.72, 1.08, 1.06), vec3(0.96, 0.97, 1.16), vec3(0.70, 0.94, 1.42)); // the floors of each district: all cooler than the road
+const float HIGH = 0.088, LOW = 0.036; // how light they are, by height
+const float PLATE = 0.20; // how light the steel of the lanes is by itself
 const vec3 WALLPAPER[4] = vec3[4](vec3(0.62, 0.34, 0.20), vec3(0.34, 0.44, 0.36), vec3(0.60, 0.47, 0.26), vec3(0.40, 0.30, 0.48));
 // How far each surface goes down, as a share of a tile, in the order of TD.LAYER (textures.js).
 const float DEEP[13] = float[13](0.014, 0.034, 0.022, 0.0, 0.0, 0.036, 0.055, 0.036, 0.050, 0.022, 0.045, 0.010, 0.014);
@@ -305,7 +312,8 @@ void main() {
   bool isTile = !TOWN && kind > 0.5 && kind < 5.5;
   bool prop = !isTile; // 6 is a unit: a prop with a lit outline
   bool rim = TOWN;                      // it keeps its colours
-  bool inside = !TOWN && prop && edges > 0.5;    // hangs on a house inside: it steps back until you come close
+  bool unit = !TOWN && kind > 5.5 && kind < 6.5;
+  bool inside = !TOWN && prop && !unit && edges > 0.5;    // hangs on a house inside: it steps back until you come close
   bool onTop = vFace.y > 0.9;
   // The spare glow number is the district on a tile and the paint on a prop.
   int zone = isTile ? int(vGlow.w + 0.5) : 0;
@@ -335,17 +343,15 @@ void main() {
   vec2 uvB = uv * 0.5;
   vec2 tilt = vec2(0.0);
   vec3 markTone = vec3(0.0), emit = vec3(0.0);
+  float kerb = 0.0;
   float glass = 0.0, bars = 0.0, clad = 0.0; // on the house fronts: panes, their frames, and what the wall is clad with
   vec3 barTone = vec3(0.022, 0.018, 0.024), cladTone = vec3(0.0);
 
   // Where on its painted surface this spot lies.
   bool top = isTile && onTop, lane = top && kind > 2.5 && kind < 3.5, wall = isTile && abs(vFace.y) < 0.1;
-  bool pattern = top && layer > 8.5 && layer < 9.5;
-  bool swapped = top && !pattern && fract(seed * 17.3) > 0.5; // turn some tiles, so no two match
-  float scale = pattern ? 1.0 / 1.54 : 0.5;
+  bool swapped = top && fract(seed * 17.3) > 0.5; // turn some tiles, so no two match
+  float scale = 0.5;
   vec2 uvA = uv * scale, uvAX = uvX * scale, uvAY = uvY * scale;
-  // Painted floor tiles line up with the frame: four across.
-  if (pattern) uvA = q * scale + floor(vec2(seed, fract(seed * 31.0)) * 8.0) / 8.0;
   if (swapped) { uvA = uvA.yx; uvAX = uvAX.yx; uvAY = uvAY.yx; }
 
   // Parallax occlusion: follow the look on down into the surface until it meets a stone, so near bricks
@@ -353,10 +359,10 @@ void main() {
   // small shadow. The frames, belts and edges lie flush, so the relief runs out just before them.
   float proud = 0.0, carved = 1.0; // how high the spot we ended up on stands, and how much sun gets to it
   vec2 laid = q;                   // and where on the tile that is
-  if (uSteps > 0.5 && kind < 3.5 && (top || wall)) {
+  if (uSteps > 0.5 && kind < 3.5 && (lane || wall)) {
     float pixel = max(max(length(uvX), length(uvY)), 0.0005);
     float far = max(log2(pixel * scale * 512.0) - 0.5, 0.0), drop = vSize.y - vLocal.y;
-    float room = top ? (kind > 1.5 && kind < 2.5 ? smoothstep(0.10, 0.16, edge) : smoothstep(0.03, 0.10, edge))
+    float room = top ? smoothstep(0.03, 0.10, edge)
       : smoothstep(0.13, 0.17, drop) * smoothstep(-0.36, -0.32, vWorld.y) * smoothstep(0.03, 0.08, 0.485 - abs(af.x > af.z ? q.y : q.x));
     float deep = DEEP[int(layer + 0.5)] * uDepth * room * (1.0 - smoothstep(3.0, 4.5, far)); // nothing to see from afar
     if (deep > 0.0005) {
@@ -392,65 +398,20 @@ void main() {
   }
 
   if (isTile && onTop) {
-    if (kind < 1.5) {
-      // Low ground. Each district leaves its own things lying in it.
-      if (zone == 1 && pick > 0.5) {
-        // An iron grate over the coals.
-        float d = length(q);
-        inlay = 1.0 - smoothstep(0.21, 0.21 + aa, d);
-        groove = stroke(d, 0.222, 0.008, aa);
-        float bar = abs(fract(q.x / 0.07) - 0.5) * 0.07;
-        mark = (1.0 - smoothstep(0.013, 0.013 + aa, bar)) * (1.0 - smoothstep(0.155, 0.155 + aa, d));
-        markTone = vec3(0.05, 0.010, 0.004);
-        emit = vec3(1.0, 0.30, 0.06) * mark * (0.46 + 0.12 * sin(uTime * 1.3 + seed * 20.0));
-      } else if (zone == 2 && pick < 0.75) {
-        // Glazed stepping stones through the moss.
-        vec2 s = seed > 0.5 ? q : vec2(q.y, -q.x);
-        float d = min(min(length(s - vec2(0.21, -0.23)) - 0.105, length(s - vec2(-0.01, 0.01)) - 0.13), length(s - vec2(-0.25, 0.22)) - 0.095);
-        inlay = 1.0 - smoothstep(0.0, aa, d);
-        layerB = 7.0;
-        groove = stroke(d, 0.012, 0.008, aa);
-      } else if (zone == 3) {
-        // Salt raked into ripples.
-        vec2 off = q - (vec2(pick, fract(seed * 13.7)) - 0.5) * 0.5;
-        float d = length(off);
-        tilt = off / max(d, 0.02) * cos(d * 70.0) * 0.26 * (1.0 - smoothstep(0.012, 0.04, aa));
-      } else if (zone == 4) {
-        // Brass strips between pours of star glass.
-        float l = pick > 0.5 ? q.x + q.y : q.x - q.y;
-        inlay = max(stroke(l, 0.0, 0.010, aa), stroke(length(q), 0.27, 0.010, aa));
-      }
-    } else if (kind < 2.5) {
-      // High ground, everywhere: a metal frame let into the floor, bolted at the corners.
-      inlay = 1.0 - smoothstep(0.092, 0.092 + aa, edge);
-      inlay = max(inlay, 1.0 - smoothstep(0.022, 0.022 + aa, length(aq - 0.325)));
-      groove = max(stroke(edge, 0.1, 0.006, aa), stroke(length(aq - 0.325), 0.03, 0.004, aa) * 0.8);
-      float s = (edge - 0.1) / 0.016;
-      tilt = outward * s * exp(-s * s) * 0.7;
-      if (zone == 2 && pick > 0.5) {
-        // A bronze leaf pressed into the scales.
-        float t = seed * 40.0;
-        vec2 w = vec2(cos(t) * q.x - sin(t) * q.y, sin(t) * q.x + cos(t) * q.y);
-        float leaf = max(length(w - vec2(0.0, 0.16)), length(w + vec2(0.0, 0.16)));
-        inlay = max(inlay, 0.45 * (1.0 - smoothstep(0.27, 0.27 + aa, leaf)));
-        groove = max(groove, 0.5 * max(stroke(leaf, 0.277, 0.006, aa), stroke(w.y, 0.0, 0.005, aa) * (1.0 - smoothstep(0.26, 0.27, leaf))));
-      } else if (zone == 4) {
-        // The moon, at a different phase on every roof. Kept faint: units stand on it.
-        float d = length(q), off = (0.05 + 0.27 * pick) * (seed > 0.5 ? 1.0 : -1.0);
-        float moon = (1.0 - smoothstep(0.17, 0.17 + aa, d)) * smoothstep(0.17, 0.17 + aa, length(q - vec2(off, 0.0)));
-        inlay = max(inlay, 0.35 * max(moon, stroke(d, 0.205, 0.008, aa)));
-      }
+    if (kind < 2.5) {
+      // Roofs and low ground are plain slabs: whatever stands on them has to be the first thing you see.
+      // High ground has one thin line let into it, low ground has none and is darker.
+      if (kind > 1.5) groove = 0.45 * stroke(edge, 0.07, max(0.006, aa * 0.5), aa);
     } else if (kind < 3.5) {
-      // Lane: hazard stripes along every edge the enemies cannot cross.
-      float e = 9.0;
-      e = min(e, mix(9.0, q.y + 0.485, hasBit(edges, 1.0)));
-      e = min(e, mix(9.0, 0.485 - q.x, hasBit(edges, 2.0)));
-      e = min(e, mix(9.0, 0.485 - q.y, hasBit(edges, 4.0)));
-      e = min(e, mix(9.0, q.x + 0.485, hasBit(edges, 8.0)));
-      inlay = 1.0 - smoothstep(0.135, 0.135 + aa, e);
-      layerB = 3.0;
-      uvB = vWorld.xz;
-      groove = stroke(e, 0.146, 0.007, aa);
+      // Lane: one road from the doors to the star, with a kerb along every edge the enemies cannot cross.
+      // The kerb never gets thinner on the screen than a line you can follow.
+      float e = 9.0, wide = max(0.05, aa * 1.5);
+      e = min(e, mix(9.0, q.y + 0.5, hasBit(edges, 1.0)));
+      e = min(e, mix(9.0, 0.5 - q.x, hasBit(edges, 2.0)));
+      e = min(e, mix(9.0, 0.5 - q.y, hasBit(edges, 4.0)));
+      e = min(e, mix(9.0, q.x + 0.5, hasBit(edges, 8.0)));
+      kerb = 1.0 - smoothstep(wide, wide + aa, e);
+      groove = stroke(e, wide + 0.012, 0.008, aa);
       // Chevrons, lit by a pulse that runs from the gates to the goal.
       // They are painted on the plate, so they go up and down over its studs.
       float along = dot(laid, vGlow.xy);
@@ -555,20 +516,22 @@ void main() {
   if ((layer > 5.5 && layer < 6.5) || layer > 11.5) { spare = colour.a; colour.a = 0.0; }
   else if (layer > 1.5 && layer < 2.5) { spare = colour.a; colour.a = clamp(0.3 + (0.58 - detail.b) * 1.5, 0.2, 0.65); } // worn smooth is bare steel
   vec3 selfLit = colour.rgb * (layer > 4.5 ? spare : 0.0);
-  // Floors units stand on keep their pattern but say it quietly. Walls and bevels stay loud.
+  // Floors units stand on have one plain tone for each district, and close up a trace of what they are made of.
   bool deploy = top && kind < 2.5;
   if (deploy) {
-    // Quieter still with the whole board in view: what a floor is made of is for when you come closer.
-    colour.rgb = mix(textureLod(uColour, vec3(uvA, layer), 6.0).rgb, colour.rgb, mix(0.42, 0.82, uNear));
-    colour.a *= 0.4;
-    slope *= mix(0.45, 0.8, uNear);
-    selfLit *= 0.7;
+    colour = vec4(mix(SLAB[zone] * (kind < 1.5 ? LOW : HIGH), colour.rgb * 0.6, (kind < 1.5 ? 0.07 : 0.11) * uNear), 0.0);
+    detail.ba = mix(vec2(0.85, 1.0), detail.ba, 0.15 * uNear);
+    slope *= 0.15 * uNear;
+    selfLit = vec3(0.0);
   }
   if (lane) {
-    // Dark matt steel from the gates to the core, with only a trace of the district on it.
-    float grown = smoothstep(0.35, 0.65, spare) * 0.25;
-    colour.rgb *= mix(vec3(1.0), ROAD[zone], 0.25) * 0.55;
-    colour.a *= 0.6;
+    // The same road from the gates to the core, with only a trace of the district on it. From afar it is one
+    // even ribbon: studs, dirt and puddles are for when you come closer.
+    float grown = smoothstep(0.35, 0.65, spare) * 0.25 * uNear;
+    colour.rgb = mix(textureLod(uColour, vec3(uvA, layer), 9.0).rgb, colour.rgb, mix(0.25, 0.9, uNear));
+    colour.rgb = PAVING * (0.35 + 1.6 * dot(colour.rgb, vec3(0.333)) / PLATE) * mix(vec3(1.0), ROAD[zone], 0.15);
+    colour.a *= 0.3;
+    slope *= mix(0.35, 0.8, uNear);
     if (grown > 0.01 && zone > 0 && uRich > 0.5) {
       // What the district has scattered over the lanes: soot, moss, salt or star glass.
       vec3 uvC = vec3(vWorld.xz * 0.5, float(4 + 2 * zone));
@@ -592,14 +555,14 @@ void main() {
     selfLit *= 1.0 - inlay;
   }
 
-  vec3 base = colour.rgb * (0.86 + 0.28 * fract(seed * 5.3));
+  vec3 base = colour.rgb * (deploy ? 0.97 + 0.06 * fract(seed * 5.3) : 0.86 + 0.28 * fract(seed * 5.3));
   float metal = colour.a;
   float rough = detail.b;
   float cavity = detail.a;
   float painted = mark * (lane ? 0.95 : 0.7);
   base = mix(base, markTone, painted);
-  metal *= 1.0 - painted;
-  if (deploy) base = mix(vec3(dot(base, vec3(0.30, 0.50, 0.20))), base, 0.7) * mix(0.80, 1.0, uNear); // and darker, so the pale outline stays the palest line
+  base = mix(base, KERB, kerb);
+  metal *= 1.0 - max(painted, kerb);
   if (glass + bars + clad > 0.001) {
     base = mix(base, cladTone * (0.7 + 0.6 * colour.g), clad);
     base = mix(base, vec3(0.010, 0.014, 0.024), glass);
@@ -611,8 +574,8 @@ void main() {
   base *= 1.0 - 0.8 * groove;
   cavity *= 1.0 - 0.6 * groove;
 
-  bool bevel = isTile && vFace.y > 0.5 && !onTop;
-  if (bevel) { base *= 1.6; rough *= 0.85; } // worn, bright bevels
+  bool bevel = isTile && vFace.y > 0.5 && !onTop && abs(kind - 3.0) > 0.5; // the lanes have none: they are one road
+  if (bevel) { base *= mix(1.0, 1.6, uNear); rough *= 0.85; } // worn, bright bevels, close up: from afar every block would be outlined, and nothing would stand out
 
   // Brick, cinders, concrete and packed earth are dead matt, so that what is wet stands out. Only the odd
   // glazed brick, which its own roughness gives away, keeps its shine.
@@ -636,6 +599,7 @@ void main() {
     form = 0.68 + 0.32 * max(dot(N0, V), 0.0);
     emit = vGlow.rgb * (0.75 + 0.35 * max(dot(N0, V), 0.0));
     if (paint > 0) base = PAINT[paint] * (0.4 + 2.1 * dot(colour.rgb, vec3(0.333)));
+    if (unit && paint > 17) { base = PAINT[paint]; slope *= 0.15; metal = 0.0; rough = 0.42; cavity = 1.0; } // smooth enamel, so its colour is the one on its card
     base *= 1.0 - 0.85 * min(power, 1.0);
   }
   if (pane) {
@@ -687,11 +651,11 @@ void main() {
   // The painted arrows dim in a wave: by then the lane belongs to whoever is walking on it.
   // The cut-away walls and bevels keep nearly all of theirs, and so does the paint on the lanes.
   if (kind > 2.5 && kind < 3.5) emit *= 1.0 - 0.8 * uBusy;
-  float mute = uMute;
+  float mute = deploy ? uMute * 0.5 : uMute;
   if (isTile && !onTop) mute *= mix(0.45, 0.12, uNear);
   if (rim) mute *= 0.12;
   if (inside) { mute = max(mute, 0.9 - 0.7 * uNear); base *= 0.75 + 0.25 * uNear; }
-  if (lane) mute *= 1.0 - max(0.85 * mark, 0.4 * inlay);
+  if (lane) mute *= 0.25 * (1.0 - max(0.85 * mark, kerb));
   base = mix(base, dot(base, vec3(0.30, 0.50, 0.20)) * vec3(0.82, 0.97, 1.14), mute);
   selfLit *= 1.0 - 0.7 * mute;
 
@@ -700,9 +664,8 @@ void main() {
 
   vec3 N = normalize(N0 - turn(T * slope.x + B * slope.y) * 1.5 + turn(vec3(tilt.x, 0.0, tilt.y)));
   rough *= 1.0 - 0.3 * uWet * smoothstep(0.5, 0.9, N0.y); // rain slicks the tops
-  // The dry floor never shines. Glazed scales, painted tiles and star glass have a soft sheen at most.
-  bool glazed = (layer > 6.5 && layer < 7.5) || pattern || layer > 11.5;
-  rough = clamp(rough, deploy ? (glazed ? 0.47 : 0.55) : lane ? 0.6 : 0.1, 1.0);
+  // The dry floor never shines.
+  rough = clamp(rough, deploy ? 0.55 : lane ? 0.6 : 0.1, 1.0);
   rough = mix(rough, 1.0, matte);
   if (isTile) {
     // Bumps finer than a dot make a surface look rougher, not full of sparks.
@@ -711,12 +674,13 @@ void main() {
     rough = sqrt(sqrt(min(r2 * r2 + min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.18), 1.0)));
   }
 
-  // Puddles lie on the lanes and the low ground, wherever the slate's own hollows say. They are
+  // Puddles lie on the lanes, wherever the slate's own hollows say. They are
   // the only mirrors on the board. Rain spreads them and sets them trembling.
   float puddle = 0.0;
-  if (lane || (top && kind < 1.5)) {
+  if (lane) {
     float hollow = textureLod(uDetail, vec3(vWorld.xz * 0.27 + 0.13, 1.0), max(log2(aa * 138.0) - 0.7, 0.0)).b;
     puddle = (1.0 - smoothstep(0.18 + 0.10 * uWet, 0.26 + 0.14 * uWet, hollow)) * (1.0 - max(mark, 0.9 * inlay)) * smoothstep(0.0, 0.04, edge);
+    puddle *= (1.0 - kerb) * mix(0.2, 0.7, uNear);
     puddle *= 1.0 - 0.6 * smoothstep(0.65, 0.95, proud); // the highest stones and studs stand out of the water
     base *= 1.0 - 0.6 * puddle;
     metal *= 1.0 - puddle;
@@ -783,9 +747,10 @@ void main() {
   if (rim && vWorld.y < 0.2) light += diffuse * vec3(1.0, 0.56, 0.26) * 0.85 * exp(-max(vWorld.y + 0.93, 0.0) * 2.3) * (0.55 + 0.45 * abs(N.x + N.z));
   light += glowing(emit, 0.75) * form;
   // A pale edge cuts units out from whatever they stand in front of.
-  if (kind > 5.5 && kind < 6.5) {
+  if (unit) {
     float side = 1.0 - max(dot(N0, V), 0.0);
     light += vec3(0.62, 0.72, 0.90) * (side * side * side * 0.55 + smoothstep(0.55, 0.78, side) * 0.3);
+    light += base * (paint > 17 ? 0.30 : 0.05); // never lost in the shadow of a roof
   }
 
   // Exponential fog: thickens with depth, and in the mist under the board.
@@ -795,6 +760,24 @@ void main() {
   float shine = max(emit.r, max(emit.g, emit.b)) * (1.0 - fog) * uExposure / 1.12;
   outColour = vec4(finish(mix(light, backdrop(), fog)), clamp(shine * 0.25, 0.0, 1.0));
 }`;
+
+  // The line round a unit: its shapes once more, a little bigger and only their far sides, so it shows all
+  // round it and never across it. Its depth is that of something just behind the unit, for the same reason.
+  const RIM_VS = HEAD + INSTANCE + `
+uniform mat4 uViewProj;
+uniform vec3 uForward;
+uniform float uThick;
+void main() {
+  vec3 p = turn(aCorner * (iSize.xyz + uThick) - aInset * iSize.w, vec2(cos(iPos.w), sin(iPos.w))) + iPos.xyz;
+  vec4 at = uViewProj * vec4(p, 1.0), behind = uViewProj * vec4(p + uForward * 0.22, 1.0);
+  bool mine = iMat.y > 5.5 && iMat.y < 6.5 && iMat.w > 0.5;
+  gl_Position = mine ? vec4(at.xy, behind.z / behind.w * at.w, at.w) : vec4(2.0, 2.0, 2.0, 1.0);
+}`;
+  const RIM_FS = HEAD + `
+uniform vec3 uTone;
+out vec4 outColour;
+` + FINISH + `
+void main() { outColour = vec4(finish(uTone), 0.0); }`;
 
   // A unit that is not there yet: see-through, lit at its edges, built from the ground up.
   // vMat.y is the height the building beam has reached.
@@ -1041,6 +1024,7 @@ void main() {
   TD.GLSL = { HEAD, FINISH }; // swarm.js builds on the same start and the same tone curve
   TD.SHADERS = {
     holo: [SCENE_VS, HOLO_FS],
+    rim: [RIM_VS, RIM_FS],
     speck: (spots) => [SPECK_VS.split('SPOTS').join(String(spots)), SPECK_FS],
     shadow: [SHADOW_VS, SHADOW_FS],
     // The houses round the edge have a program of their own, out of the same text: each is much quicker for not

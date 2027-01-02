@@ -307,4 +307,20 @@
   TD.ELEMENTS = ELEMENTS;
   TD.fits = (type, tile) => !!tile && tile.sluice < 0 && UNITS[type].stands.includes(tile.kind); // a sluice needs its tile
   TD.fitting = (tile) => UNITS.filter((unit, type) => TD.fits(type, tile));
+
+  // ---- traps -------------------------------------------------------------------
+  // Cheap things laid on a lane tile for DP. A trap takes no unit place and holds nobody: whoever walks over
+  // it on the ground gets its element put on them, which a unit of another element can set off. It is used
+  // up by the walkers it touches, and it never takes anybody's last layer: that is a unit's job.
+  // uses: walkers it lasts for. hit: what it takes off each. slow and time: how much slower, for how long.
+  // heavy: only for those who are no Scamps, who run over it without touching it.
+  // They go over the network as numbers: add new ones at the end.
+  const TRAPS = [
+    { name: 'Coal Bed', short: 'Coals', element: EL.ember, cost: 5, uses: 8, hit: 1, does: '−1' },
+    { name: 'Brine Slick', short: 'Slick', element: EL.brine, cost: 4, uses: 12, hit: 0, slow: 0.4, time: 2.5, does: 'Slows' },
+    { name: 'Glass Caltrops', short: 'Caltrops', element: EL.glass, cost: 6, uses: 5, hit: 6, heavy: true, does: '−6, not Scamps' },
+  ];
+  TD.TRAPS = TRAPS;
+  // A trap needs a lane tile of its own: no sluice in it, and nothing else to step on but the road.
+  TD.trapFits = (tile) => !!tile && tile.kind === 'lane' && tile.sluice < 0;
 })(window);

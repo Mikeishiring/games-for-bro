@@ -213,14 +213,15 @@
     w: 'gust', g: 'aim', t: 'steam', n: 'shatter', q: 'freeze', y: 'splash', a: 'assist', v: 'save', u: 'starflare',
     L: 'link', B: 'bell', W: 'sluice', D: 'built', R: 'crown', C: 'coin',
     G: 'gift', P: 'timeout', // no place of their own: the number says who, and to whom
+    X: 'spring',             // a trap goes off: its tile, and which sort it is * 64 + how much of it is left
   };
   const SPOTTED = 'mketyfT', SIZED = 'ketyfT';
 
   // One player's purse and everything they have done in this run. on: whether they are here.
   // draft: the relics they may pick from, or null. owed: how many more picks are waiting. left: seconds to pick.
   // rolled: they had this draft dealt again. paused: their one pause in this wave is used. wait: seconds until
-  // an assist pays again.
-  const COUNTS = ['pops', 'tank', 'mended', 'saved', 'gave', 'assists'];
+  // an assist pays again. places: how many more units they have bought room for in this run (see capOf in session.js).
+  const COUNTS = ['pops', 'tank', 'mended', 'saved', 'gave', 'assists', 'places'];
   function newBank(slot) {
     const bank = { slot, on: false, name: '', hue: slot % 16, crest: slot % 6, doctrine: -1 };
     return emptyBank(bank);
@@ -258,6 +259,7 @@
       this.forks = new Map();  // how far two routes run together
       this.spot = {}; this.nose = {};
       this.crew = new Map();   // the units, as handed over for the step under way
+      this.traps = new Map();  // the traps on the lanes, the same way: those that are used up are taken out
       this.fallen = [];        // units beaten off the board, for the session to deal with
       this.events = [];
       this.banks = banks || new Map();
@@ -527,17 +529,18 @@
     // middle of the lane it walks, always the same for the same id. chillBy and seenBy: the unit that did it.
     // mark: seconds each element is still on it, by: who put it there. react: seconds until two can react
     // again. load, wind and foe: an Ember Slinger's next shot, its fuse, and whom it is meant for.
+    // trod: the trap it is standing on, which has had its go at it.
     make(id, kind, route) {
       const lot = Math.sin(id * 12.9898) * 43758.5453, off = (lot - Math.floor(lot) - 0.5) * 2 * KINDS[kind].sway;
       return {
         id, kind, route, off, tier: 1, hp: 1, d: 0, x: 0, z: 0, v: 0, flags: 0, traits: 0, iron: false, fast: false, hold: -1, past: -1, bite: 0,
         born: 1, low: 9, grow: 0, chill: 0, cold: 0, ice: 0, brittle: 0, fresh: 0, seen: 0, knocks: 0, chillBy: null, seenBy: null,
-        mark: [0, 0, 0, 0], by: [null, null, null, null], react: 0, load: 1, wind: 0, foe: null,
+        mark: [0, 0, 0, 0], by: [null, null, null, null], react: 0, load: 1, wind: 0, foe: null, trod: null,
       };
     }
 
     spawn(kind, tier, route, d, fast, traits) {
-      if (this.enemies.size >= MAX) return;
+      if (this.enemies.size >= MAX) return null;
       this.ids = (this.ids + 1) % 262144;
       const e = this.make(this.ids, kind, route);
       e.tier = e.born = tier; e.hp = this.hpOf(kind, tier, traits); e.d = Math.max(0, d);
@@ -546,12 +549,15 @@
       this.place(e);
       this.enemies.set(e.id, e);
       if (traits & CROWN) this.fire('R', 0, e.id);
+      return e;
     }
 
     // ---- deciding (you when alone, or the host) ----------------------------
-    // units may lose members: those that are beaten are taken out and put in `fallen`.
-    advance(seconds, units) {
+    // units may lose members: those that are beaten are taken out and put in `fallen`. traps lose the ones
+    // that are used up.
+    advance(seconds, units, traps) {
       this.crew = units;
+      if (traps) this.traps = traps;
       if (this.phase !== 'wave') { this.debt = 0; return; }
       this.debt += seconds;
       while (this.debt >= TICK && this.phase === 'wave') { this.debt -= TICK; this.step(units); }
@@ -572,6 +578,7 @@
       while (this.next < plan.length && plan[this.next].at <= this.time && this.enemies.size < MAX) out(plan[this.next++]);
       for (const bank of this.banks.values()) if (bank.wait > 0) bank.wait -= TICK;
       const walls = this.wallsOf(units), lamp = this.lamp;
+      const traps = this.show ? null : this.traps, sprung = [];
       for (const cell of this.cells) cell.length = 0;
       for (const e of this.enemies.values()) {
         if (e.chill > 0) e.chill -= TICK;
@@ -596,7 +603,12 @@
         this.place(e);
         const cell = this.cellAt(e.x, e.z);
         if (cell) cell.push(e);
+        if (traps && (traps.size || e.trod)) {
+          const kind = KINDS[e.kind], trap = (!kind.air && !kind.big && traps.get(this.board.at(Math.floor(e.x), Math.floor(e.z)))) || null;
+          if (trap !== e.trod) { e.trod = trap; if (trap) sprung.push(e); }
+        }
       }
+      for (const e of sprung) this.spring(e, e.trod); // after the walk: what falls out of them must not walk in it
       this.still = Math.max(0, this.still - TICK);
       for (const unit of units.values()) {
         unit.lit = !!lamp && this.inBeam(lamp, unit.tile.c + 0.5, unit.tile.r + 0.5);
@@ -889,6 +901,11 @@
           this.chill(e, s.slow, 0.2, unit);
           if (e.seen <= 0) e.seenBy = unit;
           e.seen = Math.max(e.seen, 0.3);
+          // What a trap left on them reacts as the light first falls on them, whichever of the two came first.
+          if (e.mark[EL.star] <= 0 && e.react <= 0 && e.by.some((by, k) => by && by.trap && e.mark[k] > 0)) {
+            const more = this.touch(e, EL.star, unit, 0);
+            if (more) this.hurt(e, more, unit);
+          }
           e.mark[EL.star] = MARK; e.by[EL.star] = unit;
           if (s.brittle) e.brittle = 0.2;
         }
@@ -959,6 +976,19 @@
       e.cold = e.chill > 0 ? Math.max(e.cold, much) : much;
       e.chill = Math.max(e.chill, seconds);
       if (by) e.chillBy = by;
+    }
+
+    // Somebody on the ground walks onto a trap: its element lands on them, with whatever else it does, and
+    // there is one walker less left in it. Whoever laid it gets the pops, the gold and the assists.
+    spring(e, trap) {
+      const sort = TD.TRAPS[trap.kind];
+      if (e.tier < 1 || trap.left < 1 || this.traps.get(trap.tile) !== trap || (sort.heavy && e.kind === SCAMP)) return;
+      trap.left--;
+      this.fire('X', this.indexOf(trap.tile), trap.kind * 64 + Math.min(63, trap.left));
+      if (trap.left < 1) this.traps.delete(trap.tile);
+      if (sort.slow) this.chill(e, sort.slow, sort.time, trap);
+      if (sort.hit) this.hurt(e, sort.hit, trap, null, sort.element);
+      else { const more = this.touch(e, sort.element, trap, 0); if (more) this.hurt(e, more, trap); }
     }
 
     // Lookout: bolts, and now and then a rail beam that goes straight through the lot of them.
@@ -1320,6 +1350,8 @@
       const kind = element === undefined ? (s ? s.element : undefined) : element;
       if (kind !== undefined) amount += this.touch(e, kind, unit, amount);
       if (e.tier < 1) return; // what the reaction set off may have got it
+      // A trap wears the last layer down, and never takes it: that is what units are for.
+      if (unit.trap && e.tier === 1) { amount = Math.min(amount, e.hp - 1); if (amount < 0.5) return; }
       e.grow = 0;
       const n = Math.max(1, Math.round(Math.min(amount, e.hp))); // the number that floats up
       e.hp -= amount;
@@ -1341,7 +1373,8 @@
       if (crack && tier >= crack.from) {
         const count = (tier === 1 ? crack.last : crack.count) * double, inner = crack.kind === DOORMAN ? 3 : e.kind === BAILIFF || this.wave > 5 ? 2 : 1;
         for (let i = 0; i < count; i++) {
-          this.spawn(crack.kind, inner, e.route, e.d + (i - (count - 1) / 2) * (crack.kind === DOORMAN ? 0.3 : 0.12), crack.kind === SCAMP, e.traits & (CAMO | REGROW));
+          const one = this.spawn(crack.kind, inner, e.route, e.d + (i - (count - 1) / 2) * (crack.kind === DOORMAN ? 0.3 : 0.12), crack.kind === SCAMP, e.traits & (CAMO | REGROW));
+          if (one) one.trod = e.trod; // they come out on top of the trap that cracked it
         }
       }
     }

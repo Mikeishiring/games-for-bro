@@ -514,6 +514,7 @@ void main() {
       this.turn = 0;
       this.pixel = 0.02;      // how big one pixel is on the board, in tiles
       this.badge = 0.6;       // how big the gold bolts are, in tiles
+      this.over = 1.4;        // where a unit ends, in tiles above its own
       this.spot = {}; this.p = [0, 0, 0]; this.q = [0, 0, 0];
       this.setBoard(board);
     }
@@ -751,6 +752,14 @@ void main() {
         this.say(v.x, v.mid + 0.7, v.z, event.type);
         this.ring(v.x, v.mid, v.z, ice ? 0.9 : 0.75, 0.35, ice ? FROST : NIGHT, 1, 1.5);
         this.shatter(v.x, v.mid, v.z, v.ground, 14, ice ? 0.8 : 1.6, ice ? [0.65, 0.92, 1] : [0.55, 1, 0.85]);
+      } else if (event.type === 'spring') {
+        // A trap goes off under somebody: sparks off the coals, a splash, chips of glass. The last of it
+        // leaves with a ring.
+        const { tile } = event, x = tile.c + 0.5, z = tile.r + 0.5, y = tile.height, kind = event.id >> 6;
+        const colour = kind === 0 ? EMBER : kind === 1 ? [0.5, 0.85, 1] : [0.55, 1, 0.85];
+        this.shatter(x, y + 0.08, z, y, kind === 1 ? 5 : 4, kind === 1 ? 0.7 : 1, colour);
+        if (kind === 1) this.ring(x, y + 0.04, z, 0.7, 0.35, SEA, 0, 1.1);
+        if (!(event.id & 63)) this.ring(x, y + 0.05, z, 1.1, 0.45, colour, 0, 1.3);
       } else if (event.type === 'aim') {
         Object.assign(this.take(this.arcs), { at: now, id: event.id, tile: event.tile });
       } else if (event.type === 'crown') {
@@ -996,7 +1005,7 @@ void main() {
     }
 
     // Where the gold bolt hangs over a charged unit.
-    badgeSpot(tile) { return [tile.c + 0.5, tile.height + 1.22 + this.badge / 2, tile.r + 0.5]; }
+    badgeSpot(tile) { return [tile.c + 0.5, tile.height + this.over + this.badge / 2, tile.r + 0.5]; }
 
     // One sign from the sheet, in its own colours, or tinted. shift and half: how far sideways and how
     // wide, in its own heights, for bars and pips. exact: may be smaller than a letter.

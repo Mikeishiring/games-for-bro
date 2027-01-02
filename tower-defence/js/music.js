@@ -88,7 +88,8 @@
       if ((was < 3 && now > 2) || (was === 5) !== (now === 5)) { bar = 0; part = now === 5 ? 0 : [0, 1, 3][round++ % 3]; }
       mood = wanted;
       if (!quiet) out.gain.setTargetAtTime(Math.pow(10, MIX[mood] / 20), next, 0.25);
-    } else if (bar >= 8) { bar = 0; part++; }
+    }
+    if (bar >= 8) { bar = 0; part++; } // also when the mood changes on the very last beat of a tune
     sixteenth = 60 / (BPM * (mood === 'boss' ? 1.07 : 1) * (quick ? 1.08 : 1)) / 4;
   }
   function playStep(at) {

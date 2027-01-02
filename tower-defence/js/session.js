@@ -7,7 +7,12 @@
   const PING_LIFE = 1.8, EMOTE_LIFE = 2.6, CALL_LIFE = 3; // seconds
   const CALLS = 3;       // tactical calls one player may have on the board at once
   const LIFT = 5;        // seconds the host's countdown gives whoever is not ready
-  const CAPS = [6, 6, 4, 3, 3];  // units each player may have, by how many play; 2 from five players on
+  const CAPS = [6, 6, 4, 3, 3];  // units each player has room for at the start, by how many play; 2 from five players on
+  const ROOM = [10, 10, 4, 3, 3]; // more places each of them may buy with gold on top of that; 2 from five players on
+  // What the next place costs, in gold, when so many are bought already: 40, 60, 90, 130, 180, 240, 310, 390, 480, 580.
+  // The first one is dearer than the cheapest upgrade (25 to 35) and the price climbs, so that one more unit
+  // and a better unit both stay worth asking for all the way through a run.
+  const placeCost = (bought) => 40 + 15 * bought + 5 * bought * bought;
   const REFUND = 0.75;   // share of the gold in a unit's upgrades that comes back when it leaves
   const DP_BACK = 0.6;   // share of its DP that comes back when it is called back (not when it is beaten)
   const REST = 4;        // seconds between waves with Auto-start on
@@ -44,6 +49,8 @@
     String(name == null ? '' : name).replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 14) || 'Player';
   const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
   const isKind = (type) => whole(type, 0, TD.UNITS.length - 1);
+  const isTrap = (kind) => whole(kind, 0, TD.TRAPS.length - 1);
+  const IN_HAND = 64;    // a trap in somebody's hand is this much more than its number, where a unit's type goes
 
   class Session {
     constructor(rules) {
@@ -57,6 +64,10 @@
       // deployments, rush is how many seconds it still works faster, fresh off the airship or after a Surge,
       // and surge how many until it can have another one.
       this.units = new Map();
+      // tile -> { trap: true, tile, kind, slot, left, pops, charge }: the traps on the lanes (TD.TRAPS). slot is
+      // whoever laid it, left how many walkers it still lasts for. charge is only there so that an assist has
+      // somewhere to go.
+      this.traps = new Map();
       this.seq = 0;
       this.cool = new Map(); // slot * KINDS + type -> seconds until that player can place that kind again
       this.sandbox = false;  // free units, no limit, no waiting
@@ -79,7 +90,7 @@
       this.players.clear(); this.pings = []; this.pingSeq = 0; this.holdLeft = this.lift = 0; this.staging = false;
       for (const bank of this.sim.banks.values()) bank.on = false;
     }
-    wipe() { this.units.clear(); this.cool.clear(); }
+    wipe() { this.units.clear(); this.traps.clear(); this.cool.clear(); }
 
     // A new run, by these rules. The board and the battle are only built anew for another map.
     begin(rules, keepUnits) {
@@ -118,24 +129,51 @@
       return true;
     }
     // ... or the board, the purses and the star as they were just before the wave that was lost.
-    keep() { this.kept = { units: [...this.units.values()].map((unit) => Object.assign({}, unit)), cool: [...this.cool], sim: this.sim.save() }; }
+    keep() {
+      const copies = (things) => [...things.values()].map((thing) => Object.assign({}, thing));
+      this.kept = { units: copies(this.units), traps: copies(this.traps), cool: [...this.cool], sim: this.sim.save() };
+    }
     retry() {
       const { sim, kept } = this;
       if (sim.phase !== 'lost' || !kept) return false;
       sim.load(kept.sim);
       this.units = new Map(kept.units.map((unit) => [unit.tile, Object.assign({}, unit, { hp: sim.stats(unit).hp, seq: ++this.seq })]));
+      this.traps = new Map((kept.traps || []).map((trap) => [trap.tile, Object.assign({}, trap)]));
       this.cool = new Map(kept.cool);
       this.rest = 0;
       return true;
     }
 
     unitAt(tile) { return (tile && this.units.get(tile)) || null; }
+    trapAt(tile) { return (tile && this.traps.get(tile)) || null; }
+    // Why this player cannot lay that trap there: '' for nothing, 'spot' for the tile, 'cost' for the DP.
+    // Somebody else's trap stays where it is for as long as they are here, and a fresh one of the same sort
+    // is not laid again.
+    trapSnag(slot, kind, tile) {
+      const sort = TD.TRAPS[kind], old = this.trapAt(tile);
+      if (!sort || !TD.trapFits(tile) || this.unitAt(tile)) return 'spot';
+      if (old && ((old.slot !== slot && this.sim.bankOf(old.slot).on) || (old.kind === kind && old.left >= sort.uses))) return 'spot';
+      return this.sandbox || this.sim.bankOf(slot).dp >= sort.cost ? '' : 'cost';
+    }
     countOf(slot) { let n = 0; for (const unit of this.units.values()) if (unit.slot === slot) n++; return n; }
-    // Units each player may have at once.
-    get cap() {
-      if (this.sandbox) return Infinity;
+    // Units a player may have at once: everybody's share of the board, and the places they have bought.
+    get share() {
       const many = this.players.size;
       return Math.max(1, (many < CAPS.length ? CAPS[many] : 2) + this.rules.cap);
+    }
+    capOf(slot) { return this.sandbox ? Infinity : this.share + this.sim.bankOf(slot).places; }
+    // How many more places this player may still buy, and the gold the next one costs.
+    placesLeft(slot) {
+      const many = this.players.size;
+      return this.sandbox ? 0 : Math.max(0, (many < ROOM.length ? ROOM[many] : 2) - this.sim.bankOf(slot).places);
+    }
+    placeCost(slot) { return placeCost(this.sim.bankOf(slot).places); }
+    buyPlace(slot) {
+      const bank = this.sim.bankOf(slot), cost = this.placeCost(slot);
+      if (this.sim.phase === 'lost' || this.placesLeft(slot) < 1 || bank.gold < cost) return false;
+      bank.gold -= cost;
+      bank.places++;
+      return true;
     }
     waitFor(slot, type) { return this.sandbox ? 0 : this.cool.get(slot * KINDS + type) || 0; }
     goldBack(unit) { return Math.floor(unit.paid * REFUND); }
@@ -147,7 +185,7 @@
     // Why this player cannot place one right now: '', 'full', 'wait' or 'cost'.
     snag(slot, type) {
       if (this.sandbox) return '';
-      if (this.countOf(slot) >= this.cap) return 'full';
+      if (this.countOf(slot) >= this.capOf(slot)) return 'full';
       if (this.waitFor(slot, type) > 0) return 'wait';
       const bank = this.sim.bankOf(slot);
       return bank.dp < TD.costOf(type, bank) ? 'cost' : '';
@@ -171,11 +209,13 @@
     }
 
     // row is [what, column, row, value, type]. what is place (value: facing), turn (facing), take,
-    // up (value: path * 4 + the tier to buy), aim (who to go for), drive (let its charge go) or surge.
+    // up (value: path * 4 + the tier to buy), aim (who to go for), drive (let its charge go), surge, or
+    // lay (value: which trap).
     // Without a tile: ['go'] for the next wave, ['call'] for the one after this while it is not quite over,
     // ['again'] and ['retry'] after a loss, ['show'] for the parade, ['clock'] for the Sky Clock, ['fast', 0 or 1],
     // ['auto', 0 or 1], ['dare', 0 or 1] for the next wave, ['ready', 0 or 1], ['gift', to, 0 gold or 1 DP], ['relic', which of the three], ['reroll'],
-    // ['hold'] for a pause in a room, ['fund', k], ['sluice', k] and ['bell']. ['begin'] takes a room out of
+    // ['hold'] for a pause in a room, ['fund', k], ['sluice', k], ['bell'], and ['slot'] to buy room for one
+    // more unit. ['begin'] takes a room out of
     // its lobby, and ['rush', 0 or 1] is the host's countdown for whoever is not ready.
     // Returns true when it changed something.
     order(id, row) {
@@ -212,6 +252,7 @@
       if (what === 'fund') return whole(c, 0, 9) && sim.fund(slot, c, this.sandbox);
       if (what === 'sluice') return whole(c, 0, 9) && sim.throwSluice(slot, c, this.sandbox);
       if (what === 'bell') return sim.ring(slot);
+      if (what === 'slot') return this.buyPlace(slot);
       if (what === 'hold') return this.holdOn(player);
       if (what === 'gift') {
         const key = r ? 'dp' : 'gold', much = GIFTS[r ? 1 : 0];
@@ -224,12 +265,19 @@
       }
 
       const tile = this.validTile([c, r]), unit = this.unitAt(tile);
+      if (what === 'lay') {
+        if (!tile || !whole(value, 0, TD.TRAPS.length - 1) || this.trapSnag(slot, value, tile)) return false;
+        if (!this.sandbox) bank.dp -= TD.TRAPS[value].cost;
+        this.traps.set(tile, { trap: true, tile, kind: value, slot, left: TD.TRAPS[value].uses, pops: 0, charge: 0 });
+        return true;
+      }
       if (what === 'place') {
         if (!tile || unit || !whole(value, 0, 3) || !isKind(type) || !TD.fits(type, tile) || this.snag(slot, type)) return false;
         if (!this.sandbox) bank.dp -= TD.costOf(type, bank);
         const fresh = { tile, type, dir: value, slot, level: 0, aim: 0, charge: TD.chargeOf(bank), shots: 0, paid: 0, hp: 0, pops: 0, seq: ++this.seq, rush: TD.rushOf(bank), surge: 0 };
         fresh.hp = sim.stats(fresh).hp;
         this.units.set(tile, fresh);
+        this.traps.delete(tile); // a unit stands where it likes
         sim.landed(fresh);
         return true;
       }
@@ -316,7 +364,7 @@
       if (coasting) { sim.coast(seconds); return; }
       if (sim.phase !== 'wave') sim.heads = Math.max(1, this.players.size);
       if (this.counting && this.rest >= REST && !sim.picking) this.open('go');
-      sim.advance(seconds, this.units);
+      sim.advance(seconds, this.units, this.traps);
       // Beaten off the board: the upgrades pay back as usual, the DP is gone.
       for (const unit of sim.fallen.splice(0)) {
         sim.bankOf(unit.slot).gold += this.goldBack(unit);
@@ -381,14 +429,14 @@
       if (whole(doctrine, -1, TD.DOCTRINES.length - 1) && doctrine !== bank.doctrine && (!this.sim.wave || bank.doctrine < 0)) { bank.doctrine = doctrine; TD.signBank(bank); }
     }
     // Alone again after a room: everything on the board is yours now.
-    adopt(slot) { for (const unit of this.units.values()) unit.slot = slot; }
+    adopt(slot) { for (const unit of this.units.values()) unit.slot = slot; for (const trap of this.traps.values()) trap.slot = slot; }
 
     validTile(spot) {
       if (!Array.isArray(spot) || !Number.isInteger(spot[0]) || !Number.isInteger(spot[1])) return null;
       return this.board.at(spot[0], spot[1]);
     }
     validGhost(ghost) {
-      return Array.isArray(ghost) && this.validTile(ghost) && isKind(ghost[2]) && whole(ghost[3], 0, 3) ? ghost.slice(0, 4) : null;
+      return Array.isArray(ghost) && this.validTile(ghost) && (isKind(ghost[2]) || isTrap(ghost[2] - IN_HAND)) && whole(ghost[3], 0, 3) ? ghost.slice(0, 4) : null;
     }
 
     look(id, spot, ghost) {
@@ -431,6 +479,7 @@
         c: [...this.cool].map(([key, left]) => [key, Math.ceil(left)]),
         o: [this.sandbox ? 1 : 0, this.fast ? 1 : 0, this.auto ? 1 : 0],
         b: this.sim.snapshot(),
+        x: [...this.traps.values()].map((t) => [t.tile.c, t.tile.r, t.kind, t.slot, t.left, t.pops]),
       };
     }
 
@@ -496,6 +545,16 @@
           }
           this.units = units;
         }
+        if (Array.isArray(snap.x)) {
+          const traps = new Map();
+          for (const row of snap.x.slice(0, this.board.tiles.length)) {
+            if (!Array.isArray(row)) continue;
+            const [c, r, kind, slot, left, pops] = row, tile = this.validTile([c, r]);
+            if (!TD.trapFits(tile) || !isTrap(kind) || !whole(left, 1, 63) || this.units.has(tile)) continue;
+            traps.set(tile, { trap: true, tile, kind, slot: whole(slot, 0, MAX_PLAYERS - 1) ? slot : 0, left, pops: whole(pops, 0, 1e7) ? pops : 0, charge: 0 });
+          }
+          this.traps = traps;
+        } else if (this.traps.size) this.traps = new Map(); // a host from before there were traps
         if (Array.isArray(snap.c)) {
           this.cool = new Map(snap.c.slice(0, 128).filter((row) => Array.isArray(row) && whole(row[0], 0, MAX_PLAYERS * KINDS - 1) && whole(row[1], 0, 60)));
         }
@@ -512,6 +571,6 @@
     }
   }
 
-  Object.assign(Session, { lifeOf, PING, GIFTS, HOLD, LIFT, cleanName, cleanRules });
+  Object.assign(Session, { lifeOf, PING, GIFTS, HOLD, LIFT, IN_HAND, cleanName, cleanRules });
   TD.Session = Session;
 })(window);

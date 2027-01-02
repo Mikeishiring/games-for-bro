@@ -145,7 +145,26 @@
     { name: 'Riptide', art: p(WAVE, 'c') + p('M10 2L3 7l7 5V8.500h9v-3h-9z', 'l') },
   ];
 
-  const tint = (art, type) => { const tone = TONES[type]; return art.replace(/\{([cld])\}/g, (all, key) => tone[key]); };
+  // ---- the three traps -------------------------------------------------------
+  // Each in its element's colour, and each a shape of its own: a bed that glows, a puddle, spikes.
+  const TRAP_TONES = [
+    { c: '#ff8a3c', l: '#ffdcae', d: '#6b3413' },
+    { c: '#62baff', l: '#dbf0ff', d: '#215a91' },
+    { c: '#62e0bd', l: '#dcfff3', d: '#1f7a5e' },
+  ];
+  const TRAPS = [
+    // A bed of ash with three coals in it, and the heat coming off them.
+    p('M1.500 16.500a10.500 5.500 0 1 0 21 0a10.500 5.500 0 1 0-21 0z', 'd') + p('M4.500 15.500l2.500-3.500 3.500.5 1.500 3-2.500 2.500-4-.5z', 'c') + p('M12.500 13.500l3-2.500 3.500 1 .5 3.500-3.500 1.500-3-1z', 'c')
+      + p('M9 18l3-1.500 3 1.500-1 2.500h-4z', 'l') + s('M8 8.500c-1.500-2 1.500-3 0-5.500M15.500 7.500c-1.500-2 1.500-3 0-5', 'l', 1.600),
+    // A puddle with the light on it, and two drops still falling.
+    p('M2 15.500c0-4 4-6 8.500-5.500 2 .2 3-1.500 5.500-1.500 3.500 0 6 2.500 6 5.500 0 4.500-4.500 7-10.500 7S2 19 2 15.500z', 'c') + s('M6.500 16c2-1.500 4.500-1.500 6.500 0', 'l', 1.800) + o(17.500, 13.500, 1.400, 'l')
+      + p('M8 1c1.500 2 2.600 3.300 2.600 4.800a2.600 2.600 0 0 1-5.200 0C5.400 4.300 6.500 3 8 1z', 'l') + p('M15.500 3c1 1.300 1.700 2.200 1.700 3.200a1.700 1.700 0 0 1-3.400 0c0-1 .7-1.900 1.700-3.200z', 'c'),
+    // A caltrop of glass: however it lands, one spike stands up.
+    p('M10 12.500L1 21.500l10-3.500z', 'c') + p('M14 12.500l9 9-10-3.500z', 'c') + p('M9.800 15.500h4.400L12 23.500z', 'd') + p('M12 .5l2.800 13h-5.600z', 'l') + p(STAR(19.500, 5.500, 3), 'l'),
+  ];
+
+  const paint = (art, tone) => art.replace(/\{([cld])\}/g, (all, key) => tone[key]);
+  const tint = (art, type) => paint(art, TONES[type]);
   const sheet = (art, type, size) => '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true">' + tint(art, type) + '</svg>';
 
   TD.art = {
@@ -156,5 +175,6 @@
     drive: (type, size) => sheet(DRIVES[type].art, type, size),
     driveName: (type) => DRIVES[type].name,
     coin, ground,
+    trap: (kind, size) => '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true">' + paint(TRAPS[kind], TRAP_TONES[kind]) + '</svg>',
   };
 }());
