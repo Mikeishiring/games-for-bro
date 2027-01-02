@@ -36,7 +36,7 @@
   const NOWHERE = { add() {} }; // a list that keeps nothing
   const PLAIN = {}, NO_MORE = [0, 0, 1, 0];
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-  const RED = [1, 0.10, 0.06], BLUE = [0.12, 0.5, 1], AMBER = [1, 0.55, 0.2], CYAN = [0.2, 0.75, 0.9];
+  const RED = [1, 0.10, 0.06], BLUE = [0.12, 0.5, 1], AMBER = [1, 0.55, 0.2], WARN = [1, 0.36, 0.05], CYAN = [0.2, 0.75, 0.9];
   const EMBER = [1, 0.34, 0.08], PAPER = [1, 0.74, 0.44], PEAR = [0.85, 0.85, 0.22];
   const PLAN = [0.1, 0.62, 1]; // what a unit covers, where no enemy walks
   const GOLD = [1, 0.62, 0.12], FROST = [0.42, 0.82, 1], SEA = [0.14, 0.6, 1];
@@ -1246,7 +1246,7 @@ void main() {
     // A unit on its way from the dock: every tile it could stand on lights up, all over the board, and it
     // hangs under the pointer until it is over one of them. (swarm.js dims and crosses out the landmarks.)
     // Once it is pinned to a tile, main.js lays the wheel with the four ways it can face over it.
-    drawCarry({ type, tile, dir, spot, ok, pinned, colour, tiles, stats }, time, calm) {
+    drawCarry({ type, tile, dir, spot, ok, match, pinned, colour, tiles, stats }, time, calm) {
       const beat = pinned ? 0.1 : ok ? 0.22 : calm ? 0.8 : 0.8 + 0.12 * Math.sin(time * 4);
       // Over a tile it fits on, what it would cover is what counts, and the other free tiles step back.
       // The lanes are dark and busy, so there it is brighter, with a frame of light round every tile.
@@ -1260,11 +1260,23 @@ void main() {
       if (ok) {
         this.drawGrid(tile, dir, stats, 1);
         this.drawGhost(type, tile, dir, colour, 1.2, this.ageOf('carry', tile, time) + 0.25, calm, time);
+        if (match) this.drawMatch(tile, time, calm);
         return;
       }
       this.since.carry = null;
       if (tile) this.frame(tile, RED, 1.4);
       if (spot) this.addUnit(type, 0, spot[0], spot[1], spot[2], resting(0), colour, calm ? 0 : time, spot[1] + 9);
+    }
+
+    // This district suits the unit in hand: a warm border, with sparkles that run along it.
+    drawMatch(tile, time, calm) {
+      const x = tile.c + 0.5, z = tile.r + 0.5, y = tile.height + 0.05;
+      this.frame(tile, GOLD, 2.6);
+      for (let i = 0; i < 6; i++) {
+        const at = ((calm ? 0 : time * 0.22) + i / 6) % 1 * 4, side = Math.floor(at), s = (at - side) * 0.92 - 0.46;
+        const [dx, dz] = [[s, -0.46], [0.46, s], [-s, 0.46], [-0.46, -s]][side], blink = calm ? 0.8 : 0.55 + 0.45 * Math.sin(time * 9 + i * 2.1);
+        this.glow(x + dx, y, z + dz, 0, 0.15, 0.15, 0, 1, 0.78, 0.36, 2.4 * blink);
+      }
     }
 
     // The tiles a unit covers, each lit at its own height, with the cone it faces along.
@@ -1456,9 +1468,32 @@ void main() {
       }
     }
 
-    // The doors breathe in before they open: rings close on each gate and it swells. t runs 0 to 1.
-    drawBreath(t) {
-      for (const gate of this.board.ofKind('gate')) {
+    // The doors the coming wave uses.
+    opening(sim) {
+      const gates = this.board.ofKind('gate');
+      return sim.show ? gates : sim.forecast(sim.wave).doors.map((i) => gates[i]).filter(Boolean);
+    }
+
+    // The doors this wave comes out of breathe in before they open: rings close on each gate and it swells,
+    // and amber chevrons run out over the first two tiles of its lane. t runs 0 to 1.
+    drawBreath(t, sim, calm) {
+      for (const gate of this.opening(sim)) {
+        const way = this.board.trail(gate, sim.sluice), rise = Math.min(1, t * 4) * Math.min(1, (1 - t) * 6), beat = calm ? 1 : 0.65 + 0.35 * Math.sin(t * 24);
+        this.frame(gate, RED, 2.4 * rise * beat);
+        for (let k = 0; k < 4; k++) {
+          const d = 0.8 + k * 0.5, i = Math.floor(d), a = way[i], b = way[i + 1];
+          if (!b) break;
+          const hx = b.c - a.c, hz = b.r - a.r, lit = calm ? 1 : Math.max(0, 1 - Math.abs((t * 3.2 % 1) * 5 - 0.5 - k) * 0.7);
+          const px = a.c + 0.5 + hx * (d - i), pz = a.r + 0.5 + hz * (d - i);
+          for (const s of [-1, 1]) {
+            const ux = -hx * 0.24 - hz * 0.3 * s, uz = -hz * 0.24 + hx * 0.3 * s; // from the tip back along one arm
+            this.moving.block.add(px + hx * 0.12 + ux / 2, 0.035, pz + hz * 0.12 + uz / 2, 0.2, 0.014, 0.05, paint(DARK, { turn: Math.atan2(-uz, ux), glow: WARN, power: rise * (0.8 + 2.6 * lit) }));
+          }
+        }
+        for (const t of way.slice(1, 3)) {
+          this.glow(t.c + 0.5, t.height + 0.016, t.r + 0.5, 11, 0.485, 0.485, 15, ...WARN, 0.85 * rise * beat);
+          this.frame(t, WARN, 1.7 * rise * beat);
+        }
         const x = gate.c + 0.5, z = gate.r + 0.5;
         for (const lag of [0, 0.3, 0.6]) {
           const k = (t * 1.6 + lag) % 1;
@@ -1514,16 +1549,21 @@ void main() {
       for (const cast of this.casts.values()) cast.count = 0;
       for (const { asset, x, y, z, angle } of this.props) this.addCast(asset, x, y, z, angle, 0);
 
+      const sim = scene.sim, wave = sim.phase === 'wave', breath = wave && sim.time < TD.Sim.BREATH;
+      // While some doors breathe in, the others go dark.
+      const opening = breath ? this.opening(sim) : [], asleep = breath ? this.board.ofKind('gate').filter((gate) => !opening.includes(gate)) : [];
+      const sleepy = 1 - 0.8 * Math.min(1, sim.time * 5, (TD.Sim.BREATH - sim.time) * 5);
       // Real bloom does part of the work of the painted-on halos.
       for (const g of this.airGlows) {
         this.glow(...g);
-        if (this.post && (g[3] === 0 || g[3] === 4)) this.glows[(this.glowCount - 1) * GLOW_SIZE + 11] *= 0.65;
+        const at = (this.glowCount - 1) * GLOW_SIZE + 11;
+        if (this.post && (g[3] === 0 || g[3] === 4)) this.glows[at] *= 0.65;
+        if (asleep.some((gate) => Math.hypot(g[0] - gate.c - 0.5, g[2] - gate.r - 0.5) < 1.2)) this.glows[at] *= sleepy;
       }
-      const sim = scene.sim, wave = sim.phase === 'wave';
       this.busy += ((wave ? 1 : 0) - this.busy) * (1 - Math.exp(-dt * 3));
       for (const event of scene.events) if (event.type === 'bell') this.rungAt = time;
       if (!wave) { this.drawFlow(time, calm); this.drawDoors(scene.doors, time, calm); this.drawRibbons(scene); }
-      else if (sim.time < TD.Sim.BREATH) this.drawBreath(sim.time / TD.Sim.BREATH);
+      else if (breath) this.drawBreath(sim.time / TD.Sim.BREATH, sim, calm);
       this.drawSluices(sim, time, calm);
       this.drawWorks(sim, time, calm);
       this.drawFolk(scene, dt, time);

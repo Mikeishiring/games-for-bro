@@ -16,6 +16,7 @@
   const SIGNS = 900;                           // letters kept free for gold bolts, health bars, pips, crests, crowns and pings
   const ARCS = 24, HOP = 0.12;                 // Ember Slingers' red arcs at once; seconds the small ones take to hop out of a broken shell
   const LEAVES = 90;                           // most Regrow leaves in one picture
+  const PRIMES = 120;                          // and most signs of an element waiting on an enemy
   const BEAM_HALF = 1;                         // no beam is drawn wider than this, from its middle
   // Light may cover the screen this many times over in all, on a fast and on a slow device. Past that
   // the oldest rings, which have nearly faded anyway, are left out.
@@ -31,14 +32,15 @@
   const SHADE = [0.25, 0.4, 0.3, 0.56, 0.85, 0.28]; // blob shadow size
   const BITS = [8, 14, 9, 26, 34, 12];           // shards per layer
   const isHuge = TD.Sim.isHuge;
+
   const KITE = 2, KITE_HEIGHT = 1.12, SHIP = 4, SHIP_HEIGHT = 1.15; // a ship clears the heads of units on the lane
   const T = TD.TYPE;
   const BLUE = [0.12, 0.5, 1], RED = [1, 0.10, 0.06], EMBER = [1, 0.36, 0.06], FROST = [0.35, 0.75, 1], WARM = [1, 0.8, 0.5], GOLD = [1, 0.62, 0.12];
   const LEAF = [0.25, 1, 0.45], SEA = [0.14, 0.55, 1], NIGHT = [0.5, 0.3, 1], STEAM = [0.8, 0.86, 0.95];
-  const { FAST, COLD, ICE, HELD, CAMO, IRON, REGROW, SEEN, CROWN } = TD.Sim.FLAGS;
+  const { FAST, COLD, ICE, HELD, CAMO, IRON, REGROW, SEEN, CROWN, PRIME } = TD.Sim.FLAGS;
   // What a ping says, by its number (see PING in session.js). Emotes are signs of their own.
   const PINGS = ['BUILD HERE!', 'HEAL!', 'FOCUS!', 'SOS', 'FIRE', 'CLAP', 'SKULL', 'LOOK!', 'HOLD HERE!', 'CAMO!', 'COMBO!', 'NEED DP!'];
-  const WORDS = ['BREAK!', 'CLINK', 'SLIPPED!', 'OVERDRIVE', 'DOWN!', 'DP', 'STEAM BURST!', 'SHATTER!', 'DEEP FREEZE!', 'ASSIST', 'SAVED!',
+  const WORDS = ['BREAK!', 'CLINK', 'SLIPPED!', 'OVERDRIVE', 'SURGE!', 'DOWN!', 'DP', 'STEAM!', 'SHATTER!', 'FREEZE!', 'FLARE!', 'ASSIST', 'SAVED!',
     'STAR FLARE!', 'LINKED!', 'SPLASH!', 'BUILD HERE!', 'HEAL!', 'FOCUS!', 'LOOK!', 'HOLD HERE!', 'CAMO!', 'COMBO!', 'NEED DP!'];
 
   // ---- programs ------------------------------------------------------------
@@ -370,6 +372,17 @@ void main() {
       g.beginPath(); g.arc(0, 0, 42, 0, 7); g.fill(); g.stroke();
       outlined(g, 'M-7 -24L7 -24L7 -7L24 -7L24 7L7 7L7 24L-7 24L-7 7L-24 7L-24 -7L-7 -7Z', '#7a4a06', '#ffe08a');
     },
+    // Closes in on whom an Ember Slinger is about to shoot: a broken ring with four teeth pointing inwards.
+    AIM(g) {
+      for (const [colour, wide] of [['rgba(30, 4, 8, 0.8)', 17], ['#ff3b46', 9]]) {
+        g.strokeStyle = colour; g.lineWidth = wide; g.lineCap = 'butt';
+        for (let i = 0; i < 4; i++) {
+          const a = i * Math.PI / 2;
+          g.beginPath(); g.arc(0, 0, 45, a + 0.28, a + Math.PI / 2 - 0.28); g.stroke();
+          g.beginPath(); g.moveTo(Math.cos(a) * 56, Math.sin(a) * 56); g.lineTo(Math.cos(a) * 30, Math.sin(a) * 30); g.stroke();
+        }
+      }
+    },
     SOS(g) {
       g.fillStyle = '#e8374a'; g.strokeStyle = '#fff'; g.lineWidth = 8;
       g.beginPath(); g.rect(-54, -34, 108, 68); g.fill(); g.stroke();
@@ -401,6 +414,15 @@ void main() {
     g.lineJoin = 'round'; g.lineWidth = 9; g.strokeStyle = rim; g.stroke(shape);
     g.fillStyle = fill; g.fill(shape);
   }
+  // An element that waits on an enemy for another one to react with: its sign, cut out of a disc in its colour.
+  TD.ELEMENTS.forEach(({ css }, k) => {
+    SIGN_ART['PRIME' + k] = (g) => {
+      g.fillStyle = css; g.strokeStyle = '#0b0814'; g.lineWidth = 12;
+      g.beginPath(); g.arc(0, 0, 54, 0, 7); g.fill(); g.stroke();
+      g.scale(3.3, 3.3); g.translate(-12, -12);
+      g.fillStyle = '#0b0814'; g.fill(new Path2D(TD.SORTS[k].icon));
+    };
+  });
   // The crests are white, so that they can take their owner's colour.
   TD.CRESTS.forEach(({ path }, i) => {
     SIGN_ART['CREST' + i] = (g) => {
@@ -446,6 +468,9 @@ void main() {
   const onLetters = (light) => light.map((v) => 0.22 + 0.78 * Math.pow(v, 1 / 2.2));
   const CHIP = [1, 0.96, 0.88], LOSS = [1, 0.36, 0.30], GAIN = [0.55, 0.85, 1], SHOUT = [1, 0.86, 0.4];
   const HEAL = [0.55, 1, 0.62], DEW = [1, 0.93, 0.66], WHITE = [1, 1, 1];
+  // What two elements say when they meet, each in a colour of its own.
+  const REACTS = { steam: ['STEAM!', [0.93, 0.96, 1]], shatter: ['SHATTER!', [0.5, 1, 0.8]], freeze: ['FREEZE!', [0.45, 0.8, 1]], solar: ['FLARE!', [1, 0.66, 0.24]] };
+  const SPARK = [1, 0.86, 0.5];
   // The bars under a unit: health, charge, and what lies behind them.
   const BAR_HP = [0.36, 0.95, 0.42], BAR_LOW = [1, 0.4, 0.3], BAR_SP = [1, 0.76, 0.2], BAR_BACK = [0.03, 0.035, 0.055];
   const PIP_HELD = [0.82, 0.93, 1], PIP_FULL = [1, 0.66, 0.22]; // places taken, and all of them taken
@@ -476,7 +501,7 @@ void main() {
       this.bolts = pool(BOLTS, () => ({ at: -100, life: 1, id: 0, a: [0, 0, 0], b: [0, 0, 0], colour: BLUE, hit: true }));
       this.beams = pool(BEAMS, () => ({ at: -100, life: BEAM_LIFE, wide: 1, a: [0, 0, 0], b: [0, 0, 0], colour: BLUE }));
       this.shells = pool(SHELLS, () => ({ at: -100, a: [0, 0, 0], b: [0, 0, 0] }));
-      this.pools = pool(POOLS, () => ({ at: -100, x: 0, z: 0, size: 1 }));
+      this.pools = pool(POOLS, () => ({ at: -100, x: 0, z: 0, size: 1, life: 1 }));
       this.rings = pool(RINGS, () => ({ at: -100, life: 0.1, x: 0, y: 0, z: 0, size: 1, colour: BLUE, style: 0, power: 1 }));
       this.arcs = pool(ARCS, () => ({ at: -100, id: 0, tile: null }));
       this.numbers = pool(NUMBERS, () => ({ at: -100, x: 0, y: 0, z: 0, value: 0, sign: '', word: '', size: 1, colour: CHIP }));
@@ -595,6 +620,8 @@ void main() {
       Object.assign(this.take(this.numbers), { at: this.now, x, y, z, value, colour, size, sign: sign || '', word: word || '' });
     }
 
+    say(x, y, z, reaction) { this.number(x, y, z, 0, REACTS[reaction][1], 0.38, '', REACTS[reaction][0]); }
+
     strip(a, b, wa, wb, colour, pa, pb, beam) {
       const s = this.strips;
       if (s.count >= s.capacity) return;
@@ -688,13 +715,31 @@ void main() {
         this.ring(x, y + 0.25, z, size * (big ? 0.9 : 0.55), 0.18, WARM, 2, 1.5);
         this.shatter(x, y + 0.12, z, y, big ? 14 : 6, 1.5, EMBER);
       } else if (event.type === 'ember') {
-        Object.assign(this.take(this.pools), { at: now, x: event.x, z: event.z, size: event.size });
+        Object.assign(this.take(this.pools), { at: now, x: event.x, z: event.z, size: event.size, life: event.life || 1 });
       } else if (event.type === 'steam') {
         const { x, z, size } = event, y = this.floorAt(x, z);
-        this.number(x, y + 1, z, 0, [0.9, 0.95, 1], 0.36, '', 'STEAM BURST!');
+        this.say(x, y + 1, z, 'steam');
         this.ring(x, y + 0.06, z, size * 1.2, 0.5, STEAM, 0, 1.5);
         for (let i = 0; i < 3; i++) this.ring(x + (i - 1) * 0.25, y + 0.35 + i * 0.2, z + (1 - i) * 0.2, size * 0.7, 0.4, STEAM, 2, 1, i * 0.06);
         this.shatter(x, y + 0.2, z, y, 10, 1.2, EMBER);
+      } else if (event.type === 'solar') {
+        // A small sun: a flash, rays of light over the ground, and sparks that fall for a while.
+        const { x, z, size } = event, y = this.floorAt(x, z);
+        this.say(x, y + 1, z, 'solar');
+        this.ring(x, y + 0.5, z, size * 1.1, 0.3, GOLD, 2, 2);
+        this.ring(x, y + 0.06, z, size * 1.2, 0.5, EMBER, 0, 1.7);
+        this.ring(x, y + 0.07, z, size * 1.7, 0.6, GOLD, 0, 1, 0.07);
+        this.shatter(x, y + 0.4, z, y, 12, 1.5, SPARK);
+      } else if (event.type === 'surge') {
+        const { tile } = event, x = tile.c + 0.5, z = tile.r + 0.5, y = tile.height;
+        this.number(x, y + 0.75, z, 0, GAIN, 0.34, '', 'SURGE!'); // under the gold bolt of a full ring
+        for (let i = 0; i < 3; i++) this.ring(x, y + 0.06 + i * 0.3, z, 0.9 - i * 0.16, 0.34, i % 2 ? WARM : BLUE, 0, 1.6, i * 0.07);
+        this.shatter(x, y + 0.5, z, y, 8, 0.9, [0.5, 0.85, 1]);
+      } else if (event.type === 'thud') {
+        const { x, z, size } = event, y = this.floorAt(x, z);
+        this.ring(x, y + 0.06, z, size * 1.2, 0.45, GOLD, 0, 1.6);
+        this.ring(x, y + 0.07, z, size * 0.8, 0.3, WARM, 0, 1.2, 0.04);
+        this.shatter(x, y + 0.1, z, y, 10, 1.3, WARM);
       } else if (event.type === 'splash') {
         const { x, z } = event;
         this.number(x, 0.7, z, 0, GAIN, 0.42, '', 'SPLASH!');
@@ -703,7 +748,7 @@ void main() {
       } else if (event.type === 'shatter' || event.type === 'freeze') {
         if (!v) return;
         const ice = event.type === 'freeze';
-        this.number(v.x, v.mid + 0.7, v.z, 0, ice ? GAIN : [0.85, 0.75, 1], 0.36, '', ice ? 'DEEP FREEZE!' : 'SHATTER!');
+        this.say(v.x, v.mid + 0.7, v.z, event.type);
         this.ring(v.x, v.mid, v.z, ice ? 0.9 : 0.75, 0.35, ice ? FROST : NIGHT, 1, 1.5);
         this.shatter(v.x, v.mid, v.z, v.ground, 14, ice ? 0.8 : 1.6, ice ? [0.65, 0.92, 1] : [0.55, 1, 0.85]);
       } else if (event.type === 'aim') {
@@ -759,6 +804,8 @@ void main() {
           this.number(v.x, v.mid + 0.55, v.z, 0, slip ? LOSS : CHIP, slip ? 0.3 : 0.24, '', slip ? 'SLIPPED!' : 'CLINK');
         }
         this.ring(v.x, v.mid + 0.1, v.z, 0.26, 0.14, slip ? RED : WARM, slip ? 1 : 2, 1.2);
+        // Sparks off metal, in white gold.
+        if (!slip && now - (v.sparkAt || -9) > 0.09) { v.sparkAt = now; this.shatter(v.x, v.mid + 0.12, v.z, v.ground, 5, 1.15, SPARK); }
       } else if (event.type === 'pop') {
         if (!v) return;
         const colour = TD.CREATURES.tiers[event.tier], kind = event.kind, big = isHuge(kind);
@@ -881,7 +928,7 @@ void main() {
         const goal = e.d + sim.speedOf(e) * sim.debt; // between two steps of the simulation
         let v = this.views.get(e.id);
         if (!v || v.kind !== e.kind) {
-          v = { id: e.id, kind: e.kind, route: sim.routeOf(e), off: sim.offsetOf(e), d: goal, bank: 0, hitAt: -100, flashAt: -100, flash: 0, gone: -1, x: 0, z: 0, mid: 0, ground: 0, hopAt: e.flags & FAST ? now : -100 };
+          v = { id: e.id, kind: e.kind, route: sim.routeOf(e), off: sim.offsetOf(e), d: goal, bank: 0, hitAt: -100, flashAt: -100, flash: 0, gone: -1, x: 0, z: 0, mid: 0, ground: 0, hopAt: e.flags & FAST && goal > 0.3 ? now : -100 }; // out of a broken shell, not out of a door
           this.views.set(e.id, v);
         }
         v.route = sim.routeOf(e); // a sluice may have sent it another way
@@ -901,9 +948,9 @@ void main() {
       if (scene.carry) for (const tile of this.landmarks) this.blob(tile.c + 0.5, tile.height + 0.02, tile.r + 0.5, 0.64, 0.7);
       this.shoot();
 
-      // Coals left by an Ember Pool.
+      // Coals, for as long as whoever left them makes them burn.
       for (const p of this.pools) {
-        const t = (now - p.at) / 3;
+        const t = (now - p.at) / p.life;
         if (t < 0 || t >= 1) continue;
         const y = this.floorAt(p.x, p.z) + 0.05, beat = this.calm ? 0.2 : 0.2 + 0.05 * Math.sin(now * 9 + p.x * 7), power = Math.min(1, (1 - t) * 4);
         this.lay(p.x, y, p.z, p.size * 1.15, EMBER, beat, 0, 1.2 * power);
@@ -1002,6 +1049,21 @@ void main() {
       for (const v of this.views.values()) {
         if (!(v.flags & REGROW) || v.gone >= 0 || leaves++ >= LEAVES) continue;
         this.sign('LEAF', [v.x, v.mid + 0.42, v.z], 0.24, 0.95);
+      }
+      // The element that waits on an enemy. Beside the leaves, where there are any.
+      let primes = 0;
+      const pip = Math.max(0.2, this.pixel * 16);
+      for (const v of this.views.values()) {
+        const k = Math.floor((v.flags || 0) / PRIME) - 1;
+        if (k < 0 || v.gone >= 0 || primes++ >= PRIMES) continue;
+        this.sign('PRIME' + k, [v.x, v.mid + 0.4, v.z], pip, 1, WHITE, v.flags & REGROW ? 1.1 : 0, undefined, true);
+      }
+      // Whom an Ember Slinger means: a reticle that closes in until it shoots.
+      for (const one of this.arcs) {
+        const t = (this.now - one.at) / TD.Sim.FUSE;
+        if (t < 0 || t >= 1 || !one.tile || !this.views.has(one.id)) continue;
+        const beat = this.calm ? 1 : 0.72 + 0.28 * Math.sin(t * 26);
+        this.sign('AIM', [one.tile.c + 0.5, one.tile.height + 0.45, one.tile.r + 0.5], this.calm ? 1 : 1.75 - 0.8 * Math.min(1, t * 1.5), beat * Math.min(1, t * 8));
       }
       // Health and charge, for whoever stands on a lane, whoever is hurt, and the chosen one.
       for (const { tile, hp, charge, stats, crest, colour } of units) {

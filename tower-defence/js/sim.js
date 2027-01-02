@@ -12,13 +12,18 @@
   const HOME = 0.3;         // this close to the star counts as reaching it
   const BOLT_SPEED = 11, FLIGHT = 0.55; // tiles a second; seconds a shell is in the air, and so how far ahead it is aimed
   const BURST_REACH = 0.9;  // how far a Doorman's breaking door pops things
-  const PURSE = 30, POP_PAY = 1, wavePay = (n) => 10 + 2 * n; // gold: at the start, per layer, per wave held
-  // DP: at the start, where it stays until wave 1 opens, the most there can be, and where it stops filling
-  // up between waves.
-  const DP_START = 28, DP_MOST = 99, DP_REST = 30;
-  // Calling the next wave while this one is still walking: the more of it is left, the more it pays.
-  // With all of it left it pays CALL_PAY times the wave's own gold, and CALL_DP on top of the DP everyone gets.
-  const CALL_DP = 5, CALL_MORE_DP = 10, CALL_PAY = 4;
+  const PURSE = 15, POP_PAY = 1, wavePay = (n) => 10 + 2 * n; // gold: at the start, per layer, per wave held
+  // DP: at the start, where it stays until wave 1 opens, the most there can be, where it stops filling up
+  // between waves, and how much comes in by itself every second.
+  const DP_START = 18, DP_MOST = 99, DP_REST = 18, DP_RATE = 0.7;
+  const MENDS = [5, 10, 15];  // holding these waves gives the star 1 health back
+  // Calling the next wave while this one is still coming: once CALL_FROM of it is out of the doors. The more
+  // of it is left, on the board or behind the doors, the more it pays.
+  const CALL_FROM = 0.65, CALL_DP = 5, CALL_MORE_DP = 10, callPay = (n) => 36 + Math.min(20, n);
+  // Surge: DP for a burst of work and some charge, on one unit at a time. And winding the Sky Clock up again.
+  const SURGE_DP = 15, SURGE_REST = 8, SURGE_TIME = 2, SURGE_CHARGE = 0.4;
+  const REWIND_DP = 25, REWIND_WAVES = 5;
+  const WARM = 0.2;         // the charge every unit of a Starlight player has at least as the doors open
   const RUSH = 1.3, FRESH = 3, BRINE = 0.8; // what falls out runs this much faster; brine slows the freshly split
   const STILL = 2;          // seconds the Sky Clock stops everyone
   const DRIVE_REACH = 7;    // a Lookout's Overdrive beam
@@ -28,7 +33,11 @@
   const FLARE = 5;          // seconds a Lamplighter's flare shows every Camo enemy
   const FUSE = 0.7;         // seconds between an Ember Slinger's red arc and its shot
   const MARK = 2.2;         // seconds an element stays on an enemy, for another one to react with
+  const SOLAR = 0.85, SOLAR_SEEN = 4; // how far a Solar Flare reaches, and for how long it shows Camo
   const LINK = 3, LINK_EACH = 0.25, LINK_MOST = 0.75; // Overdrives this close together are linked; extra power for every other player
+  // Resonance: what 2 of a sort add (relics and the doctrine together). From 3 on all of it is half as much again.
+  const COALS = 1.5, SPLASH = 0.5, SPLASH_REACH = 1.2, FRAIL = 0.25, CHORUS = 0.4, ECHO = 0.2, THUD = { reach: 1.1, much: 0.5, time: 2 };
+  const REROLL = 20;        // gold for three other relics, once in every draft
   const DRAFTS = [3, 6, 9, 12, 15, 18], DRAFT_TIME = 15; // waves that pay a relic; seconds to pick one in a room
   const FLARE_AT = 5, FLARE_REACH = 5, FLARE_BACK = 2, FLARE_DP = 12; // the star's own last stand
   const CHIP = 10;          // gold for a shared landmark, at a time
@@ -39,6 +48,7 @@
 
   // What the picture is told about an enemy besides its layers, as bits.
   const FAST = 1, COLD = 2, ICE = 4, HELD = 8, CAMO = 16, IRON = 32, REGROW = 64, SEEN = 128, CROWN = 256;
+  const PRIME = 512; // times 1 to 4 for the element that is on it, 0 for none; the top three bits
 
   // hp: one number per layer, innermost first. An enemy's `tier` is how many layers it has left.
   // cost: health the star loses. sway: how far from the middle of the lane it may walk.
@@ -121,6 +131,7 @@
       const k = isHuge(kind) || (traits & CROWN) ? few : many, total = Math.round(count * k), space = gap / k;
       for (let i = 0; i < total; i++) rows.push({ at: BREATH + from + i * space, kind, tier, gate: gate < 0 ? i % gates : gate, traits: traits || 0 });
     };
+    const sprint = (tier, count, from, gate) => { const was = rows.length; add(SCAMP, tier, count, from, 0.2, gate); for (const row of rows.slice(was)) row.fast = true; };
     if (show) {
       // The parade: everything at once, and none of it hurts the star.
       add(SCAMP, 4, 220, 0, 0.024, -1);
@@ -128,21 +139,23 @@
       add(KITE, 2, 80, 0.4, 0.06, -1);
       add(BAILIFF, 4, 2, 0.8, 0.4, -1);
     } else {
-      // Something new nearly every wave: Doormen on 3, Kites 5, Camo and Ember Slingers 6, the Bailiff 7,
-      // iron and the first Crowned one 8, Regrow 9, and the Landlord's airship on 10 and 20.
-      const both = n > 3 ? -1 : (n - 1) % gates, tier = Math.min(4, 2 + Math.floor((n - 1) / 4)), boss = n % 10 === 0;
-      const crowd = Math.min(300, Math.round((8 + n * 3 + n * n * 0.25) * (boss ? 0.6 : 1))), gap = Math.max(0.07, 0.64 - n * 0.035);
+      // One new pattern in every early wave: a sprint at the end of 1, every door and a Doorman on 2, three
+      // Doormen on 3, Kites 4, Camo and an Ember Slinger 5, the Bailiff 7, iron and the first Crowned one 8,
+      // Regrow 9, and the Landlord's airship on 10 and 20.
+      const both = n > 1 ? -1 : 0, tier = Math.min(4, 2 + Math.floor((n - 1) / 4)), boss = n % 10 === 0;
+      const crowd = n === 1 ? 10 : Math.min(300, Math.round((8 + n * 3 + n * n * 0.25) * (boss ? 0.6 : 1))), gap = n === 1 ? 0.48 : Math.max(0.07, 0.64 - n * 0.035);
       const first = Math.round(crowd * 0.4);
       add(SCAMP, tier - 1, first, 0, gap, both);
-      add(SCAMP, tier, crowd - first, first * gap + 1.2, gap, both);
-      if (n >= 3) add(DOORMAN, 3, Math.min(44, Math.floor((n - 1) / 2)), 1.5, Math.max(0.4, 2.2 - n * 0.07), both);
-      if (n >= 5) {
-        const kites = Math.min(70, 2 * (n - 3)), ghosts = n >= 16 ? Math.floor(kites / 4) : 0;
+      add(SCAMP, tier, crowd - first, first * gap + (n === 1 ? 0.6 : 1.2), gap, both);
+      if (n === 1) sprint(1, 4, 6.4, both);
+      if (n >= 2) add(DOORMAN, 3, n === 3 ? 3 : Math.min(44, Math.max(n === 2 ? 1 : 2, Math.floor((n - 1) / 2))), 1.5, Math.max(0.4, 2.2 - n * 0.07), both);
+      if (n >= 4) {
+        const kites = n === 4 ? 3 : Math.min(70, 2 * (n - 3)), ghosts = n >= 16 ? Math.floor(kites / 4) : 0;
         add(KITE, n > 8 ? 2 : 1, kites - ghosts, 3, Math.max(0.12, 0.9 - n * 0.03), both);
         add(KITE, 2, ghosts, 5, 0.5, both, CAMO);
       }
-      if (n >= 6) add(SCAMP, Math.min(3, tier), Math.min(40, Math.round((n - 4) * 1.5)), 2, Math.max(0.2, 1.1 - n * 0.04), both, CAMO);
-      if (n >= 6) add(SLINGER, n >= 14 ? 3 : 2, Math.min(16, Math.floor((n - 4) / 2)), 4, Math.max(0.9, 2.8 - n * 0.08), both);
+      if (n >= 5) add(SCAMP, Math.min(3, tier), Math.min(40, Math.round((n - 4) * 1.5)), 2, Math.max(0.2, 1.1 - n * 0.04), both, CAMO);
+      if (n >= 5) add(SLINGER, n >= 14 ? 3 : 2, Math.min(16, Math.max(1, Math.floor((n - 4) / 2))), 4, Math.max(0.9, 2.8 - n * 0.08), both);
       if (n >= 8) add(SCAMP, tier, Math.min(40, Math.round((n - 6) * 1.6)), 4, Math.max(0.25, 1.2 - n * 0.04), both, IRON);
       if (n >= 9) add(SCAMP, tier, Math.min(50, (n - 7) * 2), 1, Math.max(0.2, 1 - n * 0.035), both, REGROW);
       if (n >= 14) add(DOORMAN, 3, Math.min(20, Math.floor((n - 12) / 2)), 6, 1.4, both, CAMO);
@@ -153,7 +166,8 @@
         const kind = [DOORMAN, SLINGER, BAILIFF][(n - 8) / 3 % 3];
         rows.push({ at: BREATH + 6, kind, tier: KINDS[kind].hp.length, gate: n % gates, traits: CROWN | (kind === SLINGER ? IRON : 0) | (n >= 14 ? REGROW : 0) });
       }
-      if (rules.ironclad) for (const row of rows) if (!KINDS[row.kind].air) row.traits |= IRON;
+      // Only every third one on wave 1, when nobody has much to break iron with yet.
+      if (rules.ironclad) rows.forEach((row, i) => { if (!KINDS[row.kind].air && (n > 1 || i % 3 === 1)) row.traits |= IRON; });
       // Never more at once than there is room for: the small ones are thinned out evenly.
       const room = MAX - 40;
       if (rows.length > room) {
@@ -190,31 +204,33 @@
   // and an enemy, or a tile and an amount (jab, wound, fall, dew, heal, and the capital ones), or for
   // SPOTTED ones a tile (lob) or a size in hundredths, and a place on the board.
   const SHOTS = {
+    f: 'solar', S: 'surge', T: 'thud',
     b: 'bolt', r: 'rail', s: 'slam', p: 'pulse', o: 'drive', c: 'clink', l: 'slip', z: 'clock', m: 'lob', k: 'blast', e: 'ember',
     j: 'jab', h: 'wound', x: 'fall', d: 'dew', i: 'heal',
     w: 'gust', g: 'aim', t: 'steam', n: 'shatter', q: 'freeze', y: 'splash', a: 'assist', v: 'save', u: 'starflare',
     L: 'link', B: 'bell', W: 'sluice', D: 'built', R: 'crown',
     G: 'gift', P: 'timeout', // no place of their own: the number says who, and to whom
   };
-  const SPOTTED = 'mkety', SIZED = 'kety';
+  const SPOTTED = 'mketyfT', SIZED = 'ketyfT';
 
   // One player's purse and everything they have done in this run. on: whether they are here.
   // draft: the relics they may pick from, or null. owed: how many more picks are waiting. left: seconds to pick.
-  // paused: their one pause in this wave is used. wait: seconds until an assist pays again.
+  // rolled: they had this draft dealt again. paused: their one pause in this wave is used. wait: seconds until
+  // an assist pays again.
   const COUNTS = ['pops', 'tank', 'mended', 'saved', 'gave', 'assists'];
   function newBank(slot) {
     const bank = { slot, on: false, name: '', hue: slot % 16, crest: slot % 6, doctrine: -1 };
     return emptyBank(bank);
   }
   function emptyBank(bank) {
-    Object.assign(bank, { gold: PURSE, dp: DP_START, relics: [], draft: null, owed: 0, left: 0, ready: false, paused: false, wait: 0 });
+    Object.assign(bank, { gold: PURSE, dp: DP_START, relics: [], draft: null, rolled: false, owed: 0, left: 0, ready: false, paused: false, wait: 0 });
     for (const count of COUNTS) bank[count] = 0;
     TD.signBank(bank);
     return bank;
   }
   const letters = (list) => list.map((i) => DIGITS[i]).join('');
   const readLetters = (text) => (typeof text === 'string' ? [...text].map((l) => DIGITS.indexOf(l)).filter((i) => TD.RELICS[i]) : []);
-  const bankRow = (b) => [b.slot, (b.on ? 1 : 0) | (b.ready ? 2 : 0) | (b.paused ? 4 : 0), b.name, b.hue, b.crest, b.doctrine,
+  const bankRow = (b) => [b.slot, (b.on ? 1 : 0) | (b.ready ? 2 : 0) | (b.paused ? 4 : 0) | (b.rolled ? 8 : 0), b.name, b.hue, b.crest, b.doctrine,
     Number(b.gold.toFixed(1)), Number(b.dp.toFixed(2)), letters(b.relics), b.draft ? letters(b.draft) : '', Math.ceil(b.left), b.owed, ...COUNTS.map((c) => Math.round(b[c]))];
 
   class Sim {
@@ -273,6 +289,9 @@
       this.bolts = []; this.bursts = []; this.shells = []; this.embers = [];
       this.guns = new Map(); // tile -> { type, wait, eye, lamp }; eye: how long it has had something to do
       this.still = 0;        // seconds everyone stands still, under the Sky Clock
+      // Of a wave that was called over before all of it was out: how many are still behind the doors, how far
+      // its clock had got, and who they are (worked out again where that is not known, see tailOf).
+      this.late = 0; this.shift = 0; this.tail = null;
       this.drives = [];      // who let an Overdrive go just now: { slot, at }
       this.fallen = [];
     }
@@ -280,6 +299,7 @@
       this.wave = 0;
       this.mostLives = this.lives = this.rules.lives;
       this.clockUsed = false;
+      this.clockAt = 0;         // the first wave the Sky Clock may be wound up again in
       this.flared = false;      // the star has made its last stand
       this.sluice = 0;          // which way the sluices stand, as bits
       this.board.setSluices(0);
@@ -323,16 +343,17 @@
     get picking() { return this.here.some((bank) => bank.draft); }
 
     // Enemies still to be dealt with in this wave.
-    get left() { return this.enemies.size + (this.phase === 'wave' ? Math.max(0, this.plan.length - this.next) : 0); }
-    // Whether so little of this wave is left that the next one may be called. Never out of the last one.
+    get left() { return this.enemies.size + (this.phase === 'wave' ? Math.max(0, this.plan.length - this.next) + this.late : 0); }
+    // Whether so much of this wave is out that the next one may be called. Never out of the last one, and
+    // never three at once.
     get canCall() {
-      return !!this.rules.early && this.phase === 'wave' && !this.show && this.wave !== FINAL && this.next >= this.plan.length
-        && this.enemies.size > 0;
+      return !!this.rules.early && this.phase === 'wave' && !this.show && this.wave !== FINAL && !this.late
+        && this.next >= Math.ceil(this.plan.length * CALL_FROM) && this.left > 0;
     }
-    // What calling would pay each player right now. It shrinks as the stragglers are popped: the danger and the prize go together.
+    // What calling would pay each player right now. It shrinks with every one that is popped: the danger and the prize go together.
     get callPrize() {
-      const share = this.plan.length ? Math.min(1, this.enemies.size / this.plan.length) : 0;
-      return { gold: Math.round(wavePay(this.wave) * CALL_PAY * share), dp: CALL_DP + Math.round(CALL_MORE_DP * share) };
+      const share = this.plan.length ? Math.min(1, this.left / this.plan.length) : 0;
+      return { gold: Math.round(callPay(this.wave) * share), dp: CALL_DP + Math.round(CALL_MORE_DP * share) };
     }
 
     // The biggest thing on the board, for the bar at the top: { name, share }, or null.
@@ -355,7 +376,7 @@
     // DP fills up by itself, all the way in a wave and only so far between waves. Not before wave 1: nobody
     // gets anything for waiting there. The Lighthouse turns, and the sluices cool down.
     drip(seconds) {
-      const most = this.phase === 'wave' && !this.show ? DP_MOST : DP_REST, rate = this.rules.turbo ? 1.6 : 1;
+      const most = this.phase === 'wave' && !this.show ? DP_MOST : DP_REST, rate = DP_RATE * (this.rules.turbo ? 1.6 : 1);
       if (this.wave && this.phase !== 'lost') {
         for (const bank of this.banks.values()) {
           if (bank.on && bank.dp < most) bank.dp = Math.min(most, bank.dp + seconds * rate * (TD.hasRelic(bank, 'falling') ? 1.25 : 1));
@@ -393,7 +414,7 @@
     offsetOf(e) { return e.off; }
     hpOf(kind, tier, traits) {
       const n = this.wave;
-      const grow = this.show ? 1 : kind === AIRSHIP ? 1 + Math.max(0, n - 10) * 0.12 : kind === BAILIFF ? 0.5 + n * 0.1 : kind === DOORMAN || kind === SLINGER ? 1 + n * 0.03
+      const grow = this.show ? 1 : kind === AIRSHIP ? 0.75 + Math.max(0, n - 10) * 0.1 : kind === BAILIFF ? 0.3 + n * 0.1 : kind === DOORMAN || kind === SLINGER ? 1 + n * 0.03
         : 1 + Math.floor(Math.max(0, n - FINAL) / 6); // in freeplay even the small ones toughen up
       const crowd = this.show ? 1 : 1 + 0.06 * (Math.min(8, this.heads) - 1);
       return Math.min(4000, Math.max(1, Math.round(KINDS[kind].hp[tier - 1] * grow * crowd * (traits & CROWN ? 3 : 1))));
@@ -410,27 +431,39 @@
       this.enemies.clear();
       this.tidy();
       for (const bank of this.banks.values()) bank.ready = bank.paused = false;
+      this.warm();
       this.emit({ type: 'open' });
       return true;
     }
+    // A Starlight player's units have some charge in them as the doors open.
+    warm() { for (const unit of this.crew.values()) if (TD.warmOf(this.bankOf(unit.slot))) unit.charge = Math.max(unit.charge, WARM); }
 
-    // The next wave, while the stragglers of this one are still walking.
+    // The next wave, while this one is still walking. Whoever of it is behind the doors comes out as well.
     call(heads) {
       if (!this.canCall) return false;
       const prize = this.callPrize;
       this.called = prize; // for the words on the screen
       this.pay();
       for (const bank of this.here) { bank.dp = Math.min(DP_MOST, bank.dp + prize.dp); bank.gold += prize.gold; bank.paused = false; }
+      this.tail = this.plan.slice(this.next); this.late = this.tail.length; this.shift = this.time;
       this.wave++;
       this.heads = heads;
       this.time = 0; this.next = 0;
+      this.warm();
       this.emit({ type: 'early' });
       return true;
+    }
+    // Who is still to come of the wave before. Only the host that called knows for sure; one that took over
+    // works it out from that wave's plan.
+    tailOf() {
+      if (!this.tail || this.tail.length < this.late) this.tail = this.planOf(this.wave - 1).slice(-this.late);
+      return this.tail;
     }
 
     // A wave is behind them: everybody gets the town's gold, and now and then a relic.
     pay() {
       for (const bank of this.here) bank.gold += wavePay(this.wave);
+      if (MENDS.includes(this.wave)) this.lives = Math.min(this.mostLives, this.lives + 1);
       if (DRAFTS.includes(this.wave)) this.deal();
     }
 
@@ -443,7 +476,16 @@
       if (bank.draft || !bank.owed) return;
       bank.owed--;
       const draft = TD.dealRelics(bank);
-      if (draft.length) { bank.draft = draft; bank.left = DRAFT_TIME; } else bank.gold += 25; // they have them all
+      if (draft.length) { bank.draft = draft; bank.left = DRAFT_TIME; bank.rolled = false; } else bank.gold += 25; // they have them all
+    }
+    // Three others instead of these, once in every draft.
+    reroll(bank, free) {
+      if (!bank.draft || bank.rolled || (!free && bank.gold < REROLL)) return false;
+      const draft = TD.dealRelics(bank, bank.draft);
+      if (!draft.length) return false;
+      if (!free) bank.gold -= REROLL;
+      bank.draft = draft; bank.rolled = true; bank.left = Math.max(bank.left, DRAFT_TIME / 2);
+      return true;
     }
     takeRelic(bank, i) {
       const relic = bank.draft && bank.draft[i];
@@ -505,10 +547,15 @@
       this.time += TICK; this.age += TICK;
       this.crew = units;
       const plan = this.plan;
-      while (this.next < plan.length && plan[this.next].at <= this.time && this.enemies.size < MAX) {
-        const row = plan[this.next++];
-        this.spawn(row.kind, row.tier, KINDS[row.kind].air ? row.gate : row.gate * 4 + this.sluice, 0, false, row.traits);
+      const out = (row) => this.spawn(row.kind, row.tier, KINDS[row.kind].air ? row.gate : row.gate * 4 + this.sluice, 0, !!row.fast, row.traits);
+      while (this.late) {
+        const tail = this.tailOf(), row = tail[tail.length - this.late];
+        if (!row) { this.late = 0; break; }
+        if (row.at > this.time + this.shift || this.enemies.size >= MAX) break;
+        this.late--;
+        out(row);
       }
+      while (this.next < plan.length && plan[this.next].at <= this.time && this.enemies.size < MAX) out(plan[this.next++]);
       for (const bank of this.banks.values()) if (bank.wait > 0) bank.wait -= TICK;
       const walls = this.wallsOf(units), lamp = this.lamp;
       for (const cell of this.cells) cell.length = 0;
@@ -544,20 +591,28 @@
       this.fly();
       this.land();
       this.burst();
-      if (this.next >= plan.length && !this.enemies.size) {
+      if (this.next >= plan.length && !this.late && !this.enemies.size) {
         this.phase = 'calm';
         const fallen = this.fallen;
         this.tidy();
         this.fallen = fallen;
         for (const unit of units.values()) unit.hp = this.stats(unit).hp; // everyone mends between waves
-        if (!this.show) { this.lives = Math.min(this.mostLives, this.lives + 1); this.pay(); }
+        if (!this.show) this.pay();
         this.emit({ type: 'clear' });
       }
     }
 
     flagsOf(e) {
       return (e.fast ? FAST : 0) | (e.chill > 0 ? COLD : 0) | (e.ice > 0 || this.still > 0 ? ICE : 0) | (e.hold >= 0 ? HELD : 0)
-        | e.traits | (e.iron ? IRON : 0) | (e.seen > 0 ? SEEN : 0);
+        | e.traits | (e.iron ? IRON : 0) | (e.seen > 0 ? SEEN : 0) | (this.primeOf(e) + 1) * PRIME;
+    }
+    // The element that waits on it for another one to react with: the newest, or -1. None while it is still
+    // getting over the last reaction.
+    primeOf(e) {
+      if (e.react > 0) return -1;
+      let best = -1;
+      for (let k = 0; k < 4; k++) if (e.mark[k] > 0 && (best < 0 || e.mark[k] > e.mark[best])) best = k;
+      return best;
     }
 
     // A Regrow enemy that is left alone gets its popped layers back, one at a time.
@@ -644,6 +699,8 @@
       const { weight, hit } = KINDS[e.kind];
       if (!weight || !walls.size) return;
       if (e.hold >= 0) {
+        const { unit } = walls.get(e.hold);
+        if (TD.soaks(this.bankOf(unit.slot))) { e.mark[EL.brine] = MARK; e.by[EL.brine] = unit; } // the Brine doctrine
         if (this.still > 0 || e.ice > 0 || this.show) return;
         e.bite -= TICK;
         if (e.bite > 0) return;
@@ -796,6 +853,7 @@
       if (!gun || gun.type !== type) { gun = { type, wait: tile.seed * 0.4, eye: 0, lamp: 0 }; this.guns.set(tile, gun); }
       gun.wait = Math.max(0, gun.wait - TICK * (unit.rush > 0 ? 1.6 : 1));
       if (unit.rush > 0) unit.rush = Math.max(0, unit.rush - TICK);
+      if (unit.surge > 0) unit.surge = Math.max(0, unit.surge - TICK);
       if (unit.hp > s.hp) unit.hp = s.hp;
       if (s.mend && unit.hp < s.hp) unit.hp = Math.min(s.hp, unit.hp + s.mend * TICK);
       if (s.dp && !this.show) {
@@ -949,15 +1007,21 @@
               this.shells.push({ x: x + Math.cos(a) * 0.6, z: z + Math.sin(a) * 0.6, wait: 0.12 + i * 0.05, left: 0.16, thrown: false, tile: unit.tile, unit, s, free, boost, small: true });
             }
           }
-          if (s.embers && !small && this.embers.length < 24) { this.embers.push({ x, z, left: s.embers, next: 0.6, unit, s, free }); this.fireAt('e', s.blast * 100, x, z); }
+          if (s.embers && !small) this.coals(x, z, s.blast, s.embers, unit, free ? null : s);
         }
       }
       if (!this.embers.length) return;
       this.embers = this.embers.filter((pool) => {
         pool.left -= TICK; pool.next -= TICK;
-        if (pool.next <= 0) { pool.next = 0.6; this.blast(pool.x, pool.z, pool.s.blast, 1, pool.unit, pool.free ? null : pool.s, ''); }
+        if (pool.next <= 0) { pool.next = 0.6; this.blast(pool.x, pool.z, pool.wide, 1, pool.unit, pool.s, ''); }
         return pool.left > 0;
       });
+    }
+    // Coals that burn for a while. s: the numbers of whoever left them, when they should fill its ring.
+    coals(x, z, wide, seconds, unit, s) {
+      if (this.embers.length >= 24) return;
+      this.embers.push({ x, z, wide, left: seconds, next: 0.6, unit, s });
+      this.fireAt('e', Math.min(255, Math.round(wide * 100)) + Math.min(15, Math.round(seconds * 4)) * 256, x, z); // how wide, and for how long
     }
 
     blast(x, z, wide, hit, unit, s, letter) {
@@ -972,7 +1036,7 @@
       e.mark[element] = MARK; e.by[element] = unit;
       if (e.react > 0) return 0;
       const met = (a, b) => (element === a && e.mark[b] > 0 ? b : element === b && e.mark[a] > 0 ? a : -1);
-      const bank = this.bankOf(unit.slot);
+      const bank = this.bankOf(unit.slot), hot = TD.resonance(bank, EL.ember);
       let other = met(EL.brine, EL.ember), more = 0;
       if (other >= 0) {
         const extra = TD.hasRelic(bank, 'steam'), wide = extra ? 1.45 : 1.05;
@@ -980,10 +1044,26 @@
         e.react = 1.2;
         more = 2 + (extra ? 2 : 0);
         for (const near of this.within(e.x, e.z, wide)) if (near !== e) this.hurt(near, more, unit);
+        if (hot) this.coals(e.x, e.z, SOLAR, COALS * hot, unit, null);
       } else if ((other = met(EL.star, EL.glass)) >= 0) {
         this.fire('n', 0, e.id);
         e.react = 0.9;
         more = (amount * 0.5 + (e.tier === KINDS[e.kind].hard ? 3 : 0)) * (TD.hasRelic(bank, 'edge') ? 2 : 1);
+        const splash = TD.resonance(bank, EL.glass) * SPLASH;
+        if (splash) {
+          const [next] = this.within(e.x, e.z, SPLASH_REACH).filter((near) => near !== e).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z));
+          if (next) this.hurt(next, Math.max(1, more * splash), unit);
+        }
+      } else if ((other = met(EL.ember, EL.star)) >= 0) {
+        // Solar Flare: nobody near it stays hidden, and iron runs off them.
+        this.fireAt('f', SOLAR * 100, e.x, e.z);
+        e.react = 1.2;
+        more = 2;
+        for (const near of this.within(e.x, e.z, SOLAR)) {
+          near.seen = Math.max(near.seen, SOLAR_SEEN); near.seenBy = unit; near.iron = false;
+          if (near !== e) this.hurt(near, more, unit);
+        }
+        if (hot) this.coals(e.x, e.z, SOLAR, COALS * hot, unit, null);
       } else if (e.hold < 0 && (other = met(EL.brine, EL.star)) >= 0) {
         this.fire('q', 0, e.id);
         e.react = 3.5;
@@ -1001,10 +1081,32 @@
     // Overdrives of different players close together make each other stronger. Returns how strong this one is.
     link(unit) {
       this.drives = this.drives.filter((drive) => this.age - drive.at < LINK);
+      const chorus = TD.resonance(this.bankOf(unit.slot), EL.star), echo = !!chorus && this.drives.some((drive) => drive.slot === unit.slot);
       this.drives.push({ slot: unit.slot, at: this.age });
       const many = new Set(this.drives.map((drive) => drive.slot)).size;
-      if (many > 1) this.fire('L', this.indexOf(unit.tile), many);
-      return 1 + Math.min(LINK_MOST, LINK_EACH * (many - 1));
+      if (many > 1 || echo) this.fire('L', this.indexOf(unit.tile), many);
+      const each = chorus ? CHORUS * chorus : LINK_EACH;
+      return 1 + Math.min(LINK_MOST * each / LINK_EACH, each * (many - 1)) + (echo ? ECHO * chorus : 0);
+    }
+
+    // A few seconds of hard work and some charge, for DP. Returns whether it went off.
+    surge(unit, slot, free) {
+      const bank = this.bankOf(slot);
+      if (this.phase !== 'wave' || unit.surge > 0 || (!free && bank.dp < SURGE_DP)) return false;
+      if (!free) bank.dp -= SURGE_DP;
+      unit.surge = SURGE_REST;
+      unit.rush = Math.max(unit.rush, SURGE_TIME);
+      unit.charge = Math.min(1, unit.charge + SURGE_CHARGE);
+      this.fire('S', this.indexOf(unit.tile), 0);
+      return true;
+    }
+
+    // A unit came down on its tile. With Helidrop Resonance the ground shakes.
+    landed(unit) {
+      const much = TD.resonance(this.bankOf(unit.slot), TD.HELI), x = unit.tile.c + 0.5, z = unit.tile.r + 0.5;
+      if (!much || this.phase !== 'wave') return;
+      this.fireAt('T', THUD.reach * much * 100, x, z);
+      for (const e of this.within(x, z, THUD.reach * much)) if (!KINDS[e.kind].air) this.chill(e, THUD.much, THUD.time * much, unit);
     }
 
     // A full ring, let go all at once.
@@ -1058,10 +1160,17 @@
       return true;
     }
 
-    // Once a run, the Sky Clock stops everyone where they stand.
-    freeze() {
-      if (this.phase !== 'wave' || this.clockUsed) return false;
+    // The Sky Clock stops everyone where they stand: once a run for nothing. On a map without sluices it can
+    // be wound up again after that, for DP and not too often.
+    get rewinds() { return !this.board.sluices.length; }
+    get clockCost() { return this.clockUsed ? REWIND_DP : 0; }
+    get clockReady() { return !this.clockUsed || (this.rewinds && this.wave >= this.clockAt); }
+    freeze(slot, free) {
+      const bank = this.bankOf(slot), cost = free ? 0 : this.clockCost;
+      if (this.phase !== 'wave' || !this.clockReady || bank.dp < cost) return false;
+      bank.dp -= cost;
       this.clockUsed = true;
+      this.clockAt = this.wave + REWIND_WAVES;
       this.still = STILL;
       this.fire('z', 0, 0);
       return true;
@@ -1137,7 +1246,9 @@
       if (!SPOTTED.includes(letter)) event.tile = this.board.tiles[a];
       else {
         event.x = Math.floor(b / ROW) / 32; event.z = b % ROW / 32;
-        if (letter === 'm') event.tile = this.board.tiles[a]; else event.size = a / 100;
+        if (letter === 'm') event.tile = this.board.tiles[a];
+        else if (letter === 'e') { event.size = (a & 255) / 100; event.life = (a >> 8) / 4; }
+        else event.size = a / 100;
       }
       this.emit(event);
     }
@@ -1184,6 +1295,7 @@
     hurt(e, amount, unit, s, element) {
       if (e.tier < 1) return;
       if (e.brittle > 0) amount++;
+      if (e.ice > 0 || e.hold >= 0) amount *= 1 + FRAIL * TD.resonance(this.bankOf(unit.slot), EL.brine);
       if (s) { this.gain(unit, s, 1); amount *= s.power || 1; }
       const kind = element === undefined ? (s ? s.element : undefined) : element;
       if (kind !== undefined) amount += this.touch(e, kind, unit, amount);
@@ -1245,7 +1357,7 @@
     // What a run is made of apart from the fight itself, to go back to when a wave is tried again.
     save() {
       return {
-        wave: this.wave, lives: this.lives, clockUsed: this.clockUsed, flared: this.flared, sluice: this.sluice, works: this.works.slice(), bellAt: this.bellAt,
+        wave: this.wave, lives: this.lives, clockUsed: this.clockUsed, clockAt: this.clockAt, flared: this.flared, sluice: this.sluice, works: this.works.slice(), bellAt: this.bellAt,
         banks: [...this.banks.values()].map(bankRow),
       };
     }
@@ -1255,7 +1367,7 @@
       this.time = 0; this.next = 0; this.debt = 0;
       this.enemies.clear();
       this.tidy();
-      for (const key of ['wave', 'lives', 'clockUsed', 'flared', 'sluice', 'bellAt']) this[key] = kept[key];
+      for (const key of ['wave', 'lives', 'clockUsed', 'clockAt', 'flared', 'sluice', 'bellAt']) this[key] = kept[key];
       this.works = kept.works.slice();
       this.sluiceWait = 0;
       this.board.setSluices(this.sluice);
@@ -1272,7 +1384,7 @@
       const num = (v, lo, hi, other) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : other);
       const bank = this.bankOf(slot);
       Object.assign(bank, {
-        on: !!(bits & 1), ready: !!(bits & 2), paused: !!(bits & 4), name: typeof name === 'string' ? name.slice(0, 14) : '',
+        on: !!(bits & 1), ready: !!(bits & 2), paused: !!(bits & 4), rolled: !!(bits & 8), name: typeof name === 'string' ? name.slice(0, 14) : '',
         hue: Math.floor(num(hue, 0, 15, slot)), crest: Math.floor(num(crest, 0, 5, 0)), doctrine: Math.floor(num(doctrine, -1, TD.DOCTRINES.length - 1, -1)),
         gold: num(gold, 0, 1e7, 0), dp: num(dp, 0, DP_MOST, 0), relics: readLetters(relics), left: num(left, 0, 99, 0), owed: Math.floor(num(owed, 0, 99, 0)),
       });
@@ -1294,6 +1406,7 @@
         s: [PHASES.indexOf(this.phase), this.wave, Number(this.time.toFixed(2)), this.next, this.lives, this.show ? 1 : 0, this.heads,
           this.clockUsed ? 1 : 0, Number(this.still.toFixed(2)), this.flared ? 1 : 0, this.sluice, Math.ceil(this.sluiceWait), this.bellAt, Number(this.sweep.toFixed(2)), ...this.works],
         m: [...this.banks.values()].map(bankRow),
+        t: [this.late, Number(this.shift.toFixed(2)), this.clockAt],
         e, f,
       };
     }
@@ -1308,6 +1421,10 @@
       this.wave = Math.min(9999, wave); this.time = time; this.next = next; this.lives = Math.min(this.mostLives, lives); this.show = !!show;
       this.heads = Math.max(1, Math.min(16, heads));
       this.clockUsed = !!used; this.flared = !!flared;
+      const [late, shift, clockAt] = Array.isArray(snap.t) ? snap.t : [];
+      this.late = Number.isInteger(late) ? Math.max(0, Math.min(MAX, late)) : 0; this.tail = null;
+      this.shift = Number.isFinite(shift) ? Math.max(0, shift) : 0;
+      this.clockAt = Number.isInteger(clockAt) ? clockAt : 0;
       this.still = Number.isFinite(still) ? Math.max(0, Math.min(STILL, still)) : 0;
       this.sluice = Number.isInteger(sluice) ? sluice & 3 : 0;
       this.board.setSluices(this.sluice);
@@ -1367,9 +1484,9 @@
   }
 
   Object.assign(Sim, {
-    FINAL, DP_MOST, DP_REST, BREATH, BOLT_SPEED, FLIGHT, FUSE, DRIVE_REACH, BURST_REACH, MAX, CALL_DP, CHIP, SLUICE_DP, SLUICE_REST, BELL_WAVES, DRAFT_TIME, BEAM_HALF,
-    KITE, isHuge, wavePay,
-    FLAGS: { FAST, COLD, ICE, HELD, CAMO, IRON, REGROW, SEEN, CROWN },
+    FINAL, DP_MOST, DP_REST, DP_RATE, SURGE_DP, SURGE_REST, SURGE_TIME, SURGE_CHARGE, REWIND_DP, REWIND_WAVES, REROLL, MENDS, BREATH, BOLT_SPEED, FLIGHT, FUSE, DRIVE_REACH, BURST_REACH, MAX, CALL_DP, CHIP, SLUICE_DP, SLUICE_REST, BELL_WAVES, DRAFT_TIME, BEAM_HALF,
+    KITE, AIRSHIP, isHuge, wavePay,
+    FLAGS: { FAST, COLD, ICE, HELD, CAMO, IRON, REGROW, SEEN, CROWN, PRIME },
     NAMES: KINDS.map((kind) => kind.name),
     COSTS: KINDS.map((kind) => kind.cost),
   });

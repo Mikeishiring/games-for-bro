@@ -42,11 +42,17 @@
   ];
 
   const DOCTRINES = [
-    { name: 'Ember', sort: EL.ember, say: 'Mortar bursts are 10% wider', tune(s, type) { if (type === T.mortar) s.blast *= 1.1; } },
-    { name: 'Glass', sort: EL.glass, say: 'Lookouts shoot 10% faster', tune(s, type) { if (type === T.lookout) s.wait *= 0.9; } },
-    { name: 'Brine', sort: EL.brine, say: 'Lane units have 20% more health', tune(s) { if (s.block) s.hp *= 1.2; } },
-    { name: 'Starlight', sort: EL.star, say: 'Overdrives charge 12% faster', tune(s) { s.gain *= 1.12; } },
-    { name: 'Helidrop Tactician', sort: HELI, say: 'Fresh units work 60% faster for 2 seconds' },
+    { name: 'Ember', sort: EL.ember, say: 'Mortar shells leave coals, and burst 10% wider', tune(s, type) { if (type === T.mortar) { s.blast *= 1.1; s.embers = Math.max(s.embers || 0, 1); } } },
+    { name: 'Glass', sort: EL.glass, say: 'Lookouts shoot 12% faster, and every 4th shot is a beam', tune(s, type) { if (type === T.lookout) { s.wait *= 0.88; s.every = Math.min(s.every, 4); } } },
+    { name: 'Brine', sort: EL.brine, say: 'Lane units have 20% more health, and soak whoever they hold in Brine', tune(s) { if (s.block) s.hp *= 1.2; } },
+    { name: 'Starlight', sort: EL.star, say: 'Overdrives charge 25% faster, and start each wave at 20%', tune(s) { s.gain *= 1.25; } },
+    { name: 'Helidrop Tactician', sort: HELI, say: 'Fresh units work 60% faster for 3 seconds, and land with 30% charge' },
+  ];
+  // Resonance: 2 of one sort, relics and the doctrine together, add this. 3 make it half as strong again.
+  // Contracts have none. The numbers are at the top of sim.js.
+  const RESONANCE = [
+    'Steam Bursts and Solar Flares leave burning coals', 'Shatters splash onto one more enemy', 'Held and frozen enemies take 25% more damage',
+    'Two Overdrives in a row link up', 'Units land with a shockwave that slows',
   ];
 
   // Crests a player can wear on their units and beside their name, each 24 by 24. New ones at the end.
@@ -65,7 +71,13 @@
   // A unit's numbers as its owner has them. bank: that player's purse, which holds the relics (see sim.js);
   // its `sig` says in a few letters which ones, and must be renewed with TD.signBank when they change.
   const known = new WeakMap();
-  TD.signBank = (bank) => { bank.sig = bank.doctrine + ':' + bank.relics.join(); };
+  TD.signBank = (bank) => {
+    bank.sig = bank.doctrine + ':' + bank.relics.join();
+    // How many of each sort they have.
+    bank.sets = SORTS.map((sort, k) => bank.relics.filter((i) => RELICS[i].sort === k).length + (DOCTRINES[bank.doctrine] && DOCTRINES[bank.doctrine].sort === k ? 1 : 0));
+  };
+  // How strong a sort resonates: 0, 1 with two of it, 1.5 with three.
+  TD.resonance = (bank, sort) => (!RESONANCE[sort] || bank.sets[sort] < 2 ? 0 : bank.sets[sort] < 3 ? 1 : 1.5);
   TD.tuned = (type, level, tile, bank) => {
     const base = TD.statsOf(type, level, tile);
     if (!bank) return base;
@@ -77,6 +89,7 @@
     const doctrine = DOCTRINES[bank.doctrine];
     if (doctrine && doctrine.tune) doctrine.tune(s, type);
     for (const i of bank.relics) if (RELICS[i].tune) RELICS[i].tune(s, type);
+    if (tile && tile.zone === 1 && s.element === EL.ember && !s.blast) s.power *= 1.15; // The Kilns, for an Ember unit without shells
     s.hp = Math.round(s.hp);
     s.reach = s.deep + 0.45;
     all.set(bank.sig, s);
@@ -84,8 +97,9 @@
   };
 
   // Three different relics this player does not have yet, the first from their own doctrine if there is one.
-  TD.dealRelics = (bank) => {
-    const left = RELICS.map((relic, i) => i).filter((i) => !bank.relics.includes(i)), out = [];
+  // but: none of these, when they had it dealt again.
+  TD.dealRelics = (bank, but) => {
+    const left = RELICS.map((relic, i) => i).filter((i) => !bank.relics.includes(i) && !(but && but.includes(i))), out = [];
     const draw = (from) => { const i = from[Math.floor(Math.random() * from.length)]; left.splice(left.indexOf(i), 1); out.push(i); };
     const own = DOCTRINES[bank.doctrine], mine = own ? left.filter((i) => RELICS[i].sort === own.sort) : [];
     if (mine.length) draw(mine);
@@ -110,13 +124,22 @@
     return [...out].sort((a, b) => a - b);
   };
 
+  TD.iconOf = (sort, size) => '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true"><path d="' + ICONS[sort] + '" fill="currentColor"/></svg>';
   TD.RELICS = RELICS;
   TD.DOCTRINES = DOCTRINES;
   TD.SORTS = SORTS;
   TD.CRESTS = CRESTS;
   TD.hasRelic = has;
-  // Seconds a fresh unit works 60% faster, and what one more costs or how soon it is back, for its owner.
-  TD.rushOf = (bank) => (has(bank, 'helidrop') ? 4 : 0) + (bank.doctrine === 4 ? 2 : 0);
+  TD.RESONANCE = RESONANCE;
+  TD.HELI = HELI;
+  // The two doctrines that do more than change numbers: whether whoever they hold is soaked in Brine, and
+  // whether their units are warm when the doors open.
+  TD.soaks = (bank) => bank.doctrine === 2;
+  TD.warmOf = (bank) => bank.doctrine === 3;
+  // Seconds a fresh unit works 60% faster, the charge it lands with, and what one more costs or how soon it
+  // is back, for its owner.
+  TD.rushOf = (bank) => (has(bank, 'helidrop') ? 4 : 0) + (bank.doctrine === 4 ? 3 : 0);
+  TD.chargeOf = (bank) => (bank.doctrine === 4 ? 0.3 : 0);
   TD.costOf = (type, bank) => TD.UNITS[type].cost + (bank && has(bank, 'toll') ? 2 : 0);
   TD.restOf = (type, bank) => TD.UNITS[type].redeploy * (bank && has(bank, 'landing') ? 0.65 : 1);
 })(window);

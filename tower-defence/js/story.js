@@ -11,7 +11,7 @@
     high: 'Bricks from the first year. They are still warm.',
     ground: 'Mind the coals. The potters never put them out.',
     lane: 'Soot has settled in the old tram plates.',
-    perk: 'Shells thrown from here burst 15% wider.',
+    perk: 'Shells thrown from here burst 15% wider, and other Ember units hit 15% harder.',
   }, {
     name: 'The Glass Orchard', css: '#5fd3ae',
     high: 'Every roof here was glazed to match the trees.',
@@ -101,7 +101,7 @@
         return li;
       }));
       note.textContent = found.size === PAGES.length
-        ? "That is all nine. The sky clock's empty arm isn't empty any more, and once a run you can ask it to stop everyone for 2 seconds."
+        ? "That is all nine. The sky clock's empty arm isn't empty any more, and in a wave you can ask it to stop everyone for 2 seconds."
         : found.size + ' of ' + PAGES.length + ' pages found. The rest float over the board in Tidewick, glowing. Choose one to read it. All nine wake the sky clock.';
       list.replaceChildren(...PAGES.map((page, i) => {
         const li = document.createElement('li'), title = document.createElement('h3'), text = document.createElement('p');

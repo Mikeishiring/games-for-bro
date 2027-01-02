@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1016">
 <title>Tower Defence</title>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body class="at-home">
-<canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom. 1 to 6 pick up a unit, R turns it, F puts it down. On a chosen unit R turns it, T changes its target, U and I upgrade it, E lets its Overdrive go, X retreats it. 7, 8, 9, 0, J, K, M and O let go of any unit's Overdrive. G starts the next wave, or says you are ready. N switches Auto-start, Space pauses, or pings in a room, where Alt and a click offers four calls. P pauses, V changes the speed, Z stops the sky clock, H rings the flood bell, Y and then 1 to 4 shows an emote, B opens the story, L opens the graphics panel."></canvas>
+<canvas id="stage" tabindex="0" aria-label="The board. Arrow keys choose a tile, W A S D move the view, Q and E turn it, plus and minus zoom. 1 to 6 pick up a unit, R turns it, F puts it down. On a chosen unit R turns it, T changes its target, U and I upgrade it, E lets its Overdrive go, F surges it, X retreats it. 7, 8, 9, 0, J, K, M and O let go of any unit's Overdrive. G starts the next wave, or says you are ready. N switches Auto-start, Space pauses, or pings in a room, where Alt and a click offers four calls. P pauses, V changes the speed, Z stops the sky clock, H rings the flood bell, Y and then 1 to 4 shows an emote, B opens the story, L opens the graphics panel."></canvas>
 <div id="tags" aria-hidden="true"></div>
 <svg id="wheel" aria-hidden="true"></svg>
 
@@ -97,10 +97,11 @@
       <li><i data-trait="256"></i><span><b>Crowned</b> Three times as tough. Beat it and everyone picks a relic.</span></li>
     </ul>
     <h3>When two elements meet</h3>
-    <ul class="foes">
-      <li><span><b>Steam Burst</b> Brine and Ember: a Bulwark or Tide Pusher, and a Mortar. Hurts everyone round it.</span></li>
-      <li><span><b>Shatter</b> Starlight and Glass: a Stargazer, and a Lookout. Hits harder, and breaks doors.</span></li>
-      <li><span><b>Deep Freeze</b> Brine and Starlight: a Tide Pusher, and a Stargazer. They stop.</span></li>
+    <ul class="foes pairs">
+      <li><i data-pair="20"></i><span><b>Steam Burst</b> Brine and Ember: a Bulwark or Tide Pusher, and a Mortar. Hurts everyone round it.</span></li>
+      <li><i data-pair="31"></i><span><b>Shatter</b> Starlight and Glass: a Stargazer or Lamplighter, and a Lookout. Hits harder, and breaks doors.</span></li>
+      <li><i data-pair="23"></i><span><b>Deep Freeze</b> Brine and Starlight: a Bulwark or Tide Pusher, and a Stargazer or Lamplighter. They stop.</span></li>
+      <li><i data-pair="03"></i><span><b>Solar Flare</b> Ember and Starlight: a Mortar, and a Stargazer or Lamplighter. Shows Camo and strips iron.</span></li>
     </ul>
     </div>
     <div class="foot"><button id="legendClose" class="cut small" type="button">Close</button></div>
@@ -109,7 +110,7 @@
   <section id="drawer" class="cut" aria-labelledby="tileName" hidden>
     <div class="heading">
       <i id="unitIcon"></i>
-      <div><h2 id="tileName"></h2><span id="tilePlace"></span></div>
+      <div><h2><span id="tileName"></span><i id="tileElement" class="element" hidden></i></h2><span id="tilePlace"></span></div>
       <button id="drawerClose" class="cut icon" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z" fill="currentColor"/></svg></button>
     </div>
     <div id="placeInfo">
@@ -141,6 +142,7 @@
       </div>
       <div id="tools">
         <button id="drive" class="cut small" type="button"><kbd>E</kbd><span></span></button>
+        <button id="surge" class="cut small" type="button"><kbd>F</kbd><span></span></button>
         <button id="take" class="cut small" type="button"><kbd>X</kbd><span></span></button>
       </div>
     </div>
@@ -174,12 +176,13 @@
   <p id="meter" aria-hidden="true" hidden></p>
   <div id="hint" role="tooltip" hidden><div><b></b><span class="tags"></span></div><p></p></div>
   <p id="perk" aria-hidden="true" hidden><b></b><span></span></p>
+  <div id="haul" aria-hidden="true"></div>
   <p id="news" role="status" aria-live="polite"></p>
   <div id="banner" role="status" aria-live="polite"><strong></strong><span></span></div>
 
   <div id="scrim" hidden></div>
   <section id="draft" class="cut" aria-labelledby="draftTitle" hidden>
-    <div class="top"><h2 id="draftTitle">Pick a relic</h2><span id="draftTime"></span></div>
+    <div class="top"><h2 id="draftTitle">Pick a relic</h2><span id="draftTime"></span><button id="reroll" class="cut small" type="button"></button></div>
     <div id="draftCards"></div>
   </section>
 
@@ -281,15 +284,18 @@
 </dialog>
 
 <dialog id="summary" class="cut long" aria-labelledby="summaryTitle">
-  <div class="body">
+  <div class="head">
     <h2 id="summaryTitle"></h2>
-    <p id="summaryNote"></p>
+    <button id="closeSummary" class="cut icon" type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z" fill="currentColor"/></svg></button>
+  </div>
+  <div class="body">
     <div id="summaryBody"></div>
+    <p id="summaryNote"></p>
   </div>
   <div id="summaryTools" class="foot">
     <button id="retryWave" class="cut main" type="button">Retry Wave</button>
+    <button id="freeplay" class="cut main" type="button">Freeplay</button>
     <button id="newRun" class="cut" type="button">New Run</button>
-    <button id="closeSummary" class="cut" type="button">Close</button>
   </div>
 </dialog>
 
@@ -308,26 +314,26 @@
 
 <script src="js/maps.js?v=12"></script>
 <script src="js/board.js?v=13"></script>
-<script src="js/units.js?v=12"></script>
-<script src="js/relics.js?v=12"></script>
+<script src="js/units.js?v=13"></script>
+<script src="js/relics.js?v=13"></script>
 <script src="js/art.js?v=2"></script>
-<script src="js/panels.js?v=12"></script>
-<script src="js/story.js?v=11"></script>
-<script src="js/sim.js?v=14"></script>
-<script src="js/session.js?v=12"></script>
+<script src="js/panels.js?v=13"></script>
+<script src="js/story.js?v=12"></script>
+<script src="js/sim.js?v=15"></script>
+<script src="js/session.js?v=13"></script>
 <script src="js/camera.js?v=12"></script>
 <script src="js/textures.js?v=13"></script>
 <script src="js/shaders.js?v=14"></script>
 <script src="js/creatures.js?v=11"></script>
-<script src="js/swarm.js?v=12"></script>
+<script src="js/swarm.js?v=13"></script>
 <script src="js/post.js?v=11"></script>
-<script src="js/look.js?v=14"></script>
+<script src="js/look.js?v=15"></script>
 <script src="js/assets.js?v=5"></script>
 <script src="js/town.js?v=1"></script>
-<script src="js/renderer.js?v=14"></script>
+<script src="js/renderer.js?v=15"></script>
 <script src="js/steady.js?v=2"></script>
-<script src="js/sound.js?v=11"></script>
+<script src="js/sound.js?v=12"></script>
 <script src="js/net.js?v=1"></script>
-<script src="js/main.js?v=14"></script>
+<script src="js/main.js?v=15"></script>
 </body>
 </html>

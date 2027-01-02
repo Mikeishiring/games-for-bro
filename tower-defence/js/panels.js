@@ -134,25 +134,58 @@
   // ---- relics --------------------------------------------------------------------
   const initials = (name) => name.replace(/['’]s/g, '').split(' ').map((word) => word[0]).join('').slice(0, 2);
   // A relic as a small square in the colour of its sort, with what it does behind it.
-  // `hintOn` makes it a button that opens a small card (see main.js).
-  function relicChip(i, hintOn) {
+  // `hintOn` makes it a button that opens a small card (see main.js). bare: its sort is already said beside it.
+  function relicChip(i, hintOn, bare) {
     const relic = TD.RELICS[i], sort = TD.SORTS[relic.sort], chip = make(hintOn ? 'button' : 'span', 'relic');
-    chip.innerHTML = picture(sort.icon, 13);
+    if (!bare) chip.innerHTML = picture(sort.icon, 13);
     chip.append(initials(relic.name));
     chip.style.setProperty('--who', sort.css);
     chip.setAttribute('aria-label', relic.name + ', ' + sort.name + ': ' + relic.say);
     if (hintOn) hintOn(chip, () => ({ title: relic.name, tags: [[sort.name, sort.css, sort.icon]], text: relic.say + '.' })); else chip.title = relic.name + ': ' + relic.say;
     return chip;
   }
-  // have: the relics this player already owns. boosts: which of their units on the board would gain from it.
-  function relicCard(i, n, pick, have, boosts) {
+  // Three pips that say how far a sort resonates: two light it up, three turn it gold. next: one more than
+  // that is on offer, and shows where it would go.
+  function pipsOf(many, next) {
+    const box = make('span', 'pips');
+    for (let i = 0; i < 3; i++) box.append(make('i', i < many ? 'on' : next && i === many ? 'next' : ''));
+    return box;
+  }
+  const level = (many) => (many >= 3 ? ' full' : many === 2 ? ' lit' : '');
+  // What a player has, sort by sort: the sign of the sort with its pips, which also count the doctrine, and
+  // then the relics of it.
+  // was: how many of each there were, so that only what just rose shows off.
+  function relicStrip(bank, hintOn, was) {
+    return TD.SORTS.map((sort, k) => {
+      const many = bank.sets[k], own = bank.relics.filter((i) => TD.RELICS[i].sort === k), what = TD.RESONANCE[k];
+      if (!many) return null;
+      const set = make('span', 'set' + (what ? level(many) + (was.length && many > was[k] && level(many) !== level(was[k]) ? ' rises' : '') : ''));
+      set.style.setProperty('--who', sort.css);
+      if (what) {
+        const meter = make('button', 'relic meter');
+        meter.innerHTML = TD.iconOf(k, 13);
+        meter.append(pipsOf(many));
+        meter.setAttribute('aria-label', sort.name + ' Resonance, ' + Math.min(3, many) + ' of 3');
+        hintOn(meter, () => ({ title: sort.name + ' Resonance', tags: [[Math.min(3, many) + '/3', sort.css, sort.icon]], text: 'At 2: ' + what + '. At 3: 50% stronger.' }));
+        set.append(meter);
+      }
+      set.append(...own.map((i) => relicChip(i, hintOn, !!what)));
+      return set;
+    }).filter(Boolean);
+  }
+  // bank: whose pick it is. boosts: which of their units on the board would gain from it.
+  function relicCard(i, n, pick, bank, boosts) {
     const relic = TD.RELICS[i], sort = TD.SORTS[relic.sort], card = make('button', 'card cut');
     card.style.setProperty('--who', sort.css);
     card.style.setProperty('--n', n);
-    const kind = make('span', 'sort'), key = make('kbd', '', String(n + 1)), owned = have.filter((other) => TD.RELICS[other].sort === relic.sort).length;
-    kind.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="' + sort.icon + '" fill="currentColor"/></svg>';
-    kind.append(sort.name + (owned ? ' · ' + owned + ' owned' : ''), key);
+    const kind = make('span', 'sort'), key = make('kbd', '', String(n + 1)), many = bank.sets[relic.sort], what = TD.RESONANCE[relic.sort];
+    kind.innerHTML = TD.iconOf(relic.sort, 15);
+    kind.append(sort.name);
+    if (what) { kind.append(pipsOf(many, true)); kind.title = Math.min(3, many + 1) + ' of 3 with this one'; }
+    kind.append(key);
     card.append(kind, make('b', '', relic.name), make('small', '', relic.say));
+    // Only when this very card would light it up, or turn it gold.
+    if (what && (many === 1 || many === 2)) card.append(make('small', 'chord' + (many === 2 ? ' full' : ''), many === 2 ? 'Resonance 50% stronger' : what));
     if (boosts.length) card.append(make('span', 'boosts', 'Boosts ' + (boosts.length > 3 ? boosts.length + ' of your unit types' : boosts.map((type) => TD.UNITS[type].name).join(', '))));
     card.addEventListener('click', () => pick(n));
     return card;
@@ -229,52 +262,65 @@
   }
 
   // ---- the end of a run --------------------------------------------------------------
-  const AWARDS = [
-    ['🏆', 'MVP Pops', (b) => b.pops, (b) => Math.round(b.pops) + ' layers popped'],
-    ['🛡️', 'Iron Wall', (b) => b.tank, (b) => Math.round(b.tank) + ' damage taken for the star'],
-    ['💚', 'Lifesaver', (b) => b.mended + b.saved * 60, (b) => Math.round(b.mended) + ' health given back' + (b.saved ? ', ' + b.saved + ' last-second saves' : '')],
-    ['💰', 'Patron', (b) => b.gave, (b) => Math.round(b.gave) + ' gold and DP given away'],
-    ['🤝', 'Team Player', (b) => b.assists, (b) => Math.round(b.assists) + ' assists'],
-  ];
-  // crew: [{ bank, units: [[icon path, name, '2-1'], ...] }]
-  function summary(box, crew, together) {
-    const out = [];
-    const prizes = make('ul', 'awards');
-    for (const [sign, name, value, say] of AWARDS) {
-      const best = crew.map(({ bank }) => bank).reduce((a, b) => (value(b) > value(a) ? b : a));
-      if (!(value(best) > 0)) continue;
-      const li = make('li'), words = make('span');
-      words.append(make('b', '', name), make('small', '', (together ? best.name + ', ' : '') + say(best)));
-      li.style.setProperty('--who', COLOURS[best.hue].css);
-      li.append(make('i', '', sign), words);
-      prizes.append(li);
+  const many = (n) => Math.round(n).toLocaleString('en');
+  const AWARDS = [['🏆', 'Most Pops', 'pops'], ['🛡️', 'Damage Tanked', 'tank'], ['💚', 'Clutch Saves', 'saved'], ['🤝', 'Assists', 'assists']]; // the last: which count in the purse
+  // A doctrine and the relics, in full, for reading at leisure.
+  function badges(bank) {
+    const row = make('div', 'badges'), doctrine = TD.DOCTRINES[bank.doctrine];
+    if (doctrine) {
+      const sort = TD.SORTS[doctrine.sort], chip = make('span', 'relic doctrine');
+      chip.style.setProperty('--who', sort.css);
+      chip.innerHTML = TD.iconOf(doctrine.sort, 13);
+      chip.append(doctrine.name);
+      chip.title = doctrine.say;
+      row.append(chip);
     }
-    if (prizes.children.length) out.push(make('h3', '', together ? 'Co-Op Awards' : 'Your run'), prizes);
-    out.push(make('h3', '', together ? 'What everyone built' : 'What you built'));
-    for (const { bank, units } of crew) {
-      const part = make('div', 'built'), head = make('p'), crest = make('i'), line = make('div', 'crew'), relics = make('div', 'crew');
-      crest.innerHTML = picture(TD.CRESTS[bank.crest].path, 16);
-      const doctrine = TD.DOCTRINES[bank.doctrine];
-      head.append(crest, make('b', '', bank.name), doctrine ? ' · ' + doctrine.name : '');
-      part.style.setProperty('--who', COLOURS[bank.hue].css);
-      for (const [path, name, tiers] of units) {
-        const one = make('span', 'one');
-        one.innerHTML = picture(path, 20);
-        one.append(tiers);
-        one.title = name + ' ' + tiers;
-        line.append(one);
+    for (const i of bank.relics) { const chip = relicChip(i); chip.lastChild.textContent = TD.RELICS[i].name; row.append(chip); }
+    return row;
+  }
+  // wave, of: how far they came (of: 0 in freeplay). crew: everybody's purse, mine first. mvp: the unit that
+  // popped the most in the whole run, and the purse of its owner.
+  function summary(box, { wave, of, place, crew, together, mvp }) {
+    const out = [], reach = make('p', 'reach');
+    reach.append(make('b', '', 'Wave ' + wave), make('span', '', of ? '/' + of : ''), make('small', '', place));
+    out.push(reach);
+    if (mvp) {
+      const { unit, owner } = mvp, row = make('div', 'mvp'), face = make('i'), words = make('span');
+      row.style.setProperty('--c', TD.art.colourOf(unit.type));
+      row.style.setProperty('--who', COLOURS[owner.hue].css);
+      face.innerHTML = TD.art.portrait(unit.type, 52);
+      words.append(make('small', '', 'MVP · ' + TD.pathsOf(unit.level).join('-') + (together ? ' · ' : '')), make('b', '', TD.UNITS[unit.type].name));
+      if (together) words.firstChild.append(make('em', '', owner.name));
+      row.append(face, words, make('strong', '', many(unit.pops)), make('small', '', 'pops'));
+      out.push(row);
+    }
+    if (together) {
+      const prizes = make('ul', 'awards');
+      for (const [sign, name, count] of AWARDS) {
+        const best = crew.reduce((a, b) => (b[count] > a[count] ? b : a));
+        if (!(Math.round(best[count]) > 0)) continue;
+        const li = make('li'), words = make('span');
+        words.append(make('small', '', name), make('b', '', best.name));
+        li.style.setProperty('--who', COLOURS[best.hue].css);
+        li.append(make('i', '', sign), words, make('strong', '', many(best[count])));
+        prizes.append(li);
       }
-      for (const i of bank.relics) { const chip = relicChip(i); chip.textContent = TD.RELICS[i].name; chip.classList.add('full'); relics.append(chip); }
-      part.append(head);
-      if (units.length) part.append(line);
-      if (bank.relics.length) part.append(relics);
-      if (!units.length && !bank.relics.length) part.append(make('small', '', 'Nothing left standing'));
-      out.push(part);
+      if (prizes.children.length) out.push(prizes);
+    }
+    for (const bank of crew) {
+      const row = badges(bank);
+      if (!together) { if (row.children.length) out.push(row); continue; }
+      const name = make('b', 'whose');
+      name.innerHTML = picture(TD.CRESTS[bank.crest].path, 15);
+      name.append(bank.name);
+      name.style.setProperty('--who', COLOURS[bank.hue].css);
+      row.prepend(name);
+      out.push(row);
     }
     box.replaceChildren(...out);
   }
 
-  Object.assign(TD, { COLOURS, profile, profilePanel, mapPicker, matchPanel, rulesBrief, relicChip, relicCard, TeamStrip, summary, picture });
+  Object.assign(TD, { COLOURS, profile, profilePanel, mapPicker, matchPanel, rulesBrief, relicChip, relicCard, TeamStrip, summary, picture, relicStrip });
   TD.keptRules = () => read(RULES_KEY);
   TD.keepRules = (rules) => keep(RULES_KEY, rules);
 })(window);

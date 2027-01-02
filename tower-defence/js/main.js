@@ -28,20 +28,12 @@
     1: 'Scamps! Their colour says how many layers they have left. Pink is the last one.',
     2: 'Every layer you pop pays 1 gold. ' + (touchQuery.matches ? 'Tap' : 'Click') + ' a unit to spend it on upgrades.',
     3: 'Doormen block frontal bolts. Shoot from the side, or bring shells, slams and beams.',
-    5: 'Kites fly over the roofs, and over your lane units. Lookouts hit them, Stargazers slow them.',
-    6: 'Camo needs a Stargazer nearby, Night Eyes or a flare. And Ember Slingers shoot whoever you placed last!',
+    4: 'Kites fly over the roofs, and over your lane units. Lookouts hit them, Stargazers slow them.',
+    5: 'Camo needs a Stargazer nearby, Night Eyes or a flare. And Ember Slingers shoot whoever you placed last!',
     7: 'The Bailiff is here about the star. Every coat he loses has four Scamps in it.',
     8: 'Iron! Bolts clink right off it. Mortar shells, slams and beams break it.',
     9: 'Regrow! Leave the leafy ones alone for 3 seconds and they get a layer back.',
   };
-  const PICTURES = [ // the units, on their cards
-    'M9 1h6v2h-2v2h3l2 4v9l-2 3H8l-2-3V9l2-4h3V3H9zM9 10v7h6v-7z',
-    'M4 4l8-2 8 2v9l-8 9-8-9zM11 6v9h2V6z',
-    'M3 8h11v5H3zM14 9h8v3h-8zM8 13h3v5H8zM4 18h11v3H4z',
-    'M8 2h9l-1 11H8zM4 14h16l-2 8H6zM10 16v3h4v-3z',
-    'M2 14l12-8 3 5-12 7zM16 4l2-1 4 7-2 1zM9 17h3l4 6h-3l-2-3-2 3H6z',
-    'M1 8c4-5 8-5 11-1s6 4 11-1v5c-5 5-8 4-11 0S5 8 1 13zM1 17c4-5 8-5 11-1s6 4 11-1v5c-5 5-8 4-11 0s-7-3-11 2z',
-  ];
   const FOES = [ // the enemies, in the preview and the legend
     'M12 4a7 7 0 0 1 0 14a7 7 0 0 1 0-14zM7 18h4v3H7zM13 18h4v3h-4zM9 9h2v3H9zM13 9h2v3h-2z',
     'M5 8a7 6 0 0 1 14 0v14H5zM14 13h2v3h-2zM8 9h8v2H8z',
@@ -333,10 +325,10 @@
   try { best = Math.max(0, Math.min(9999, parseInt(localStorage.getItem(BEST_KEY), 10) || 0)); } catch (e) { /* private browsing */ }
 
   // The battle's own clock, for everything drawn about it. It slows down and stops with the battle.
-  const SLOWEST = 0.15, HITSTOP = 0.025;
+  const SLOWEST = 0.15;
   let beat = 0;
   let slow = 0; // eases to 1 while a unit is being carried, or one is chosen during a wave
-  let hold = 0; // seconds still to stand still, after something huge breaks
+  let hold = 0; // seconds still to stand still, after something heavy lands
   let paused = false;
   const POPS = ['menuPop', 'legend', 'match'];
   const popOpen = () => POPS.some((id) => !$(id).hidden);
@@ -406,8 +398,11 @@
     toBoard();
   }
   function stopClock() {
-    if (!story.done || session.sim.clockUsed || session.sim.phase !== 'wave') return;
-    command('clock');
+    const { sim } = session, bank = myBank();
+    if (!story.done || skyClock.hidden) return;
+    if (!sim.clockReady) { TD.sound.no(); toast('The Sky Clock can be wound up again in wave ' + sim.clockAt + '.'); }
+    else if (!session.sandbox && bank.dp < sim.clockCost) { TD.sound.no(); toast('Winding it up again costs ' + sim.clockCost + ' DP. You have ' + Math.floor(bank.dp) + '.'); }
+    else command('clock');
     toBoard();
   }
   function ringBell() {
@@ -439,7 +434,27 @@
     if (keys.includes(news.key)) news.left = 0;
     if (keys.includes(toastKey)) { clearTimeout(toastTimer); $('toast').classList.remove('show'); toastKey = ''; }
   }
-  const PLAIN_SOUNDS = new Set(['bolt', 'rail', 'jab', 'lob', 'pulse', 'heal', 'dew', 'wound', 'gust', 'splash', 'aim', 'assist']); // event and sound have the same name
+  const PLAIN_SOUNDS = new Set(['bolt', 'rail', 'jab', 'lob', 'pulse', 'heal', 'dew', 'wound', 'gust', 'splash', 'aim', 'assist', 'surge', 'thud']); // event and sound have the same name
+  // What heavy things do besides their sound: a nudge of a few pixels, and the battle holds its breath.
+  // rare: for what can happen many times a second, so that it never adds up to a slower battle.
+  const GAP = 0.15, LONG_GAP = 0.6; // seconds from one stop to the next
+  let struckAt = -9, crackAt = -9, comboAt = -9, comboStep = 0;
+  function strike(pixels, still, rare) {
+    if (calmQuery.matches) return;
+    rig.bump(2 * pixels / rig.w);
+    if (!TD.look.hitstop || clock() - struckAt < (rare ? LONG_GAP : GAP)) return;
+    struckAt = clock();
+    hold = Math.max(hold, still);
+  }
+  // Reactions that follow each other quickly climb a few notes together.
+  function reacted(name, key, text) {
+    const now = clock();
+    comboStep = now - comboAt < 1.2 ? Math.min(4, comboStep + 1) : 0;
+    comboAt = now;
+    TD.sound[name]();
+    TD.sound.combo(comboStep);
+    tip(key, text);
+  }
   function hear(events) {
     const sim = session.sim, sound = TD.sound, me = mySlot();
     const shake = (much) => { if (!calmQuery.matches) rig.bump(much); };
@@ -460,29 +475,32 @@
       if (type === 'pop') {
         pops++;
         const huge = Sim.isHuge(event.kind);
-        if (event.kind === 1 && event.tier === 3) { sound.burst(); shake(0.004); } else sound.pop(event.tier, huge);
-        if (huge && !calmQuery.matches) {
-          shake(event.dead ? 0.02 : 0.009);
-          if (TD.look.hitstop) hold = HITSTOP;
-        }
+        if (event.kind === 1 && event.tier === 3) {
+          sound.burst();
+          // One door after another goes off: that is felt.
+          if (clock() - crackAt < 0.3) strike(2, 0.035, true); else shake(0.002);
+          crackAt = clock();
+        } else sound.pop(event.tier, huge);
+        if (huge) { if (event.kind === Sim.AIRSHIP) strike(3, 0.055); else strike(event.dead ? 2.5 : 2, 0.045); }
       } else if (PLAIN_SOUNDS.has(type)) {
         sound[type]();
         if (type === 'aim') tip('aim2', 'The red arc shows whom an Ember Slinger is about to shoot: whoever was placed last.');
         else if (type === 'assist') tip('assist', 'Assist! Slow, show up or heal for each other, and both of you get gold and charge.');
       } else if (type === 'slam') { sound.slam(); slams++; }
       else if (type === 'blast') { sound.blast(); slams++; }
-      else if (type === 'steam') { sound.steam(); shake(0.005); tip('steam', 'Steam Burst! Ember and Brine on one enemy hurt everyone round it.'); }
-      else if (type === 'shatter') { sound.shatter(); tip('shatter', 'Shatter! Glass hits harder on whoever stands in a Stargazer\'s light.'); }
-      else if (type === 'freeze') { sound.freeze(); tip('freeze', 'Deep Freeze! Brine and Starlight together stop an enemy cold.'); }
+      else if (type === 'steam') { reacted('steam', 'steam', 'Steam Burst! Ember and Brine on one enemy hurt everyone round it.'); shake(0.002); }
+      else if (type === 'shatter') reacted('shatter', 'shatter', 'Shatter! Glass hits harder on whoever stands in a Stargazer\'s light.');
+      else if (type === 'freeze') reacted('freeze', 'freeze', 'Deep Freeze! Brine and Starlight together stop an enemy cold.');
+      else if (type === 'solar') { reacted('solar', 'solar', 'Solar Flare! Ember and Starlight together show Camo and melt iron.'); shake(0.002); }
       else if (type === 'drive') {
         sound.drive();
-        shake(0.016);
+        strike(1.5, 0.035, true);
         const unit = session.unitAt(event.tile);
         if (unit) speak(unit, UNITS[unit.type].shouts);
       } else if (type === 'link') {
         sound.link(id);
-        shake(0.026);
-        banner('LINK OVERDRIVE ×' + id + '!', 'This one hits ' + Math.min(75, 25 * (id - 1)) + '% harder.');
+        strike(3, 0.045);
+        if (id > 1) banner('LINK OVERDRIVE ×' + id + '!', ''); // 1: two of your own, with Starlight Resonance
       } else if (type === 'save') {
         sound.save();
         const unit = session.unitAt(event.tile);
@@ -542,10 +560,12 @@
         }
         if (sim.wave === FINAL) {
           sound.won();
+          bringIn(Sim.wavePay(sim.wave));
           banner('Tidewick holds!', 'All ' + FINAL + ' waves, and the star is still here. Freeplay starts whenever you like.');
           setTimeout(() => { if (session.sim.phase === 'calm' && session.sim.wave === FINAL) openRecap('won'); }, 3800);
         } else {
           sound.cleared();
+          bringIn(Sim.wavePay(sim.wave));
           announce('Wave ' + sim.wave + ' held! The town pays ' + (alone() ? 'you' : 'each of you') + ' ' + Sim.wavePay(sim.wave) + ' gold, and everyone is patched up.');
         }
       } else if (type === 'lost') {
@@ -559,6 +579,36 @@
     if (session.sandbox) spoiled = true;
     // A slam into a crowd can just be felt.
     if (slams && pops >= 4) shake(Math.min(0.005, 0.0012 + pops * 0.0003));
+  }
+
+  // The town's gold for a wave comes in coin by coin, from the star to the counter at the top, which only
+  // counts each one as it lands.
+  let incoming = 0;
+  function bringIn(gold) {
+    const star = board.ofKind('goal')[0], from = rig.project([star.c + 0.5, 0.7, star.r + 0.5]), purse = $('warCoins').parentNode.firstElementChild;
+    const to = purse.getBoundingClientRect();
+    if (session.sandbox || calmQuery.matches || atHome || document.hidden || !from || !to.width) return;
+    const many = Math.max(4, Math.min(10, Math.round(gold / 12)));
+    const at = (x, y, size) => 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-50%) scale(' + size + ')';
+    incoming += gold;
+    for (let i = 0; i < many; i++) {
+      const el = document.createElement('i'), share = Math.floor(gold * (i + 1) / many) - Math.floor(gold * i / many);
+      const turn = i * 2.4, out = 20 + 14 * (i % 3), time = 720 + i * 60;
+      el.innerHTML = TD.art.coin('gold', 18);
+      $('haul').append(el);
+      // They hop out of the star, hang for a blink and are off.
+      el.animate([
+        { transform: at(from[0], from[1], 0.3), opacity: 0, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' },
+        { transform: at(from[0] + Math.cos(turn) * out, from[1] - 22 + Math.sin(turn) * out * 0.6, 1), opacity: 1, offset: 0.34, easing: 'cubic-bezier(0.6, 0, 0.75, 0.5)' },
+        { transform: at(to.left + to.width / 2, to.top + to.height / 2, 0.95), opacity: 1 },
+      ], { duration: time, fill: 'both' });
+      setTimeout(() => {
+        el.remove();
+        incoming -= share;
+        TD.sound.haul(i);
+        purse.animate([{ transform: 'none' }, { transform: 'scale(1.28)' }, { transform: 'none' }], { duration: 170, easing: 'ease-out' });
+      }, time);
+    }
   }
 
   // A chime when somebody's charge ring fills up.
@@ -617,14 +667,14 @@
   let hintFor = null; // what the small card is about right now
   let warShown = '', previewShown = '', doorsAhead = [], kitesAhead = false; // doorsAhead: the gates the next wave comes out of
   function showWar() {
-    const sim = session.sim, wave = sim.phase === 'wave', lost = sim.phase === 'lost', left = sim.left, bank = myBank(), purse = Math.floor(bank.gold), say = hasSay();
+    const sim = session.sim, wave = sim.phase === 'wave', lost = sim.phase === 'lost', left = sim.left, bank = myBank(), purse = Math.max(0, Math.floor(bank.gold) - incoming), say = hasSay();
     if (paused && !(wave && alone())) paused = false;
     const boss = sim.boss, share = boss ? Math.ceil(boss.share * 200) / 200 : 0, count = session.counting ? Math.ceil(session.countdown) : 0;
     const mine = session.countOf(mySlot()), pausing = session.holdLeft > 0 ? Math.ceil(session.holdLeft) : 0, calls = wave && say && sim.canCall, prize = calls ? sim.callPrize : null;
     // In a room everybody opens the doors together: see go().
     const here = alone() ? 1 : sim.here.length, ready = here > 1 ? sim.here.filter((other) => other.ready).length : 0, lift = session.lift ? Math.ceil(session.lift) : 0;
     const key = [sim.phase, sim.wave, sim.lives, sim.mostLives, left, sim.show, best, purse, mine, session.cap, session.sandbox, session.fast, session.auto,
-      paused, room.status, room.hosting, sim.clockUsed, story.done, boss && boss.name, share, count, pausing, session.holdBy, calls, prize && prize.gold, prize && prize.dp, here, ready, lift, bank.ready, bank.paused, sim.bellReady, sim.heads,
+      paused, room.status, room.hosting, sim.clockUsed, sim.clockAt, bank.dp >= sim.clockCost, story.done, boss && boss.name, share, count, pausing, session.holdBy, calls, prize && prize.gold, prize && prize.dp, here, ready, lift, bank.ready, bank.paused, sim.bellReady, sim.heads,
       Object.values(session.rules)].join();
     if (key === warShown) return;
     warShown = key;
@@ -655,7 +705,7 @@
     button.disabled = wave && !calls;
     button.setAttribute('aria-label', lost ? 'The run is over: what now?' : calls ? 'Call the next wave early, for ' + prize.gold + ' gold and ' + prize.dp + ' DP. It pays less the fewer are left'
       : hurries ? (lift ? 'Stop the countdown' : 'Start the wave in 5 seconds, ready or not') : shared ? (bank.ready ? 'You are ready. Press to take it back' : 'Say that you are ready for ' + waveWord.toLowerCase()) : wave ? words : 'Start ' + words.toLowerCase());
-    button.title = calls ? 'Call the next wave early (G). The more of this one is still walking, the more it pays' : wave ? (session.rules.early && sim.wave !== FINAL ? 'Once all of this wave is out, the next one can be called early' : '')
+    button.title = calls ? 'Call the next wave early (G). The more of this one is still walking, the more it pays' : wave ? (session.rules.early && sim.wave !== FINAL ? 'Once most of this wave is out, the next one can be called early' : '')
       : hurries ? (lift ? 'Stop the countdown (G)' : 'Start in 5 seconds (G)') : shared ? 'Ready (G)' : lost ? '' : 'Open the doors (G)';
     button.classList.toggle('calls', !!calls);
     button.classList.toggle('main', !wave && !(shared && bank.ready) || !!calls);
@@ -672,7 +722,14 @@
     $('pause').classList.toggle('main', paused || !!pausing);
     setText($('rate'), session.fast ? '2×' : '1×');
     $('rate').setAttribute('aria-pressed', String(session.fast));
-    skyClock.hidden = !story.done || !wave || sim.clockUsed;
+    // Once it was used, its ring fills up again wave by wave, where it can be wound up at all.
+    const rests = Math.max(0, sim.clockAt - sim.wave), price = session.sandbox ? 0 : sim.clockCost;
+    skyClock.hidden = !story.done || !wave || (sim.clockUsed && !sim.rewinds);
+    skyClock.classList.toggle('cooling', !sim.clockReady);
+    skyClock.classList.toggle('poor', bank.dp < price);
+    skyClock.style.setProperty('--charge', (sim.clockReady ? 100 : 100 - rests / Sim.REWIND_WAVES * 100) + '%');
+    skyClock.lastElementChild.innerHTML = sim.clockReady && price ? TD.art.coin('dp', 11) + price : '';
+    skyClock.title = 'Sky Clock (Z): everyone stops for 2 seconds' + (sim.clockReady ? '' : '. Ready again in wave ' + sim.clockAt);
     floodBell.hidden = !sim.bellReady;
     $('parade').disabled = wave || !say;
     $('sandbox').checked = session.sandbox;
@@ -776,7 +833,7 @@
     if (story.find(tile, clock())) {
       TD.sound.page(story.done);
       showStoryCount();
-      toast(story.done ? 'That was the last page. The Sky Clock is awake: once a run, it can stop everyone for 2 seconds.'
+      toast(story.done ? 'That was the last page. The Sky Clock is awake: in a wave, it can stop everyone for 2 seconds.'
         : 'You found a page. ' + (story.total - story.count) + ' to go.');
     }
   }
@@ -814,7 +871,7 @@
   // ---- the team, and my relics ---------------------------------------------------
   const team = new TD.TeamStrip($('teamRows'), (slot, dp) => { command('gift', slot, dp); toBoard(); });
   // Lines for a few players; only crests and counts from five on, or on a phone. Null: nobody chose yet.
-  let teamLines = null, sideShown = '', relicsShown = '';
+  let teamLines = null, sideShown = '', relicsShown = '', setsShown = [];
   const linesNow = () => (teamLines === null ? innerWidth > 640 && session.sim.here.length < 5 : teamLines);
   function showSide(now) {
     const together = !alone() && !session.staging, bank = myBank(), { sim } = session, lines = together && linesNow();
@@ -822,11 +879,13 @@
       const banks = [bank, ...sim.here.filter((other) => other !== bank)];
       team.show(banks, bank.slot, bank, sim.phase === 'calm', (slot) => session.countOf(slot), session.sandbox ? '' : session.cap);
     }
-    const touch = touchQuery.matches, emotes = together ? lines : emoting > now, have = bank.relics.join(), key = [together, lines, emotes, emoting > now, touch].join();
-    if (have !== relicsShown) {
-      relicsShown = have;
-      $('relics').replaceChildren(...bank.relics.map((i) => TD.relicChip(i, hintOn)));
-      $('relics').hidden = !bank.relics.length;
+    const touch = touchQuery.matches, emotes = together ? lines : emoting > now, key = [together, lines, emotes, emoting > now, touch].join();
+    if (bank.sig !== relicsShown) {
+      relicsShown = bank.sig;
+      const sets = TD.relicStrip(bank, hintOn, setsShown);
+      $('relics').replaceChildren(...sets);
+      $('relics').hidden = !sets.length;
+      setsShown = bank.sets.slice();
     }
     if (key === sideShown) return;
     sideShown = key;
@@ -906,14 +965,26 @@
         closeHint(); closeCalls();
         dealtAt = clock();
         const mine = [...session.units.values()].filter(isMine);
-        $('draftCards').replaceChildren(...draft.map((i, n) => TD.relicCard(i, n, pickRelic, bank.relics, TD.boosts(i, mine, bank))));
+        $('draftCards').replaceChildren(...draft.map((i, n) => TD.relicCard(i, n, pickRelic, bank, TD.boosts(i, mine, bank))));
         TD.sound.deal();
       } else if (waiting) { const [text, tipKey] = waiting; waiting = null; toast(text, tipKey); }
     }
     if (!draft) return;
     setText($('draftTime'), alone() ? '' : Math.ceil(bank.left) + ' s');
+    $('reroll').hidden = bank.rolled;
+    $('reroll').disabled = !session.sandbox && bank.gold < Sim.REROLL;
     $('draft').classList.toggle('busy', !alone() && session.sim.phase === 'wave'); // there the number keys pick up units
   }
+  // Three others instead, once in every pick.
+  function reroll() {
+    const bank = myBank();
+    if (!bank.draft || bank.rolled || picked === draftShown || clock() - dealtAt < DEAL) return;
+    if (!session.sandbox && bank.gold < Sim.REROLL) { TD.sound.no(); return; }
+    if (command('reroll')) TD.sound.reroll();
+    toBoard();
+  }
+  $('reroll').innerHTML = '<kbd>R</kbd><span>Reroll</span><small>' + TD.art.coin('gold', 12) + Sim.REROLL + '</small>';
+  $('reroll').addEventListener('click', reroll);
   function pickRelic(n) {
     const { draft } = myBank();
     if (!draft || draft[n] === undefined || picked === draftShown || clock() - dealtAt < DEAL) return;
@@ -925,23 +996,37 @@
   }
 
   // ---- the end of a run ------------------------------------------------------------
+  // Everyone who stood on the board in this run, also those who left it again, with the layers they popped.
+  // Trying a wave again brings back who stood there when its doors opened, as new units; gone: who had left by then.
+  let ledger = new Map(), gone = new Map(), phaseWas = '', waveWas = 0;
+  function watchLedger() {
+    const { sim } = session;
+    if (!sim.wave && sim.phase !== 'wave') ledger.clear();
+    else if (phaseWas === 'lost' && sim.phase === 'calm') ledger = new Map(gone);
+    else if (sim.phase === 'wave' && (phaseWas !== 'wave' || waveWas !== sim.wave)) gone = new Map([...ledger].filter(([seq, unit]) => (session.unitAt(unit.tile) || {}).seq !== seq));
+    phaseWas = sim.phase;
+    waveWas = sim.wave;
+    for (const unit of session.units.values()) ledger.set(unit.seq, unit);
+  }
   let recapOf = '';
   function openRecap(kind) {
     if (atHome || !renderer) return;
     const { sim } = session, won = kind === 'won', say = hasSay(), together = !alone();
-    const crew = (together ? [myBank(), ...sim.here.filter((bank) => bank !== myBank())] : [myBank()]).map((bank) => ({
-      bank, units: [...session.units.values()].filter((unit) => unit.slot === bank.slot).map((unit) => [PICTURES[unit.type], UNITS[unit.type].name, TD.pathsOf(unit.level).join('-')]),
-    }));
+    const crew = together ? [myBank(), ...sim.here.filter((bank) => bank !== myBank())] : [myBank()];
+    const mvp = [...ledger.values()].reduce((best, unit) => (unit.pops > (best ? best.pops : 0) ? unit : best), null);
     recapOf = kind;
     held.clear(); putAway(); popUp(null);
-    TD.summary($('summaryBody'), crew, together);
+    TD.summary($('summaryBody'), { wave: sim.wave, of: sim.wave > FINAL ? 0 : FINAL, place: board.map.name, crew, together, mvp: mvp && { unit: mvp, owner: sim.bankOf(mvp.slot) } });
     $('summaryTitle').textContent = won ? 'Tidewick holds!' : 'They took the star';
     recap.querySelector('.body').scrollTop = 0;
-    $('summaryNote').textContent = won ? 'All ' + FINAL + ' waves on ' + board.map.name + '. Close this to carry on in freeplay.'
-      : 'Wave ' + sim.wave + ' on ' + board.map.name + '. ' + (say ? 'Try that wave again with everything you had before it, or start over.' : 'The host picks: that wave again, or a new run.');
+    $('summaryNote').textContent = won || say ? '' : 'The host picks: that wave again, or a new run.';
     $('retryWave').hidden = won || !say || !session.kept;
+    $('freeplay').hidden = !won;
     $('newRun').hidden = !say;
+    $('newRun').classList.toggle('main', !won && $('retryWave').hidden);
+    $('summaryTools').hidden = !won && !say;
     if (!recap.open) recap.showModal();
+    ([...$('summaryTools').children].find((button) => !button.hidden && say) || $('closeSummary')).focus();
   }
   function watchRecap() {
     const { phase } = session.sim;
@@ -949,7 +1034,7 @@
   }
   $('retryWave').addEventListener('click', retryWave);
   $('newRun').addEventListener('click', newRun);
-  $('closeSummary').addEventListener('click', () => recap.close());
+  for (const id of ['freeplay', 'closeSummary']) $(id).addEventListener('click', () => recap.close());
   recap.addEventListener('close', () => { if (!atHome) toBoard(); });
 
   // ---- units ---------------------------------------------------------------
@@ -1008,6 +1093,19 @@
     if (alone() && chosenUnit() === unit) choose(null);
   }
 
+  // Some charge and a burst of speed for one of your units, for DP. A full ring keeps the drawer open: the
+  // Overdrive is next.
+  function surge(unit) {
+    const { sim } = session, dp = Math.floor(myBank().dp);
+    if (!unit) return;
+    if (!isMine(unit)) { toast('That one is ' + nameOf(unit.slot) + "'s."); return; }
+    if (sim.phase !== 'wave') { toast('Save it for the wave!'); return; }
+    if (unit.surge > 0) { TD.sound.no(); return; }
+    if (!session.sandbox && dp < Sim.SURGE_DP) { TD.sound.no(); toast('A Surge costs ' + Sim.SURGE_DP + ' DP. You have ' + dp + '.'); return; }
+    const full = unit.charge + Sim.SURGE_CHARGE >= 1;
+    if (command('surge', unit.tile.c, unit.tile.r) && alone() && !full && chosenUnit() === unit) choose(null);
+  }
+
   // ---- sluices and the team's landmarks ------------------------------------------
   const isGear = (tile) => !!tile && (tile.sluice >= 0 || tile.work >= 0);
   // What the button in the drawer says for this tile, and whether it would work.
@@ -1051,13 +1149,13 @@
     button.className = 'skill clock';
     button.title = title;
     button.setAttribute('aria-label', label);
-    button.innerHTML = picture(path, 26) + '<kbd>' + key + '</kbd>';
+    button.innerHTML = picture(path, 26) + '<kbd>' + key + '</kbd><em></em>';
     button.hidden = true;
     button.addEventListener('click', act);
     $('skills').append(button);
     return button;
   };
-  const skyClock = special('Sky Clock: once a run, everyone stops for 2 seconds', 'Sky Clock, stop everyone',
+  const skyClock = special('', 'Sky Clock, stop everyone',
     'M12 1a11 11 0 1 0 0 22a11 11 0 1 0 0-22zM12 4a8 8 0 1 1 0 16a8 8 0 1 1 0-16zM11 6h2v6l4 2-1 2-5-3z', 'Z', stopClock);
   const floodBell = special('Flood Bell: every enemy walks at half speed for 3 seconds', 'Flood Bell, slow everyone',
     'M11 1h2v2c4 .5 6 3.500 6 7v5l3 4H2l3-4v-5c0-3.500 2-6.500 6-7zM9 20h6a3 3 0 0 1-6 0z', 'H', ringBell);
@@ -1131,10 +1229,19 @@
     button.setAttribute('aria-label', unit.who + ' the ' + unit.name + ', ' + unit.role + ' (' + unit.badge + '). ' + unit.say);
     button.style.setProperty('--c', TD.art.colourOf(type));
     button.innerHTML = '<span class="stands">' + unit.stands.map((kind) => TD.art.ground(kind, 15)).join('') + '</span><kbd>' + (type + 1) + '</kbd><span class="cost">' + TD.art.coin('dp', 11) + '<span>' + unit.cost + '</span></span>'
-      + TD.art.portrait(type, 42) + '<b>' + unit.name + '</b><span class="cool" hidden></span>';
+      + TD.art.portrait(type, 42) + '<i class="element"></i><b>' + unit.name + '</b><span class="cool" hidden></span>';
     $('dock').append(button);
-    return { button, cost: button.querySelector('.cost span'), cool: button.querySelector('.cool') };
+    return { button, cost: button.querySelector('.cost span'), cool: button.querySelector('.cool'), element: button.querySelector('.element') };
   });
+  // The sign of an element in its colour; named: with its name.
+  const elementOf = (k, size, named) => '<i class="element" style="color:' + TD.ELEMENTS[k].css + '" title="' + TD.ELEMENTS[k].name + '">' + TD.iconOf(k, size) + (named ? '<span>' + TD.ELEMENTS[k].name + '</span>' : '') + '</i>';
+  function showElement(el, k, size) {
+    if (el.dataset.element === String(k)) return;
+    el.dataset.element = k;
+    el.innerHTML = TD.iconOf(k, size);
+    el.title = TD.ELEMENTS[k].name;
+    el.style.color = TD.ELEMENTS[k].css;
+  }
   let dockShown = '', dpShown = '';
   function showDock() {
     const slot = mySlot(), sim = session.sim, bank = myBank(), dp = Math.floor(bank.dp + 1e-6);
@@ -1151,8 +1258,9 @@
     const key = [carry ? carry.type : -1, session.sandbox, bank.sig, UNITS.map((u, type) => session.snag(slot, type)), waits.map((left) => Math.round(left * 12))].join();
     if (key === dockShown) return;
     dockShown = key;
-    dock.forEach(({ button, cost, cool }, type) => {
+    dock.forEach(({ button, cost, cool, element }, type) => {
       const left = waits[type];
+      showElement(element, TD.tuned(type, 0, null, bank).element, 13);
       button.setAttribute('aria-pressed', String(!!carry && carry.type === type));
       button.classList.toggle('poor', !!session.snag(slot, type));
       setText(cost, session.sandbox ? '0' : String(TD.costOf(type, bank)));
@@ -1350,7 +1458,7 @@
     stripShown = key;
     const { name, role, place, trait, stands } = UNITS[type];
     strip.style.setProperty('--c', TD.art.colourOf(type));
-    strip.innerHTML = '<b>' + name + '</b><span>' + role + '</span><span class="where">' + stands.map((kind) => TD.art.ground(kind, 13)).join('') + place + '</span><span class="trait">' + trait + '</span><span class="cost">'
+    strip.innerHTML = '<b>' + name + '</b>' + elementOf(TD.tuned(type, 0, null, myBank()).element, 13, true) + '<span>' + role + '</span><span class="where">' + stands.map((kind) => TD.art.ground(kind, 13)).join('') + place + '</span><span class="trait">' + trait + '</span><span class="cost">'
       + (session.sandbox ? 'Free' : TD.art.coin('dp', 12) + TD.costOf(type, myBank())) + '</span>';
   }
 
@@ -1382,6 +1490,7 @@
       el.append(bold);
       return el;
     }));
+    card.querySelector('.stats').insertAdjacentHTML('afterbegin', '<span class="stat">' + elementOf(stats.element, 12, true) + '</span>');
     const drive = card.querySelector('.drive');
     drive.firstElementChild.innerHTML = TD.art.drive(type, 26);
     drive.querySelector('b').textContent = TD.art.driveName(type);
@@ -1401,12 +1510,12 @@
   function showPill() {
     const pill = $('perk'), { type, tile } = !atHome && carry ? carry : { type: -1, tile: null };
     const at = tile && freeFor(type, tile) ? rig.project([tile.c + 0.5, tile.height + 1.45, tile.r + 0.5]) : null;
-    const key = at ? [type, tile.zone, tile.kind].join() : '';
+    const key = at ? [type, tile.zone, tile.kind, myBank().sig].join() : '';
     if (key !== pillShown) {
       pillShown = key;
       pill.hidden = !at;
       if (at) {
-        const perk = TD.perkOf(type, tile), { name, css } = story.district(tile);
+        const perk = TD.perkOf(type, tile, freshStats(type, tile)), { name, css } = story.district(tile);
         pill.classList.toggle('idle', !perk.helps);
         pill.firstElementChild.textContent = perk.text;
         pill.lastElementChild.textContent = ' · ' + name.replace(/^The /, '');
@@ -1468,7 +1577,7 @@
   });
   // A unit's numbers as small badges, then what the district adds, then a short note.
   function badgesFor(unit) {
-    const { stats, note } = TD.badgesOf(unit.type, session.sim.stats(unit)), perk = TD.perkOf(unit.type, unit.tile);
+    const { stats, note } = TD.badgesOf(unit.type, session.sim.stats(unit)), perk = TD.perkOf(unit.type, unit.tile, session.sim.stats(unit));
     const make = (kind, text, title) => {
       const el = document.createElement('span');
       el.className = kind;
@@ -1527,7 +1636,8 @@
     button.title = next && mine ? (path ? 'I' : 'U') : '';
   }
 
-  let drawerShown = '';
+  let drawerShown = '', surgeShown = '';
+  $('surge').title = 'Surge: ' + Sim.SURGE_TIME + ' seconds at 60% more speed, and ' + Sim.SURGE_CHARGE * 100 + '% Overdrive charge';
   function showDrawer() {
     const fight = session.sim.phase === 'wave', tile = carry ? null : myTile(), unit = session.unitAt(tile), gear = isGear(tile);
     const page = tile && !unit ? story.pageAt(tile) : null, open = !atHome && !!tile && (!!unit || !fight || gear || tile.kind === 'pit');
@@ -1543,6 +1653,11 @@
       setText($('drive').querySelector('span'), TD.art.driveName(unit.type) + (full ? '!' : ' ' + Math.floor(unit.charge * 100) + '%'));
       $('drive').classList.toggle('main', full && mine);
       $('drive').style.setProperty('--charge', Math.floor(unit.charge * 100) + '%');
+      $('drive').style.setProperty('--more', Math.min(100, Math.floor((unit.charge + Sim.SURGE_CHARGE) * 100)) + '%');
+      const rests = Math.ceil(unit.surge), words = rests > 0 ? 'Surge <small>' + rests + ' s</small>' : 'Surge' + (session.sandbox ? '' : ' <small>' + Sim.SURGE_DP + TD.art.coin('dp', 12) + '</small>');
+      if (words !== surgeShown) $('surge').querySelector('span').innerHTML = surgeShown = words;
+      $('surge').disabled = !mine || !fight || rests > 0;
+      $('surge').classList.toggle('poor', !session.sandbox && myBank().dp < Sim.SURGE_DP);
     } else if (gear) {
       const [words, works] = gearWords(tile);
       setText($('work').querySelector('span'), words);
@@ -1562,6 +1677,8 @@
     $('placeInfo').hidden = !!unit;
     $('work').hidden = !gear;
     $('ping').hidden = alone();
+    $('tileElement').hidden = !unit;
+    if (unit) showElement($('tileElement'), session.sim.stats(unit).element, 16);
     $('tilePlace').style.color = unit ? '' : district.css;
     if (!unit) {
       const words = TILE_TEXT[tile.kind], plain = typeof words === 'string', spot = ' ' + String.fromCharCode(65 + tile.c) + (tile.r + 1);
@@ -1901,10 +2018,11 @@
   $('legendClose').addEventListener('click', () => { popUp(null); toBoard(); });
   for (const el of document.querySelectorAll('[data-coin]')) el.innerHTML = TD.art.coin(el.dataset.coin, el.dataset.size);
   for (const el of document.querySelectorAll('[data-foe]')) el.innerHTML = picture(FOES[el.dataset.foe], 24);
+  for (const el of document.querySelectorAll('[data-pair]')) el.innerHTML = [...el.dataset.pair].map((k) => elementOf(Number(k), 14)).join('');
   for (const el of document.querySelectorAll('[data-trait]')) { const [, css, path] = TRAITS[el.dataset.trait]; el.innerHTML = picture(path, 24); el.style.color = css; }
 
   for (const [id, act] of [['ping', () => { if (!alone()) signal(myTile()); }], ['aimPrev', () => changeAim(-1)], ['aimNext', () => changeAim(1)], ['turnLeft', () => turn(-1)], ['turnRight', () => turn(1)],
-    ['take', takeBack], ['drive', () => overdrive(chosenUnit())], ['up0', () => upgrade(0)], ['up1', () => upgrade(1)], ['drawerClose', () => choose(null)], ['work', useGear],
+    ['take', takeBack], ['drive', () => overdrive(chosenUnit())], ['surge', () => surge(chosenUnit())], ['up0', () => upgrade(0)], ['up1', () => upgrade(1)], ['drawerClose', () => choose(null)], ['work', useGear],
     ['pause', () => pause(!paused)], ['rate', switchSpeed], ['auto', switchAuto]]) {
     $(id).addEventListener('click', () => { act(); toBoard(); });
   }
@@ -2174,6 +2292,7 @@
     KeyG: () => go(), KeyN: () => switchAuto(),
     KeyF: () => {
       if (carry) { deploy(); return; }
+      if (chosenUnit()) { surge(chosenUnit()); return; }
       const tile = myTile(), type = UNITS.findIndex((unit, i) => freeFor(i, tile));
       if (type >= 0) pickUpByKey(type);
     },
@@ -2208,6 +2327,7 @@
       if (emoting > clock()) { emote(n); event.preventDefault(); return; }
       if (myBank().draft && n < 3 && (alone() || session.sim.phase === 'calm')) { pickRelic(n); event.preventDefault(); return; }
     }
+    if (event.code === 'KeyR' && !carry && !chosenUnit() && myBank().draft) { if (!event.repeat) reroll(); event.preventDefault(); return; }
     // From one unit to the next, while one is chosen and the focus is on the board. Escape lets Tab go again.
     if (event.code === 'Tab' && !carry && chosenUnit() && (!from || from === canvas || from === document.body)) {
       const all = [...session.units.values()], mine = all.filter(isMine), line = isMine(chosenUnit()) ? mine : all;
@@ -2361,6 +2481,7 @@
     watchHealth();
     watchArrivals();
     watchRecap();
+    watchLedger();
     if (carry && !freeFor(carry.type, carry.tile)) {
       // Somebody else may have taken the tile a unit was meant for.
       if (carry.pinned) { carry.pinned = false; carry.pointer = null; }
@@ -2412,7 +2533,7 @@
         carry: carry && {
           type: carry.type, tile: carry.tile, dir: carry.dir, spot: carry.spot, pinned: carry.pinned, colour: myLight,
           stats: freshStats(carry.type, carry.tile),
-          ok: freeFor(carry.type, carry.tile), tiles: board.tiles.filter((tile) => freeFor(carry.type, tile)),
+          ok: freeFor(carry.type, carry.tile), match: !!carry.tile && TD.perkOf(carry.type, carry.tile, freshStats(carry.type, carry.tile)).helps, tiles: board.tiles.filter((tile) => freeFor(carry.type, tile)),
         },
         players: atHome ? [] : [...session.players.values()].map((p) => ({ id: p.id, tile: p.tile, colour: colourOf(p.slot).light })),
         pings: atHome ? [] : session.pings.map((g) => {

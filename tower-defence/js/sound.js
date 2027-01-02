@@ -120,18 +120,28 @@
     blast() { if (often('blast', 90)) { tone(150, 32, 0.34, 'sine', 1); rush(900, 120, 0.22, 0.7, 0.9); tone(900, 180, 0.09, 'sawtooth', 0.08); } },
     pulse() { if (often('pulse', 200)) tone(1480, 1180, 0.22, 'sine', 0.12); },
     // A bolt off a Doorman's door, and off iron: notes that do not fit together, ringing on.
-    clink() { if (often('clink', 90)) tone(2300, 1900, 0.06, 'square', 0.05); },
+    clink() { if (often('clink', 90)) { [3136, 4699, 6271].forEach((note, i) => tone(note, note * 0.998, 0.16 - i * 0.04, 'sine', 0.13 - i * 0.035)); rush(6200, 5200, 0.014, 3, 0.2); } },
     iron() { if (often('clink', 90)) { [1870, 2793, 4217, 5340].forEach((note, i) => tone(note, note * 0.995, 0.26 - i * 0.045, 'sine', 0.2 - i * 0.035)); rush(5200, 4200, 0.02, 3, 0.4); } },
     // The wheel opens on a tile: a latch, and a small chime.
     lock() { if (ready()) { tone(1900, 1500, 0.02, 'square', 0.14); tone(1319, 1321, 0.28, 'sine', 0.3, 0.02); tone(1976, 1979, 0.34, 'sine', 0.2, 0.07); } },
     gust() { if (often('gust', 160)) { rush(420, 1300, 0.22, 0.9, 0.6); tone(260, 520, 0.14, 'sine', 0.14); } },
     splash() { if (often('splash', 160)) { rush(1600, 320, 0.4, 0.8, 0.8); tone(420, 90, 0.24, 'sine', 0.5); [700, 980, 860].forEach((note, i) => tone(note, note * 1.5, 0.05, 'sine', 0.16, 0.16 + i * 0.07)); } },
-    // An Ember Slinger takes aim: a fuse, hissing upwards.
-    aim() { if (often('aim', 260)) { rush(1800, 5200, 0.5, 3, 0.24); tone(620, 1240, 0.5, 'sawtooth', 0.05); } },
+    // An Ember Slinger takes aim: two soft chirps, and a fuse hissing upwards.
+    aim() { if (often('aim', 260)) { for (const at of [0, 0.11]) tone(1480, 1760, 0.07, 'sine', 0.2, at); rush(1800, 5200, 0.5, 3, 0.16, 0.1); } },
     // Two elements meeting on one enemy.
     steam() { if (often('steam', 180)) { rush(2400, 5600, 0.42, 0.8, 0.5); tone(160, 60, 0.2, 'sine', 0.6); } },
     shatter() { if (often('shatter', 180)) [2637, 3520, 4186, 3136].forEach((note, i) => tone(note, note * 0.98, 0.14, 'triangle', 0.16, i * 0.028)); },
     freeze() { if (often('freeze', 220)) { tone(2093, 1046, 0.3, 'sine', 0.22); tone(3136, 3130, 0.5, 'sine', 0.1, 0.05); rush(6000, 3000, 0.16, 2, 0.24); } },
+    // Ember and Starlight: a match struck, and a warm chord opening over it.
+    solar() { if (often('solar', 200)) { rush(900, 4200, 0.26, 0.9, 0.42); [587, 880, 1175].forEach((note, i) => tone(note, note * 1.01, 0.34, 'triangle', 0.2, 0.03 + i * 0.03)); } },
+    // Reactions in quick succession: one small bell each, a step higher up the scale. step: 0 to 4.
+    combo(step) { if (often('combo', 70)) { const note = 784 * Math.pow(2, SCALE[step] / 12); tone(note, note * 1.002, 0.22, 'sine', 0.15, 0.03); } },
+    // A unit is pushed for a moment; one lands hard enough for the ground to feel it.
+    surge() { if (often('surge', 120)) { tone(220, 880, 0.16, 'triangle', 0.4); tone(1175, 1180, 0.2, 'sine', 0.2, 0.1); } },
+    thud() { if (often('thud', 140)) { tone(140, 40, 0.24, 'sine', 0.9); rush(500, 120, 0.16, 0.8, 0.5); } },
+    // One coin of the town's gold lands in the purse. step: which one, from 0.
+    haul(step) { if (ready()) { const note = 1568 * Math.pow(2, SCALE[Math.min(step, 7)] / 24); tone(note, note * 1.002, 0.1, 'triangle', 0.12); tone(note * 1.5, note * 1.502, 0.14, 'sine', 0.06, 0.03); } },
+    reroll() { if (ready()) for (let i = 0; i < 5; i++) rush(1400 + i * 260, 900, 0.04, 1.2, 0.3, i * 0.035); },
     // Two players did something together; then the same, but all at once and with everything in it.
     assist() { if (often('assist', 260)) { tone(1047, 1049, 0.09, 'triangle', 0.2); tone(1568, 1571, 0.16, 'triangle', 0.2, 0.06); } },
     link(many) {

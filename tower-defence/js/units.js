@@ -192,6 +192,7 @@
   }
 
   const round = (v) => String(Number(v.toFixed(1)));
+  const nth = (v) => v + (v === 3 ? 'rd' : 'th');
   // The badges on a unit's card: [label, value, what it means], and one short note.
   function badgesOf(type, s) {
     const every = ['Every', round(s.wait) + ' s', 'Seconds between two of them'];
@@ -212,7 +213,7 @@
     if (type === TYPE.lookout) {
       return {
         stats: [['Shots', round(1 / s.wait) + '/s', 'Shots a second'], ...(s.bolts > 1 ? [['Bolts', String(s.bolts), 'Enemies hit by each shot']] : []),
-          ['Beam', s.beam + ' every ' + (s.every === 3 ? '3rd' : '5th'), 'This shot is a beam through everyone in line'], range],
+          ['Beam', s.beam + ' every ' + nth(s.every), 'This shot is a beam through everyone in line'], range],
         note: s.camo ? 'Sees Camo' : 'Cannot see Camo',
       };
     }
@@ -250,7 +251,7 @@
     step('flare', 'Flare', ' DP');
     step('bolts', 'Bolts');
     step('beam', 'Beam');
-    step('every', 'Beam every', '', (v) => v + (v === 3 ? 'rd' : 'th'));
+    step('every', 'Beam every', '', nth);
     step('hit', type === TYPE.bulwark ? 'Slam' : type === TYPE.mortar ? 'Burst' : 'Hits');
     turns(changed('hits') && then.hits > 50, 'Hits all');
     step('block', 'Holds');
@@ -277,9 +278,13 @@
   }
 
   // What the district of this tile does for a unit standing on it, in a few words. helps: whether this
-  // kind gets anything out of it. Must match statsOf above, and the brine in sim.js.
-  function perkOf(type, tile) {
-    if (tile.zone === 1) return UNITS[type].base.blast ? { text: '+15% burst size', helps: true } : { text: 'Only helps Kiln Mortars', helps: false };
+  // kind gets anything out of it. stats: its numbers as its owner has them, for what its element is; without
+  // them a new one is meant. Must match statsOf above, TD.tuned in relics.js, and the brine in sim.js.
+  function perkOf(type, tile, stats) {
+    if (tile.zone === 1) {
+      return UNITS[type].base.blast ? { text: '+15% burst size', helps: true }
+        : (stats || statsOf(type, 0, null)).element === EL.ember ? { text: '+15% damage', helps: true } : { text: 'Only helps Ember units', helps: false };
+    }
     if (tile.zone === 2) return tile.kind === 'high' ? { text: '+1 range', helps: true } : { text: 'Only helps on high ground', helps: false };
     if (tile.zone === 3) return { text: 'Split enemies 20% slower', helps: true };
     return { text: '+25% Overdrive charge', helps: true };

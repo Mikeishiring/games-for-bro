@@ -8,8 +8,8 @@
   const CALLS = 3;       // tactical calls one player may have on the board at once
   const LIFT = 5;        // seconds the host's countdown gives whoever is not ready
   const CAPS = [6, 6, 4, 3, 3];  // units each player may have, by how many play; 2 from five players on
-  const REFUND = 0.7;    // share of the gold in a unit's upgrades that comes back when it leaves
-  const DP_BACK = 0.5;   // share of its DP that comes back when it is called back (not when it is beaten)
+  const REFUND = 0.75;   // share of the gold in a unit's upgrades that comes back when it leaves
+  const DP_BACK = 0.6;   // share of its DP that comes back when it is called back (not when it is beaten)
   const REST = 4;        // seconds between waves with Auto-start on
   const KINDS = 8;       // room for this many kinds of unit in a waiting-time key
   const HOLD = 10;       // seconds of one pause in a room
@@ -54,7 +54,8 @@
       // tile -> { tile, type, dir, slot, level, aim, charge, shots, paid, hp, pops, seq, rush }. slot is the
       // owner's, level holds both upgrade paths (see units.js), aim is who it goes for (TD.PRIORITY), charge
       // runs 0 to 1, shots counts up to its next beam, paid is the gold in its upgrades, seq counts
-      // deployments, and rush is how many seconds it still works faster, fresh off the airship.
+      // deployments, rush is how many seconds it still works faster, fresh off the airship or after a Surge,
+      // and surge how many until it can have another one.
       this.units = new Map();
       this.seq = 0;
       this.cool = new Map(); // slot * KINDS + type -> seconds until that player can place that kind again
@@ -170,10 +171,10 @@
     }
 
     // row is [what, column, row, value, type]. what is place (value: facing), turn (facing), take,
-    // up (value: path * 4 + the tier to buy), aim (who to go for) or drive (let its charge go).
+    // up (value: path * 4 + the tier to buy), aim (who to go for), drive (let its charge go) or surge.
     // Without a tile: ['go'] for the next wave, ['call'] for the one after this while it is not quite over,
     // ['again'] and ['retry'] after a loss, ['show'] for the parade, ['clock'] for the Sky Clock, ['fast', 0 or 1],
-    // ['auto', 0 or 1], ['ready', 0 or 1], ['gift', to, 0 gold or 1 DP], ['relic', which of the three],
+    // ['auto', 0 or 1], ['ready', 0 or 1], ['gift', to, 0 gold or 1 DP], ['relic', which of the three], ['reroll'],
     // ['hold'] for a pause in a room, ['fund', k], ['sluice', k] and ['bell']. ['begin'] takes a room out of
     // its lobby, and ['rush', 0 or 1] is the host's countdown for whoever is not ready.
     // Returns true when it changed something.
@@ -201,11 +202,12 @@
         this.keepCalled();
         return true;
       }
-      if (what === 'clock') return sim.freeze();
+      if (what === 'clock') return sim.freeze(slot, this.sandbox);
       if (what === 'fast') { this.fast = !!c; return true; }
       if (what === 'auto') { this.auto = !!c; this.rest = 0; return true; }
       if (what === 'ready') { bank.ready = !!c && !bank.draft; return true; }
       if (what === 'relic') return whole(c, 0, 2) && sim.takeRelic(bank, c);
+      if (what === 'reroll') return sim.reroll(bank, this.sandbox);
       if (what === 'fund') return whole(c, 0, 9) && sim.fund(slot, c, this.sandbox);
       if (what === 'sluice') return whole(c, 0, 9) && sim.throwSluice(slot, c, this.sandbox);
       if (what === 'bell') return sim.ring(slot);
@@ -224,9 +226,10 @@
       if (what === 'place') {
         if (!tile || unit || !whole(value, 0, 3) || !isKind(type) || !TD.fits(type, tile) || this.snag(slot, type)) return false;
         if (!this.sandbox) bank.dp -= TD.costOf(type, bank);
-        const fresh = { tile, type, dir: value, slot, level: 0, aim: 0, charge: 0, shots: 0, paid: 0, hp: 0, pops: 0, seq: ++this.seq, rush: TD.rushOf(bank) };
+        const fresh = { tile, type, dir: value, slot, level: 0, aim: 0, charge: TD.chargeOf(bank), shots: 0, paid: 0, hp: 0, pops: 0, seq: ++this.seq, rush: TD.rushOf(bank), surge: 0 };
         fresh.hp = sim.stats(fresh).hp;
         this.units.set(tile, fresh);
+        sim.landed(fresh);
         return true;
       }
       if (!unit || !this.mayTouch(slot, unit)) return false;
@@ -248,6 +251,7 @@
         unit.hp += sim.stats(unit).hp - before;
         unit.shots = 0;
       } else if (what === 'drive') return sim.drive(unit);
+      else if (what === 'surge') return sim.surge(unit, slot, this.sandbox);
       else return false;
       return true;
     }
@@ -422,7 +426,7 @@
         p: [...this.players.values()].map((p) => [p.id, p.name, p.slot, p.tile ? p.tile.c : -1, p.tile ? p.tile.r : -1, p.ghost || 0]),
         g: this.pings.map((g) => [g.seq, g.id, g.tile.c, g.tile.r, g.kind]),
         u: [...this.units.values()].map((u) => [u.tile.c, u.tile.r, u.dir, u.slot, u.type, u.level, u.aim, Math.floor(u.charge * 100), u.shots, u.paid,
-          Math.ceil(u.hp), u.pops, u.seq, Math.ceil(u.rush)]),
+          Math.ceil(u.hp), u.pops, u.seq, Math.ceil(u.rush), Math.ceil(u.surge)]),
         c: [...this.cool].map(([key, left]) => [key, Math.ceil(left)]),
         o: [this.sandbox ? 1 : 0, this.fast ? 1 : 0, this.auto ? 1 : 0],
         b: this.sim.snapshot(),
@@ -477,13 +481,13 @@
           const units = new Map();
           for (const row of snap.u.slice(0, this.board.tiles.length)) {
             if (!Array.isArray(row)) continue;
-            const [c, r, dir, slot, type, level, aim, charge, shots, paid, hp, pops, seq, rush] = row, tile = this.validTile([c, r]);
+            const [c, r, dir, slot, type, level, aim, charge, shots, paid, hp, pops, seq, rush, surge] = row, tile = this.validTile([c, r]);
             if (!tile || !whole(dir, 0, 3) || !isKind(type) || !TD.fits(type, tile)) continue;
             const unit = {
               tile, type, dir, slot: whole(slot, 0, MAX_PLAYERS - 1) ? slot : 0,
               level: TD.legalLevel(level) ? level : 0, aim: whole(aim, 0, TD.PRIORITY.length - 1) ? aim : 0,
               charge: whole(charge, 0, 100) ? charge / 100 : 0, shots: whole(shots, 0, 9) ? shots : 0, paid: whole(paid, 0, 9999) ? paid : 0,
-              hp: 0, pops: whole(pops, 0, 1e7) ? pops : 0, seq: whole(seq, 0, 1e9) ? seq : 0, rush: whole(rush, 0, 99) ? rush : 0,
+              hp: 0, pops: whole(pops, 0, 1e7) ? pops : 0, seq: whole(seq, 0, 1e9) ? seq : 0, rush: whole(rush, 0, 99) ? rush : 0, surge: whole(surge, 0, 99) ? surge : 0,
             };
             const most = sim.stats(unit).hp;
             unit.hp = whole(hp, 0, 9999) ? Math.min(most, hp) : most;
